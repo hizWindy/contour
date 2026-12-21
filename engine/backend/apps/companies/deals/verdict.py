@@ -12,7 +12,12 @@ pure: no AI, no database and no HubSpot call.
   only when a research report was looked for (the Research tick), with its own 30 days.
 - **A sentence that names another rating** (`names_another_word`): AI writes the verdict's
   sentence, never its word. A sentence that says "on track" on a deal the checks rate off track
-  is left out.
+  is left out, and so is a reason or an Ask {owner} question that does (T2-5). "On track" with
+  no space or a hidden one counts, and so do the words that claim it, like "no risk" or "as good
+  as won".
+- **A line that moves the deal** (`moves_the_deal`, T2-5): any AI line that tells someone to mark
+  the deal won or lost, close it or move its stage, or says it is won, lost or closed, is left
+  out. Code and HubSpot decide a deal's stage, never an AI line.
 - **The checks' version** (`checks_verdict`, choice 13): the word and the top flags as reasons,
   for a deal with no review yet, or with reviews off, so the verdict block is never blank.
 
@@ -37,12 +42,40 @@ WORDS: Final[Mapping[Rating, VerdictWord]] = {
     "red": "off_track",
 }
 MAX_REASONS: Final = 3
-# Each word as a sentence may say it: "off track", "off-track", "Needs a look".
+# What only "on track" may claim (T2-5): on a deal the checks rate otherwise, a line that says
+# one of these is left out as if it said "on track".
+_SURE: Final = (
+    r"as[\s-]+good[\s-]+as[\s-]+(?:won|signed|done|closed)"
+    r"|no[\s-]+risks?"
+    r"|(?:will|going[\s-]+to)[\s-]+close[\s-]+on[\s-]+time"
+    r"|(?:sure|certain|guaranteed)[\s-]+to[\s-]+(?:close|win|sign)"
+    r"|in[\s-]+the[\s-]+bag"
+)
+# Each word as a line may say it: "off track", "off-track", "offtrack", "Needs a look". The
+# lines are cleaned first (`review._clean`), so a hidden space is gone by then.
 _SAYS: Final[Mapping[VerdictWord, re.Pattern[str]]] = {
-    "on_track": re.compile(r"(?<!\w)on[\s-]+track(?!\w)", re.IGNORECASE),
-    "needs_a_look": re.compile(r"(?<!\w)needs?[\s-]+a[\s-]+look(?!\w)", re.IGNORECASE),
-    "off_track": re.compile(r"(?<!\w)off[\s-]+track(?!\w)", re.IGNORECASE),
+    "on_track": re.compile(rf"(?<!\w)(?:on[\s-]*track|{_SURE})(?!\w)", re.IGNORECASE),
+    "needs_a_look": re.compile(r"(?<!\w)needs?[\s-]*a[\s-]*look(?!\w)", re.IGNORECASE),
+    "off_track": re.compile(r"(?<!\w)off[\s-]*track(?!\w)", re.IGNORECASE),
 }
+# A line that moves the deal (T2-5): "Mark this deal won", "Move it to Closed Won", "Update the
+# deal stage", "Close it in HubSpot", "Closed won: ...", "The deal is lost".
+_VERB: Final = (
+    r"(?:mark|set|move|change|update|put|flip|switch|push|advance|progress|bump|shift)\w*"
+)
+_MOVES: Final = re.compile(
+    "|".join(
+        (
+            rf"\b{_VERB}\s+(?:the\s+|this\s+|its\s+|their\s+)?(?:deal|it|opportunity)\b"
+            r"[^.?!]{0,30}?\b(?:won|lost|closed|stage)\b",
+            rf"\b{_VERB}\s+(?:the\s+|this\s+|its\s+)?(?:deal'?s?\s+)?stage\b",
+            r"\bclose\s+(?:it|the\s+deal|this\s+deal)\b[^.?!]{0,20}?\bin\s+hubspot\b",
+            r"\bclosed[\s-]*(?:won|lost)\b",
+            r"\b(?:the|this)\s+deal\s+(?:is|was|has\s+been)\s+(?:now\s+)?(?:won|lost|closed)\b",
+        )
+    ),
+    re.IGNORECASE,
+)
 
 
 def word_of(rating: Rating) -> VerdictWord:
@@ -117,8 +150,15 @@ def based_on(*, calls: int, meetings: int, report_on: date | None) -> str:
 
 
 def names_another_word(text: str, word: VerdictWord) -> bool:
-    """Whether a verdict's sentence names a rating other than the deal's own."""
+    """Whether a line names a rating other than the deal's own, or claims what only another
+    rating may (`_SURE`, for on track)."""
     return any(says.search(text) for other, says in _SAYS.items() if other != word)
+
+
+def moves_the_deal(text: str) -> bool:
+    """Whether a line tells someone to mark the deal won or lost, close it or move its stage, or
+    says it is won, lost or closed (T2-5)."""
+    return _MOVES.search(text) is not None
 
 
 def top_flags(checks: DealChecks, most: int = MAX_REASONS) -> tuple[CheckResult, ...]:

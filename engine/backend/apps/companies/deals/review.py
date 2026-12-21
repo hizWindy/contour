@@ -90,6 +90,7 @@ import json
 import logging
 import secrets
 import string
+import unicodedata
 import uuid
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -127,6 +128,7 @@ from apps.companies.deals.verdict import (
     VerdictWord,
     based_on,
     is_thin,
+    moves_the_deal,
     names_another_word,
     read_of,
     thin_reason,
@@ -1468,7 +1470,9 @@ def _clean(text: str, pack: ReviewPack, *, limit: int = LINE_CHARS) -> str:
     as the pre-read and call notes do, PLAN-V29 T5-7), no em dashes, tidy spaces, cut to `limit`,
     names written back where Claude saw marks. Claude can write one the facts never showed it,
     like a guess at "jo.sample@..." from a name and the company's website. The scrub comes before
-    the cut, so a cut never leaves half an address it would miss."""
+    the cut, so a cut never leaves half an address it would miss. Hidden characters, like a
+    zero-width space, go first (T2-5), so "on<hidden>track" reads as "ontrack" to the checks."""
+    text = "".join(char for char in text if unicodedata.category(char) != "Cf")
     text = " ".join(scrub(text).replace(EM_DASH, ", ").replace(EN_DASH, "-").split())
     if len(text) > limit:
         text = f"{text[: limit - 3].rstrip()}..."
@@ -1489,52 +1493,64 @@ def check_answer(answer: DealReviewAnswer, pack: ReviewPack) -> Checked:
         found = [source.strip().upper() for source in sources]
         return list(dict.fromkeys(source for source in found if source in facts))
 
-    def kept(text: str, sources: Sequence[str]) -> tuple[str, list[str]] | None:
+    word = word_of(pack.checks.rating)
+
+    def kept(
+        text: str, sources: Sequence[str], *, rated: bool = False
+    ) -> tuple[str, list[str]] | None:
         """A line's words and the fact ids it cites that we have, or None: an empty line (not
-        counted), or one with no fact id we have (dropped and counted)."""
+        counted), or one dropped and counted: no fact id we have, a line that moves the deal
+        (T2-5), or with `rated` (the verdict, its reasons, Ask {owner}) one that names another
+        rating than the checks'."""
         nonlocal dropped
         words = _clean(text, pack)
         keep = ids(sources)
         if not words:
             return None
-        if not keep:
+        if not keep or moves_the_deal(words) or (rated and names_another_word(words, word)):
             dropped += 1
             return None
         used.extend(source for source in keep if source not in used)
         return words, keep
 
-    def line(item: AnswerLine) -> ReviewLine | None:
-        found = kept(item.text, item.sources)
+    def line(item: AnswerLine, *, rated: bool = False) -> ReviewLine | None:
+        found = kept(item.text, item.sources, rated=rated)
         return ReviewLine(text=found[0], sources=found[1]) if found is not None else None
 
-    def lines(items: Sequence[AnswerLine], most: int) -> list[ReviewLine]:
+    def lines(items: Sequence[AnswerLine], most: int, *, rated: bool = False) -> list[ReviewLine]:
         """The first `most` lines that keep a source. The rest aren't read."""
         kept_lines: list[ReviewLine] = []
         for item in items:
             if len(kept_lines) >= most:
                 break
-            if (checked := line(item)) is not None:
+            if (checked := line(item, rated=rated)) is not None:
                 kept_lines.append(checked)
         return kept_lines
 
+    def checks_reasons() -> list[ReviewLine]:
+        """The top flags as reasons, each citing its check (choice 13)."""
+        found: list[ReviewLine] = []
+        for flag in pack.flagged[:MAX_REASONS]:
+            found.append(ReviewLine(text=_clean(flag.words, pack), sources=[flag.source]))
+            if flag.source not in used:
+                used.append(flag.source)
+        return found
+
     # The verdict (PLAN-V40 choices 8, 10 and 13). The word is the checks'. The sentence is
-    # Claude's only when it cites a fact we have and names no other rating, and never when there
-    # is too little to judge. Without it the whole block is the checks': the top flags as
-    # reasons, each citing its check, and Claude's own reasons left out.
-    word = word_of(pack.checks.rating)
-    before = list(used)
-    sentence = None if pack.thin else kept(answer.verdict.text, answer.verdict.sources)
+    # Claude's only when it cites a fact we have, names no other rating and doesn't move the
+    # deal, and never when there is too little to judge. Without it the whole block is the
+    # checks': the top flags as reasons, each citing its check, and Claude's own reasons left
+    # out. A reason is held to the same rules (T2-5); with none left, the checks' are used.
+    sentence = None if pack.thin else kept(answer.verdict.text, answer.verdict.sources, rated=True)
     if pack.thin and _clean(answer.verdict.text, pack):
         dropped += 1  # written against the request: there is too little to judge
-    if sentence is not None and names_another_word(sentence[0], word):
-        dropped += 1
-        used[:] = before
-        sentence = None
     if sentence is not None:
         verdict = ReviewVerdict(
             word=word, text=sentence[0], sources=sentence[1], from_checks=False, thin=False
         )
-        reasons = lines(answer.reasons, MAX_REASONS)
+        reasons = lines(answer.reasons, MAX_REASONS, rated=True)
+        if not reasons and any(_clean(item.text, pack) for item in answer.reasons):
+            reasons = checks_reasons()  # every reason Claude gave was left out
     else:
         dropped += sum(bool(_clean(item.text, pack)) for item in answer.reasons[:MAX_REASONS])
         verdict = ReviewVerdict(
@@ -1544,11 +1560,7 @@ def check_answer(answer: DealReviewAnswer, pack: ReviewPack) -> Checked:
             from_checks=True,
             thin=pack.thin,
         )
-        reasons = []
-        for flag in pack.flagged[:MAX_REASONS]:
-            reasons.append(ReviewLine(text=_clean(flag.words, pack), sources=[flag.source]))
-            if flag.source not in used:
-                used.append(flag.source)
+        reasons = checks_reasons()
 
     this_week: ReviewAction | None = None
     if (action := kept(answer.this_week.text, answer.this_week.sources)) is not None:
@@ -1614,7 +1626,7 @@ def check_answer(answer: DealReviewAnswer, pack: ReviewPack) -> Checked:
             )
 
     ask_next = lines(answer.ask_next, MAX_ASK)
-    ask_owner = lines(answer.ask_owner, MAX_ASK_OWNER)
+    ask_owner = lines(answer.ask_owner, MAX_ASK_OWNER, rated=True)
 
     fills: list[ReviewFill] = []
     for fill in answer.fills:

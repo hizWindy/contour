@@ -4,6 +4,11 @@
 - Finding 2: a new line in HubSpot's text (a job title, a deal name, a research sign's label)
   never makes a line that looks like a fact, and the facts sit between a start and an end tag
   with a random code (`test_a_new_line_in_hubspots_text_never_forges_a_fact_line`).
+- Finding 4: on an off-track deal, the verdict, its reasons and the Ask {owner} questions never
+  keep rating words that aren't the checks' ("ontrack", a hidden space, "no risk", "as good as
+  won"), and no AI line keeps telling anyone to mark the deal won or lost, close it or move its
+  stage (`test_rating_words_and_stage_moves_are_left_out_of_every_line`,
+  `test_the_patterns_leave_ordinary_lines_alone`).
 - Finding 5: the thin words say only what the review read
   (`test_the_thin_words_say_only_what_the_review_read`), and a start with the Research tick never
   reuses or shows a thin review made without the report while a fresh one exists
@@ -26,13 +31,18 @@ from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apps.companies.deals.review import (
+    AnswerAction,
+    AnswerLine,
+    AnswerStep,
+    ReviewPack,
     build_pack,
+    check_answer,
     current_review,
     review_out,
     review_prompt,
     start_review,
 )
-from apps.companies.deals.verdict import thin_words
+from apps.companies.deals.verdict import moves_the_deal, names_another_word, thin_words
 from apps.companies.research.models import ResearchReport
 from core.company_leads import CompanyReport, ReportSign
 from core.hubspot.models import (
@@ -43,7 +53,7 @@ from core.hubspot.models import (
     HubSpotMeeting,
 )
 from tests.companies.test_deal_review import ON, a_fresh_report, facts_sent, northwind, review
-from tests.lead_finder.samples import FakeClaude
+from tests.lead_finder.samples import FakeClaude, sample_review
 
 pytestmark = pytest.mark.integration
 FACT_LINE = re.compile(r"^[FCR]\d+ \(")
@@ -300,3 +310,125 @@ async def test_a_research_tick_start_never_reuses_a_thin_review_made_without_the
     async with session_factory() as db:
         again = await start_review(db, "501", settings=ON, reports=True, made_by=None)
     assert again.reused and again.review.id == mine.id  # their own is reused from then on
+
+
+# --- Finding 4: rating words and lines that move the deal ----------------------------------------
+
+OFF_TRACK_SENTENCES = [
+    "This deal is on track.",
+    "This deal is ON   TRACK, so sign it.",
+    "This deal is on-track.",
+    "This deal is on\u00a0track.",
+    "This deal is on\u200btrack.",
+    "This deal is ontrack.",
+    "This deal is as good as won.",
+    "Closed won: the client signed last week.",
+    "No risk: this deal will close on time.",
+    "Mark this deal won in HubSpot today.",
+    "It needs a look, but not much.",
+]
+
+
+def said(text: str, *sources: str) -> AnswerLine:
+    return AnswerLine(text=text, sources=list(sources))
+
+
+async def an_off_track_pack(session: AsyncSession) -> ReviewPack:
+    await northwind(session)
+    pack = await build_pack(
+        session,
+        "501",
+        now=datetime.now(UTC),
+        quiet_days=ON.today_quiet_days,
+        reports=False,
+        hidden=frozenset(),
+    )
+    assert pack is not None and pack.checks.rating == "red"  # off track
+    return pack
+
+
+async def test_rating_words_and_stage_moves_are_left_out_of_every_line(
+    session: AsyncSession,
+) -> None:
+    pack = await an_off_track_pack(session)
+    base = sample_review()
+    plain = check_answer(base, pack).body
+
+    # The verdict's sentence: left out, and the block is the checks' version.
+    for words in OFF_TRACK_SENTENCES:
+        body = check_answer(base.model_copy(update={"verdict": said(words, "C1")}), pack).body
+        assert body.verdict is not None
+        assert (body.verdict.word, body.verdict.text, body.verdict.from_checks) == (
+            "off_track",
+            None,
+            True,
+        ), words
+        assert body.dropped == plain.dropped + 1 + len(base.reasons), words
+
+    # Its reasons and the questions for the owner, under a sentence that is kept.
+    answer = base.model_copy(
+        update={
+            "verdict": said("The client needs two floors by March.", "C1"),
+            "reasons": [said("The deal is on track.", "C1"), said("Mark this deal won now.", "C1")],
+            "ask_owner": [
+                said("Why haven't you marked this deal won yet?", "C1"),
+                said("Who else at {company} have you met?", "C1"),
+            ],
+        }
+    )
+    body = check_answer(answer, pack).body
+    assert body.verdict is not None and body.verdict.text == "The client needs two floors by March."
+    # Both reasons left out: the checks' flags take their place, each citing its check.
+    assert [reason.text for reason in body.reasons] == [flag.words for flag in pack.flagged[:3]]
+    assert [question.text for question in body.ask_owner] == ["Who else at Northwind have you met?"]
+
+    # Any other line that moves the deal: This week, a next step, a question, an email line.
+    moved = base.model_copy(
+        update={
+            "this_week": AnswerAction(
+                text="Move the deal to Closed Won today.", sources=["C1"], kind="task"
+            ),
+            "next_steps": [
+                AnswerStep(
+                    text="Update the deal stage to Proposal.",
+                    sources=["C1"],
+                    kind="task",
+                    why=said("They signed.", "C1"),
+                ),
+                *base.next_steps,
+            ],
+            "ask_next": [said("Can we close it in HubSpot this week?", "C1"), *base.ask_next],
+        }
+    )
+    body = check_answer(moved, pack).body
+    assert body.this_week is not None and body.this_week.from_checks  # the checks' step instead
+    assert [step.text for step in body.next_steps] == [step.text for step in base.next_steps]
+    assert [question.text for question in body.ask_next] == [q.text for q in base.ask_next]
+    assert body.dropped == plain.dropped + 3
+
+
+def test_the_patterns_leave_ordinary_lines_alone() -> None:
+    for fine in (
+        "Set up a call with the CFO about the move.",
+        "They won a new contract in Perth last month.",
+        "The close date is after their lease ends.",
+        "Mark the 19 Oct call in your notes before the meeting.",
+        "Book a site visit for the second floor.",
+        "The tender closes on 3 March.",
+    ):
+        assert not moves_the_deal(fine), fine
+        assert not names_another_word(fine, "off_track"), fine
+    for moving in (
+        "Mark this deal won in HubSpot today.",
+        "Why haven't you marked this deal won yet?",
+        "Move it to Closed Won.",
+        "Update the deal stage to Proposal.",
+        "Set the deal to lost.",
+        "Close the deal in HubSpot once they sign.",
+        "Closed won: the client signed last week.",
+        "The deal is lost.",
+    ):
+        assert moves_the_deal(moving), moving
+    assert names_another_word("Ontrack, by the look of it.", "needs_a_look")
+    assert names_another_word("This one is offtrack.", "on_track")
+    assert not names_another_word("This deal is on track.", "on_track")  # the checks' own word
