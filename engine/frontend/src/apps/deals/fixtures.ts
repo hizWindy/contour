@@ -17,8 +17,12 @@
  * Each deal's flags are the checks' own, in their order, so a close date that passed is always
  * the `close_date_passed` flag, first, as the backend gives it.
  *
- * The reviews: `readyReview` in PLAN-V32's shape, `oldReview` as one saved before it, and the
+ * The reviews: `readyReview` in PLAN-V32's shape, `oldReview` as one saved before it, `newReview`
+ * in PLAN-V40's (a verdict, its reasons, "Based on…", Doesn't match and Ask {owner}), and the
  * sample deal (`sampleDeal`, with `sampleReview`), a full page for the page's height check.
+ *
+ * PLAN-V40: every deal's page has the checks' version of the verdict (`checks_verdict`), worked out
+ * from its checks as the server does, unless a test gives its own.
  */
 import type {
   DealFillOut,
@@ -27,7 +31,10 @@ import type {
   DealPage,
   DealReviewOut,
   DealRow,
+  Schemas,
 } from '@/api/types'
+
+type ChecksVerdict = Schemas['ChecksVerdict']
 
 export const JO = '77'
 export const SAM = '88'
@@ -341,7 +348,82 @@ export function oldReview(changes: Partial<DealReviewOut> = {}): DealReviewOut {
   })
 }
 
+/**
+ * A review in PLAN-V40's form (T2-1): the verdict's sentence with its sources, 2 reasons, "Based
+ * on…" (code's words), a field a call disagrees with (Doesn't match), and questions for the
+ * owner's check-in (Ask {owner}). It has no Where it stands: the verdict takes its place.
+ */
+export function newReview(changes: Partial<DealReviewOut> = {}): DealReviewOut {
+  const body = readyReview().review
+  if (!body) throw new Error('The ready review has no body')
+  return readyReview({
+    review: {
+      ...body,
+      where_it_stands: [],
+      verdict: {
+        word: 'off_track',
+        text: 'The CFO wants to move by March, but nobody has called since 12 Nov.',
+        sources: ['C1', 'F3'],
+        from_checks: false,
+        thin: false,
+      },
+      reasons: [
+        { text: 'The board meets on Friday to sign off the budget.', sources: ['C1'] },
+        { text: 'No call or meeting is booked ahead.', sources: ['F3'] },
+      ],
+      based_on: 'Based on 1 call and HubSpot.',
+      doesnt_match: [
+        {
+          field: 'deal_overview',
+          label: 'Deal overview',
+          text: 'HubSpot says two floors in the CBD. On the 12 Nov call the CFO said one floor is enough.',
+          sources: ['C1'],
+        },
+      ],
+      ask_owner: [
+        { text: "What's stopping a call with the CFO this week?", sources: ['F3'] },
+        { text: 'Has the CFO said who else signs off the fit-out?', sources: ['C1'] },
+      ],
+    },
+    ...changes,
+  })
+}
+
+/** The verdict's words for a thin deal, as code writes them (PLAN-V40 choice 10). */
+export const THIN_WORDS = 'Not enough to judge: no calls, meetings or research in 90 days.'
+
+const VERDICT_WORDS: Record<DealRow['rating'], ChecksVerdict['word']> = {
+  green: 'on_track',
+  amber: 'needs_a_look',
+  red: 'off_track',
+}
+
+/**
+ * The verdict from the deal's checks alone (PLAN-V40 choice 13), as the server makes it: the
+ * rating's word, and the first 3 flags with words as reasons. A thin deal's has code's words.
+ */
+export function checksVerdictOf(
+  out: Pick<DealOut, 'deal' | 'checks'>,
+  thin = false,
+): ChecksVerdict {
+  return {
+    word: VERDICT_WORDS[out.deal.rating],
+    thin,
+    text: thin ? THIN_WORDS : null,
+    reasons: out.checks
+      .filter((check) => check.state === 'flag' && check.words)
+      .slice(0, 3)
+      .map((check) => ({ id: check.id, text: check.words ?? '' })),
+  }
+}
+
 export function dealOut(row: DealRow = RED, changes: Partial<DealOut> = {}): DealOut {
+  const out = dealOutOnly(row, changes)
+  // Worked out from the checks, as the server does, unless the test gives its own (or none).
+  return 'checks_verdict' in changes ? out : { ...out, checks_verdict: checksVerdictOf(out) }
+}
+
+function dealOutOnly(row: DealRow, changes: Partial<DealOut>): DealOut {
   return {
     deal: row,
     next_step: null,
