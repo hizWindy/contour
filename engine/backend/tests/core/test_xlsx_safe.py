@@ -78,6 +78,37 @@ def test_what_a_cell_cant_hold_is_left_out() -> None:
     assert [cell.value for cell in cells[1:]] == [None, None, None]
 
 
+# What XML can't hold (PLAN-V40 T6-7): with one of these the file was made, and nobody could open
+# it. Half a pair is written by its number here, as a file can't hold one either.
+NOT_XML = {
+    "half a pair, the first half": chr(0xD800),
+    "half a pair, the second half": chr(0xDFFF),
+    "U+FFFE": chr(0xFFFE),
+    "U+FFFF": chr(0xFFFF),
+}
+
+
+@pytest.mark.parametrize("name", NOT_XML)
+def test_a_character_xml_cant_hold_is_left_out_and_the_file_opens(name: str) -> None:
+    odd = NOT_XML[name]
+    assert clean(f"Lay{odd}out agreed.{odd}") == "Layout agreed."
+    cells, _ = saved((f"Lay{odd}out agreed.", f"={odd}1+1", odd))  # it opens again
+    assert [(cell.value, cell.data_type) for cell in cells[:2]] == [
+        ("Layout agreed.", "s"),
+        ("=1+1", "s"),  # and what is left is still kept as text
+    ]
+    assert (cells[1].quotePrefix, cells[2].value) == (True, None)
+
+
+def test_a_whole_pair_and_other_scripts_are_kept() -> None:
+    # An emoji (a whole pair in a file), another script, and the two characters beside the ones
+    # left out: U+FFFD and U+FFFC are fine in XML.
+    kept = ("Fit-out \U0001f3e2 agreed", "\u6771\u4eac office", "Caf\u00e9 \ufffd \ufffc")
+    assert [clean(text) for text in kept] == list(kept)
+    cells, _ = saved(kept)
+    assert [cell.value for cell in cells] == list(kept)
+
+
 @pytest.mark.parametrize("text", RISKY)
 def test_each_risky_start_alone(text: str) -> None:
     (cell,), xml = saved((text,))
