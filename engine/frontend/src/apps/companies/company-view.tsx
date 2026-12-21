@@ -81,7 +81,7 @@ import { useCompanyJobLines } from '@/apps/ops/use-job-lines'
 import { JOBS } from '@/apps/ops/names'
 import { CompanyActivity, ROW_FOCUS, ROW_LIST } from './activity'
 import { ROWS_SHOWN, shownRows } from './activity-rows'
-import { DealMark, LastTalk, LeaseEnd, NotInHubSpot, StageMark } from './marks'
+import { DealJump, DealMark, LastTalk, LeaseEnd, NotInHubSpot, StageMark } from './marks'
 import { MoreText } from './more-text'
 import { ShowAll } from './show-all'
 import {
@@ -164,12 +164,36 @@ function Quiet({ children, icon: Icon }: { children: ReactNode; icon?: LucideIco
 
 function Box({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-lg border bg-card p-3">
+    // `relative`: a link inside may take the whole box as its hit area (the Deal box's).
+    <div className="relative flex min-w-0 flex-col gap-1 rounded-lg border bg-card p-3">
       <span className="text-caption text-muted-foreground">{label}</span>
       {/* A long one-word value, like an owner's email for a name, breaks inside its box. */}
       <div className="min-w-0 text-ui [overflow-wrap:anywhere]">{children}</div>
     </div>
   )
+}
+
+/** The Deals part's name, for its list and for the Deal box's link. */
+const DEALS_ID = 'company-deals'
+
+/**
+ * Moves the page, and the focus, to the Deals part of the record the Deal box belongs to
+ * (PLAN-V40 T4-5). The dialog draws the boxes above the view, so the part is looked for in the
+ * whole dialog, or the whole page. The part stops clear of the top bar (`PART_ROOM`), at once:
+ * nothing slides, so reduced motion has nothing to turn off. Focus lands on the heading, so a
+ * screen reader says "Deals" and the next Tab goes into the first deal.
+ */
+function jumpToDeals(from: HTMLElement): void {
+  const root = from.closest('[role=dialog]') ?? document
+  const title = root.querySelector<HTMLElement>(`section[aria-labelledby=${DEALS_ID}] h3`)
+  if (!title) return
+  const part = title.closest('section')
+  if (part && typeof part.scrollIntoView === 'function') {
+    part.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'instant' })
+  }
+  // A place to stand, not a stop for Tab.
+  title.tabIndex = -1
+  title.focus({ preventScroll: true })
 }
 
 /** The four boxes at the top: what a caller checks first. */
@@ -183,7 +207,13 @@ export function QuickBoxes({ company, today }: { company: CompanyDetail; today: 
         <LastTalk date={company.last_talk} today={today} />
       </Box>
       <Box label="Deal">
-        <DealMark deal={company.deal} />
+        {/* With an open deal and its deals listed below, the mark is a link down to them. Until
+            the record arrives (the dialog shows the list's row first) it is the plain mark. */}
+        {company.deal === 'open' && company.deals.length > 0 ? (
+          <DealJump href={`#${DEALS_ID}`} onJump={jumpToDeals} />
+        ) : (
+          <DealMark deal={company.deal} />
+        )}
       </Box>
       <Box label="Owner">
         {company.owner ?? <span className="text-muted-foreground">No owner</span>}
@@ -582,8 +612,8 @@ export function CompanyView({
               />
             </Section>
             {company.deals.length > 0 ? (
-              <Section id="company-deals" title="Deals" icon={Link2}>
-                <ul aria-labelledby="company-deals" className={ROW_LIST}>
+              <Section id={DEALS_ID} title="Deals" icon={Link2}>
+                <ul aria-labelledby={DEALS_ID} className={ROW_LIST}>
                   {company.deals.map((deal, index) => (
                     <DealRow key={`${deal.name}-${String(index)}`} deal={deal} />
                   ))}

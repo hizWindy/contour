@@ -136,6 +136,8 @@ export const MEETING = 'Meeting'
  */
 export const OLDER_IN_HUBSPOT = 'Older calls and meetings are in HubSpot.'
 export const OPEN_COMPANY_IN_HUBSPOT = 'Open the company in HubSpot'
+/** After "Open deal" in the Deal box's link, for a screen reader: where the link goes. */
+export const TO_ITS_DEALS = 'Go to its deals'
 export const SHOW_ALL = 'Show all'
 export const SHOW_LESS = 'Show less'
 export const MORE = 'More'

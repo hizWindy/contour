@@ -259,6 +259,63 @@ describe("a company's record in two columns (PLAN-V40 T4-1)", () => {
     ).toBeTruthy()
   })
 
+  it('makes the Deal box of a company with an open deal a link down to its deals (PLAN-V40 T4-5)', async () => {
+    mockApi({})
+    const scrolls = watchScrolls()
+    const { user } = renderWithProviders(
+      <CompanyView company={company({ deal: 'open' })} today={TODAY} />,
+    )
+    // It looked like a button and did nothing. Now it is a link, and says where it goes.
+    const link = screen.getByRole('link', { name: 'Open deal. Go to its deals' })
+    expect(link).toHaveAttribute('href', '#company-deals')
+    // A finger gets the whole box, not the mark's 24px.
+    expect(link).toHaveClass('after:absolute', 'after:inset-0')
+    expect(link.closest('.relative')).toHaveTextContent(/^Deal/)
+
+    await user.click(link)
+    // The Deals part comes to the top of the page, clear of the top bar, at once.
+    const deals = screen.getByRole('region', { name: 'Deals' })
+    expect(scrolls).toEqual([
+      { element: deals, how: { block: 'start', inline: 'nearest', behavior: 'instant' } },
+    ])
+    expect(deals).toHaveClass('scroll-mt-20')
+    // Focus goes there too: on the heading, so the next Tab is the first deal's link.
+    expect(screen.getByRole('heading', { level: 3, name: 'Deals' })).toHaveFocus()
+    // No step in the browser's history: Back still leaves the page in one press.
+    expect(window.location.hash).toBe('')
+  })
+
+  it('opens the Deals part by keyboard too: Enter on the Deal box', async () => {
+    mockApi({})
+    const { user } = renderWithProviders(
+      <CompanyView company={company({ deal: 'open' })} today={TODAY} />,
+    )
+    screen.getByRole('link', { name: /^Open deal/ }).focus()
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('heading', { level: 3, name: 'Deals' })).toHaveFocus()
+  })
+
+  it('keeps the Deal box a plain mark with no deals to go to: none listed yet, a customer, or no deal', () => {
+    mockApi({})
+    // The dialog shows the list's row first: an open deal, and no deals listed until the record
+    // arrives.
+    const first = renderWithProviders(
+      <CompanyView company={company({ deal: 'open', deals: [] })} today={TODAY} />,
+    )
+    expect(screen.getByText('Open deal')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Open deal/ })).toBeNull()
+    first.unmount()
+    const second = renderWithProviders(
+      <CompanyView company={company({ deal: 'customer' })} today={TODAY} />,
+    )
+    expect(screen.getByText('Customer')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Customer|deal/i })).toBeNull()
+    second.unmount()
+    renderWithProviders(<CompanyView company={company({ deal: 'none' })} today={TODAY} />)
+    expect(screen.getByText('No deal')).toBeInTheDocument()
+    expect(document.querySelector('[data-slot=deal-jump]')).toBeNull()
+  })
+
   it('loads in the same two columns, so nothing jumps when the company arrives', () => {
     const { container } = renderWithProviders(<CompanyViewPending />)
     expect(container.querySelector('[class~="@container/company"]')).not.toBeNull()

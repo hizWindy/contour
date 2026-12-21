@@ -44,6 +44,10 @@
  *    a one-word owner and industry as long): at 390, 375 and 360px and at 1440px the name breaks
  *    inside the page, nothing scrolls sideways, and on a phone the bar is as wide as the screen
  *    with Log call and Prep a call in view.
+ * 13. **The Deal box** (PLAN-V40 T4-5), at 1440 by 900, 390 by 844 and 375 by 667, and in the dialog
+ *    at 1440 by 900: with an open deal, "Open deal" is a link; a press anywhere in its box brings
+ *    the Deals part into view, clear of the top bar and a phone's bar, with the focus on its
+ *    heading, and the next Tab is the first deal's link; the address keeps no "#".
  * 12. **A Jobs read that fails** (PLAN-V40 T4-5: the server answers a 500), at 1440 by 900 and 390
  *    by 844: the Jobs part says "The jobs couldn't be loaded." in one quiet line where Jobs would
  *    be, with "Try again" (44px under a finger) and no error box; once the server answers, "Try
@@ -1540,6 +1544,90 @@ async function checkJobsFailed(browser, size) {
   }
 }
 
+/**
+ * Check 13: the Deal box of a company with an open deal is a link down to its deals. A press
+ * anywhere in the box brings the Deals part into view, clear of the top bar and a phone's bar,
+ * and puts the focus on its heading. The address keeps no "#": Back is still one press.
+ */
+async function checkDealJump(browser, size, inDialog = false) {
+  const where = `${inDialog ? 'the dialog at ' : ''}${size.width.toString()} by ${size.height.toString()}, the Deal box`
+  const phone = size.width < 640
+  const { context, page } = await newPage(browser, size, FULL)
+  try {
+    await (inDialog ? openDialog(page) : openPage(page))
+    const link = page.getByRole('link', { name: 'Open deal. Go to its deals' })
+    const place = () =>
+      page.evaluate((inDialog) => {
+        const root = inDialog ? document.querySelector('[role=dialog]') : document
+        const part = root.querySelector('section[aria-labelledby=company-deals]')
+        const jump = root.querySelector('[data-slot=deal-jump]')
+        const bar = document.querySelector('[data-slot=prep-bar]')
+        // The box that scrolls: the dialog's body, or the page.
+        let scroller = part.parentElement
+        while (scroller && getComputedStyle(scroller).overflowY !== 'auto') {
+          scroller = scroller.parentElement
+        }
+        const frame = scroller?.getBoundingClientRect()
+        const box = jump.closest('.relative').getBoundingClientRect()
+        return {
+          top: part.getBoundingClientRect().top,
+          viewTop: inDialog ? frame.top : 56,
+          viewBottom: inDialog
+            ? frame.bottom
+            : bar
+              ? bar.getBoundingClientRect().top
+              : window.innerHeight,
+          scrolled: inDialog ? scroller.scrollTop : window.scrollY,
+          focusOn: document.activeElement?.tagName ?? '',
+          focusName: (document.activeElement?.textContent ?? '').trim(),
+          box: { left: box.left, top: box.top, width: box.width, height: box.height },
+          hash: window.location.hash,
+          steps: window.history.length,
+        }
+      }, inDialog)
+    const before = await place()
+    check(
+      (await link.count()) === 1 && (!phone || before.box.height >= TAP),
+      `${where}: "Open deal" is a link${phone ? `, and its box is ${before.box.height.toFixed(0)}px tall under a finger` : ''}`,
+    )
+    // A press in the box's corner, on the word "Deal": the whole box is the link.
+    const x = before.box.left + 10
+    const y = before.box.top + 10
+    await (phone ? page.touchscreen.tap(x, y) : page.mouse.click(x, y))
+    await page.waitForTimeout(200)
+    const after = await place()
+    await shot(
+      page,
+      `${inDialog ? 'dialog' : 'page'}-${size.width.toString()}x${size.height.toString()}-deal-jump`,
+      false,
+    )
+    check(
+      after.scrolled > before.scrolled &&
+        after.top >= after.viewTop - 1 &&
+        after.top < after.viewBottom - 40,
+      `${where}: a press in the box brings Deals into view (its top at ${after.top.toFixed(0)}px, the screen from ${after.viewTop.toFixed(0)}px to ${after.viewBottom.toFixed(0)}px)`,
+    )
+    check(
+      after.focusOn === 'H3' && after.focusName === 'Deals',
+      `${where}: the focus is on the Deals heading (${after.focusOn} "${after.focusName}")`,
+    )
+    check(
+      after.hash === '' && after.steps === before.steps,
+      `${where}: the address keeps no "#", and Back is still one press`,
+    )
+    // The next Tab goes into the first deal.
+    await page.keyboard.press('Tab')
+    const inDeals = await page.evaluate(
+      () =>
+        document.activeElement?.closest('section[aria-labelledby=company-deals]') !== null &&
+        document.activeElement?.tagName === 'A',
+    )
+    check(inDeals, `${where}: the next Tab is the first deal's link`)
+  } finally {
+    await context.close()
+  }
+}
+
 /** With SHOTS: the page in dark, on a laptop and a phone. Nothing is checked. */
 async function darkShots(browser) {
   if (!SHOTS) return
@@ -1573,6 +1661,8 @@ try {
     await checkNoFacts(browser, size)
   }
   for (const size of [FIRST_SCREEN, PHONES[0]]) await checkJobsFailed(browser, size)
+  for (const size of [FIRST_SCREEN, PHONES[0], PHONES[1]]) await checkDealJump(browser, size)
+  await checkDealJump(browser, FIRST_SCREEN, true)
   await darkShots(browser)
 } finally {
   await browser.close()
