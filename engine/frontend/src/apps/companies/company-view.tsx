@@ -20,6 +20,8 @@
  * (PLAN-V40 T4-5), open or folded: before, it sat mid-page and read like the end. People and
  * Activity are the page's two answers, so they always show, and say so when empty.
  *
+ * **A company with no facts at all** has one column the whole width, at every size (T4-5).
+ *
  * **Each fact once** (choice 23): the header above the view says the industry, the city and the
  * staff count, so About doesn't. LinkedIn's count shows only when it differs, and a lone office's
  * count only when it isn't one of those two. The last call note is Activity's first note.
@@ -498,8 +500,9 @@ const COLUMNS =
  *   left column: the foot of the work. The second row takes what is left over, so the line sits
  *   right under the work however tall the facts are.
  * - **One column**, the three follow each other, so the quiet line is the last thing on the page.
+ * - **No facts at all**, the work takes the whole width: no empty 40% beside it.
  */
-const RECORD = `${COLUMNS} company-wide:grid-rows-[auto_1fr]`
+const RECORD = `${COLUMNS} company-wide:grid-rows-[auto_1fr] has-[>[data-slot=company-facts]:empty]:grid-cols-1`
 const COLUMN = 'flex min-w-0 flex-col gap-5'
 /**
  * A part starts with a 1px line, but not the first one under the four boxes: the boxes' own edge

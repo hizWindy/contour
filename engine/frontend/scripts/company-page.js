@@ -43,10 +43,12 @@
  *    a one-word owner and industry as long): at 390, 375 and 360px and at 1440px the name breaks
  *    inside the page, nothing scrolls sideways, and on a phone the bar is as wide as the screen
  *    with Log call and Prep a call in view.
- * 9. **The quiet line** (PLAN-V40 T4-5). "Not on record yet" is at the foot of the left column
- *    when the columns are side by side, right under the work, and the last thing on the page in
- *    one column: after the open facts in the dialog, on a tablet and at 1024px, and after the
- *    folded facts on a phone.
+ * 9. **The quiet line and a company with no facts** (PLAN-V40 T4-5). "Not on record yet" is at the
+ *    foot of the left column when the columns are side by side, right under the work, and the
+ *    last thing on the page in one column: after the open facts in the dialog, on a tablet and at
+ *    1024px, and after the folded facts on a phone. A company with no facts at all (no About, no
+ *    office, no growth, no lead card) has one column the whole width at 1920, 1440, 1024 and
+ *    390px, not 60% with the rest left empty.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. With SHOTS, it
  * also saves each size in light, and 1440 by 900 and 390 by 844 in dark. Made-up names only, and
@@ -259,6 +261,18 @@ const LONG = {
   // One word each, with nowhere to break but inside it: 47 and 64 letters.
   owner: 'samplebusinessdevelopment@northwind.example.com',
   industry: 'Samplelogisticssupplychainandworkplacestrategyconsultingservices',
+}
+
+/** A company with no facts at all: no About, no office, no growth and no lead card (check 9). */
+const BARE = {
+  ...PLAIN,
+  description: null,
+  domain: null,
+  lifecycle_stage: null,
+  state: null,
+  // The same as the header's count, so About has nothing to add.
+  linkedin_staff: 50,
+  offices: [],
 }
 
 /** A company with every part, long lists and a long link: the hardest the page has to hold. */
@@ -1336,6 +1350,37 @@ async function checkLongName(browser, size) {
   }
 }
 
+/** Check 9: a company with no facts has one column, the whole width of the view. */
+async function checkNoFacts(browser, size) {
+  const where = `${size.width.toString()} by ${size.height.toString()}, a company with no facts`
+  const { context, page } = await newPage(browser, size, BARE)
+  try {
+    await openPage(page)
+    const found = await measure(page)
+    if (!found) {
+      check(false, `${where}: the company's view is on the page`)
+      return
+    }
+    await shot(page, `page-${size.width.toString()}x${size.height.toString()}-no-facts`)
+    check(
+      found.parts.every((part) => part.column === 'work') && found.facts.width === 0,
+      `${where}: no facts are drawn (${found.parts.map((part) => part.name).join(', ')})`,
+    )
+    check(
+      near(found.work.left, found.view.left) && near(found.work.right, found.view.right),
+      `${where}: the work takes the whole width (${found.work.width.toFixed(0)}px of ${found.view.width.toFixed(0)}px)`,
+    )
+    const { quiet, work } = found
+    check(
+      quiet !== null && near(quiet.top - work.bottom, PART_GAP) && near(quiet.right, work.right),
+      `${where}: "Not on record yet" is under the work, as wide as it is`,
+    )
+    checkFits(found, where)
+  } finally {
+    await context.close()
+  }
+}
+
 /** With SHOTS: the page in dark, on a laptop and a phone. Nothing is checked. */
 async function darkShots(browser) {
   if (!SHOTS) return
@@ -1364,6 +1409,9 @@ try {
   for (const size of [...PHONES, FIRST_SCREEN]) await checkLongName(browser, size)
   for (const size of [FIRST_SCREEN, BETWEEN[0], PHONES[0], PHONES[1]]) {
     await checkPlaceKept(browser, size)
+  }
+  for (const size of [LAPTOPS[2], FIRST_SCREEN, BETWEEN[0], PHONES[0]]) {
+    await checkNoFacts(browser, size)
   }
   await darkShots(browser)
 } finally {

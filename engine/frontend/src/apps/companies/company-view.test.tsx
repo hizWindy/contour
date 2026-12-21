@@ -655,6 +655,28 @@ describe("a company's Activity, the quiet line and each fact once (PLAN-V40 T4-2
     expect(document.querySelector('[data-slot=company-facts]')).toBeEmptyDOMElement()
   })
 
+  it('gives a company with no facts one column, the whole width (PLAN-V40 T4-5)', () => {
+    mockApi({})
+    renderWithProviders(
+      <CompanyView
+        company={company({
+          description: null,
+          domain: null,
+          lifecycle_stage: null,
+          state: null,
+          offices: [],
+        })}
+        today={TODAY}
+      />,
+    )
+    // Nothing in the facts: hidden, and the grid is one column, so the work isn't held to 60%.
+    expect(column('facts')).toBeEmptyDOMElement()
+    expect(column('facts')).toHaveClass('empty:hidden')
+    expect(column('work').parentElement).toHaveClass(
+      'has-[>[data-slot=company-facts]:empty]:grid-cols-1',
+    )
+  })
+
   it('leaves the staff count to the header: none in About, and none on a lone office', () => {
     mockApi({})
     renderWithProviders(<CompanyView company={northwind()} today={TODAY} />)
