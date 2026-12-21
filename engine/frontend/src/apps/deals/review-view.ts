@@ -87,7 +87,7 @@ export function useReviewView(deal: DealOut, delayMs?: number): ReviewView {
   }
 }
 
-/** Something to say in "Do this week"'s right half before Claude's review is ready. */
+/** Something to say in the verdict block before Claude's review is ready (PLAN-V40 choice 15). */
 export function hasPending(view: ReviewView): boolean {
   return (
     view.phase !== 'ready' &&

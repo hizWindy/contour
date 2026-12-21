@@ -77,7 +77,7 @@ async function answer(route) {
 async function open(page) {
   await page.goto(`${base}deals/${DEAL_ID}?owner=me`)
   await page.getByRole('heading', { level: 1, name: NAME }).waitFor({ timeout: 30_000 })
-  await page.getByRole('region', { name: 'Where it stands' }).waitFor()
+  await page.getByRole('region', { name: 'Verdict' }).waitFor()
   // Fades in.
   await page.waitForTimeout(500)
 }
@@ -117,8 +117,10 @@ function measure(page) {
       sideways: document.documentElement.scrollWidth > window.innerWidth,
       lineRows:
         line && lineHeight > 0 ? Math.round(line.getBoundingClientRect().height / lineHeight) : 0,
+      verdict: box('[data-slot=deal-verdict]'),
+      week: box('[data-slot=deal-week]'),
       action: box('[data-half=action]'),
-      stands: box('[data-half=stands]'),
+      since: box('[data-half=since]'),
       left: box('[data-slot=deal-left]'),
       side: box('aside[aria-label="About the deal"]'),
       bottom: box('[data-slot=deal-bottom]'),
@@ -159,8 +161,12 @@ try {
     }
     check(fit.lineRows === 1, `at ${at}: the header's facts fit ${fit.lineRows.toString()} line`)
     check(
-      fit.action && fit.stands && Math.abs(fit.action.top - fit.stands.top) < 2,
-      `at ${at}: "Do this week" and "Where it stands" side by side`,
+      fit.verdict && fit.week && fit.week.top >= fit.verdict.bottom - 1,
+      `at ${at}: the verdict above "Do this week"`,
+    )
+    check(
+      fit.action && fit.since && Math.abs(fit.action.top - fit.since.top) < 2,
+      `at ${at}: "Do this week" and "Since your last contact" side by side`,
     )
     check(
       fit.left && fit.side && Math.abs(fit.left.top - fit.side.top) < 2,
@@ -177,11 +183,15 @@ try {
   await open(phone)
   const tall = await measure(phone)
   check(
-    tall.action && tall.stands && tall.stands.top >= tall.action.bottom - 1,
-    'on a phone: "Where it stands" under "Do this week"\'s action',
+    tall.verdict && tall.week && tall.week.top >= tall.verdict.bottom - 1,
+    'on a phone: the verdict above "Do this week"',
   )
   check(
-    tall.stands && tall.left && tall.left.top >= tall.stands.bottom - 1,
+    tall.action && tall.since && tall.since.top >= tall.action.bottom - 1,
+    'on a phone: "Since your last contact" under "Do this week"\'s action',
+  )
+  check(
+    tall.week && tall.left && tall.left.top >= tall.week.bottom - 1,
     'on a phone: the left column after "Do this week"',
   )
   check(

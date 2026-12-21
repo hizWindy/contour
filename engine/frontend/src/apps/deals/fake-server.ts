@@ -180,6 +180,10 @@ export const CHECK_IDS = [
   'no_decision_maker',
   'incumbent_or_competitor',
   'few_contacts',
+  // PLAN-V40 T1-3: the engagement checks, which never count toward the rating.
+  'no_meeting',
+  'one_person',
+  'close_after_lease',
 ] as const
 
 const RATING_ORDER: Record<DealRow['rating'], number> = { red: 0, amber: 1, green: 2 }
@@ -296,11 +300,14 @@ function dealPageOf(server: DealServer, dealId: string, search: URLSearchParams)
   const index = rows.findIndex((item) => item.deal_id === dealId)
   const canStart = server.signIn !== 'viewer'
   const review = server.reviews[dealId] ?? null
+  // The checks' verdict is worked out from the page's own checks, as the server does, unless the
+  // test's page gives its own (PLAN-V40 T2-2).
   const page: DealOut = {
-    ...dealOut(row),
-    review_can_start: canStart,
-    review_note: canStart ? null : WORDS.viewerNote,
-    ...server.pages[dealId],
+    ...dealOut(row, {
+      review_can_start: canStart,
+      review_note: canStart ? null : WORDS.viewerNote,
+      ...server.pages[dealId],
+    }),
     review,
     fills: review?.status === 'ready' ? (server.logs[dealId] ?? null) : null,
     position: index === -1 ? null : index + 1,

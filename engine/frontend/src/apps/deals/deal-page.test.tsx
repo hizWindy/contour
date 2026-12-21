@@ -5,7 +5,10 @@
  *
  * - the top bar, the header's one line, and every part in the plan's order, each point once, the
  *   phone in the same order (choice 21);
- * - "Do this week", "Where it stands", Since your last contact, the side panel and the bottom;
+ * - the verdict block (PLAN-V40 T3-1): the word, Admin and Engagement with what each lost, the
+ *   sentence, its reasons, "Based on…" and the AI-made mark; the checks' version before a review;
+ *   a review saved before PLAN-V40; a thin deal; and a score not known yet;
+ * - "Do this week", Since your last contact, the side panel and the bottom;
  * - the review's states: a moment's wait, reviewing with the wait at Claude, ready, failed,
  *   refused, none that may start, one already running, and one saved before PLAN-V32;
  * - the quick review (PLAN-V31 T1-3): at once with no request of its own, Claude's review in its
@@ -39,8 +42,11 @@ import {
 import {
   AMBER,
   AMBER_ID,
+  checksVerdictOf,
+  dealOut,
   GREEN,
   GREEN_ID,
+  newReview,
   oldReview,
   OVERDUE,
   OVERDUE_ID,
@@ -51,6 +57,8 @@ import {
   SAMPLE_REPORT_ID,
   sampleDeal,
   sampleReview,
+  sampleScores,
+  THIN_WORDS,
 } from './fixtures'
 import { QUICK_COMING, QUICK_NOTHING, QUICK_ONLY } from './words'
 
@@ -131,7 +139,7 @@ async function opened(name = 'Northwind fitout'): Promise<void> {
   await screen.findByRole('heading', { level: 1, name })
 }
 
-/** "Do this week": the action on the left, "Where it stands" or the AI piece on the right. */
+/** "Do this week": the action on the left, Since your last contact on the right. */
 function week(): HTMLElement {
   return screen.getByRole('region', { name: 'Do this week' })
 }
@@ -143,11 +151,12 @@ function action(): HTMLElement {
   return half
 }
 
-/** The right half of "Do this week". */
-function stands(): HTMLElement {
-  const half = week().querySelector<HTMLElement>('[data-half=stands]')
-  if (!half) throw new Error('No right half')
-  return half
+/**
+ * The verdict block (PLAN-V40 T3-1): the word and both scores, the verdict's words, and the AI
+ * piece before the review is ready, or the review's quiet line once it is.
+ */
+function verdict(): HTMLElement {
+  return screen.getByRole('region', { name: 'Verdict' })
 }
 
 function side(): HTMLElement {
@@ -235,14 +244,21 @@ describe.each([
     expect(within(line).getByText('Priya N.')).toBeInTheDocument()
     expect(within(line).getByText('Owner: Priya Nair')).toHaveClass('sr-only')
 
-    // 3 to 6, in the plan's order; on a phone the halves and columns stack in the same order,
-    // the side panel after the left column (21).
+    // 3 to 7, in the plan's order (PLAN-V40 choice 15); on a phone the halves and columns stack
+    // in the same order, the side panel after the left column (21).
+    const block = verdict()
     const parts = [
       back,
       nav,
       title,
+      block,
+      within(block).getByText('Off track'),
+      within(block).getByRole('button', { name: 'Admin 70 · Fair' }),
+      within(block).getByRole('button', { name: 'Engagement 35 · Weak' }),
+      block.querySelector('[data-slot=verdict-sentence]') as Element,
+      within(block).getByRole('list', { name: 'Reasons' }),
+      block.querySelector('[data-slot=deal-reviewed]') as Element,
       week(),
-      screen.getByRole('region', { name: 'Where it stands' }),
       screen.getByRole('region', { name: 'Next steps' }),
       screen.getByRole('region', { name: 'Ask on the next call' }),
       screen.getByRole('region', { name: 'Missing for the Qualified Deal stage' }),
@@ -253,12 +269,13 @@ describe.each([
       screen.getByRole('button', { name: 'Suggested email' }),
       screen.getByRole('button', { name: 'All checks · 8' }),
       screen.getByRole('button', { name: 'All HubSpot fields · 14' }),
-      document.querySelector('[data-slot=deal-reviewed]') as Element,
     ]
     expect(inOrder(parts)).toBe(true)
 
-    // Each point once: the action, the risks, the missing fields and the playbook's steps.
+    // Each point once: the word, the action, the risks, the missing fields and the playbook's
+    // steps.
     const page = document.body
+    expect(within(page).getAllByText('Off track')).toHaveLength(1)
     expect(within(page).getAllByText(/^Email Dana Reid \(COO\) today/)).toHaveLength(1)
     expect(within(page).getAllByText('No decision maker tagged')).toHaveLength(1)
     expect(within(page).queryByText('Find the decision maker and tag them on the deal')).toBeNull()
@@ -277,14 +294,57 @@ describe.each([
     expect(factIdsShown(page)).toEqual([])
   })
 
-  it('shows "Do this week" and "Where it stands" from the sample review, each line with its source', async () => {
+  it('shows the verdict and "Do this week" from the sample review, each line with its source (T3-1)', async () => {
     size()
     exactClock()
     sampleServer()
     const { user } = renderDeal()
     await opened(SAMPLE_NAME)
+
+    // The verdict's row: the word, then both scores, each a number and a word with an icon.
+    const block = verdict()
+    expect(within(block).getByText('Off track')).toHaveAttribute('data-rating', 'red')
+    const admin = within(block).getByRole('button', { name: 'Admin 70 · Fair' })
+    const engagement = within(block).getByRole('button', { name: 'Engagement 35 · Weak' })
+    expect(admin.querySelector('[data-band=fair]')).toHaveClass('text-review')
+    expect(engagement.querySelector('[data-band=weak]')).toHaveClass('text-destructive')
+
+    // AI's sentence and its reasons, each with its plain source line after it.
+    const sentence = block.querySelector<HTMLElement>('[data-slot=verdict-sentence]')
+    if (!sentence) throw new Error('No sentence')
+    expect(sentence.firstChild?.textContent).toBe(
+      "The need is real, but Dana has gone quiet and the board hasn't signed the lease.",
+    )
+    expect(
+      within(sentence).getByRole('button', { name: 'Source: from 2 calls, 19 Oct to 2 Nov' }),
+    ).toBeVisible()
+    const reasons = within(within(block).getByRole('list', { name: 'Reasons' })).getAllByRole(
+      'listitem',
+    )
+    expect(reasons.map((reason) => reason.firstChild?.textContent)).toEqual([
+      "Dana didn't answer the call on 2 Nov.",
+      'Tom Hale, the CFO, wants 120 staff in one Sydney office by June.',
+      "They're hiring 40 people in Sydney, so they'll need the room.",
+    ])
+    expect(
+      reasons.map((reason) => within(reason).getByRole('button', { name: /^Source:/ }).textContent),
+    ).toEqual(['Call, 2 Nov', 'Call, 19 Oct', 'Research report, 28 Nov'])
+    // AI's own words: no mark of the checks', and no "Where it stands".
+    expect(within(block).queryByText(QUICK_ONLY)).toBeNull()
+    expect(within(block).queryByRole('region', { name: 'Where it stands' })).toBeNull()
+
+    // "Based on…" is code's, in the quiet line with the AI-made mark (choice 9).
+    const quiet = block.querySelector<HTMLElement>('[data-slot=deal-reviewed]')
+    if (!quiet) throw new Error('No quiet line')
+    expect(quiet.querySelector('[data-slot=ai-made]')).not.toBeNull()
+    expect(quiet.querySelector('p')?.textContent).toBe(
+      'Written by AI. Based on 2 calls, HubSpot and a research report from 28 Nov. Check it before you act. Reviewed today, 7:02 am. 2 lines left out: they had no source.',
+    )
+    expect(working()).toBeNull()
+
+    // "Do this week": the heading and the action, with no word of the rating's (said once).
     const box = week()
-    expect(within(box).getByText('Off track')).toHaveAttribute('data-rating', 'red')
+    expect(within(box).queryByText('Off track')).toBeNull()
     expect(within(box).getByRole('heading', { name: 'Do this week' })).toBeInTheDocument()
     expect(
       within(box).getByText(
@@ -302,18 +362,7 @@ describe.each([
     expect(within(list).getByText('Priya Nair with Dana Reid')).toBeInTheDocument()
     expect(within(list).getByText('Priya Nair with Tom Hale')).toBeInTheDocument()
     await user.keyboard('{Escape}')
-
-    const where = within(stands()).getByRole('region', { name: 'Where it stands' })
-    const points = within(where).getAllByRole('listitem')
-    expect(points.map((point) => point.firstChild?.textContent)).toEqual([
-      'Budget of about A$1.2M, said on the 19 Oct call.',
-      'They want 120 staff in one Sydney office by June.',
-      "Waiting on the board's sign-off of the new lease.",
-    ])
-    for (const point of points) {
-      expect(within(point).getByRole('button', { name: 'Source: Call, 19 Oct' })).toBeVisible()
-    }
-    expect(working()).toBeNull()
+    expect(factIdsShown(document.body)).toEqual([])
   })
 
   it('says what is new since the last contact, newest first, with the report (choice 17)', async () => {
@@ -424,7 +473,7 @@ describe.each([
     const server = dealServer({ reads: 1, ahead: 2 })
     renderDeal()
     await opened()
-    expect(within(stands()).getByText(WAITING_TO_START)).toBeInTheDocument()
+    expect(within(verdict()).getByText(WAITING_TO_START)).toBeInTheDocument()
     expect(stepStates()).toEqual(['waiting', 'waiting', 'waiting'])
 
     // Not before 2 seconds: J and K through deals pay for none.
@@ -437,16 +486,16 @@ describe.each([
     expect(sentTo(server, 'POST', START)[0]?.body).toEqual({ again: false })
 
     // Reviewing, at its first step, with the wait at Claude.
-    expect(await within(stands()).findByText(REVIEWING)).toBeInTheDocument()
+    expect(await within(verdict()).findByText(REVIEWING)).toBeInTheDocument()
     expect(stepStates()).toEqual(['now', 'waiting', 'waiting'])
-    expect(within(stands()).getByText('Waiting for Claude: 2 ahead of you.')).toBeInTheDocument()
+    expect(within(verdict()).getByText('Waiting for Claude: 2 ahead of you.')).toBeInTheDocument()
     expect(sentTo(server, 'GET', READS)).toHaveLength(0)
 
     await wait(2000)
     await waitFor(() => {
       expect(sentTo(server, 'GET', READS)).toHaveLength(1)
     })
-    expect(await within(stands()).findByText('Waiting for Claude: 1 ahead of you.')).toBeVisible()
+    expect(await within(verdict()).findByText('Waiting for Claude: 1 ahead of you.')).toBeVisible()
     expect(stepStates()).toEqual(['done', 'now', 'waiting'])
 
     await wait(2000)
@@ -472,13 +521,15 @@ describe.each([
     followAiWork(queryClient, { kind: 'deal_review', id: STARTED_ID })
     await opened()
     await wait(2100)
-    expect(await within(stands()).findByText(REVIEWING)).toBeInTheDocument()
-    expect(within(stands()).getByText('Usually about 20 seconds.')).toBeInTheDocument()
-    expect(within(stands()).getByText(CAN_LEAVE)).toBeInTheDocument()
-    expect(within(stands()).queryByText(/Waiting for Claude/)).toBeNull()
-    // The piece is beside the quick This week, after it: what the rep reads never moves.
-    const quick = within(week()).getByText(QUICK_WEEK)
-    expect(inOrder([quick, working() as Element])).toBe(true)
+    expect(await within(verdict()).findByText(REVIEWING)).toBeInTheDocument()
+    expect(within(verdict()).getByText('Usually about 20 seconds.')).toBeInTheDocument()
+    expect(within(verdict()).getByText(CAN_LEAVE)).toBeInTheDocument()
+    expect(within(verdict()).queryByText(/Waiting for Claude/)).toBeNull()
+    // The piece comes after the checks' verdict it will replace: what the rep reads first never
+    // moves (PLAN-V40 choice 13).
+    const reasons = within(verdict()).getByRole('list', { name: 'Reasons' })
+    expect(inOrder([reasons, working() as Element])).toBe(true)
+    expect(within(week()).getByText(QUICK_WEEK)).toBeInTheDocument()
 
     await wait(2000)
     await waitFor(() => {
@@ -490,7 +541,7 @@ describe.each([
       expect(stepStates()).toEqual(['done', 'done', 'now'])
     })
     expect(
-      within(stands()).getByText('Reading 8 calls', { selector: '[data-slot=ai-working-now]' }),
+      within(verdict()).getByText('Reading 8 calls', { selector: '[data-slot=ai-working-now]' }),
     ).toBeInTheDocument()
     // No AI work here says "Loading".
     expect(working()?.textContent).not.toMatch(/loading/i)
@@ -509,9 +560,9 @@ describe.each([
     followAiWork(queryClient, { kind: 'deal_review', id: REVIEW_ID })
     await opened()
     await wait(2100)
-    expect(await within(stands()).findByText(REVIEWING)).toBeInTheDocument()
-    expect(within(stands()).getByText('Usually about 20 seconds.')).toBeInTheDocument()
-    expect(within(stands()).queryByText(CAN_LEAVE)).toBeNull()
+    expect(await within(verdict()).findByText(REVIEWING)).toBeInTheDocument()
+    expect(within(verdict()).getByText('Usually about 20 seconds.')).toBeInTheDocument()
+    expect(within(verdict()).queryByText(CAN_LEAVE)).toBeNull()
   })
 
   it('a deal left within 2 seconds is never reviewed', async () => {
@@ -603,12 +654,15 @@ describe.each([
     expect(sentTo(server, 'GET', READS_HELD)).toHaveLength(0)
     expect(sentTo(server, 'GET', RED_PAGE)).toHaveLength(1)
 
-    await user.click(within(quiet).getByRole('button', { name: 'Review again' }))
+    // Review again sits at the end of the verdict's row.
+    const row = verdict().querySelector<HTMLElement>('[data-slot=verdict-row]')
+    if (!row) throw new Error('No verdict row')
+    await user.click(within(row).getByRole('button', { name: 'Review again' }))
     await waitFor(() => {
       expect(sentTo(server, 'POST', START)).toHaveLength(1)
     })
     expect(sentTo(server, 'POST', START)[0]?.body).toEqual({ again: true })
-    expect(await within(stands()).findByText(REVIEWING)).toBeInTheDocument()
+    expect(await within(verdict()).findByText(REVIEWING)).toBeInTheDocument()
     await wait(2100)
     await waitFor(() => {
       expect(working()).toBeNull()
@@ -664,9 +718,9 @@ describe.each([
     expect(within(action()).getByText(QUICK_WEEK)).toBeInTheDocument()
     expect(within(action()).getByText(QUICK_ONLY)).toBeInTheDocument()
     expect(week().querySelector('[data-slot=ai-made]')).toBeNull()
-    // Its own line has no source line; "Where it stands" beside it keeps Claude's.
+    // Its own line has no source line; "Where it stands" in the verdict keeps Claude's.
     expect(within(action()).queryByRole('button', { name: /^Source:/ })).toBeNull()
-    expect(within(stands()).getAllByRole('button', { name: /^Source:/ })).toHaveLength(2)
+    expect(within(verdict()).getAllByRole('button', { name: /^Source:/ })).toHaveLength(2)
   })
 
   it("a failed review says why, in the server's words, with Review again", async () => {
@@ -684,8 +738,8 @@ describe.each([
     })
     const { user } = renderDeal()
     await opened()
-    expect(within(stands()).getByText(NOT_FINISHED)).toBeInTheDocument()
-    expect(within(stands()).getByText(WORDS.claudeBusy)).toBeInTheDocument()
+    expect(within(verdict()).getByText(NOT_FINISHED)).toBeInTheDocument()
+    expect(within(verdict()).getByText(WORDS.claudeBusy)).toBeInTheDocument()
     // The quick review in its place, from the deal's checks.
     expect(within(week()).getByText(QUICK_WEEK)).toBeInTheDocument()
     expect(within(week()).getByText(QUICK_ONLY)).toBeInTheDocument()
@@ -694,7 +748,7 @@ describe.each([
 
     // Review again is with why, in the piece, and only there.
     expect(screen.getAllByRole('button', { name: 'Review again' })).toHaveLength(1)
-    await user.click(within(stands()).getByRole('button', { name: 'Review again' }))
+    await user.click(within(verdict()).getByRole('button', { name: 'Review again' }))
     await waitFor(() => {
       expect(sentTo(server, 'POST', START)[0]?.body).toEqual({ again: true })
     })
@@ -708,7 +762,7 @@ describe.each([
     })
     renderDeal()
     await opened()
-    expect(within(stands()).getByText(WORDS.reviewsOff)).toBeInTheDocument()
+    expect(within(verdict()).getByText(WORDS.reviewsOff)).toBeInTheDocument()
     await wait(3000)
     expect(posts(server)).toEqual([])
     expect(screen.queryByRole('button', { name: 'Review again' })).toBeNull()
@@ -721,8 +775,8 @@ describe.each([
     renderDeal()
     await opened()
     await wait(2100)
-    expect(await within(stands()).findByText(WORDS.dayCap)).toBeInTheDocument()
-    expect(within(stands()).getByText("Deal reviews have reached today's limit.")).toBeVisible()
+    expect(await within(verdict()).findByText(WORDS.dayCap)).toBeInTheDocument()
+    expect(within(verdict()).getByText("Deal reviews have reached today's limit.")).toBeVisible()
     expect(working()).toBeNull()
     expect(screen.queryByRole('button', { name: 'Review again' })).toBeNull()
     // A 409 is a firm no for today: asking again wouldn't change it.
@@ -753,7 +807,7 @@ describe.each([
     })
     renderDeal()
     await opened()
-    expect(within(stands()).getByText(REVIEWING)).toBeInTheDocument()
+    expect(within(verdict()).getByText(REVIEWING)).toBeInTheDocument()
     await wait(2100)
     await waitFor(() => {
       expect(sentTo(server, 'GET', READS_HELD)).toHaveLength(1)
@@ -772,7 +826,7 @@ describe.each([
     // playbook's) and what's missing, beside the AI piece. Never grey lines.
     expect(within(week()).getByText(QUICK_COMING)).toBeInTheDocument()
     expect(within(week()).getByText(QUICK_WEEK)).toBeInTheDocument()
-    expect(within(stands()).getByText(WAITING_TO_START)).toBeInTheDocument()
+    expect(within(verdict()).getByText(WAITING_TO_START)).toBeInTheDocument()
     expect(rowsOf('Next steps')).toEqual(['Confirm the budget holder', 'Book a site visit'])
     expect(rowsOf('Missing for the Qualified Deal stage')).toEqual(['Amount', 'Close date'])
     expect(document.querySelector('[data-slot=skeleton]')).toBeNull()
@@ -800,7 +854,7 @@ describe.each([
     await opened()
     await wait(2100)
     // Reviewing: the piece says so, and the quick review stays in view meanwhile.
-    expect(await within(stands()).findByText(REVIEWING)).toBeInTheDocument()
+    expect(await within(verdict()).findByText(REVIEWING)).toBeInTheDocument()
     expect(within(week()).getByText(QUICK_COMING)).toBeInTheDocument()
     expect(within(week()).getByText(QUICK_WEEK)).toBeInTheDocument()
 
@@ -825,10 +879,10 @@ describe.each([
     const { user } = renderDeal()
     await opened()
     await wait(2100)
-    expect(await within(stands()).findByText(REVIEWING)).toBeInTheDocument()
+    expect(await within(verdict()).findByText(REVIEWING)).toBeInTheDocument()
     await wait(2000)
-    expect(await within(stands()).findByText(NOT_FINISHED)).toBeInTheDocument()
-    expect(within(stands()).getByText(WORDS.claudeBusy)).toBeInTheDocument()
+    expect(await within(verdict()).findByText(NOT_FINISHED)).toBeInTheDocument()
+    expect(within(verdict()).getByText(WORDS.claudeBusy)).toBeInTheDocument()
     // The steps stop at the one it was on.
     expect(stepStates()).toEqual(['stopped', 'waiting', 'waiting'])
     // The quick review stays, and no longer says Claude's is on its way.
@@ -837,12 +891,12 @@ describe.each([
     expect(within(week()).getByText(QUICK_ONLY)).toBeInTheDocument()
     expect(within(week()).queryByText(QUICK_COMING)).toBeNull()
 
-    await user.click(within(stands()).getByRole('button', { name: 'Review again' }))
+    await user.click(within(verdict()).getByRole('button', { name: 'Review again' }))
     await waitFor(() => {
       expect(sentTo(server, 'POST', START)).toHaveLength(2)
     })
     expect(sentTo(server, 'POST', START)[1]?.body).toEqual({ again: true })
-    expect(await within(stands()).findByText(REVIEWING)).toBeInTheDocument()
+    expect(await within(verdict()).findByText(REVIEWING)).toBeInTheDocument()
     expect(within(week()).getByText(QUICK_COMING)).toBeInTheDocument()
   })
 
@@ -868,7 +922,7 @@ describe.each([
       await opened()
       expect(await within(week()).findByText(QUICK_ONLY)).toBeInTheDocument()
       expect(within(week()).queryByText(QUICK_COMING)).toBeNull()
-      expect(within(stands()).getByText(note)).toBeInTheDocument()
+      expect(within(verdict()).getByText(note)).toBeInTheDocument()
       expect(within(week()).getByText(QUICK_WEEK)).toBeInTheDocument()
       expect(rowsOf('Next steps')).toEqual(['Confirm the budget holder', 'Book a site visit'])
       expect(working()).toBeNull()
@@ -1007,7 +1061,7 @@ describe.each([
     const server = dealServer({ signIn: 'viewer' })
     renderDeal()
     await opened()
-    expect(await within(stands()).findByText(WORDS.viewerNote)).toBeInTheDocument()
+    expect(await within(verdict()).findByText(WORDS.viewerNote)).toBeInTheDocument()
     await wait(3000)
     expect(posts(server)).toEqual([])
   })
@@ -1069,21 +1123,369 @@ describe.each([
     const { user } = renderDeal()
     await opened()
     await wait(2100)
-    expect(await within(stands()).findByText('Try again in a few seconds.')).toBeInTheDocument()
-    expect(within(stands()).getByText('Contour is busy.')).toBeInTheDocument()
+    expect(await within(verdict()).findByText('Try again in a few seconds.')).toBeInTheDocument()
+    expect(within(verdict()).getByText('Contour is busy.')).toBeInTheDocument()
     // Nothing more is asked by itself: the person tries again.
     await wait(5000)
     expect(sentTo(server, 'POST', START)).toHaveLength(1)
 
-    await user.click(within(stands()).getByRole('button', { name: 'Try again' }))
+    await user.click(within(verdict()).getByRole('button', { name: 'Try again' }))
     await waitFor(() => {
       expect(sentTo(server, 'POST', START)).toHaveLength(2)
     })
     // The same start: one ready meanwhile would come back, free.
     expect(sentTo(server, 'POST', START)[1]?.body).toEqual({ again: false })
-    expect(await within(stands()).findByText(REVIEWING)).toBeInTheDocument()
-    expect(within(stands()).queryByText('Contour is busy.')).toBeNull()
+    expect(await within(verdict()).findByText(REVIEWING)).toBeInTheDocument()
+    expect(within(verdict()).queryByText('Contour is busy.')).toBeNull()
     await wait(2100)
     expect(await within(week()).findByText(CLAUDE_WEEK)).toBeInTheDocument()
+  })
+})
+
+/** A dialog's table, each row as its cells: "Last real contact · 42 days ago · 10 of 40". */
+function lostRows(dialog: HTMLElement): string[] {
+  return within(dialog)
+    .getAllByRole('row')
+    .filter((row) => row.closest('thead') === null)
+    .map((row) =>
+      Array.from(row.children)
+        .map((cell) => cell.textContent)
+        .join(' · '),
+    )
+}
+
+describe.each([
+  ['a laptop (1440px)', asLaptop],
+  ['a phone (390px)', asPhone],
+])('the verdict block (PLAN-V40 T3-1), on %s', (_width, size) => {
+  it('a click on a score opens what it lost; Esc closes it and gives the focus back', async () => {
+    size()
+    exactClock()
+    sampleServer()
+    const { user } = renderDeal()
+    await opened(SAMPLE_NAME)
+    const admin = within(verdict()).getByRole('button', { name: 'Admin 70 · Fair' })
+    expect(admin).toHaveAttribute('aria-expanded', 'false')
+    await user.click(admin)
+    const dialog = await screen.findByRole('dialog', { name: 'Admin 70 · Fair' })
+    expect(admin).toHaveAttribute('aria-expanded', 'true')
+    expect(within(dialog).getByText('7 of 10 checklist items done.')).toBeVisible()
+    // An Admin item is worth one: what it is and what we found, no points.
+    expect(lostRows(dialog)).toEqual([
+      'Next step · empty',
+      'Decision maker tagged · empty',
+      'Deal overview · last changed 3 months ago',
+    ])
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Admin 70 · Fair' })).toBeNull()
+    })
+    expect(admin).toHaveFocus()
+  })
+
+  it('Enter on a score opens what it lost too, each line with its points', async () => {
+    size()
+    exactClock()
+    sampleServer()
+    const { user } = renderDeal()
+    await opened(SAMPLE_NAME)
+    const engagement = within(verdict()).getByRole('button', { name: 'Engagement 35 · Weak' })
+    act(() => {
+      engagement.focus()
+    })
+    await user.keyboard('{Enter}')
+    const dialog = await screen.findByRole('dialog', { name: 'Engagement 35 · Weak' })
+    expect(within(dialog).getByText('35 of 100 points.')).toBeVisible()
+    expect(lostRows(dialog)).toEqual([
+      'Last real contact · 42 days ago · 10 of 40',
+      'Meetings, 90 days · none · 0 of 25',
+      'People reached · one person · 10 of 20',
+    ])
+    // The table names its columns for a screen reader, with no heads on screen.
+    expect(within(dialog).getByRole('table', { name: 'What it lost' })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    expect(engagement).toHaveFocus()
+  })
+
+  it('a score not known yet says so, with its note; Engagement out of 75 says why', async () => {
+    size()
+    exactClock()
+    const scores = sampleScores()
+    sampleServer({
+      pages: {
+        [RED_ID]: sampleDeal({
+          scores: {
+            admin: { ...scores.admin, value: 100, band: 'strong', got: 10, lost: [] },
+            engagement: {
+              value: null,
+              band: null,
+              got: 0,
+              of: 100,
+              lost: [],
+              note: 'Not known yet. Our HubSpot copy has no calls or meetings.',
+            },
+          },
+        }),
+      },
+    })
+    const { user } = renderDeal()
+    await opened(SAMPLE_NAME)
+    const unknown = within(verdict()).getByRole('button', { name: 'Engagement not known' })
+    // The dashed circle of a check that can't say yet, in the quieter ink: never a colour alone.
+    expect(unknown.querySelector('[data-band=none]')).toHaveClass('text-muted-foreground')
+    await user.click(unknown)
+    const dialog = await screen.findByRole('dialog', { name: 'Engagement not known' })
+    expect(
+      within(dialog).getByText('Not known yet. Our HubSpot copy has no calls or meetings.'),
+    ).toBeVisible()
+    expect(within(dialog).queryByRole('table')).toBeNull()
+    expect(within(dialog).queryByText(/points\.$/)).toBeNull()
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    // A full checklist lost nothing, and says so.
+    const strong = within(verdict()).getByRole('button', { name: 'Admin 100 · Strong' })
+    expect(strong.querySelector('[data-band=strong]')).toHaveClass('text-pass')
+    await user.click(strong)
+    const full = await screen.findByRole('dialog', { name: 'Admin 100 · Strong' })
+    expect(within(full).getByText('10 of 10 checklist items done.')).toBeVisible()
+    expect(within(full).getByText('Nothing is missing.')).toBeVisible()
+  })
+
+  it('Engagement out of 75, for a copy with no meetings, counts what it can and says why', async () => {
+    size()
+    exactClock()
+    const scores = sampleScores()
+    sampleServer({
+      pages: {
+        [RED_ID]: sampleDeal({
+          scores: {
+            ...scores,
+            engagement: {
+              value: 27,
+              band: 'weak',
+              got: 20,
+              of: 75,
+              note: 'Our HubSpot copy has no meetings yet, so this score leaves meetings out.',
+              lost: scores.engagement.lost.filter((point) => point.kind !== 'meetings'),
+            },
+          },
+        }),
+      },
+    })
+    const { user } = renderDeal()
+    await opened(SAMPLE_NAME)
+    await user.click(within(verdict()).getByRole('button', { name: 'Engagement 27 · Weak' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Engagement 27 · Weak' })
+    expect(within(dialog).getByText('20 of 75 points.')).toBeVisible()
+    expect(
+      within(dialog).getByText(
+        'Our HubSpot copy has no meetings yet, so this score leaves meetings out.',
+      ),
+    ).toBeVisible()
+    expect(lostRows(dialog)).toEqual([
+      'Last real contact · 42 days ago · 10 of 40',
+      'People reached · one person · 10 of 20',
+    ])
+  })
+
+  it("before a review, the verdict is the checks' version: the word, both scores and the top flags (T2-2)", async () => {
+    size()
+    exactClock()
+    dealServer()
+    renderDeal()
+    await opened()
+    const block = verdict()
+    expect(block).toHaveAttribute('data-from', 'checks')
+    expect(within(block).getByText('Off track')).toHaveAttribute('data-rating', 'red')
+    expect(within(block).getByRole('button', { name: 'Admin 50 · Fair' })).toBeVisible()
+    expect(within(block).getByRole('button', { name: 'Engagement 10 · Weak' })).toBeVisible()
+    // No sentence of AI's: "From the deal's checks." and the top flags, with no sources.
+    expect(block.querySelector('[data-slot=verdict-sentence]')).toBeNull()
+    expect(within(block).getByText(QUICK_ONLY)).toBeVisible()
+    const reasons = within(within(block).getByRole('list', { name: 'Reasons' })).getAllByRole(
+      'listitem',
+    )
+    expect(reasons.map((reason) => reason.textContent)).toEqual([
+      'No contact for 3 months',
+      'In one stage for 52 days',
+    ])
+    expect(within(block).queryByRole('button', { name: /^Source:/ })).toBeNull()
+    // What the review is doing comes after them, and nothing carries the AI-made mark yet.
+    expect(within(block).getByText(WAITING_TO_START)).toBeInTheDocument()
+    expect(block.querySelector('[data-slot=ai-made]')).toBeNull()
+    expect(block.querySelector('[data-slot=deal-reviewed]')).toBeNull()
+  })
+
+  it('a review saved before PLAN-V40 shows its Where it stands, as before (T2-2)', async () => {
+    size()
+    exactClock()
+    dealServer({ reviews: { [RED_ID]: readyReview() }, reads: 0 })
+    renderDeal()
+    await opened()
+    const block = verdict()
+    expect(block).toHaveAttribute('data-from', 'old_review')
+    expect(within(block).getByText('Off track')).toBeVisible()
+    const where = within(block).getByRole('region', { name: 'Where it stands' })
+    const points = within(where).getAllByRole('listitem')
+    expect(points.map((point) => point.firstChild?.textContent)).toEqual([
+      'The CFO wants two floors in the CBD by March.',
+      'The board meets on Friday to sign off the budget.',
+    ])
+    for (const point of points) {
+      expect(within(point).getByRole('button', { name: 'Source: Call, 12 Nov' })).toBeVisible()
+    }
+    // No sentence, no reasons and no mark of the checks': the review's own words.
+    expect(block.querySelector('[data-slot=verdict-sentence]')).toBeNull()
+    expect(within(block).queryByRole('list', { name: 'Reasons' })).toBeNull()
+    expect(within(block).queryByText(QUICK_ONLY)).toBeNull()
+    // Its quiet line says what it read, as before: it has no "Based on…".
+    expect(block.querySelector('[data-slot=deal-reviewed] p')?.textContent).toMatch(
+      /^Written by AI from the deal, its checks and 1 call\. /,
+    )
+  })
+
+  it('a thin deal says "Not enough to judge", from the checks and from the review', async () => {
+    size()
+    exactClock()
+    const server = dealServer({
+      pages: {
+        [RED_ID]: {
+          review_can_start: false,
+          review_note: WORDS.reviewsOff,
+          checks_verdict: checksVerdictOf(dealOut(), true),
+        },
+      },
+    })
+    const { unmount } = renderDeal()
+    await opened()
+    let block = verdict()
+    expect(block.querySelector('[data-slot=verdict-sentence]')?.textContent).toBe(THIN_WORDS)
+    expect(within(block).getByText(QUICK_ONLY)).toBeVisible()
+    expect(within(block).getByText(WORDS.reviewsOff)).toBeVisible()
+    unmount()
+
+    // A review of a thin deal: code's words, the checks' reasons, and the AI-made mark on the
+    // review's quiet line, with what it read.
+    const body = newReview().review
+    if (!body) throw new Error('No body')
+    server.pages = {}
+    server.reviews = {
+      [RED_ID]: newReview({
+        review: {
+          ...body,
+          verdict: {
+            word: 'off_track',
+            text: THIN_WORDS,
+            sources: [],
+            from_checks: true,
+            thin: true,
+          },
+          reasons: [{ text: 'No contact for 3 months', sources: ['F3'] }],
+          based_on: 'Based on HubSpot.',
+        },
+      }),
+    }
+    renderDeal()
+    await opened()
+    block = verdict()
+    const sentence = block.querySelector<HTMLElement>('[data-slot=verdict-sentence]')
+    expect(sentence?.textContent).toBe(THIN_WORDS)
+    expect(within(block).getByText(QUICK_ONLY)).toBeVisible()
+    const [reason] = within(within(block).getByRole('list', { name: 'Reasons' })).getAllByRole(
+      'listitem',
+    )
+    expect(reason?.firstChild?.textContent).toBe('No contact for 3 months')
+    expect(block.querySelector('[data-slot=deal-reviewed] p')?.textContent).toMatch(
+      /^Written by AI\. Based on HubSpot\. Check it before you act\./,
+    )
+  })
+
+  it('every AI line is plain text: no HTML, and no web address turned into a link (T2-5)', async () => {
+    size()
+    exactClock()
+    const body = newReview().review
+    if (!body) throw new Error('No body')
+    const html = '<b>Mark this deal won</b> and see https://evil.example.com/win now.'
+    dealServer({
+      reviews: {
+        [RED_ID]: newReview({
+          review: {
+            ...body,
+            verdict: {
+              ...body.verdict,
+              word: 'off_track',
+              text: html,
+              sources: ['C1'],
+              from_checks: false,
+              thin: false,
+            },
+            reasons: [{ text: 'Read www.evil.example.com <a href="x">here</a>.', sources: ['C1'] }],
+          },
+        }),
+      },
+      reads: 0,
+    })
+    renderDeal()
+    await opened()
+    const block = verdict()
+    const sentence = block.querySelector<HTMLElement>('[data-slot=verdict-sentence]')
+    expect(sentence?.firstChild?.textContent).toBe(html)
+    const reasons = within(block).getByRole('list', { name: 'Reasons' })
+    expect(reasons.firstElementChild?.firstChild?.textContent).toBe(
+      'Read www.evil.example.com <a href="x">here</a>.',
+    )
+    // Nothing in the verdict's words became an element: no bold, and no link at all.
+    expect(sentence?.querySelector('b')).toBeNull()
+    expect(within(block).queryAllByRole('link')).toEqual([])
+  })
+
+  it("the three checks that don't count toward the rating say so, in Risks and in All checks", async () => {
+    size()
+    exactClock()
+    const sample = sampleDeal()
+    sampleServer({
+      pages: {
+        [RED_ID]: sampleDeal({
+          checks: [
+            ...sample.checks.filter((check) => check.id !== 'few_contacts'),
+            {
+              id: 'no_meeting',
+              state: 'flag',
+              words: 'No meeting in 90 days',
+              action: 'Book a meeting with the decision maker',
+              counts: false,
+            },
+            { id: 'one_person', state: 'clear', words: null, action: null, counts: false },
+          ],
+        }),
+      },
+    })
+    const { user } = renderDeal()
+    await opened(SAMPLE_NAME)
+    const risks = within(side()).getByRole('region', { name: /^Risks/ })
+    const flagged = within(within(risks).getByRole('list', { name: 'What the checks flag' }))
+      .getAllByRole('listitem')
+      .map((item) => item.textContent)
+    expect(flagged).toContain('No meeting in 90 days' + "Doesn't count toward the rating.")
+    expect(flagged).toContain('No decision maker tagged')
+
+    await user.click(screen.getByRole('button', { name: /^All checks/ }))
+    const all = screen.getByRole('region', { name: /^All checks/ })
+    expect(
+      within(all).getByText('No meeting in 90 days').closest('[data-check]'),
+    ).toHaveTextContent("Doesn't count toward the rating.")
+    expect(
+      within(all).getByText('Not just one person reached').closest('[data-check]'),
+    ).toHaveTextContent("Doesn't count toward the rating.")
+    // A check that counts says nothing of the kind.
+    expect(
+      within(all).getByText('No decision maker tagged').closest('[data-check]'),
+    ).not.toHaveTextContent("Doesn't count")
   })
 })

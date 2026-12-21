@@ -4,7 +4,9 @@
  *
  * - **Risks · 2:** only the flagged checks, each in its words with a Terracotta mark. The clear
  *   ones fold into one line, "6 other checks clear", with a tick; a check that can't say yet, like
- *   "Needs HubSpot contacts", stays as a quiet line. Their actions are the steps on the left.
+ *   "Needs HubSpot contacts", stays as a quiet line. Their actions are the steps on the left. A
+ *   check that never counts toward the rating (PLAN-V40 T1-3: no meeting, one person reached, a
+ *   close date after the lease ends) says so under its words.
  * - **People:** each contact on the deal, with their last call and how it went: "Dana Reid, COO ·
  *   last tried 2 Nov, no answer". Today's words stay for a deal with no contacts, or contacts not
  *   copied from HubSpot yet.
@@ -25,6 +27,7 @@ import {
   clearWords,
   IN_HUBSPOT,
   NEW_TAB,
+  NOT_IN_RATING,
   OPEN_IN_HUBSPOT,
   PEOPLE,
   personCallWords,
@@ -60,7 +63,12 @@ export function Risks({ checks }: { checks: readonly DealCheck[] }) {
                 aria-hidden="true"
                 className="mt-0.5 size-4 shrink-0 text-destructive"
               />
-              <span className="min-w-0">{check.words}</span>
+              <span className="flex min-w-0 flex-col">
+                <span>{check.words}</span>
+                {check.counts === false ? (
+                  <span className="text-caption text-muted-foreground">{NOT_IN_RATING}</span>
+                ) : null}
+              </span>
             </li>
           ))}
         </ul>
