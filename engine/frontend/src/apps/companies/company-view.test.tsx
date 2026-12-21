@@ -316,6 +316,53 @@ describe("a company's record in two columns (PLAN-V40 T4-1)", () => {
     expect(document.querySelector('[data-slot=deal-jump]')).toBeNull()
   })
 
+  /** An open deal our deal page opens (the server gives its id), and a lost one it doesn't. */
+  function twoDeals(): CompanyDetail['deals'] {
+    const [open] = company().deals
+    if (!open) throw new Error('The sample company has a deal')
+    return [
+      { ...open, deal_id: '501', hubspot_url: 'https://app.hubspot.example/deal/501' },
+      { ...open, name: 'Sydney refresh', state: 'lost', stage: 'Closed lost', deal_id: null },
+    ]
+  }
+
+  it("links an open deal's name to our own deal page for a person with the Deals tick (PLAN-V40 T4-5)", async () => {
+    mockApi({})
+    const { user } = renderWithProviders(
+      <CompanyView company={company({ deal: 'open', deals: twoDeals() })} today={TODAY} />,
+      signedIn(['companies.companies', 'companies.deals']),
+    )
+    const deals = within(screen.getByRole('region', { name: 'Deals' }))
+    const page = deals.getByRole('link', { name: 'Melbourne fit-out' })
+    expect(page).toHaveAttribute('href', '/deals/501')
+    // Underlined in the hairline colour, like a job's line, and 44px tall under a finger.
+    expect(page).toHaveClass('underline', 'decoration-input', 'touch:min-h-11')
+    // The server gives no id for a deal the page doesn't open: a lost one stays plain words.
+    expect(deals.getByText('Sydney refresh')).toBeInTheDocument()
+    expect(deals.queryByRole('link', { name: 'Sydney refresh' })).toBeNull()
+    // HubSpot's own link stays, for a person with a HubSpot user.
+    expect(deals.getByRole('link', { name: /^Open the deal in HubSpot/ })).toBeInTheDocument()
+    // From the Deal box, the next Tab is the first deal's own page.
+    await user.click(screen.getByRole('link', { name: 'Open deal. Go to its deals' }))
+    await user.tab()
+    expect(page).toHaveFocus()
+  })
+
+  it("keeps a deal's name plain without the Deals tick, and its HubSpot link for a HubSpot user only", () => {
+    mockApi({})
+    const view = <CompanyView company={company({ deal: 'open', deals: twoDeals() })} today={TODAY} />
+    const linked = renderWithProviders(view, signedIn(['companies.companies']))
+    const deals = () => within(screen.getByRole('region', { name: 'Deals' }))
+    expect(deals().getByText('Melbourne fit-out')).toBeInTheDocument()
+    expect(deals().queryByRole('link', { name: 'Melbourne fit-out' })).toBeNull()
+    expect(deals().getByRole('link', { name: /^Open the deal in HubSpot/ })).toBeInTheDocument()
+    linked.unmount()
+    // A designer with no HubSpot user and no Deals tick: the deal is there, with no link at all.
+    renderWithProviders(view, signedIn(['companies.companies'], 'none'))
+    expect(deals().getByText('Melbourne fit-out')).toBeInTheDocument()
+    expect(deals().queryAllByRole('link')).toEqual([])
+  })
+
   it('loads in the same two columns, so nothing jumps when the company arrives', () => {
     const { container } = renderWithProviders(<CompanyViewPending />)
     expect(container.querySelector('[class~="@container/company"]')).not.toBeNull()

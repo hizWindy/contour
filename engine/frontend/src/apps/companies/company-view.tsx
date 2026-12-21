@@ -4,7 +4,8 @@
  * and the owner), then two columns once the view's own box has room.
  *
  * - **Left, about 60%, the work:** People (the first 5, then "Show all"), Activity (its meetings
- *   and calls in one list, `activity.tsx`), Deals, Jobs (PLAN-V35 T4-4: its jobs in Ops, only for
+ *   and calls in one list, `activity.tsx`), Deals (each open one's name opens our own deal page,
+ *   for someone with the Deals tick, PLAN-V40 T4-5), Jobs (PLAN-V35 T4-4: its jobs in Ops, only for
  *   someone with the Ops tick and only while it has any, or to say its jobs couldn't be read, with
  *   "Try again", PLAN-V40 T4-5) and News and research.
  * - **Right, about 40%, the facts:** About (3 lines, then "More", and the facts the header doesn't
@@ -63,8 +64,10 @@ import type {
   CompanyOffice,
   CompanyPerson,
 } from '@/api/types'
+import { useCan } from '@/auth/can'
 import { useOpensHubSpot } from '@/auth/hubspot-user'
 import { GROWTH_TITLE, GrowthPart, growthOfPart, type GrowthView } from '@/components/growth'
+import { dealPageHref } from '@/components/next-step/steps'
 import { ResultBadge } from '@/components/result-badge'
 import { SourceLink } from '@/components/source-link'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -339,6 +342,10 @@ function OfficeRow({
 function DealRow({ deal }: { deal: CompanyDeal }) {
   // No HubSpot user, no HubSpot login: no link to open (PLAN-V23 T3-4).
   const opens = useOpensHubSpot()
+  // Our own deal page, for a person with the Deals tick (PLAN-V40 T4-5). The server gives the
+  // deal's id only when that page opens it, so a closed deal has no link to a page saying so.
+  const canOpenDeals = useCan('companies.deals')
+  const page = canOpenDeals && deal.deal_id ? dealPageHref(deal.deal_id) : null
   const facts = [
     deal.amount_aud === null
       ? null
@@ -350,7 +357,19 @@ function DealRow({ deal }: { deal: CompanyDeal }) {
   return (
     <li className="flex flex-col gap-1 px-3 py-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{deal.name}</span>
+        {page ? (
+          // Underlined in the hairline colour, like a job's line under it, so it reads as a link
+          // without hovering; 44px tall under a finger (DESIGN.md "Touch").
+          <Link
+            to={page}
+            data-slot="deal-page-link"
+            className="min-w-0 rounded-sm font-semibold text-foreground underline decoration-input underline-offset-4 [overflow-wrap:anywhere] hover:decoration-current touch:inline-flex touch:min-h-11 touch:items-center"
+          >
+            {deal.name}
+          </Link>
+        ) : (
+          <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{deal.name}</span>
+        )}
         <StageMark state={deal.state} />
       </div>
       {facts.length > 0 ? (

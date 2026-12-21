@@ -34,42 +34,43 @@
  *    facts open; and on a phone, where it fills the screen, the facts folded.
  * 6. **Every size, both companies:** nothing scrolls sideways, nothing runs past the edge and
  *    nothing is cut off, the long link too; Activity shows 5 rows, then "Show all".
+ * 7. **A long one-word name** (PLAN-V40 T4-5: a company named like a web address, 35 letters, with
+ *    a one-word owner and industry as long): at 390, 375 and 360px and at 1440px the name breaks
+ *    inside the page, nothing scrolls sideways, and on a phone the bar is as wide as the screen
+ *    with Log call and Prep a call in view.
  * 8. **The reader keeps their place** (PLAN-V40 T4-5), at 1440 by 900, 1024 by 768, 390 by 844
  *    and 375 by 667, by keyboard on People and Activity: after "Show all" the new rows are under
  *    the fifth, where the button was, focus is on the first new row, it is in view and the next
  *    Tab stays in the new rows; after "Show less" the part's heading and the button are in view,
  *    clear of the top bar and a phone's bar, with focus on the button. The same after a click on
  *    Activity's "Show less", and after "More" and "Less" on a call note.
- * 7. **A long one-word name** (PLAN-V40 T4-5: a company named like a web address, 35 letters, with
- *    a one-word owner and industry as long): at 390, 375 and 360px and at 1440px the name breaks
- *    inside the page, nothing scrolls sideways, and on a phone the bar is as wide as the screen
- *    with Log call and Prep a call in view.
- * 14. **Activity's honest end** (PLAN-V40 T4-5: a company with more calls in HubSpot than the 20
- *    its record carries), at 1440 by 900 and 390 by 844: "Show all" counts and shows only the
- *    rows no older than the oldest call it has, so no row is out of order; under the whole list,
- *    above "Show less", one quiet line says "Older calls and meetings are in HubSpot.", with the
- *    company's HubSpot link; and a meeting too old for Meetings to list has no "Open Meetings".
- * 13. **The Deal box** (PLAN-V40 T4-5), at 1440 by 900, 390 by 844 and 375 by 667, and in the dialog
- *    at 1440 by 900: with an open deal, "Open deal" is a link; a press anywhere in its box brings
- *    the Deals part into view, clear of the top bar and a phone's bar, with the focus on its
- *    heading, and the next Tab is the first deal's link; the address keeps no "#".
- * 12. **A Jobs read that fails** (PLAN-V40 T4-5: the server answers a 500), at 1440 by 900 and 390
- *    by 844: the Jobs part says "The jobs couldn't be loaded." in one quiet line where Jobs would
- *    be, with "Try again" (44px under a finger) and no error box; once the server answers, "Try
- *    again" brings the jobs.
- * 11. **A long website** (PLAN-V40 T4-5: 80 letters, on the long-name company): it runs onto more
- *    lines, and its open-in-new-tab icon stays on the line of its last letters, right after them,
- *    never on a line of its own.
- * 10. **In the facts column the box decides, not the screen** (PLAN-V40 T4-5), at the three
- *    laptops: under 384px of box (1280 by 800) an office's lease end is under its address and
- *    Growth's numbers are two across; from 384px, beside it and three across. No line of an
- *    office is broken in two.
  * 9. **The quiet line and a company with no facts** (PLAN-V40 T4-5). "Not on record yet" is at the
  *    foot of the left column when the columns are side by side, right under the work, and the
  *    last thing on the page in one column: after the open facts in the dialog, on a tablet and at
  *    1024px, and after the folded facts on a phone. A company with no facts at all (no About, no
  *    office, no growth, no lead card) has one column the whole width at 1920, 1440, 1024 and
  *    390px, not 60% with the rest left empty.
+ * 10. **In the facts column the box decides, not the screen** (PLAN-V40 T4-5), at the three
+ *    laptops: under 384px of box (1280 by 800) an office's lease end is under its address and
+ *    Growth's numbers are two across; from 384px, beside it and three across. No line of an
+ *    office is broken in two.
+ * 11. **A long website** (PLAN-V40 T4-5: 80 letters, on the long-name company): it runs onto more
+ *    lines, and its open-in-new-tab icon stays on the line of its last letters, right after them,
+ *    never on a line of its own.
+ * 12. **A Jobs read that fails** (PLAN-V40 T4-5: the server answers a 500), at 1440 by 900 and 390
+ *    by 844: the Jobs part says "The jobs couldn't be loaded." in one quiet line where Jobs would
+ *    be, with "Try again" (44px under a finger) and no error box; once the server answers, "Try
+ *    again" brings the jobs.
+ * 13. **The Deal box** (PLAN-V40 T4-5), at 1440 by 900, 390 by 844 and 375 by 667, and in the dialog
+ *    at 1440 by 900: with an open deal, "Open deal" is a link; a press anywhere in its box brings
+ *    the Deals part into view, clear of the top bar and a phone's bar, with the focus on its
+ *    heading, and the next Tab is the first deal's name, a link to our own deal page; the address
+ *    keeps no "#".
+ * 14. **Activity's honest end** (PLAN-V40 T4-5: a company with more calls in HubSpot than the 20
+ *    its record carries), at 1440 by 900 and 390 by 844: "Show all" counts and shows only the
+ *    rows no older than the oldest call it has, so no row is out of order; under the whole list,
+ *    above "Show less", one quiet line says "Older calls and meetings are in HubSpot.", with the
+ *    company's HubSpot link; and a meeting too old for Meetings to list has no "Open Meetings".
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. With SHOTS, it
  * also saves each size in light, and 1440 by 900 and 390 by 844 in dark. Made-up names only, and
@@ -328,6 +329,8 @@ const FULL = {
       owner: 'Jo Sample',
       next_step: 'Site visit with the design team',
       hubspot_url: 'https://app.hubspot.example/contacts/1/deal/501',
+      // Our own deal page opens it: its name links there (PLAN-V40 T4-5).
+      deal_id: '501',
     },
     {
       name: 'Northwind Sydney refresh',
@@ -339,6 +342,7 @@ const FULL = {
       owner: 'Jo Sample',
       next_step: null,
       hubspot_url: null,
+      deal_id: null,
     },
   ],
   notes: [
@@ -1646,14 +1650,20 @@ async function checkDealJump(browser, size, inDialog = false) {
       after.hash === '' && after.steps === before.steps,
       `${where}: the address keeps no "#", and Back is still one press`,
     )
-    // The next Tab goes into the first deal.
+    // The next Tab goes into the first deal: its name, a link to our own deal page.
     await page.keyboard.press('Tab')
-    const inDeals = await page.evaluate(
-      () =>
-        document.activeElement?.closest('section[aria-labelledby=company-deals]') !== null &&
-        document.activeElement?.tagName === 'A',
+    const next = await page.evaluate(() => {
+      const now = document.activeElement
+      return {
+        inDeals: now?.closest('section[aria-labelledby=company-deals]') !== null,
+        tag: now?.tagName ?? '',
+        href: now?.getAttribute('href') ?? '',
+      }
+    })
+    check(
+      next.inDeals && next.tag === 'A' && next.href === '/deals/501',
+      `${where}: the next Tab is the first deal's link, to its own page (${next.tag} ${next.href})`,
     )
-    check(inDeals, `${where}: the next Tab is the first deal's link`)
   } finally {
     await context.close()
   }
