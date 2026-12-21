@@ -27,8 +27,9 @@
  *    768px, under a finger, every control 44px or more.
  * 4. **A phone (390 by 844, 375 by 667 and 360 by 740):** the boxes 2 by 2, then People, Activity
  *    and Deals, then the facts folded closed; a tap opens one; the bar with Log call and Prep a
- *    call is fixed at the bottom, at the page's top and at its end, where it covers nothing; and
- *    every control is 44px or more each way, with the facts open.
+ *    call is fixed at the bottom, at the page's top and at its end, where it covers nothing;
+ *    every control is 44px or more each way, with the facts open; and a person's phone number is
+ *    on one line, never broken in the middle (PLAN-V40 T4-5).
  * 5. **The 768px dialog** on the Companies page (at 1440 by 900 and 768 by 1024): one column, the
  *    facts open; and on a phone, where it fills the screen, the facts folded.
  * 6. **Every size, both companies:** nothing scrolls sideways, nothing runs past the edge and
@@ -1006,6 +1007,18 @@ async function checkPhone(browser, size, company) {
       `${where}: the work is open`,
     )
     checkQuiet(found, where, 1)
+    // A phone number is one piece: on the next line when it doesn't fit, never broken in two.
+    const numbers = await page.evaluate(() =>
+      [...document.querySelectorAll('[data-slot=person-phone]')].map((number) => ({
+        text: number.textContent ?? '',
+        lines: number.getClientRects().length,
+      })),
+    )
+    const broken = numbers.filter((number) => number.lines !== 1)
+    check(
+      numbers.length > 0 && broken.length === 0,
+      `${where}: each of ${numbers.length.toString()} phone numbers is on one line${broken.length > 0 ? ` (${broken.map((number) => number.text).join('; ')})` : ''}`,
+    )
 
     // The bar: fixed at the bottom of the screen, the whole width, with both buttons.
     const barAt = (bar, screen) =>

@@ -349,7 +349,14 @@ function PersonRow({
       <div className="flex min-w-0 flex-col [overflow-wrap:anywhere]">
         <span className="font-semibold">{person.name}</span>
         <span className="text-caption text-muted-foreground">
-          {[person.title, person.phone].filter(Boolean).join(' · ') || 'No title on record'}
+          {person.title ?? (person.phone ? null : 'No title on record')}
+          {person.title && person.phone ? ' · ' : null}
+          {/* A number stays whole: it goes to the next line, never breaks in the middle. */}
+          {person.phone ? (
+            <span data-slot="person-phone" className="whitespace-nowrap">
+              {person.phone}
+            </span>
+          ) : null}
         </span>
       </div>
       {onPrep ? (

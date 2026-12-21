@@ -668,6 +668,42 @@ describe("a company's Activity, the quiet line and each fact once (PLAN-V40 T4-2
     expect(activity).not.toHaveTextContent('HubSpot')
   })
 
+  it("keeps a person's phone number whole: it never breaks in the middle (PLAN-V40 T4-5)", () => {
+    mockApi({})
+    renderWithProviders(
+      <CompanyView
+        company={company({
+          people: [
+            {
+              id: '201',
+              name: 'Dana Sample',
+              title: 'Chief Operating Officer',
+              phone: '+61 3 9000 0001',
+              last_activity: null,
+            },
+            {
+              id: '202',
+              name: 'Ravi Sample',
+              title: null,
+              phone: '+61 3 9000 0002',
+              last_activity: null,
+            },
+            { id: '203', name: 'Mia Sample', title: null, phone: null, last_activity: null },
+          ],
+        })}
+        today={TODAY}
+      />,
+    )
+    const rows = within(screen.getByRole('region', { name: 'People' })).getAllByRole('listitem')
+    // The number is one piece that can't break. The words before it still can.
+    const number = within(rows[0]).getByText('+61 3 9000 0001')
+    expect(number).toHaveClass('whitespace-nowrap')
+    expect(rows[0]).toHaveTextContent('Dana SampleChief Operating Officer · +61 3 9000 0001')
+    // A number with no title has no dot before it, and no "No title on record".
+    expect(rows[1]).toHaveTextContent(/^Ravi Sample\+61 3 9000 0002/)
+    expect(rows[2]).toHaveTextContent('Mia SampleNo title on record')
+  })
+
   it('gives a company with no facts one column, the whole width (PLAN-V40 T4-5)', () => {
     mockApi({})
     renderWithProviders(
