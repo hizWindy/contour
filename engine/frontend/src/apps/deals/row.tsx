@@ -6,10 +6,12 @@
  *
  * - **A table row** (the box is 960px or wider, 1088px in the Everyone view): every column has a
  *   head that says what is in it, and holds one fact on top and its detail under it. Deal: the
- *   name, then the company and "Created 3 days ago". Status: the rating mark, then its top flag.
+ *   name, then the company and "Created 3 days ago". Status: the rating mark, both scores under it
+ *   ("Admin 70 · Engagement 35", PLAN-V40 choice 19), then its top flag.
  *   Stage: its name, then "52 days in stage". Amount, right-aligned. Timing: the close date, then
  *   "Last contact 3 months ago". Next step: one button (PLAN-V31 T5-4). Owner, in the Everyone view.
- * - **A card** (a phone, a tablet, a narrow window): the name and the rating mark on top, the
+ * - **A card** (a phone, a tablet, a narrow window): the name and the rating mark on top, with both
+ *   scores under the mark (they break onto two lines when the card is narrow), the
  *   company and the top flag under them, then the other facts in a grid, each with its column's
  *   name as a label (2 across, 4 from a 512px box), then the next step. Nothing is hidden and
  *   nothing scrolls sideways: long words wrap.
@@ -40,6 +42,7 @@ import {
   inStageWords,
   lastContactWords,
   NO_OWNER,
+  rowScoreWords,
   shortName,
 } from './words'
 
@@ -319,7 +322,24 @@ export function DealRowView({
           COLUMN.status,
         )}
       >
-        <RatingMark rating={row.rating} className="col-start-2 row-start-1 justify-self-end" />
+        <div
+          data-slot="row-rating"
+          className="col-start-2 row-start-1 flex max-w-40 flex-col items-end gap-1 justify-self-end text-right deals-table:max-w-full deals-table:items-start deals-table:text-left"
+        >
+          <RatingMark rating={row.rating} />
+          {row.scores ? (
+            // Breaks between the two scores, never inside one.
+            <p data-slot="row-scores" className="text-caption text-muted-foreground">
+              <span className="whitespace-nowrap">
+                {rowScoreWords('admin', row.scores.admin)}
+                <span aria-hidden="true"> ·</span>
+              </span>{' '}
+              <span className="whitespace-nowrap">
+                {rowScoreWords('engagement', row.scores.engagement)}
+              </span>
+            </p>
+          ) : null}
+        </div>
         {row.top_flag ? (
           <span
             title={row.top_flag.words}

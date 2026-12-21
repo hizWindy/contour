@@ -8,7 +8,8 @@
  * A deal's page has the fixture's parts (`dealOut`), with any of a test's own (`pages`), like the
  * sample deal's (PLAN-V32 T2-4). The reviews it starts end as `readyReview`, in PLAN-V32's shape.
  *
- * The list and a deal's page take PLAN-V31 T5-1's `sort` (newest first unless `rating`) and
+ * The list and a deal's page take PLAN-V31 T5-1's `sort` (newest first unless `rating`, or
+ * PLAN-V40's `admin` or `engagement`: the lowest score first, one not known last) and
  * `flag` (one check's id; any other is the backend's 422), and the list adds up its `groups`
  * after the words and the flag, before the rating, as the backend does.
  *
@@ -334,6 +335,27 @@ function byRating(a: DealRow, b: DealRow): number {
 }
 
 /**
+ * `sort=admin` or `sort=engagement` (PLAN-V40 choice 19): the lowest score first, one the server
+ * can't judge yet (or a row with no scores) last, newest first inside each.
+ */
+function byScore(name: 'admin' | 'engagement') {
+  return (a: DealRow, b: DealRow): number => {
+    const one = a.scores?.[name].value ?? null
+    const two = b.scores?.[name].value ?? null
+    if (one === two) return newest(a, b)
+    if (one === null) return 1
+    if (two === null) return -1
+    return one - two
+  }
+}
+
+const ORDERS: Record<string, (a: DealRow, b: DealRow) => number> = {
+  rating: byRating,
+  admin: byScore('admin'),
+  engagement: byScore('engagement'),
+}
+
+/**
  * Whose deals, then the words and the flag (`narrowed`, which the groups count), then the rating
  * (`rows`), in the order asked for.
  */
@@ -352,7 +374,7 @@ function listOf(
         (flag === null || (row.flag_ids ?? []).some((id) => id === flag)) &&
         (q === '' || `${row.name} ${row.company_name}`.toLowerCase().includes(q)),
     )
-    .sort(search.get('sort') === 'rating' ? byRating : newest)
+    .sort(ORDERS[search.get('sort') ?? ''] ?? newest)
   const rows = narrowed.filter((row) => rating === null || row.rating === rating)
   return { mine, narrowed, rows }
 }

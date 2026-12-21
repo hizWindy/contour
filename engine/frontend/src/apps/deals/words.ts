@@ -18,8 +18,11 @@ import { agoWords, daysBetween } from '@/apps/companies/dates'
 import { formatNumber, pluralise } from '@/lib/format'
 import { formatMoney, parseMoney } from '@/lib/money'
 
-/** The list's two orders (PLAN-V31 choice 32). Newest first is the default. */
-export type DealSort = 'newest' | 'rating'
+/**
+ * The list's orders (PLAN-V31 choice 32, PLAN-V40 choice 19): newest first (the default), by
+ * rating, and the lowest Admin or Engagement score first.
+ */
+export type DealSort = 'newest' | 'rating' | 'admin' | 'engagement'
 
 /** One of the deal checks' ids, like `close_date_passed`: the list's `flag` filter. */
 export type DealFlagId = NonNullable<DealRow['flag_ids']>[number]
@@ -85,10 +88,17 @@ export function scoreWords(
   return `${SCORE_NAMES[name]} ${formatNumber(mark.value)}${band}`
 }
 
-/** The sort switch (choice 32), and its name for a screen reader. */
+/** A score on a list row (PLAN-V40 choice 19): "Admin 70", "Engagement not known". */
+export function rowScoreWords(name: ScoreName, mark: { value: number | null }): string {
+  return `${SCORE_NAMES[name]} ${mark.value === null ? NOT_KNOWN : formatNumber(mark.value)}`
+}
+
+/** The Order menu (choice 32; PLAN-V40 choice 19), and its name for a screen reader. */
 export const SORT_WORDS: Record<DealSort, string> = {
   newest: 'Newest first',
   rating: 'By rating',
+  admin: 'Lowest admin first',
+  engagement: 'Lowest engagement first',
 }
 export const ORDER = 'Order'
 

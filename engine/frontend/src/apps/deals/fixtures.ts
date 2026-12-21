@@ -80,6 +80,8 @@ export const RED: DealRow = {
   next_step: 'call_now',
   flag_ids: ['no_contact', 'stuck_in_stage', 'few_contacts'],
   stage_entered: '2026-10-09',
+  // PLAN-V40 choice 19: both scores on the row, as `redScores` has them on the page.
+  scores: { admin: { value: 50, band: 'fair' }, engagement: { value: 10, band: 'weak' } },
 }
 
 export const AMBER: DealRow = {
@@ -101,6 +103,8 @@ export const AMBER: DealRow = {
   next_step: 'set_next_step',
   flag_ids: ['no_next_step'],
   stage_entered: '2026-11-18',
+  // The lowest Admin score; Engagement can't be judged yet (no calls or meetings in our copy).
+  scores: { admin: { value: 30, band: 'weak' }, engagement: { value: null, band: null } },
 }
 
 export const GREEN: DealRow = {
@@ -124,6 +128,7 @@ export const GREEN: DealRow = {
   next_step: 'open',
   flag_ids: [],
   stage_entered: '2026-11-22',
+  scores: { admin: { value: 90, band: 'strong' }, engagement: { value: 60, band: 'fair' } },
 }
 
 /**
