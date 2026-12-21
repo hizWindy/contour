@@ -704,11 +704,14 @@ async def open_review(
 ) -> tuple[DealReviewOut, bool]:
     """The deal's review once its page is open: a ready one (free), else the one running, else a
     new one, run in the background. Also whether it is ready now (the route answers 200, else
-    202). Raises the review's refusals in plain words: reviews off, the day cap reached."""
-    record = await store.one_deal(session, deal_id)
-    if record is None or not visibility.may_see_deal(access, record.deal.owner_id):
+    202). Raises the review's refusals in plain words: reviews off, the day cap reached.
+
+    It reads the deal and its stage only (PLAN-V40 T1-5): who may see it and whether it is
+    active. The review reads the rest itself (`review.build_pack`), in the background."""
+    deal = await session.get(HubSpotDeal, deal_id)
+    if deal is None or not visibility.may_see_deal(access, deal.owner_id):
         raise deal_not_found()
-    if not record.active:
+    if not await store.is_active(session, deal):
         raise deal_not_active()
     try:
         started = await reviews.start_review(
