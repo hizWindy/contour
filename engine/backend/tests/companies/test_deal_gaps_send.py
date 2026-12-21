@@ -394,11 +394,16 @@ async def test_nothing_to_fix_no_owner_and_an_owner_who_left_hubspot(
     for answer in clean:
         assert (answer.status_code, answer.json()["code"]) == (409, "nothing_to_fix")
         assert answer.json()["detail"] == (
-            "HubSpot is up to date on this deal now, so no task was made."
+            "HubSpot is up to date on this deal now, so no task was made. Reload the page to "
+            "see it."
         )
     assert ownerless_page["gaps"]["items"] and ownerless_page["gaps"]["task"] is None
     for answer in ownerless:
         assert (answer.status_code, answer.json()["code"]) == (409, "deal_has_no_owner")
+        assert answer.json()["detail"] == (
+            "This deal has no owner in HubSpot, so there is nobody to send it to. Add its "
+            "owner in HubSpot, then press Sync."
+        )
     # An owner who left: the words to copy, and why it can't be sent.
     words = (
         "Old Sample isn't an active HubSpot user, so a task can't go to them. Copy the list "

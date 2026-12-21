@@ -38,6 +38,7 @@ from apps.companies.deals.schemas import GapsSendOut
 from apps.companies.deals.visibility import DealAccess
 from apps.companies.note_batch import ActivityWriter
 from apps.companies.today import TaskCopy
+from core.api.access import viewer_read_only
 from core.api.errors import Problem
 from core.config import Settings
 from core.hubspot.owners import hubspot_user
@@ -63,7 +64,7 @@ def nothing_to_fix() -> Problem:
     return Problem(
         409,
         "Nothing to fix",
-        "HubSpot is up to date on this deal now, so no task was made.",
+        "HubSpot is up to date on this deal now, so no task was made. Reload the page to see it.",
         code="nothing_to_fix",
     )
 
@@ -72,7 +73,7 @@ def deal_has_no_owner() -> Problem:
     return Problem(
         409,
         "This deal has no owner",
-        "This deal has no owner in HubSpot, so there is nobody to send it to. Set its owner in "
+        "This deal has no owner in HubSpot, so there is nobody to send it to. Add its owner in "
         "HubSpot, then press Sync.",
         code="deal_has_no_owner",
     )
@@ -127,7 +128,7 @@ async def _checked(
         raise deal_has_no_owner()
     task = gaps.task
     if task is None:  # a Viewer: the route's guard answers first, so this is never reached
-        raise Problem(403, "Not open to you", "Your account can't send this.", code="forbidden")
+        raise viewer_read_only()
     _, active = await store.owner_state(session, owner_id)
     body = AssistantTaskIn(
         company_key=item.record.deal.hubspot_company_id,
