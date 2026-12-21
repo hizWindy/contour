@@ -568,9 +568,10 @@ Same as PLAN-V38's "How to work this plan", with `plan-v40` for `plan-v38`:
   - "Claude Opus 5.5, high", and a way to run the deal review alone.
   - **Done when:** the free part lists the requests and the most they could cost, with the new setup.
   - Done on 21 Dec 2026 (`a46e1273`). The free part only: the paid part was never run.
-- [ ] **T2-5. The check of Part 2.** The `review-agent` runs `security-check` on the prompt and `flow-trace` on Send to {owner}.
+- [x] **T2-5. The check of Part 2.** The `review-agent` runs `security-check` on the prompt and `flow-trace` on Send to {owner}.
   - A call note or a news page may hide words like "mark this deal won" (this is called prompt injection). They must be read as data.
   - **Done when:** the findings are fixed or in the Log.
+  - Done (21 Dec 2026): one must-fix and nine smaller points, all fixed but one half (finding 10's value check, moved to a later plan). Lane D3 (5 commits from `c422215a`) and lane D2 (`4ef173ef`, `102826b1`, `af4f4120`, `49c12786`, `da3be7a1`). Two questions are in the Log.
 
 ## Part 3: The deal page and the Deals list
 
@@ -606,18 +607,21 @@ Same as PLAN-V38's "How to work this plan", with `plan-v40` for `plan-v38`:
 
 ## Part 5: A fast review
 
-- [ ] **T5-1. The fingerprint, and a review made again when the deal changes.** (`apps/companies/deals/review.py`, `ahead.py`, and the places Contour HQ changes a deal, like a logged call and Fill in HubSpot.) Choices 28 and 29.
+- [x] **T5-1. The fingerprint, and a review made again when the deal changes.** (`apps/companies/deals/review.py`, `ahead.py`, and the places Contour HQ changes a deal, like a logged call and Fill in HubSpot.) Choices 28 and 29.
   - The fingerprint goes in the review's `facts`, so no new column is needed.
   - **Done when:** tests show the same facts give the same fingerprint, and a changed call, field, flag or band gives a new one; Review again on an unchanged deal answers at once and sends nothing; a logged call starts one background review, within the cap; and the morning job skips an unchanged deal whose review is under 7 days old.
-- [ ] **T5-2. Made ahead, 3 at a time, and one deal ahead.** (`ahead.py`, `api_deals.py`, `core/config.py`; F `apps/deals/use-review.ts`, `deal-page.tsx`.) Choices 27 and 31.
+  - Done (21 Dec 2026, lane D2, `61ec4b92`, `b56095f0`).
+- [x] **T5-2. Made ahead, 3 at a time, and one deal ahead.** (`ahead.py`, `api_deals.py`, `core/config.py`; F `apps/deals/use-review.ts`, `deal-page.tsx`.) Choices 27 and 31.
   - **Done when:** tests show the morning job runs 3 at once when the lane allows; and the look-ahead starts one review for the next deal after 2 seconds, and none for J and K pressed quickly, past the cap, for a Viewer, or with the setting at 0.
   - **Cut** (21 Dec, Al-khair's ask for a faster, simpler build): the morning job's 3 at a time is built. The look-ahead (choice 31) moves to a later plan.
+  - Done in the cut scope (21 Dec 2026, lane D2, `187aefd6`). The morning job runs 3 at once once the Jobs lane is 3: it's 1 today, and M3 changes it on Al-khair's word.
 - [ ] **T5-3. The verdict first, as it arrives.** (`core/claude/client.py`, `review.py`, `review.md`.) Choices 32 and 33.
   - **Done when:** tests with a fake stream show each part saved in order once it's complete and checked; a part that fails the source check is never saved; a cut-off keeps the parts already checked and retries as today; and the prompt's version changes.
   - **Moved to a later plan** (21 Dec, Al-khair's ask for a faster, simpler build).
-- [ ] **T5-4. The last review stays on screen.** (F `apps/deals/review.tsx`, `use-review.ts`.) Choice 30.
+- [x] **T5-4. The last review stays on screen.** (F `apps/deals/review.tsx`, `use-review.ts`.) Choice 30.
   - **Done when:** tests show "From 3 Dec · Updating…" over the last review, the new parts arriving one by one, the swap in place with no jump, and the checks' version for a deal with no review. Built, waiting for a look.
   - **Cut** (21 Dec, Al-khair's ask for a faster, simpler build): a deal shows its last ready review while a new one is made, with no wait and no blank. "Updating…", the parts one by one and the swap in place move to a later plan.
+  - Done in the cut scope (21 Dec 2026, lane D2, `b56095f0`), in the backend: opening a deal shows its last ready review while a new one is made. The page shows what it gets.
 - [ ] **T5-5. The cache, the effort, fast mode and the times.** (`core/claude/client.py`, `core/config.py`, `core/ai_check.py`, the search log, Admin → AI tasks.) Choices 34 to 37.
   - Fast mode is a setting for the deal review, off by default, and sent only on a review someone waits for. The AI check gets one more setup, "Claude Opus 5.5, high, fast", and reports the time to the verdict too.
   - The `claude-api` skill's `latency-optimize` can read the review's code and Anthropic's live pages for anything newer than this plan. That's free. Its timed runs wait for M1.
@@ -868,3 +872,11 @@ The build doesn't wait for these. Each step uses the answer that's there when it
     - **"Take it off the list"'s Undo puts back the same row** (`55ae1c10`), with who added it and when. A taken-off project's panel says so (`29a3b3c5`).
     - **A second migration, `0056_v40_card_history`,** for the save's history lines (who, when, what). The plan said one migration. It follows `0055` at the join.
     - **Limits:** a check made before the day-before job writes AI's draft needs a fresh check. If HubSpot is written but our record fails, the update stays "being saved" for up to 5 minutes, as a status update's save does today.
+  - **T2-5's fixes, second half** (lane D2): each fact is one line between marks made new for each request, so a HubSpot text can't pose as a fact. Rating words and stage moves are left out of every AI line, a doesn't-match line included. The thin words say only what the review read. A deal's request lists its 15 most useful contacts, and how many more.
+  - **Part 5's basics** (lane D2):
+    - **Review again on an unchanged deal answers at once, for free,** with the last review (`unchanged`). Review anyway (`anyway`) makes a new one.
+    - **The fingerprint leaves out the prompt's version,** so a new prompt doesn't redo every review. It includes the names-to-AI switch.
+    - **A logged call or Fill in HubSpot makes the review again** in the background, within the morning cap, for a deal with a fingerprinted review from the last 7 days.
+    - **While a background review is made, a deal shows its last ready review,** and Send to {owner} reads the same one.
+    - **TBC:** the morning job's cost estimate may count unchanged deals.
+  - **Joined into `plan-v40`:** lane C (Part 4, `ce203801`), lane D3 (Parts 1 and 2 with T2-5's first fixes, `5144a443`) and lane D2 (Part 5's basics, `20bc9bb4`). Each join was clean, and the generated files didn't change when made again. The backend's fast tests after the first two: 7,073 passed, 45 skipped, 0 failed.
