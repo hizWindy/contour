@@ -530,6 +530,9 @@ export function CompanyView({
                 today={today}
                 waiting={waiting}
                 labelledBy="company-activity"
+                callsMore={company.calls_more}
+                meetingsMore={company.meetings_more}
+                hubspotUrl={company.hubspot_url}
               />
             </Section>
             {company.deals.length > 0 ? (

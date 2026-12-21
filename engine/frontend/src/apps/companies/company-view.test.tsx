@@ -9,9 +9,12 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
+import type { SignIn } from '@/api/hooks/auth'
+import { queryKeys } from '@/api/query'
 import type { CompanyCall, CompanyDetail, GrowthPart, MeetingItem } from '@/api/types'
+import type { Feature } from '@/auth/can'
 import { mockApi } from '@/test/mock-api'
-import { renderWithProviders } from '@/test/render'
+import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import { asPhone, asWidth } from '@/test/screen'
 import { CallNote, CompanyView, CompanyViewPending } from './company-view'
 
@@ -163,6 +166,37 @@ function activityRows(): HTMLElement[] {
   return within(screen.getByRole('region', { name: 'Activity' })).getAllByRole('listitem')
 }
 
+/** Someone signed in with these ticks, with a HubSpot user or without one (like a designer). */
+function signedIn(features: Feature[], hubspot: 'linked' | 'none' = 'linked') {
+  const me: SignIn = {
+    state: 'signed_in',
+    user: {
+      id: '22222222-3333-4444-5555-666666666666',
+      email: 'jo@example.test',
+      username: 'jo',
+      name: 'Jo Sample',
+      position: null,
+      role: 'staff',
+      apps: [...new Set(features.map((feature) => feature.split('.')[0] ?? ''))],
+      features,
+      hubspot,
+    },
+  }
+  const queryClient = createTestQueryClient()
+  queryClient.setQueryData(queryKeys.auth.me(), me)
+  return { queryClient }
+}
+
+/** A busy company: the record's last 20 meetings, a day apart in December, of more. */
+function busyMeetings(): MeetingItem[] {
+  return Array.from({ length: 20 }, (_, index) =>
+    meeting(`b${String(index)}`, {
+      title: `Site meeting ${String(index + 1)}`,
+      starts_at: `2026-12-${String(20 - index).padStart(2, '0')}T02:00:00Z`,
+    }),
+  )
+}
+
 describe("a company's record in two columns (PLAN-V40 T4-1)", () => {
   it('lays itself out by its own box: one column, and two from 56rem of box', () => {
     mockApi({})
@@ -283,6 +317,139 @@ describe("a company's Activity, the quiet line and each fact once (PLAN-V40 T4-2
     expect(less).toHaveFocus()
     await user.click(less)
     expect(activityRows()).toHaveLength(5)
+  })
+
+  it('stops where the record would start to skip rows, and says the older ones are in HubSpot (PLAN-V40 T4-5)', async () => {
+    mockApi({})
+    const { user } = renderWithProviders(
+      <CompanyView
+        company={northwind({
+          hubspot_url: 'https://app.hubspot.example/contacts/1/company/101',
+          meetings: busyMeetings(),
+          meetings_more: true,
+          calls: [
+            call('c1', { called_at: '2026-12-10T01:00:00Z' }),
+            // From before the 20 meetings: the meetings between it and them aren't on the record.
+            call('c2', { called_at: '2026-10-20T01:00:00Z' }),
+            call('c3', { called_at: '2026-10-01T01:00:00Z' }),
+          ],
+        })}
+        today={TODAY}
+      />,
+    )
+    const activity = within(screen.getByRole('region', { name: 'Activity' }))
+    expect(activityRows()).toHaveLength(5)
+    // Folded, the list's end isn't on screen: nothing is said about it yet.
+    expect(screen.queryByText('Older calls and meetings are in HubSpot.')).toBeNull()
+    // 20 meetings and the one call among them: the count is the rows the list will show.
+    await user.click(activity.getByRole('button', { name: /^Show all\s*21 calls and meetings$/ }))
+    const rows = activityRows()
+    expect(rows).toHaveLength(21)
+    expect(rows.at(-1)).toHaveTextContent('1 Dec · Meeting')
+    expect(activity.queryByText(/Oct · Call/)).toBeNull()
+    const older = activity.getByText('Older calls and meetings are in HubSpot.')
+    expect(older.parentElement).toHaveClass('text-muted-foreground')
+    // Under the list, above "Show less".
+    const list = activity.getByRole('list')
+    const less = activity.getByRole('button', { name: 'Show less' })
+    expect(list.compareDocumentPosition(older) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(older.compareDocumentPosition(less) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(activity.getByRole('link', { name: /^Open the company in HubSpot/ })).toHaveAttribute(
+      'href',
+      'https://app.hubspot.example/contacts/1/company/101',
+    )
+  })
+
+  it('stops where the newest 20 calls end, and gives no HubSpot link to someone with no HubSpot user', async () => {
+    mockApi({})
+    const calls = Array.from({ length: 20 }, (_, index) =>
+      call(`k${String(index)}`, {
+        called_at: `2026-12-${String(20 - index).padStart(2, '0')}T01:00:00Z`,
+      }),
+    )
+    const { user } = renderWithProviders(
+      <CompanyView
+        company={northwind({
+          hubspot_url: 'https://app.hubspot.example/contacts/1/company/101',
+          calls,
+          calls_more: true,
+          meetings: [meeting('m1'), meeting('m2', { starts_at: '2026-06-09T02:00:00Z' })],
+        })}
+        today={TODAY}
+      />,
+      signedIn(['companies.companies'], 'none'),
+    )
+    // 20 calls and December's meeting. June's meeting is older than the oldest call here.
+    await user.click(screen.getByRole('button', { name: /^Show all\s*21 calls and meetings$/ }))
+    expect(activityRows()).toHaveLength(21)
+    expect(screen.queryByText(/9 Jun/)).toBeNull()
+    expect(screen.getByText('Older calls and meetings are in HubSpot.')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /in HubSpot/ })).toBeNull()
+  })
+
+  it('says nothing about older ones when the record holds them all', async () => {
+    mockApi({})
+    const { user } = renderWithProviders(
+      <CompanyView
+        company={northwind({ meetings: busyMeetings(), calls_more: false, meetings_more: false })}
+        today={TODAY}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: /^Show all\s*21 calls and meetings$/ }))
+    expect(activityRows()).toHaveLength(21)
+    expect(activityRows().at(-1)).toHaveTextContent('27 Nov · Call')
+    expect(screen.queryByText('Older calls and meetings are in HubSpot.')).toBeNull()
+  })
+
+  it('links a meeting to Meetings only when Meetings lists it (PLAN-V40 T4-5)', () => {
+    mockApi({})
+    renderWithProviders(
+      <CompanyView
+        company={northwind({
+          calls: [],
+          meetings: [
+            // Booked 9 days out: Upcoming lists the next 7 days.
+            {
+              ...meeting('m0', { title: 'Board day', starts_at: '2026-12-30T02:00:00Z' }),
+              group: 'later',
+              in_meetings: false,
+            },
+            { ...meeting('m1'), in_meetings: true },
+            // 40 days ago: Past lists the last 30.
+            {
+              ...meeting('m2', { title: 'Intro meeting', starts_at: '2026-11-11T02:00:00Z' }),
+              in_meetings: false,
+            },
+            // Its pre-read has its own page, whatever the day.
+            {
+              ...meeting('m3', { title: 'First coffee', starts_at: '2026-10-01T02:00:00Z' }),
+              in_meetings: false,
+              form: { id: 'f3', status: 'sent', sent_at: null, sent_count: 0, sent_names: [] },
+            },
+          ],
+        })}
+        today={TODAY}
+      />,
+    )
+    const activity = within(screen.getByRole('region', { name: 'Activity' }))
+    const [booked] = within(activity.getByRole('list', { name: 'Coming up' })).getAllByRole(
+      'listitem',
+    )
+    expect(booked).toHaveTextContent('Board day')
+    expect(within(booked).queryByRole('link')).toBeNull()
+    const rows = within(activity.getByRole('list', { name: 'Past' })).getAllByRole('listitem')
+    expect(within(rows[0]).getByRole('link')).toHaveAttribute(
+      'href',
+      '/assistant/meetings?when=past&q=Northwind+Pty+Ltd',
+    )
+    // The row still says what happened and how it stands, with no link to a list without it.
+    expect(rows[1]).toHaveTextContent('11 Nov · Meeting, Teams · Jo Sample')
+    expect(rows[1]).toHaveTextContent('No notes yet')
+    expect(within(rows[1]).queryByRole('link')).toBeNull()
+    expect(within(rows[2]).getByRole('link', { name: /^Open the pre-read/ })).toHaveAttribute(
+      'href',
+      '/assistant/meetings/f3',
+    )
   })
 
   it('has no "Show all" with 5 rows or fewer', () => {

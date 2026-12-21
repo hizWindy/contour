@@ -125,6 +125,12 @@ export const ACTIVITY = 'Activity'
 export const NO_ACTIVITY = 'No calls or meetings on record in HubSpot.'
 export const CALL = 'Call'
 export const MEETING = 'Meeting'
+/**
+ * Under the whole Activity list, when the company has more calls or meetings than the newest 20
+ * of each the record carries (PLAN-V40 T4-5). Both come from HubSpot, so the older ones are there.
+ */
+export const OLDER_IN_HUBSPOT = 'Older calls and meetings are in HubSpot.'
+export const OPEN_COMPANY_IN_HUBSPOT = 'Open the company in HubSpot'
 export const SHOW_ALL = 'Show all'
 export const SHOW_LESS = 'Show less'
 export const MORE = 'More'

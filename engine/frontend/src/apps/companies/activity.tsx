@@ -7,9 +7,16 @@
  * - **A row** has the date, the kind (with its icon), who, and how it went. A call's note is a
  *   quote, so it is in the serif, 2 lines with "More". A meeting has its title, its status
  *   (PLAN-V17 T3-11: whether its notes are logged, or where its pre-read stands) and its link: to
- *   its pre-read when it has one, else to Meetings, found by the company's name.
+ *   its pre-read when it has one, else to Meetings, found by the company's name. Meetings lists
+ *   the next 7 days and the last 30, so a meeting from outside those days has no link there: the
+ *   list it opened wouldn't hold it (PLAN-V40 T4-5; the server says which, `in_meetings`).
  * - **"Coming up"** sits above the list, only while a meeting is booked: soonest first, each with
  *   its time, and "Booked here" when it was booked in Contour's Calendar (PLAN-V35 T6-9).
+ * - **An honest end** (PLAN-V40 T4-5): the record carries the newest 20 calls and the last 20
+ *   meetings. When the company has more, the list stops where it would start to skip rows
+ *   (`activity-rows.ts`), "Show all" counts only the rows it will show, and one quiet line under
+ *   the full list says the older ones are in HubSpot, with the company's link there for someone
+ *   with a HubSpot user.
  *
  * The rows are flat, split by 1px lines inside one box (DESIGN.md "Group with space before
  * boxes"). Calls wait for HubSpot access to contacts and calls (PLAN-V10 C1): until then the part
@@ -20,6 +27,8 @@ import { useId, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { CompanyCall, MeetingItem } from '@/api/types'
 import { BOOKED_HERE } from '@/apps/calendar/words'
+import { useOpensHubSpot } from '@/auth/hubspot-user'
+import { SourceLink } from '@/components/source-link'
 import { Button } from '@/components/ui/button'
 import { formatNumber, formatShortDate } from '@/lib/format'
 import { activityOf, ROWS_SHOWN, shownRows, type ActivityEntry } from './activity-rows'
@@ -37,7 +46,16 @@ import {
   PAST,
   whereWords,
 } from './meetings/words'
-import { CALL, MEETING, NO_ACTIVITY, SHOW_ALL, SHOW_LESS, WAITING_FOR_PEOPLE } from './words'
+import {
+  CALL,
+  MEETING,
+  NO_ACTIVITY,
+  OLDER_IN_HUBSPOT,
+  OPEN_COMPANY_IN_HUBSPOT,
+  SHOW_ALL,
+  SHOW_LESS,
+  WAITING_FOR_PEOPLE,
+} from './words'
 
 /** One box for a list's rows, split by 1px lines: the record's lists all use it. */
 export const ROW_LIST = 'flex flex-col divide-y overflow-hidden rounded-lg border bg-card text-ui'
@@ -139,9 +157,12 @@ function MeetingRow({
     ? formatShortDate(meeting.starts_at, today)
     : meetingDay(meeting.starts_at, today)
   const title = meeting.title.trim()
+  // Its pre-read's own page, else Meetings' list, but only when that list holds this meeting.
   const href = item.form
     ? preReadHref(item.form.id)
-    : meetingsHref({ when: past ? 'past' : 'upcoming', q: companyMeetingsQuery(companyName) })
+    : item.in_meetings === false
+      ? null
+      : meetingsHref({ when: past ? 'past' : 'upcoming', q: companyMeetingsQuery(companyName) })
   // A past meeting's draft opens as any pre-read does: Check and send is for one still to come.
   const label = item.form
     ? status === 'draft' && !past
@@ -161,12 +182,14 @@ function MeetingRow({
       aside={
         <>
           <StatusLine status={status} />
-          <Button asChild variant="outline" size="sm">
-            <Link to={href}>
-              {label}
-              <span className="sr-only">{`: ${title || companyName}, ${when}`}</span>
-            </Link>
-          </Button>
+          {href ? (
+            <Button asChild variant="outline" size="sm">
+              <Link to={href}>
+                {label}
+                <span className="sr-only">{`: ${title || companyName}, ${when}`}</span>
+              </Link>
+            </Button>
+          ) : null}
         </>
       }
     >
@@ -206,6 +229,12 @@ export interface CompanyActivityProps {
   waiting: boolean
   /** The part's own heading ("Activity"): the list's name when "Coming up" isn't above it. */
   labelledBy: string
+  /** The company has more calls than the newest ones here (the record's `calls_more`). */
+  callsMore?: boolean
+  /** It has older meetings than the last ones here (the record's `meetings_more`). */
+  meetingsMore?: boolean
+  /** The company in HubSpot, where the older ones are. */
+  hubspotUrl?: string | null
 }
 
 export function CompanyActivity({
@@ -215,12 +244,20 @@ export function CompanyActivity({
   today,
   waiting,
   labelledBy,
+  callsMore = false,
+  meetingsMore = false,
+  hubspotUrl = null,
 }: CompanyActivityProps) {
   const [all, setAll] = useState(false)
   const comingId = useId()
   const pastId = useId()
   const listId = useId()
-  const { upcoming, past } = activityOf(meetings, waiting ? [] : calls)
+  // No HubSpot user, no HubSpot login: no link to open (PLAN-V23 T3-4).
+  const opens = useOpensHubSpot()
+  const { upcoming, past, older } = activityOf(meetings, waiting ? [] : calls, {
+    callsMore: callsMore && !waiting,
+    meetingsMore,
+  })
   const rows = shownRows(past, all)
   if (upcoming.length === 0 && past.length === 0) {
     return (
@@ -278,6 +315,18 @@ export function CompanyActivity({
               ),
             )}
           </ul>
+          {/* Under the whole list only: folded, its end isn't on screen yet. */}
+          {older && rows.length === past.length ? (
+            <p
+              data-slot="activity-older"
+              className="flex flex-wrap items-center gap-x-2 gap-y-1 text-ui text-muted-foreground"
+            >
+              <span>{OLDER_IN_HUBSPOT}</span>
+              {hubspotUrl && opens ? (
+                <SourceLink href={hubspotUrl} label={OPEN_COMPANY_IN_HUBSPOT} wrap />
+              ) : null}
+            </p>
+          ) : null}
           {past.length > ROWS_SHOWN ? (
             <ShowAll
               open={all}
