@@ -285,7 +285,13 @@ function OfficeRow({
     staff === null ? null : `${formatNumber(staff)} staff`,
   ].filter(Boolean)
   return (
-    <li className="flex flex-col gap-1.5 px-3 py-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+    // The lease end sits beside the address once the list's own box has 24rem (384px), and under
+    // it in a narrower one: the box decides, not the screen (PLAN-V40 T4-5). The facts column is
+    // 346 to 378px on a 1200 to 1280px laptop, where side by side broke "38 staff" in two.
+    <li
+      data-slot="office-row"
+      className="flex flex-col gap-1.5 px-3 py-2.5 @sm:flex-row @sm:items-start @sm:justify-between @sm:gap-4"
+    >
       <div className="flex min-w-0 flex-col [overflow-wrap:anywhere]">
         <span className="font-semibold">{office.label}</span>
         {where ? <span className="text-caption text-muted-foreground">{where}</span> : null}
@@ -293,7 +299,7 @@ function OfficeRow({
           <span className="text-caption text-muted-foreground">{more.join(' · ')}</span>
         ) : null}
       </div>
-      <div className="flex shrink-0 flex-col sm:items-end">
+      <div className="flex shrink-0 flex-col @sm:items-end">
         <span className="text-caption text-muted-foreground">{LEASE_END}</span>
         <LeaseEnd date={office.lease_end} today={today} stacked={false} />
       </div>
@@ -610,7 +616,7 @@ export function CompanyView({
             <About company={company} fold={fold} />
             {company.offices.length > 0 ? (
               <Section id="company-offices" title="Offices" icon={MapPin} fold={fold}>
-                <ul aria-labelledby="company-offices" className={ROW_LIST}>
+                <ul aria-labelledby="company-offices" className={cn(ROW_LIST, '@container')}>
                   {company.offices.map((office, index) => (
                     <OfficeRow
                       key={`${office.label}-${String(index)}`}

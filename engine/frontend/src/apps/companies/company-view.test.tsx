@@ -765,6 +765,12 @@ describe("a company's Activity, the quiet line and each fact once (PLAN-V40 T4-2
     expect(offices[1]).toHaveTextContent('11 staff')
     // Each office says which lease the date is.
     expect(offices[0]).toHaveTextContent('Lease endNone on record')
+    // The lease end goes beside the address by the list's own box, not the screen (PLAN-V40
+    // T4-5): the facts column is narrow on a wide laptop.
+    const list = within(screen.getByRole('region', { name: 'Offices' })).getByRole('list')
+    expect(list).toHaveClass('@container')
+    expect(offices[0]).toHaveClass('flex-col', '@sm:flex-row')
+    expect(offices[0]).not.toHaveClass('sm:flex-row')
   })
 
   it('shows the last call note once, in Activity, with no line of its own at the top', () => {

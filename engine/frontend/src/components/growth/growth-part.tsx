@@ -127,12 +127,18 @@ export function GrowthPart({ growth, className }: GrowthPartProps) {
   const points = linePoints(numbers.headcount_line)
   const figures = growthFigures(numbers)
   return (
-    <div data-slot="growth" className={cn('flex flex-col gap-3', className)}>
+    // Its own box decides how many numbers go across (`@container`), not the screen: a company's
+    // facts column is 346 to 378px on a 1200 to 1280px laptop (PLAN-V40 T4-5).
+    <div data-slot="growth" className={cn('@container flex flex-col gap-3', className)}>
       <p className="max-w-prose text-body text-pretty">{growthWords(numbers)}</p>
-      {/* Capped, so on the full-width company page the 3 years keep their shape. */}
+      {/* Capped, so in a wide box, like a company's page in one column, the 3 years keep their shape. */}
       {points.length >= 2 ? <GrowthLine points={points} className="max-w-2xl" /> : null}
       {figures.length > 0 ? (
-        <dl aria-label="Growth numbers" className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
+        // Three across from 24rem (384px) of box, two under that.
+        <dl
+          aria-label="Growth numbers"
+          className="grid grid-cols-2 gap-x-4 gap-y-2 @sm:grid-cols-3"
+        >
           {figures.map((figure) => (
             <div key={figure.label} className="flex min-w-0 flex-col gap-0.5">
               <dt className="text-caption text-muted-foreground">{figure.label}</dt>

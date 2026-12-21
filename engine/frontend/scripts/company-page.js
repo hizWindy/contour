@@ -44,6 +44,10 @@
  *    a one-word owner and industry as long): at 390, 375 and 360px and at 1440px the name breaks
  *    inside the page, nothing scrolls sideways, and on a phone the bar is as wide as the screen
  *    with Log call and Prep a call in view.
+ * 10. **In the facts column the box decides, not the screen** (PLAN-V40 T4-5), at the three
+ *    laptops: under 384px of box (1280 by 800) an office's lease end is under its address and
+ *    Growth's numbers are two across; from 384px, beside it and three across. No line of an
+ *    office is broken in two.
  * 9. **The quiet line and a company with no facts** (PLAN-V40 T4-5). "Not on record yet" is at the
  *    foot of the left column when the columns are side by side, right under the work, and the
  *    last thing on the page in one column: after the open facts in the dialog, on a tablet and at
@@ -827,6 +831,44 @@ function checkOrder(found, where, company, columns) {
   checkQuiet(found, where, columns)
 }
 
+/** The width of box where an office's lease end goes beside it, and Growth's numbers go three across. */
+const BOX_WIDE = 384
+
+/**
+ * In the facts column the box decides, not the screen (PLAN-V40 T4-5). Under 384px of box, as at
+ * 1280 by 800, an office's lease end is under its address and Growth's numbers are two across,
+ * so no line is squeezed into two; from 384px they are side by side and three across.
+ */
+async function checkBoxDecides(page, where) {
+  const found = await page.evaluate(() => {
+    const row = document.querySelector('[data-slot=office-row]')
+    const numbers = document.querySelector('[data-slot=growth] dl')
+    if (!row || !numbers) return null
+    return {
+      office: row.parentElement.clientWidth,
+      direction: getComputedStyle(row).flexDirection,
+      growth: numbers.closest('[data-slot=growth]').clientWidth,
+      across: getComputedStyle(numbers).gridTemplateColumns.split(' ').length,
+      // Each line of an office's left side, and how many lines of text it takes.
+      broken: [...document.querySelectorAll('[data-slot=office-row] > div:first-child > span')]
+        .filter((line) => line.getClientRects().length > 1)
+        .map((line) => line.textContent ?? ''),
+    }
+  })
+  if (!found) {
+    check(false, `${where}: the full company has an office and growth numbers`)
+    return
+  }
+  check(
+    found.direction === (found.office >= BOX_WIDE ? 'row' : 'column') && found.broken.length === 0,
+    `${where}: in a ${found.office.toString()}px box an office's lease end is ${found.office >= BOX_WIDE ? 'beside' : 'under'} its address, and no line of it is broken in two${found.broken.length > 0 ? ` (${found.broken.join('; ')})` : ''}`,
+  )
+  check(
+    found.across === (found.growth >= BOX_WIDE ? 3 : 2),
+    `${where}: in a ${found.growth.toString()}px box Growth's numbers are ${found.across.toString()} across`,
+  )
+}
+
 /** Activity's first rows, then "Show all" (the full company has 8 past rows and one booked). */
 async function checkShowAll(page, where) {
   const rows = page.locator('[data-slot=activity-list] [data-slot=activity-row]')
@@ -889,6 +931,7 @@ async function checkLaptop(browser, size, company) {
       `${where}: its left edge is on the page, clear of the side menu`,
     )
     checkOrder(found, where, company, 2)
+    if (company === FULL) await checkBoxDecides(page, where)
     check(found.bar === null, `${where}: no bar at the bottom on a laptop`)
     checkFits(found, where)
 
