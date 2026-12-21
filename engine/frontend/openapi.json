@@ -46835,6 +46835,24 @@
         "title": "StrategyProjectRefOut",
         "type": "object"
       },
+      "StrategyProjectRestoreIn": {
+        "additionalProperties": false,
+        "description": "Undo of \"Take it off the list\" (PLAN-V40 T6-7).",
+        "properties": {
+          "version": {
+            "description": "The version the take off gave",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "StrategyProjectRestoreIn",
+        "type": "object"
+      },
       "StrategyProjectStateOut": {
         "description": "A project after a change: its list fields and its new version.",
         "properties": {
@@ -113897,6 +113915,167 @@
           }
         ],
         "summary": "A project's meetings",
+        "tags": [
+          "Strategy meeting"
+        ]
+      }
+    },
+    "/strategy-meeting/projects/{project_id}/restore": {
+      "post": {
+        "description": "Undo of Take it off the list: the same row comes back as it was, with its group, Focus follow-up, rating, strategy date, who added it and when, and its history, even when its deal is no longer open in the copy. Send the version the take off gave. A project that is on the list already (Undo pressed twice, or someone added it back) is done: the answer is the project as it is, with nothing changed. The Run tick may put back any project; a rep only their own (403 `not_your_project`). 409 `project_changed` when someone changed it since. 409 `list_full`. 404 `project_not_found` for an id that never was a project. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "operationId": "strategy_project_restore",
+        "parameters": [
+          {
+            "description": "The project's id",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "The project's id",
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyProjectRestoreIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyProjectStateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Put a project back on the list",
         "tags": [
           "Strategy meeting"
         ]

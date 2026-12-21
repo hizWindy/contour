@@ -677,6 +677,14 @@ class StrategySetUpIn(BaseModel):
     deals: list[StrategyProjectAddIn] = Field(min_length=1, max_length=SET_UP_MAX)
 
 
+class StrategyProjectRestoreIn(BaseModel):
+    """Undo of "Take it off the list" (PLAN-V40 T6-7)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: int = Field(ge=1, le=INT32_MAX, description="The version the take off gave")
+
+
 class StrategyProjectMoveIn(BaseModel):
     """A move: send only what changes, with the version you saw. `rating` or `strategy_on` sent
     as null clears it."""

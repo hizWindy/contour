@@ -16,6 +16,8 @@
 - `PATCH /projects/{project_id}`: moves a project, and `DELETE /projects/{project_id}` takes it
   off: the Run tick on any project, a rep on their own (choice 8). A move from BD to CR starts the
   handover note, written after the response (`handover.write_soon`).
+- `POST /projects/{project_id}/restore`: the take off's Undo puts the same row back, for the same
+  people (PLAN-V40 T6-7).
 - `PUT /projects/{project_id}/handover`: saves a person's edit of the handover note (Part 6): the
   Run tick on any project, a rep on their own.
 
@@ -56,6 +58,7 @@ from apps.strategy_meeting.schemas import (
     StrategyProjectMeetingsOut,
     StrategyProjectMoveIn,
     StrategyProjectPanelOut,
+    StrategyProjectRestoreIn,
     StrategyProjectsOut,
     StrategyProjectStateOut,
     StrategySetUpIn,
@@ -371,6 +374,33 @@ async def strategy_project_take_off(
     version: Annotated[int, Query(ge=1, le=INT32_MAX, description="The version last read")],
 ) -> StrategyProjectStateOut:
     return await project_edit.take_off(db, settings, now, project_id, version, person_of(auth))
+
+
+@router.post(
+    "/projects/{project_id}/restore",
+    response_model=StrategyProjectStateOut,
+    summary="Put a project back on the list",
+    description=(
+        "Undo of Take it off the list: the same row comes back as it was, with its group, Focus "
+        "follow-up, rating, strategy date, who added it and when, and its history, even when its "
+        "deal is no longer open in the copy. Send the version the take off gave. A project that "
+        "is on the list already (Undo pressed twice, or someone added it back) is done: the "
+        "answer is the project as it is, with nothing changed. The Run tick may put back any "
+        "project; a rep only their own (403 `not_your_project`). 409 `project_changed` when "
+        "someone changed it since. 409 `list_full`. 404 `project_not_found` for an id that never "
+        "was a project. " + VIEWER + " " + NO_TICK
+    ),
+    dependencies=[CHANGE],
+)
+async def strategy_project_restore(
+    project_id: ProjectId,
+    body: StrategyProjectRestoreIn,
+    db: SessionDep,
+    settings: SettingsDep,
+    auth: SignedInDep,
+    now: NowDep,
+) -> StrategyProjectStateOut:
+    return await project_edit.restore(db, settings, now, project_id, body.version, person_of(auth))
 
 
 @router.put(

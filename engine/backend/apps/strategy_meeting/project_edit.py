@@ -18,6 +18,8 @@ when and from where.
 - **The monthly check** (Part 6, `list_check.py`) adds and takes off through these same changes,
   with its own name in the history ("the monthly check"), and its Undo puts a project it took off
   back as it was (`put_back`).
+- **Undo of "Take it off the list"** (PLAN-V40 T6-7, `restore`) puts the same row back the same
+  way, for the same people as Take off, and counts a project already back on the list as done.
 - **A group kept in HubSpot** (Part 6): while the field map keeps the group in HubSpot, each
   project follows the group the copy has after each HubSpot copy (`follow_hubspot`), with a line
   in the history. A move from BD to CR starts the project's handover note (`moves.moved`) from
@@ -40,8 +42,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.strategy_meeting import deal_store, fields, moves, project_store
 from apps.strategy_meeting.cycle import today_of
 from apps.strategy_meeting.fields import LABELS, TabField
-from apps.strategy_meeting.now import read_standing, read_week
+from apps.strategy_meeting.now import owners_of, read_standing, read_week
 from apps.strategy_meeting.project_list import Person, project_not_found
+from apps.strategy_meeting.project_store import OnList
 from apps.strategy_meeting.rules import GroupKey, cents_of, group_in, group_of_pipeline
 from apps.strategy_meeting.schemas import (
     StrategyDealOut,
@@ -464,6 +467,22 @@ async def take_off(
     return state_of(project)
 
 
+async def _back_on(
+    session: AsyncSession, project: Project, *, by: uuid.UUID | None, via: str, now: datetime
+) -> None:
+    """Puts the held project back on the list as it was, with a line in the history. Its group,
+    Focus follow-up, rating, strategy date, who added it and when stay as they are. The caller has
+    checked who may and the version, and commits."""
+    if await project_store.count_on_list(session) >= LIST_MAX:
+        raise list_full()
+    project.removed_at, project.removed_by = None, None
+    project.version += 1
+    project.updated_at = now
+    project_store.note(
+        session, project.id, "added", None, project.group_key, by=by, via=via, at=now
+    )
+
+
 async def put_back(
     session: AsyncSession,
     now: datetime,
@@ -486,26 +505,54 @@ async def put_back(
             raise already_on_list()
         if version != project.version:
             raise project_changed()
-        if await project_store.count_on_list(session) >= LIST_MAX:
-            raise list_full()
-        project.removed_at, project.removed_by = None, None
-        project.version += 1
-        project.updated_at = now
-        project_store.note(
-            session,
-            project.id,
-            "added",
-            None,
-            project.group_key,
-            by=person.user_id,
-            via=via,
-            at=now,
-        )
+        await _back_on(session, project, by=person.user_id, via=via, now=now)
         await session.commit()
     except BaseException:
         await session.rollback()
         raise
     log.info("key_project_put_back", extra={"project_id": str(project.id)})
+    return state_of(project)
+
+
+async def restore(
+    session: AsyncSession,
+    settings: Settings,
+    now: datetime,
+    project_id: uuid.UUID,
+    version: int,
+    person: Person,
+) -> StrategyProjectStateOut:
+    """Undo of "Take it off the list" (PLAN-V40 T6-7): the same row back on the list, as
+    `put_back` does, with who added it and when kept. Its deal needn't be open in the copy any
+    more. The same people as Take off: the Run tick on any project, a rep on their own (its
+    owners as for a project on the list, `now.owners_of`), never a Viewer. A project on the list
+    already (this Undo pressed twice, or someone added it back) is done: it comes back as it is,
+    with no new line in the history."""
+    try:
+        project = await project_store.by_id(session, project_id, lock=True)
+        if project is None:
+            raise project_not_found()
+        if person.read_only:
+            raise not_your_project()
+        if project.removed_at is None:
+            done = state_of(project)
+            await session.rollback()  # lets the row go
+            return done
+        if not person.runs:
+            found = (await project_store.listed_by_ids(session, [project.id])).get(project.id)
+            owned = await owners_of(
+                session, settings, [OnList(project, found.deal if found is not None else None)]
+            )
+            if person.user_id not in owned.get(project.id, frozenset()):
+                raise not_your_project()
+        if version != project.version:
+            raise project_changed()
+        await _back_on(session, project, by=person.user_id, via="hand", now=now)
+        await session.commit()
+    except BaseException:
+        await session.rollback()
+        raise
+    log.info("key_project_restored", extra={"project_id": str(project.id)})
     return state_of(project)
 
 

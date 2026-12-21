@@ -199,6 +199,8 @@ ROUTES = [
     ("GET", f"{API}/strategy-meeting/projects/{{project_id}}"),
     ("PATCH", f"{API}/strategy-meeting/projects/{{project_id}}"),
     ("DELETE", f"{API}/strategy-meeting/projects/{{project_id}}"),
+    # Undo of "Take it off the list" (PLAN-V40 T6-7): the same row back
+    ("POST", f"{API}/strategy-meeting/projects/{{project_id}}/restore"),
     # The handover note (PLAN-V38 Part 6): a person's edit
     ("PUT", f"{API}/strategy-meeting/projects/{{project_id}}/handover"),
     # A project's actions and meetings (PLAN-V40 T6-2): the panel's two new tabs
