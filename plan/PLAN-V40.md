@@ -221,7 +221,7 @@ Business development A$16.63M · 4      Client relations A$8.75M · 1
   New Strategy by  [15 Jan 2027]   [Save] [Cancel]
 ```
 
-After the save, a message says "Northwind: Strategy by is now 15 Jan 2027. Saved in Contour HQ.", with Undo. The row moves to next quarter, the totals follow, and the card shows its next reason or leaves.
+Save starts 5 seconds with Undo (choice 46). Then a message says "Northwind: Strategy by is now 15 Jan 2027. Saved in Contour HQ." The row moves to next quarter, the totals follow, and the card shows its next reason or leaves.
 
 The panel opens from a row, a card, or a project's name on any page:
 
@@ -805,3 +805,10 @@ The build doesn't wait for these. Each step uses the answer that's there when it
     - **A card's save:** the 5 seconds with Undo is a message, not in the card, so it outlives the form and the panel. There is no Undo once it is saved. A refused save says why and opens the form again. "Prep a call" needs both Companies ticks and a company. "Open the action" opens Actions on Everyone, searched for that project.
     - **Its limits:** a browser tab closed inside the 5 seconds can leave the change on the rep's draft, unsaved. Undo doesn't bring back an unsaved change to the same field that was already on the draft.
     - **Actions:** the search box sits over the tabs, and each tab says how many it found. Previous and Next are on Key projects only.
+  - **T6-7, the review of Part 6** (the `review-agent`, at `e35699e2`): ready to join, with no security problem. The Excel file has no formula, link or macro in it, and 200 projects take about 1 second. What it found, now being fixed on lane K:
+    - **A card's change was written onto the project's update before the 5 seconds.** So a failed Undo, or a browser tab closed in the hold, left the date on the rep's draft, and the rep's next save would send it to HubSpot. And Undo cleared the field instead of putting back what the rep had. The fix: the check carries the new value and writes nothing. Only the save writes. This also ends both limits in the entry above.
+    - **A next action added from a card stopped AI's draft** for that project the day before the meeting.
+    - **Undo of "Take it off the list" added the deal again** instead of putting the same row back, so it failed for a deal that had closed.
+    - **Three odd characters broke the Excel file,** so nobody could open it.
+    - **Small:** "Open the action" searched by the company's name, so two projects of one company both showed. It now opens that project's own Actions tab. A next action added from a card now says who added it.
+  - **The mock-up of a card's save** in this plan said the saved message has Undo. Choice 46 is the rule: Undo in the 5 seconds only. The mock-up now says so.
