@@ -3,9 +3,12 @@
  *
  *   node scripts/company-page.js                      # from engine/frontend
  *   SHOTS=/some/folder node scripts/company-page.js   # and a screenshot of each size there
+ *   DIST=/some/folder node scripts/company-page.js    # check a site built there already
  *
- * It builds the website as people get it (into the system's temporary folder, so `dist` is left
- * alone), serves it on a free port and opens `/companies/101` in Chromium. There is no backend:
+ * It builds the website as people get it (into a new folder of its own in the system's temporary
+ * folder, so `dist` is left alone and two runs at once never share a build; the folder goes when
+ * the run ends), serves it on a free port and opens `/companies/101` in Chromium. With DIST it
+ * builds nothing, and serves that folder as it is. There is no backend:
  * every API call is answered here with made-up companies, built on the guide's sample company
  * (`src/apps/companies/guide-fixtures.ts`), and the server's `/api` proxy points at a closed port.
  * Two companies: **the plan's** (3 people, 2 meetings and 1 call, an About and one office) and
@@ -35,7 +38,7 @@
  * also saves each size in light, and 1440 by 900 and 390 by 844 in dark. Made-up names only, and
  * nothing is sent anywhere.
  */
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -100,9 +103,13 @@ const source = await createServer({
 const { ALL_FEATURES } = await source.ssrLoadModule('/src/auth/can.ts')
 const { detail } = await source.ssrLoadModule('/src/apps/companies/guide-fixtures.ts')
 
-// The website as people get it: built, then served.
-const OUT = join(tmpdir(), 'contour-company-page-check')
-await build({ root: ROOT, logLevel: 'error', build: { outDir: OUT, emptyOutDir: true } })
+// The website as people get it: built, then served. Each run builds into a folder of its own, so
+// two runs at once can't empty each other's build.
+const BUILT = process.env.DIST ? resolve(process.env.DIST) : null
+const OUT = BUILT ?? mkdtempSync(join(tmpdir(), 'contour-company-page-'))
+if (!BUILT) {
+  await build({ root: ROOT, logLevel: 'error', build: { outDir: OUT, emptyOutDir: true } })
+}
 const server = await preview({
   root: ROOT,
   logLevel: 'error',
@@ -1088,6 +1095,8 @@ try {
   await browser.close()
   await server.close()
   await source.close()
+  // The run's own build goes with it. A folder given with DIST is the caller's: it stays.
+  if (!BUILT) rmSync(OUT, { recursive: true, force: true })
 }
 
 if (failures.length > 0) {
