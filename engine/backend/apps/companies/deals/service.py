@@ -99,7 +99,7 @@ from apps.companies.deals.visibility import DealAccess
 from apps.companies.note_store import sending_state
 from core.api.errors import Problem
 from core.config import Settings
-from core.hubspot.mapping import load_field_map
+from core.hubspot.mapping import load_field_map, read_field_ages
 from core.hubspot.models import HubSpotDeal
 from core.hubspot.owners import hubspot_user, shown_name
 from core.searches.usual import usual_seconds
@@ -727,8 +727,10 @@ async def gaps_of(
         missing=missing,
         ages=item.scores.stale,
         review=ready.review if ready is not None else None,
-        review_made=ready.finished_at if ready is not None else None,
+        # When it began: it read the deal then, so a field changed since may be answered (T2-5).
+        review_made=ready.created_at if ready is not None else None,
         today=today,
+        changed_at=dict(read_field_ages(item.record.deal.field_changed_at).items()),
     )
     owner_id = item.record.deal.owner_id
     name, active = (

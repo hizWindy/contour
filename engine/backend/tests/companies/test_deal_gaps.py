@@ -2,7 +2,8 @@
 no database, no AI and no HubSpot. The routes are tested in test_deal_gaps_send.py.
 
 - Three groups in order (missing, not updated for a while, doesn't match), each field once.
-- A doesn't-match line is left out once HubSpot changed the field after the review.
+- A doesn't-match line is left out once HubSpot changed the field after the review began, to
+  the second (T2-5, finding 10).
 - The one line, the row's words and the task's subject, body and due day, as the plan words them.
 - In the task, a doesn't-match line that cites the research says code's words, and one that
   rests on calls loses every web address (T2-5, finding 3). The page's row keeps the sentence.
@@ -12,7 +13,7 @@ no database, no AI and no HubSpot. The routes are tested in test_deal_gaps_send.
 Made-up names only (Northwind, Mia Sample).
 """
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -142,15 +143,40 @@ def test_each_field_is_listed_once() -> None:
 
 
 def test_a_doesnt_match_line_goes_once_hubspot_changed_the_field_after_the_review() -> None:
-    def close_changed(on: date) -> list[DealGap]:
-        ages = [age("close_date", "Close date", on, stale=False, limit=None)]
-        return deal_gaps(missing=[], ages=ages, review=REVIEW, review_made=MADE, today=TODAY)
+    """T2-5, finding 10: to the second, not by the day. A close date fixed in HubSpot an hour
+    after the review read the deal stayed listed, and went into the owner's task, until the next
+    day."""
 
-    assert [gap.field for gap in close_changed(date(2026, 12, 18))] == ["close_date"]  # that day
-    assert close_changed(date(2026, 12, 19)) == []  # fixed since: the line may be answered
-    # A field whose age we don't read (one of Contour's own) keeps its line.
+    def close_changed(at: datetime | None) -> list[DealGap]:
+        ages = [age("close_date", "Close date", date(2026, 12, 18), stale=False, limit=None)]
+        return deal_gaps(
+            missing=[],
+            ages=ages,
+            review=REVIEW,
+            review_made=MADE,
+            today=TODAY,
+            changed_at={"close_date": at} if at is not None else {},
+        )
+
+    before = MADE - timedelta(minutes=30)  # the same day, before the review began
+    assert [gap.field for gap in close_changed(before)] == ["close_date"]
+    assert [gap.field for gap in close_changed(MADE)] == ["close_date"]  # what it read
+    assert close_changed(MADE + timedelta(hours=1)) == []  # fixed that day: may be answered
+    assert close_changed(datetime(2026, 12, 19, 23, tzinfo=UTC)) == []
+    assert [gap.field for gap in close_changed(None)] == ["close_date"]  # no age: kept
+    # Without the times (none given), nothing is left out for its age.
+    plain = deal_gaps(missing=[], ages=AGES, review=REVIEW, review_made=MADE, today=TODAY)
+    assert [gap.field for gap in plain][-1] == "close_date"
+    # A field whose age we don't read (one of Contour's own) keeps its line (TBC: T2-5).
     own = ReviewBody(doesnt_match=[mismatch("strong_incumbent", "Strong incumbent", "No.", "C1")])
-    kept = deal_gaps(missing=[], ages=AGES[2:], review=own, review_made=MADE, today=TODAY)
+    kept = deal_gaps(
+        missing=[],
+        ages=AGES[2:],
+        review=own,
+        review_made=MADE,
+        today=TODAY,
+        changed_at={"close_date": MADE + timedelta(hours=1)},
+    )
     assert [gap.field for gap in kept] == ["strong_incumbent"]
 
 

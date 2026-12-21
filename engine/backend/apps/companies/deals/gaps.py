@@ -8,8 +8,10 @@
 - **Each field once.** An empty field is only missing. A field that is both not updated and
   doesn't match is listed under Doesn't match, which says more.
 - **A doesn't-match line can go out of date,** because a review is kept for 7 days. It is left
-  out once the field is empty, or once HubSpot changed the field after the review was made (for
-  the four fields whose age we read).
+  out once the field is empty, or once HubSpot changed the field after the review began (it
+  read the deal then), to the second (T2-5, finding 10), for the four fields whose age we read.
+  A field we don't age (like the risks) keeps its line until the next review (TBC: the review
+  doesn't keep the value it saw yet, so a change to such a field can't be told).
 - **The one line** (`sentence`): "HubSpot needs 4 fixes: amount, next step, overview, close
   date." With no gap: "HubSpot is up to date."
 - **The task** (`task_body`): "Fix 4 things on {deal} in HubSpot", one line a gap, due in 2
@@ -24,13 +26,12 @@ Nothing here writes to a log.
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date, datetime, timedelta
 from typing import Final, Literal
 
 from pydantic import Field
 
-from apps.companies.deals.checks import MELBOURNE
 from apps.companies.deals.playbook import MissingField
 from apps.companies.deals.review import LETTERS, ReviewBody
 from apps.companies.deals.scores import FieldAge
@@ -153,21 +154,23 @@ def deal_gaps(
     review: ReviewBody | None,
     review_made: datetime | None,
     today: date,
+    changed_at: Mapping[str, datetime] | None = None,
 ) -> list[DealGap]:
     """The deal's gaps, in the groups' order, each field once. `review`: the deal's ready
-    review as this person may see it, with when it was made, or None."""
+    review as this person may see it, or None. `review_made`: when that review began (it read
+    the deal then). `changed_at`: when each aged field last changed in HubSpot, to the second,
+    by our name (`mapping.read_field_ages`). None: not known, so no line is left out for it."""
     fills = {fill.field for fill in review.fills} if review is not None else set()
     empty = {field.id for field in missing}
-    made_on = review_made.astimezone(MELBOURNE).date() if review_made is not None else None
-    changed: dict[str, date | None] = {age.id: age.changed_on for age in ages}
+    changed = changed_at or {}
 
     mismatches: list[DealGap] = []
     for line in review.doesnt_match if review is not None else ():
         if line.field in empty or any(gap.field == line.field for gap in mismatches):
             continue
         since = changed.get(line.field)
-        if made_on is not None and since is not None and since > made_on:
-            continue  # HubSpot changed the field after the review: its line may be answered
+        if review_made is not None and since is not None and since > review_made:
+            continue  # HubSpot changed the field after the review read it: it may be answered
         mismatches.append(
             DealGap(
                 kind="doesnt_match",
