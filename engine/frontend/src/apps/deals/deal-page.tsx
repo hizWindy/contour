@@ -20,10 +20,12 @@
  *    review is doing.
  * 4. **"Do this week"** (13, `this-week.tsx`): the action and its button, the page's one Navy
  *    button, beside Since your last contact.
- * 5. **The left column** (14), about 60%: Next steps and Ask on the next call (`steps.tsx`), then
- *    "Missing for the {stage} stage" (`missing.tsx`).
- * 6. **The side panel** (15, `side-panel.tsx`), about 40%: Risks, People and In HubSpot.
- * 7. **The bottom** (16, `bottom.tsx`): Suggested email, All checks and All HubSpot fields, closed.
+ * 5. **The gaps' one line** (PLAN-V40 choice 17, `gaps.tsx`): "HubSpot needs 4 fixes: …", with
+ *    Send to {owner} and Show, the full width. It replaces "Missing for the {stage} stage", which
+ *    a server before PLAN-V40 still gets, in the left column.
+ * 6. **The left column** (14), about 60%: Next steps and Ask on the next call (`steps.tsx`).
+ * 7. **The side panel** (15, `side-panel.tsx`), about 40%: Risks, People and In HubSpot.
+ * 8. **The bottom** (16, `bottom.tsx`): Suggested email, All checks and All HubSpot fields, closed.
  *
  * The review starts once the page has been open a moment, never on a fetch ahead. Until it is
  * ready, the quick review from the deal's checks shows in its place, at once (PLAN-V31 T1-3),
@@ -54,7 +56,7 @@ import { HOLD_MS } from '@/lib/hold'
 import { sparing } from '@/shell/preload'
 import { TaskHostDialog } from './actions'
 import { BottomParts } from './bottom'
-import { MissingPart } from './missing'
+import { GapsPart, MissingPart } from './gaps'
 import {
   dealHref,
   openedFromLink,
@@ -271,6 +273,7 @@ function DealView({ deal, holdMs = HOLD_MS }: { deal: DealOut; holdMs?: number }
         onEmail={onEmail}
         onTask={tasks.open}
       />
+      <GapsPart deal={deal} view={view} access={access} holdMs={holdMs} />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div data-slot="deal-left" className="flex min-w-0 flex-col gap-4">
           <NextSteps
@@ -281,7 +284,10 @@ function DealView({ deal, holdMs = HOLD_MS }: { deal: DealOut; holdMs?: number }
             onTask={tasks.open}
           />
           <AskNext view={view} />
-          <MissingPart deal={deal} view={view} canAct={access.canAct} holdMs={holdMs} />
+          {/* A server before PLAN-V40 sends no gaps: the stage's missing fields, as before. */}
+          {deal.gaps ? null : (
+            <MissingPart deal={deal} view={view} canAct={access.canAct} holdMs={holdMs} />
+          )}
         </div>
         <SidePanel deal={deal} today={today} />
       </div>
@@ -300,8 +306,8 @@ function DealView({ deal, holdMs = HOLD_MS }: { deal: DealOut; holdMs?: number }
 }
 
 /**
- * The page while the deal loads: the header, the verdict, the box and the two columns, at their
- * size.
+ * The page while the deal loads: the header, the verdict, the box, the gaps' line and the two
+ * columns, at their size.
  */
 function DealPending() {
   return (
@@ -317,6 +323,7 @@ function DealPending() {
           <Skeleton className="h-16 w-full max-w-prose" />
         </div>
         <Skeleton className="h-40 w-full" />
+        <Skeleton className="h-8 w-full max-w-xl" />
         <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <Skeleton className="h-72 w-full" />
           <Skeleton className="h-72 w-full" />

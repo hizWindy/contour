@@ -85,6 +85,41 @@ export function missingTitle(stage: string | null | undefined): string {
   return name ? `Missing for the ${name} stage` : 'Missing for this stage'
 }
 
+/**
+ * The gaps (PLAN-V40 choice 17, "Words on screen"): the one line is the server's ("HubSpot needs 4
+ * fixes: …", "HubSpot is up to date."); Show opens the three groups, in its order. "Hide" closes
+ * them (ours).
+ */
+export const GAP_GROUPS = {
+  missing: 'Missing',
+  not_updated: 'Not updated for a while',
+  doesnt_match: "Doesn't match",
+} as const
+export const SHOW = 'Show'
+export const HIDE = 'Hide'
+/**
+ * A review's fill for an empty field this stage doesn't need, which isn't a gap: it keeps its row,
+ * so Fill in HubSpot still offers it (ours, TBC at the look).
+ */
+export const ALSO_FROM_CALLS = 'Also from the calls'
+/** A missing field's line from the calls, under its row (ours): "From the calls: …". */
+export const FROM_THE_CALLS = 'From the calls:'
+
+/** The deal's owner by first name, "Priya", or "the owner" when HubSpot has no name (ours). */
+export function ownerFirstName(owner: string | null | undefined): string {
+  const first = owner?.trim().split(/\s+/)[0]
+  return first ? first : 'the owner'
+}
+/** Send to {owner} (choice 18): "Send to Priya". */
+export function sendToWords(owner: string | null | undefined): string {
+  return `Send to ${ownerFirstName(owner)}`
+}
+/** Its hold's line, counting down (ours): "Sending to Priya in 5 s." */
+export function sendingToIn(owner: string | null | undefined): (seconds: number) => string {
+  const name = ownerFirstName(owner)
+  return (seconds) => `Sending to ${name} in ${formatNumber(seconds)} s.`
+}
+
 /** "Risks · 2" (choice 15); "Risks" alone when no check flags the deal (ours). */
 export function risksTitle(flags: number): string {
   return flags > 0 ? `Risks · ${formatNumber(flags)}` : 'Risks'

@@ -12,6 +12,12 @@
  * `flag` (one check's id; any other is the backend's 422), and the list adds up its `groups`
  * after the words and the flag, before the rating, as the backend does.
  *
+ * PLAN-V40: a deal's page works out its checks' verdict and its gaps as the backend does, from the
+ * page as the test made it and the review the server holds (`fixtures.ts`'s `gapsOf`). Send to
+ * {owner} answers its check and its send (`/gaps/preview`, `/gaps`), each with the
+ * Idempotency-Key it was given, in the backend's words, and refuses as a test asks
+ * (`gapsRefuse`).
+ *
  *     const server = dealServer({ reviews: { [RED_ID]: readyReview() } })
  *     ... sentTo(server, 'POST', `${DEALS_PATH}/${RED_ID}/review`) lists each start.
  */
@@ -35,6 +41,7 @@ import {
   CHECKED_ON,
   dealOut,
   fillsOut,
+  gapsOf,
   GREEN,
   groupsOf,
   OWNERS,
@@ -89,6 +96,117 @@ export const DAY_CAP: Refusal = {
   detail: WORDS.dayCap,
 }
 
+/**
+ * Every refusal Send to {owner}'s check and send can give (PLAN-V40 T2-3), in the backend's own
+ * words (`deals/send.py`, `assistant_tasks.py`, `core/api/access.py`, `deals/service.py` and
+ * `update.py`). `gaps_changed` comes from a backend fix in another folder (T2-5's review), with
+ * its words as that fix has them.
+ */
+export const GAPS_REFUSALS = {
+  viewer_read_only: {
+    status: 403,
+    code: 'viewer_read_only',
+    title: 'View only',
+    detail: 'Viewers can look but not change things. Ask the Platform admin if you need more.',
+  },
+  feature_not_allowed: {
+    status: 403,
+    code: 'feature_not_allowed',
+    title: 'Not open to you',
+    detail: "You don't have access to Deals. Ask the Platform admin to turn it on.",
+  },
+  deal_not_found: {
+    status: 404,
+    code: 'deal_not_found',
+    title: "We can't find that deal",
+    detail:
+      'This deal is no longer in our HubSpot copy. Sync with HubSpot, then open the deal again.',
+  },
+  deal_not_active: {
+    status: 404,
+    code: 'deal_not_active',
+    title: "This deal isn't active",
+    detail: WORDS.notActive,
+  },
+  company_not_found: {
+    status: 404,
+    code: 'company_not_found',
+    title: "We can't find that company",
+    detail: 'It may have been merged or deleted in HubSpot. Pick the company again.',
+  },
+  nothing_to_fix: {
+    status: 409,
+    code: 'nothing_to_fix',
+    title: 'Nothing to fix',
+    detail:
+      'HubSpot is up to date on this deal now, so no task was made. Reload the page to see it.',
+  },
+  deal_has_no_owner: {
+    status: 409,
+    code: 'deal_has_no_owner',
+    title: 'This deal has no owner',
+    detail:
+      'This deal has no owner in HubSpot, so there is nobody to send it to. Add its owner in HubSpot, then press Sync.',
+  },
+  no_hubspot_user: {
+    status: 409,
+    code: 'no_hubspot_user',
+    title: "You don't have a HubSpot user",
+    detail:
+      "Your account has no HubSpot user, so it can't send a task to HubSpot. Ask a teammate to send it.",
+  },
+  owner_not_active: {
+    status: 409,
+    code: 'owner_not_active',
+    title: "The owner isn't active in HubSpot",
+    detail:
+      "The deal's owner isn't an active HubSpot user, so a task can't go to them. Copy the list instead.",
+  },
+  hubspot_writing_off: {
+    status: 409,
+    code: 'hubspot_writing_off',
+    title: 'Sending to HubSpot is off',
+    detail:
+      "Sending to HubSpot is off for now, so the task wasn't added. An admin can switch it on.",
+  },
+  task_sending: {
+    status: 409,
+    code: 'task_sending',
+    title: 'This task is being added',
+    detail: 'It is being sent to HubSpot right now. Wait a moment, then check Today.',
+  },
+  gaps_changed: {
+    status: 409,
+    code: 'gaps_changed',
+    title: 'The list changed',
+    detail: 'The list changed since you checked it. Check it again, then send.',
+  },
+  too_many_tasks: {
+    status: 429,
+    code: 'too_many_tasks',
+    title: 'Too many tasks',
+    detail: "That's a lot of tasks in one minute. Wait a moment, then try again.",
+  },
+  hubspot_not_connected: {
+    status: 503,
+    code: 'hubspot_not_connected',
+    title: "HubSpot isn't connected",
+    detail:
+      "HubSpot isn't connected yet, so nothing was checked. An admin can connect it on the HubSpot page in Admin.",
+  },
+  hubspot_unavailable: {
+    status: 503,
+    code: 'hubspot_unavailable',
+    title: "HubSpot didn't answer",
+    detail: "HubSpot didn't answer, so the task wasn't added. Try again in a minute.",
+  },
+} as const satisfies Record<string, Refusal>
+
+export type GapsRefusal = keyof typeof GAPS_REFUSALS
+
+/** Why the task can't go to HubSpot now, as the check says it (`task.waiting_for`). */
+export const GAPS_WAITING = 'Sending to HubSpot is off for now. An admin can switch it on.'
+
 export interface DealServer {
   sent: Sent[]
   /**
@@ -141,6 +259,16 @@ export interface DealServer {
    * A deal not named here has none.
    */
   jobLines: Record<string, JobLine>
+  /** Deals whose page has no `gaps`, as a server before PLAN-V40 sends it. */
+  noGaps: string[]
+  /**
+   * Send to {owner}'s refusals (PLAN-V40 T3-2): the check's, and the send's, each until the test
+   * clears it. `once` refuses the next send only, then sends, like a list that changed during the
+   * hold (`gaps_changed`).
+   */
+  gapsRefuse: { preview: GapsRefusal | null; send: GapsRefusal | null; once: GapsRefusal | null }
+  /** Each Send to {owner} task the server added, by its Idempotency-Key. */
+  gapsSent: Record<string, HubSpotWrite>
 }
 
 function problem({ status, code, title, detail }: Refusal): Response {
@@ -298,10 +426,25 @@ function dealPageOf(server: DealServer, dealId: string, search: URLSearchParams)
   }
   const { rows } = listOf(server, search)
   const index = rows.findIndex((item) => item.deal_id === dealId)
+  const page: DealOut = {
+    ...pageOf(server, row),
+    position: index === -1 ? null : index + 1,
+    total: rows.length,
+    previous: index === -1 ? null : link(rows[index - 1]),
+    next: index === -1 ? null : link(rows[index + 1]),
+  }
+  return Response.json(page)
+}
+
+/**
+ * A deal's page as the server makes it: the fixture's, the test's own parts, the review the server
+ * holds, and from them the checks' verdict (PLAN-V40 T2-2), unless the test's page gives its own,
+ * and the gaps, always (or none, for a server before PLAN-V40).
+ */
+function pageOf(server: DealServer, row: DealRow): DealOut {
+  const dealId = row.deal_id
   const canStart = server.signIn !== 'viewer'
   const review = server.reviews[dealId] ?? null
-  // The checks' verdict is worked out from the page's own checks, as the server does, unless the
-  // test's page gives its own (PLAN-V40 T2-2).
   const page: DealOut = {
     ...dealOut(row, {
       review_can_start: canStart,
@@ -310,12 +453,13 @@ function dealPageOf(server: DealServer, dealId: string, search: URLSearchParams)
     }),
     review,
     fills: review?.status === 'ready' ? (server.logs[dealId] ?? null) : null,
-    position: index === -1 ? null : index + 1,
-    total: rows.length,
-    previous: index === -1 ? null : link(rows[index - 1]),
-    next: index === -1 ? null : link(rows[index + 1]),
   }
-  return Response.json(page)
+  if (server.noGaps.includes(dealId)) {
+    const { gaps: _gone, ...before } = page
+    return before
+  }
+  const maySend = server.signIn !== 'viewer' && server.signIn !== 'no_hubspot_user'
+  return { ...page, gaps: gapsOf(page, { maySend, waiting: server.taskWaiting }) }
 }
 
 let reviewCount = 0
@@ -405,6 +549,58 @@ function readReview(server: DealServer, dealId: string, reviewId: string): Respo
   return Response.json(server.reviews[dealId])
 }
 
+/**
+ * Send to {owner}'s check and send (PLAN-V40 T2-3), as `api_deals.py` answers them: the gaps as
+ * the deal is now, the task in the server's words, and its write; then the task, once a key.
+ */
+function gapsRoute(server: DealServer, dealId: string, key: string, send: boolean): Response {
+  const row = server.deals.find((item) => item.deal_id === dealId)
+  if (!row) return problem(GAPS_REFUSALS.deal_not_found)
+  if (server.closed.includes(dealId)) return problem(GAPS_REFUSALS.deal_not_active)
+  if (server.signIn === 'viewer') return problem(GAPS_REFUSALS.viewer_read_only)
+  // A key whose task is in HubSpot gives it back, and asks nothing.
+  const known = server.gapsSent[key]
+  if (send && known) return Response.json(known)
+  const refusal = send
+    ? (server.gapsRefuse.once ?? server.gapsRefuse.send)
+    : server.gapsRefuse.preview
+  if (refusal) {
+    if (send && server.gapsRefuse.once) server.gapsRefuse.once = null
+    return problem(GAPS_REFUSALS[refusal])
+  }
+  if (server.signIn === 'no_hubspot_user') return problem(GAPS_REFUSALS.no_hubspot_user)
+  const { gaps } = pageOf(server, row)
+  if (!gaps || gaps.items.length === 0) return problem(GAPS_REFUSALS.nothing_to_fix)
+  if (!gaps.task) return problem(GAPS_REFUSALS.deal_has_no_owner)
+  const task = gaps.task
+  if (send && !task.can_write) return problem(GAPS_REFUSALS.hubspot_writing_off)
+  const base = makeWrite()
+  const write = makeWrite({
+    app: 'companies',
+    subject: `task:${key}`,
+    status: send ? 'done' : 'previewed',
+    plan: {
+      ...base.plan,
+      kind: 'task',
+      action: 'create',
+      company_id: row.company_key,
+      company_name: row.company_name,
+      deal_id: dealId,
+      fields: [],
+      tasks: [`To-do: ${task.subject}, due 2 Dec 2026, for ${task.owner}`],
+      warnings: [],
+    },
+    can_write: task.can_write,
+    waiting_for: task.waiting_for,
+    hubspot_url: send ? 'https://app.hubspot.com/contacts/1/record/0-27/8101' : null,
+  })
+  if (send) {
+    server.gapsSent[key] = write
+    return Response.json(write, { status: 201 })
+  }
+  return Response.json({ gaps: gaps.items, task, write: task.can_write ? write : null })
+}
+
 function taskWrite(server: DealServer, body: AssistantTaskIn, done: boolean): HubSpotWrite {
   const base = makeWrite()
   return makeWrite({
@@ -486,6 +682,10 @@ async function respond(server: DealServer, request: Request): Promise<Response> 
   if (dealId !== undefined && part === undefined && method === 'GET') {
     return unknownFlag(url.searchParams) ?? dealPageOf(server, dealId, url.searchParams)
   }
+  if (dealId !== undefined && part === 'gaps' && method === 'POST') {
+    const key = request.headers.get('idempotency-key') ?? ''
+    return gapsRoute(server, dealId, key, reviewId !== 'preview')
+  }
   if (dealId !== undefined && part === 'review' && method === 'POST') {
     return startReview(server, dealId, (body as { again?: boolean } | null)?.again === true)
   }
@@ -545,6 +745,9 @@ export function dealServer(changes: Partial<DealServer> = {}): DealServer {
     holdOwners: false,
     release: null,
     jobLines: {},
+    noGaps: [],
+    gapsRefuse: { preview: null, send: null, once: null },
+    gapsSent: {},
     ...changes,
   }
   vi.stubGlobal(

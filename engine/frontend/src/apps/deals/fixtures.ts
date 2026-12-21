@@ -21,8 +21,9 @@
  * in PLAN-V40's (a verdict, its reasons, "Based on…", Doesn't match and Ask {owner}), and the
  * sample deal (`sampleDeal`, with `sampleReview`), a full page for the page's height check.
  *
- * PLAN-V40: every deal's page has the checks' version of the verdict (`checks_verdict`), worked out
- * from its checks as the server does, unless a test gives its own.
+ * PLAN-V40: every deal's page has the checks' version of the verdict (`checks_verdict`) and its
+ * gaps (`gaps`: missing, not updated for a while and doesn't match, with Send to {owner}'s task),
+ * each worked out as the server does, unless a test gives its own.
  */
 import type {
   DealFillOut,
@@ -35,6 +36,8 @@ import type {
 } from '@/api/types'
 
 type ChecksVerdict = Schemas['ChecksVerdict']
+type DealGap = Schemas['DealGap']
+type DealGaps = Schemas['DealGaps']
 type DealScores = Schemas['DealScores']
 type StaleField = Schemas['StaleField']
 
@@ -544,10 +547,147 @@ export function checksVerdictOf(
   }
 }
 
+/** A missing field's words, and the line with no gap, as the server words them (`gaps.py`). */
+export const MISSING_WORDS = 'Empty. Needed at this stage.'
+export const UP_TO_DATE = 'HubSpot is up to date.'
+/** Send to {owner}'s due day: 2 working days after the checks' day, Monday 30 Nov. */
+export const GAPS_DUE = '2026-12-02'
+
+const GAP_TITLES: Record<DealGap['kind'], string> = {
+  missing: 'Missing',
+  not_updated: 'Not updated for a while',
+  doesnt_match: "Doesn't match",
+}
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+function capital(words: string): string {
+  return words.slice(0, 1).toUpperCase() + words.slice(1)
+}
+
+/** "Last changed 4 Aug, 3 months ago." or "Last changed 12 Oct, 49 days ago." (`gaps.py`). */
+export function lastChangedWords(changedOn: string, days: number, today = CHECKED_ON): string {
+  const [year, month, day] = changedOn.split('-')
+  const when = `${String(Number(day))} ${MONTHS[Number(month) - 1] ?? ''}${year === today.slice(0, 4) ? '' : ` ${year ?? ''}`}`
+  const ago =
+    days < 90
+      ? days <= 0
+        ? 'today'
+        : `${String(days)} day${days === 1 ? '' : 's'} ago`
+      : `${String(Math.floor(days / 30))} months ago`
+  return `Last changed ${when}, ${ago}.`
+}
+
+/** "HubSpot needs 4 fixes: next step, decision maker tagged, overview, close date." */
+function gapsSentence(items: readonly DealGap[]): string {
+  if (items.length === 0) return UP_TO_DATE
+  const names = items.map((gap) => {
+    const words = gap.label.toLowerCase()
+    return words.startsWith('deal ') ? words.slice(5) : words
+  })
+  return `HubSpot needs ${String(items.length)} fix${items.length === 1 ? '' : 'es'}: ${names.join(', ')}.`
+}
+
+/** The task's words: one line a gap, under its group, the groups apart by a blank line. */
+export function gapsBody(items: readonly DealGap[]): string {
+  return (Object.keys(GAP_TITLES) as DealGap['kind'][])
+    .map((kind) => {
+      const lines = items
+        .filter((gap) => gap.kind === kind)
+        .map((gap) => `- ${gap.label}. ${gap.words}`)
+      return lines.length > 0 ? [`${GAP_TITLES[kind]}:`, ...lines].join('\n') : ''
+    })
+    .filter((part) => part !== '')
+    .join('\n\n')
+}
+
+/**
+ * The deal's gaps (PLAN-V40 choices 17 and 18), as the server works them out (`gaps.py`): each
+ * stage must-have that is empty (Missing, with `fill` when the ready review fills it), each filled
+ * field older than its limit (Not updated for a while), then each field the ready review says a
+ * call disagrees with (Doesn't match), each field once. Send to {owner}'s task is null with
+ * nothing to fix, no owner, or for someone who may not send (a Viewer, no HubSpot user).
+ */
+export function gapsOf(
+  out: DealOut,
+  { maySend = true, waiting = null }: { maySend?: boolean; waiting?: string | null } = {},
+): DealGaps {
+  const body = out.review?.status === 'ready' ? out.review.review : null
+  const fills = new Set((body?.fills ?? []).map((fill) => fill.field))
+  const empty = new Set(out.missing.map((field) => field.id))
+  const mismatches: DealGap[] = []
+  for (const line of body?.doesnt_match ?? []) {
+    if (empty.has(line.field) || mismatches.some((gap) => gap.field === line.field)) continue
+    mismatches.push({
+      kind: 'doesnt_match',
+      field: line.field,
+      label: capital(line.label),
+      words: line.text,
+      changed_on: null,
+      days: null,
+      sources: [...line.sources],
+      fill: false,
+    })
+  }
+  const named = new Set(mismatches.map((gap) => gap.field))
+  const missing: DealGap[] = out.missing.map((field) => ({
+    kind: 'missing',
+    field: field.id,
+    label: capital(field.label),
+    words: MISSING_WORDS,
+    changed_on: null,
+    days: null,
+    sources: [],
+    fill: fills.has(field.id),
+  }))
+  const old: DealGap[] = (out.stale ?? []).flatMap((age) =>
+    age.stale &&
+    age.changed_on !== null &&
+    age.days !== null &&
+    !empty.has(age.id) &&
+    !named.has(age.id)
+      ? [
+          {
+            kind: 'not_updated' as const,
+            field: age.id,
+            label: capital(age.label),
+            words: lastChangedWords(age.changed_on, age.days),
+            changed_on: age.changed_on,
+            days: age.days,
+            sources: [],
+            fill: false,
+          },
+        ]
+      : [],
+  )
+  const items = [...missing, ...old, ...mismatches]
+  const owner = out.deal.owner_id
+  return {
+    items,
+    sentence: gapsSentence(items),
+    task:
+      items.length === 0 || owner === null || !maySend
+        ? null
+        : {
+            owner_id: owner,
+            owner: out.deal.owner ?? `HubSpot owner ${owner}`,
+            subject: `Fix ${String(items.length)} thing${items.length === 1 ? '' : 's'} on ${out.deal.name} in HubSpot`,
+            body: gapsBody(items),
+            due: GAPS_DUE,
+            can_write: waiting === null,
+            waiting_for: waiting,
+          },
+  }
+}
+
 export function dealOut(row: DealRow = RED, changes: Partial<DealOut> = {}): DealOut {
   const out = dealOutOnly(row, changes)
-  // Worked out from the checks, as the server does, unless the test gives its own (or none).
-  return 'checks_verdict' in changes ? out : { ...out, checks_verdict: checksVerdictOf(out) }
+  // Worked out from the checks and the fields, as the server does, unless the test gives its own
+  // (or none).
+  return {
+    ...out,
+    ...('checks_verdict' in changes ? {} : { checks_verdict: checksVerdictOf(out) }),
+    ...('gaps' in changes ? {} : { gaps: gapsOf(out) }),
+  }
 }
 
 function dealOutOnly(row: DealRow, changes: Partial<DealOut>): DealOut {

@@ -191,6 +191,20 @@ function rowsOf(name: string | RegExp): string[] {
     .map((item) => item.querySelector('span')?.textContent ?? '')
 }
 
+/** The gaps' one line (PLAN-V40 T3-2), named by the server's sentence. */
+const SAMPLE_GAPS = 'HubSpot needs 4 fixes: next step, decision maker tagged, overview, close date.'
+const RED_GAPS = 'HubSpot needs 2 fixes: amount, close date.'
+
+/** The gaps' rows once Show opens them, each as "Label: words". */
+function gapRows(): string[] {
+  return [
+    ...document.querySelectorAll<HTMLElement>('[data-slot=deal-gaps-groups] li[data-field]'),
+  ].map(
+    (row) =>
+      `${row.firstChild?.textContent ?? ''}: ${row.querySelector('p span')?.textContent ?? ''}`,
+  )
+}
+
 function posts(server: ReturnType<typeof dealServer>) {
   return server.sent.filter((one) => one.method === 'POST')
 }
@@ -259,9 +273,9 @@ describe.each([
       within(block).getByRole('list', { name: 'Reasons' }),
       block.querySelector('[data-slot=deal-reviewed]') as Element,
       week(),
+      screen.getByRole('region', { name: SAMPLE_GAPS }),
       screen.getByRole('region', { name: 'Next steps' }),
       screen.getByRole('region', { name: 'Ask on the next call' }),
-      screen.getByRole('region', { name: 'Missing for the Qualified Deal stage' }),
       side(),
       within(side()).getByRole('region', { name: 'Risks · 2' }),
       within(side()).getByRole('region', { name: 'People' }),
@@ -281,11 +295,13 @@ describe.each([
     expect(within(page).queryByText('Find the decision maker and tag them on the deal')).toBeNull()
     expect(within(page).queryByText(/^Missing: /)).toBeNull()
     expect(within(page).queryByText('Book a first meeting to understand the brief')).toBeNull()
-    expect(rowsOf('Missing for the Qualified Deal stage')).toEqual([
-      'Next step: Send the revised proposal by 5 Dec, agreed on the 19 Oct call',
-      'Decision maker tagged: Tom Hale, CFO, named on the 19 Oct call',
-      'Second contact talked to: Yes',
-    ])
+    // The gaps' groups are closed until Show; no "Missing for the stage" any more (T3-2).
+    expect(screen.queryByRole('region', { name: /^Missing for/ })).toBeNull()
+    expect(
+      within(screen.getByRole('region', { name: SAMPLE_GAPS })).getByRole('button', {
+        name: 'Show',
+      }),
+    ).toHaveAttribute('aria-expanded', 'false')
     // The bottom's parts are closed.
     for (const name of ['Suggested email', 'All checks · 8', 'All HubSpot fields · 14']) {
       expect(screen.getByRole('button', { name })).toHaveAttribute('aria-expanded', 'false')
@@ -631,12 +647,17 @@ describe.each([
       'Has the board approved the budget yet?',
       'Who else signs off on the fit-out?',
     ])
-    expect(rowsOf('Missing for the Qualified Deal stage')).toEqual([
-      'Amount: No call names a budget yet.',
-      'Close date',
+    // The gaps: the 2 empty fields, what the calls say about the amount, and the fill for a field
+    // this stage doesn't need (T3-2).
+    const gaps = screen.getByRole('region', { name: RED_GAPS })
+    await user.click(within(gaps).getByRole('button', { name: 'Show' }))
+    expect(gapRows()).toEqual([
+      'Amount: Empty. Needed at this stage.',
+      'Close date: Empty. Needed at this stage.',
       'Second contact talked to: Yes',
     ])
-    expect(screen.getByText('the call on 12 Nov 2026')).toBeInTheDocument()
+    expect(within(gaps).getByText('No call names a budget yet.')).toBeInTheDocument()
+    expect(within(gaps).getByText('the call on 12 Nov 2026')).toBeInTheDocument()
 
     // The quiet line: the AI-made mark, what it read, when, and Review again (choice 16).
     const quiet = document.querySelector<HTMLElement>('[data-slot=deal-reviewed]')
@@ -674,7 +695,7 @@ describe.each([
     size()
     exactClock()
     dealServer({ reviews: { [RED_ID]: oldReview() }, reads: 0 })
-    renderDeal()
+    const { user } = renderDeal()
     await opened()
     const line = within(week()).getByText(CLAUDE_WEEK).parentElement
     if (!line) throw new Error('The line has no parent')
@@ -689,11 +710,13 @@ describe.each([
     // No "Where it stands" or questions, and its missing line, with no field, under the rows.
     expect(screen.queryByRole('region', { name: 'Where it stands' })).toBeNull()
     expect(screen.queryByRole('region', { name: 'Ask on the next call' })).toBeNull()
-    expect(rowsOf('Missing for the Qualified Deal stage')).toEqual([
-      'Amount',
-      'Close date',
-      'No decision maker is tagged on the deal.',
+    const gaps = screen.getByRole('region', { name: RED_GAPS })
+    await user.click(within(gaps).getByRole('button', { name: 'Show' }))
+    expect(gapRows()).toEqual([
+      'Amount: Empty. Needed at this stage.',
+      'Close date: Empty. Needed at this stage.',
     ])
+    expect(within(gaps).getByText('No decision maker is tagged on the deal.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Suggested email' })).toBeNull()
     expect(factIdsShown(document.body)).toEqual([])
   })
@@ -828,7 +851,7 @@ describe.each([
     expect(within(week()).getByText(QUICK_WEEK)).toBeInTheDocument()
     expect(within(verdict()).getByText(WAITING_TO_START)).toBeInTheDocument()
     expect(rowsOf('Next steps')).toEqual(['Confirm the budget holder', 'Book a site visit'])
-    expect(rowsOf('Missing for the Qualified Deal stage')).toEqual(['Amount', 'Close date'])
+    expect(screen.getByRole('region', { name: RED_GAPS })).toBeInTheDocument()
     expect(document.querySelector('[data-slot=skeleton]')).toBeNull()
     expect(document.querySelector('[data-slot=ai-made]')).toBeNull()
     expect(screen.queryByRole('region', { name: 'Ask on the next call' })).toBeNull()
@@ -887,7 +910,7 @@ describe.each([
     expect(stepStates()).toEqual(['stopped', 'waiting', 'waiting'])
     // The quick review stays, and no longer says Claude's is on its way.
     expect(within(week()).getByText(QUICK_WEEK)).toBeInTheDocument()
-    expect(rowsOf('Missing for the Qualified Deal stage')).toEqual(['Amount', 'Close date'])
+    expect(screen.getByRole('region', { name: RED_GAPS })).toBeInTheDocument()
     expect(within(week()).getByText(QUICK_ONLY)).toBeInTheDocument()
     expect(within(week()).queryByText(QUICK_COMING)).toBeNull()
 
@@ -954,6 +977,9 @@ describe.each([
     expect(within(week()).getByText(QUICK_ONLY)).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Next steps' })).toBeNull()
     expect(screen.queryByRole('region', { name: /^Missing for/ })).toBeNull()
+    // Nothing missing or old in HubSpot: the gaps' line says so, quietly, with no button.
+    const gaps = screen.getByRole('region', { name: 'HubSpot is up to date.' })
+    expect(within(gaps).queryByRole('button')).toBeNull()
     // No flag: the risks say every check is clear.
     expect(within(side()).getByRole('region', { name: 'Risks' })).toHaveTextContent(
       'All 1 check clear',
