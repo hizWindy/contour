@@ -6105,7 +6105,7 @@ export interface paths {
         };
         /**
          * A project's panel
-         * @description A project's row, its section, its Talk about it first card, where each fact is from, the description and its history, newest first. Its win plan, its handover note (a CR project, once it moved from BD) and its news that matters, as they were written ahead: no AI request. `action_count` and `meeting_count` are the Actions and Meetings tabs' counts; their rows are `/projects/{project_id}/actions` and `/meetings`. 404 `project_not_found` when it isn't on the list. 403 `feature_not_allowed` without either Strategy meeting tick.
+         * @description A project's row, its section, its Talk about it first card, where each fact is from, the description and its history, newest first. Its win plan, its handover note (a CR project, once it moved from BD) and its news that matters, as they were written ahead: no AI request. `action_count` and `meeting_count` are the Actions and Meetings tabs' counts; their rows are `/projects/{project_id}/actions` and `/meetings`. 404 `project_off_list` once it was taken off the list, and `project_not_found` when it never was a project. 403 `feature_not_allowed` without either Strategy meeting tick.
          */
         get: operations["strategy_project"];
         put?: never;

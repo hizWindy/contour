@@ -247,7 +247,8 @@ async def strategy_projects_add(
         "project, once it moved from BD) and its news that matters, as they were written ahead: "
         "no AI request. `action_count` and `meeting_count` are the Actions and Meetings tabs' "
         "counts; their rows are `/projects/{project_id}/actions` and `/meetings`. 404 "
-        "`project_not_found` when it isn't on the list. " + NO_TICK
+        "`project_off_list` once it was taken off the list, and `project_not_found` when it never "
+        "was a project. " + NO_TICK
     ),
     dependencies=[READ],
 )

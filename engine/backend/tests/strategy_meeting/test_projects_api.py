@@ -273,8 +273,10 @@ async def test_a_rep_moves_and_takes_off_only_their_own_project(world: World) ->
         assert (gone.json()["on_list"], gone.json()["version"]) == (False, 2)
         again = await browser.patch(f"{PROJECTS}/{ten}", json={"version": 2, "rating": 1})
         assert (again.status_code, again.json()["code"]) == (404, "project_not_found")
-        panel = await browser.get(f"{PROJECTS}/{ten}")
-        assert panel.status_code == 404
+        panel = await browser.get(f"{PROJECTS}/{ten}")  # taken off: the panel says so
+        assert (panel.status_code, panel.json()["code"]) == (404, "project_off_list")
+        never = await browser.get(f"{PROJECTS}/{uuid.uuid4()}")
+        assert (never.status_code, never.json()["code"]) == (404, "project_not_found")
     async with as_person(world, "vera") as browser:
         answer = await browser.patch(f"{PROJECTS}/{nine}", json={"version": 2, "rating": 1})
         assert (answer.status_code, answer.json()["code"]) == (403, "viewer_read_only")
