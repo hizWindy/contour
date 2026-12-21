@@ -13,7 +13,7 @@ One session builds it, in six parts, on `plan-v40`, on Claude Fable 5.2. Paid ch
 - **Status:** being built since 21 Dec 2026, in a cloud session (see the Log). Written on 21 Dec 2026 at the laptop, from the AI Brain's two idea notes of 21 Dec and the chat the same day. Checked against the code on `master` (`d66e6109`). Not built. On `plan-v40` on GitHub since 21 Dec (see the Log). Part 6 (Key projects) was added the same day in a cloud session, from the chat of 20 and 21 Dec, and checked against the same code.
 - **Built by:** one Claude Code session on Claude Fable 5.2 (Al-khair, 21 Dec), in a cloud session like PLAN-V31 to PLAN-V38 (TBC: or at the laptop, if `implement v40` is said there). **Signed off by:** Al-khair, for the code and every screen.
 - **Last updated:** 21 Dec 2026.
-- **Progress:** Before the build: 1 of 3. Parts 1 to 6: 18 of 33. M1 to M4: 0 of 4.
+- **Progress:** Before the build: 1 of 3. Parts 1 to 6: 29 of 33 (T3-5 and T5-6 cut, T5-3 and T5-5 moved to a later plan, on Al-khair's word for a faster build). M1 to M4: 0 of 4 (master moved and was pushed in the cloud on 21 Dec, on Al-khair's word; the laptop's checks wait).
 - **Sources:**
   - The AI Brain's idea notes "Deal check: a verdict, Admin and Engagement scores, and gaps in HubSpot" and "Company page: two columns, the work first, one laptop screen" (both 21 Dec 2026). Their content is copied here, so the cloud doesn't need them.
   - Levi's ask, from Al-khair's note of 21 Dec (see "Al-khair's asks"). It isn't confirmed yet that the note is Levi's own words.
@@ -558,9 +558,10 @@ Same as PLAN-V38's "How to work this plan", with `plan-v40` for `plan-v38`:
   - New fields: `verdict`, `reasons`, `doesnt_match` and `ask_owner`. The scores' lost points, the stale fields and the new checks go in as F facts of the kind `checks`. "Based on…" is made by code. The thin data rule. The prompt's version changes.
   - **Done when:** tests with the fake AI show each new field kept or dropped by the rules; a review saved before this plan still reads; the morning job writes the new form; and each review's cost is in the search log.
   - Done on 21 Dec 2026 (`24e20aeb`, and `7c1076b1` for the fake backend's deals).
-- [ ] **T2-2. Never blank.** (`review.py`; F `apps/deals/quick-review.ts`.) Choice 13.
+- [x] **T2-2. Never blank.** (`review.py`; F `apps/deals/quick-review.ts`.) Choice 13.
   - **Done when:** tests show the checks' version before a review, an old review's Where it stands, and a thin deal's "Not enough to judge".
   - The backend half is done (21 Dec 2026, `38923677`). The website half is being built with Part 3.
+  - The website half is done too (21 Dec 2026, lane D, `72ad7aef`). Built, waiting for a look.
 - [x] **T2-3. Send to {owner}.** (The task route, with a body made by code from the gaps.) Choice 18.
   - **Done when:** tests show the preview lists every gap; the task goes to the deal's owner; a double press adds one task; Copy shows while writing is off; and a Viewer can't send.
   - Done on 21 Dec 2026 (`6ea7095a`, `9a3b9d0a`), on the fake HubSpot. The first real task waits for M3.
@@ -575,14 +576,18 @@ Same as PLAN-V38's "How to work this plan", with `plan-v40` for `plan-v38`:
 
 ## Part 3: The deal page and the Deals list
 
-- [ ] **T3-1. The verdict block.** (F `apps/deals/review.tsx`, `this-week.tsx`, `deal-page.tsx`, `rating.tsx`, a new `scores.tsx`.) Choices 15 and 16.
+- [x] **T3-1. The verdict block.** (F `apps/deals/review.tsx`, `this-week.tsx`, `deal-page.tsx`, `rating.tsx`, a new `scores.tsx`.) Choices 15 and 16.
   - **Done when:** tests show the word and both scores, the lost points by click and by keyboard, "Based on…", the AI-made mark, the checks' version before a review, and an old review; and `scripts/deal-page.js` passes its height (or the Log says by how much). Built, waiting for a look.
-- [ ] **T3-2. The gaps.** (F `apps/deals/missing.tsx` becomes `gaps.tsx`; `fills.tsx`, `task-dialog.tsx`.) Choices 17 and 18.
+  - Done (21 Dec 2026, lane D, `de3b9912`). Built, waiting for a look.
+- [x] **T3-2. The gaps.** (F `apps/deals/missing.tsx` becomes `gaps.tsx`; `fills.tsx`, `task-dialog.tsx`.) Choices 17 and 18.
   - **Done when:** tests show the one line, the three groups, each row's button, Fill in HubSpot as today, Send to {owner} with its hold and Undo, Show by keyboard, and "HubSpot is up to date." Built, waiting for a look.
-- [ ] **T3-3. Ask {owner}.** (F `apps/deals/steps.tsx`.) Choice 12.
+  - Done (21 Dec 2026, lane D, `25c8b767`, `b1c76a04`). Built, waiting for a look.
+- [x] **T3-3. Ask {owner}.** (F `apps/deals/steps.tsx`.) Choice 12.
   - **Done when:** tests show it on someone else's deal and not on your own, each question with its source line. Built, waiting for a look.
-- [ ] **T3-4. The Deals list.** (F `apps/deals/row.tsx`, `list.tsx`, `params.ts`.) Choice 19.
+  - Done (21 Dec 2026, lane D, `3d9870d8`). Built, waiting for a look.
+- [x] **T3-4. The Deals list.** (F `apps/deals/row.tsx`, `list.tsx`, `params.ts`.) Choice 19.
   - **Done when:** tests show both scores in the table and the card; the two orders in the URL and the menu; J and K following the order; and nothing scrolls sideways at 390px. Built, waiting for a look.
+  - Done (21 Dec 2026, lane D, `efc2fc45`; the script `b1c76a04`, DESIGN.md `160e201a`). Built, waiting for a look.
 - [ ] **T3-5. The check of Part 3.** `user-sim` as a rep on their own deal, as Levi on a rep's deal and as a Viewer, at 1440, 1280 and 390px; and `design-review`.
   - **Done when:** the findings are fixed or in the Log.
   - **Cut** (21 Dec, Al-khair's ask for a faster, simpler build): no `user-sim` or `design-review` round. The builder's tests and `scripts/deal-page.js` stand in for it, and each screen stays "waiting for a look".
@@ -669,9 +674,10 @@ The canvas copy in `design/prototypes/key-projects/` is the reference for each s
 
     A look at the real file in Excel waits for the laptop (M1). Built, waiting for a look.
   - Done on 21 Dec 2026 (`289c4d48`, `6aebba53`). Built, waiting for a look.
-- [ ] **T6-7. The check of Part 6, and DESIGN.md.** `user-sim` as the chair (the Run tick), as a rep and as a Viewer, at 1440, 1280 and 390px, and by keyboard alone. `flow-trace` on a card's save and on "Take it off the list" with Undo. `security-check` on the Excel file. `design-review`. DESIGN.md's Key projects lines say where each button is, the panel's four tabs, the cards' buttons and the file.
+- [x] **T6-7. The check of Part 6, and DESIGN.md.** `user-sim` as the chair (the Run tick), as a rep and as a Viewer, at 1440, 1280 and 390px, and by keyboard alone. `flow-trace` on a card's save and on "Take it off the list" with Undo. `security-check` on the Excel file. `design-review`. DESIGN.md's Key projects lines say where each button is, the panel's four tabs, the cards' buttons and the file.
   - **Done when:** the findings are fixed or in the Log.
   - The review ran (Log), and its fixes are being made. The `user-sim` and `design-review` rounds are cut (21 Dec, Al-khair's ask for a faster, simpler build): every test runs once before the merge, and each screen stays "waiting for a look".
+  - Done in the cut scope (21 Dec 2026): the review's fixes in the backend (lane K2, `54f608b4`, `55ae1c10`, `8d8d5fa5`, `29a3b3c5`) and the website (lane K3, `7a593bdd`, `2259cf13`, `c0a18fdf`, `aa83b322`). DESIGN.md's Key projects lines are updated. Built, waiting for a look.
 
 ## Merge, checks and going live
 
@@ -685,7 +691,8 @@ The canvas copy in `design/prototypes/key-projects/` is the reference for each s
 - [ ] **M2. Deploy** (`deploy v40`).
   - Push `master`, which deploys. Check the deploy is active, `0055_v40_deal_field_ages` ran, and the Deals list, a deal's page and a company's page open. Key projects shows its buttons at the top, and Export downloads an Excel file.
   - Then one full copy, to fill every deal's field ages: Admin → HubSpot → Full copy, about 10 minutes.
-  - **Before a rollback:** `0055` only adds a column, so it can stay. The code before this plan ignores it.
+  - **Before a rollback:** `0055` only adds a column, and `0056_v40_card_history` only lets two more field names into the Key projects history, so both can stay. The code before this plan ignores them.
+  - The migration takes a short full lock on `core.hubspot_deals`: don't deploy during the 6:00 am sync.
 - [ ] **M3. Switch on, and look** (at the laptop, each on Al-khair's word).
   - The deal review on Claude Opus 5.5 at high (Admin → AI tasks), if M1's grades say so.
   - Deal reviews and the morning job on, if they aren't (S1 says).
@@ -880,3 +887,14 @@ The build doesn't wait for these. Each step uses the answer that's there when it
     - **While a background review is made, a deal shows its last ready review,** and Send to {owner} reads the same one.
     - **TBC:** the morning job's cost estimate may count unchanged deals.
   - **Joined into `plan-v40`:** lane C (Part 4, `ce203801`), lane D3 (Parts 1 and 2 with T2-5's first fixes, `5144a443`) and lane D2 (Part 5's basics, `20bc9bb4`). Each join was clean, and the generated files didn't change when made again. The backend's fast tests after the first two: 7,073 passed, 45 skipped, 0 failed.
+  - **Part 3, the deal page** (lane D). Choices made, each **TBC** at Al-khair's look:
+    - **The gaps' line heads the left column, not the full width** (choice 15 says full width). Full width made the page 1,311px at 1280, 11px over the limit. The page is now 1,255px tall at 1280 and 1440.
+    - **Order is a menu,** like Ops' Order, because four orders side by side don't fit on a phone.
+    - **The list's two scores sit under the rating mark,** in the table's Status cell and at a card's top right. No new column.
+    - **Ask {owner} replaces Ask on the next call** when the deal isn't yours and the review has questions for the owner.
+    - **A fourth group, "Also from the calls",** keeps Fill in HubSpot for the review's fills on fields that aren't gaps.
+    - **Undo ignores presses in its first 400ms,** on all three holds on the page, so a double press can't undo by mistake.
+    - **Not checked:** the real backend's two new orders (only the fake server sorts them), and `gaps_changed` against the real backend.
+  - **"Nothing new since the review on 3 Dec."** (choice 29's screen, `952ce862`): Review again on an unchanged deal says so, free, with Review anyway beside it. Built at the join, waiting for a look.
+  - **Key projects' screens on the new save** (lane K3). Choices, each **TBC** at Al-khair's look: a taken-off project's panel says "This project was taken off the key projects list, so its panel isn't open any more." with Go back, which closes the panel. After a page hide, a card shows its button again, and the form doesn't reopen.
+  - **The last joins:** lane K (Part 6 with K2's and K3's fixes, `3c2a1e70`) and lane D (Part 3, `437f612a`). `0056_v40_card_history` now follows `0055` in one chain (`a1971bfb`), and its schema map is drawn again. Up, down two and up again ran clean on a scratch database. Each join was clean, and the generated files didn't change when made again.
