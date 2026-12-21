@@ -155,7 +155,8 @@ function Box({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-1 rounded-lg border bg-card p-3">
       <span className="text-caption text-muted-foreground">{label}</span>
-      <div className="min-w-0 text-ui">{children}</div>
+      {/* A long one-word value, like an owner's email for a name, breaks inside its box. */}
+      <div className="min-w-0 text-ui [overflow-wrap:anywhere]">{children}</div>
     </div>
   )
 }

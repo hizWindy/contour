@@ -244,6 +244,13 @@ describe("a company's record in two columns (PLAN-V40 T4-1)", () => {
     ).not.toBeNull()
   })
 
+  it('breaks a long one-word owner inside the Owner box (PLAN-V40 T4-5)', () => {
+    mockApi({})
+    const owner = 'samplebusinessdevelopmentteam@northwind.example.com'
+    renderWithProviders(<CompanyView company={company({ owner })} today={TODAY} />)
+    expect(screen.getByText(owner)).toHaveClass('min-w-0', '[overflow-wrap:anywhere]')
+  })
+
   it('breaks a long word in a call note, like a meeting link, so the page never scrolls sideways', () => {
     renderWithProviders(<CallNote text={`See https://example.test/${'a1b2c3'.repeat(60)}`} />)
     expect(screen.getByText(/^See https/)).toHaveClass('[overflow-wrap:anywhere]')

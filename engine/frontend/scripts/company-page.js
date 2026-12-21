@@ -33,6 +33,10 @@
  *    facts open; and on a phone, where it fills the screen, the facts folded.
  * 6. **Every size, both companies:** nothing scrolls sideways, nothing runs past the edge and
  *    nothing is cut off, the long link too; Activity shows 5 rows, then "Show all".
+ * 7. **A long one-word name** (PLAN-V40 T4-5: a company named like a web address, 35 letters, with
+ *    a one-word owner and industry as long): at 390, 375 and 360px and at 1440px the name breaks
+ *    inside the page, nothing scrolls sideways, and on a phone the bar is as wide as the screen
+ *    with Log call and Prep a call in view.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. With SHOTS, it
  * also saves each size in light, and 1440 by 900 and 390 by 844 in dark. Made-up names only, and
@@ -234,6 +238,16 @@ const PLAIN = detail({
   lead: null,
   growth: { state: 'none', numbers: null, problem: null },
 })
+
+/** A company named like a web address: one word of 35 letters (check 7). */
+const LONG_NAME = 'sampleworkplacestrategygroup.com.au'
+const LONG = {
+  ...PLAIN,
+  name: LONG_NAME,
+  // One word each, with nowhere to break but inside it: 47 and 64 letters.
+  owner: 'samplebusinessdevelopment@northwind.example.com',
+  industry: 'Samplelogisticssupplychainandworkplacestrategyconsultingservices',
+}
 
 /** A company with every part, long lists and a long link: the hardest the page has to hold. */
 const FULL = {
@@ -496,9 +510,9 @@ async function settle(page) {
   await page.waitForTimeout(500)
 }
 
-async function openPage(page) {
+async function openPage(page, name = NAME) {
   await page.goto(`${base}companies/${KEY}`, { timeout: 120_000 })
-  await page.getByRole('heading', { level: 1, name: NAME }).waitFor({ timeout: 60_000 })
+  await page.getByRole('heading', { level: 1, name }).waitFor({ timeout: 60_000 })
   await page.locator('[data-slot=company-view]').waitFor({ timeout: 30_000 })
   await settle(page)
 }
@@ -1065,6 +1079,59 @@ async function checkDialog(browser, size, company) {
   }
 }
 
+/** Check 7: a 35-letter one-word name, at one size. */
+async function checkLongName(browser, size) {
+  const where = `${size.width.toString()} by ${size.height.toString()}, a 35-letter one-word name`
+  const phone = size.width < 640
+  const { context, page } = await newPage(browser, size, LONG)
+  try {
+    await openPage(page, LONG_NAME)
+    const found = await measure(page)
+    if (!found) {
+      check(false, `${where}: the company's view is on the page`)
+      return
+    }
+    await shot(page, `page-${size.width.toString()}x${size.height.toString()}-long-name`)
+    const header = await page.evaluate(() => {
+      const boxOf = (element) => {
+        const rect = element.getBoundingClientRect()
+        return { left: rect.left, right: rect.right, height: rect.height }
+      }
+      const title = document.querySelector('h1')
+      return {
+        width: document.documentElement.clientWidth,
+        title: title ? boxOf(title) : null,
+        lineHeight: title ? Number.parseFloat(getComputedStyle(title).lineHeight) : 0,
+        buttons: [...document.querySelectorAll('[data-slot=prep-bar] button')].map((button) => ({
+          name: (button.textContent ?? '').trim(),
+          ...boxOf(button),
+        })),
+      }
+    })
+    check(
+      header.title !== null && header.title.left >= 0 && header.title.right <= header.width + 1,
+      `${where}: the name stays inside the page (it ends at ${header.title?.right.toFixed(0) ?? '?'}px of ${header.width.toString()}px)`,
+    )
+    if (phone) {
+      check(
+        header.title !== null && header.title.height > header.lineHeight * 1.5,
+        `${where}: the name breaks onto a second line`,
+      )
+      check(
+        found.bar !== null &&
+          near(found.bar.left, 0) &&
+          near(found.bar.width, found.screen.width) &&
+          header.buttons.map((button) => button.name).join(', ') === 'Log call, Prep a call' &&
+          header.buttons.every((button) => button.left >= 0 && button.right <= header.width + 1),
+        `${where}: the bar is as wide as the screen, with Log call and Prep a call in view`,
+      )
+    }
+    checkFits(found, where)
+  } finally {
+    await context.close()
+  }
+}
+
 /** With SHOTS: the page in dark, on a laptop and a phone. Nothing is checked. */
 async function darkShots(browser) {
   if (!SHOTS) return
@@ -1090,6 +1157,7 @@ try {
     await checkDialog(browser, size, FULL)
   }
   await checkDialog(browser, FIRST_SCREEN, PLAIN)
+  for (const size of [...PHONES, FIRST_SCREEN]) await checkLongName(browser, size)
   await darkShots(browser)
 } finally {
   await browser.close()
