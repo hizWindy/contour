@@ -35,10 +35,12 @@ from core.hubspot.client import (
 )
 from core.hubspot.importer import DealRow
 from core.hubspot.mapping import (
+    AGES_OWED,
     DEAL_AGES,
     DealAge,
     field_ages,
     load_field_map,
+    owes_field_ages,
     read_field_ages,
 )
 from core.hubspot.sync import (
@@ -302,9 +304,10 @@ async def test_the_read_asks_50_deals_a_request_and_a_deal_with_no_history_is_st
     ids = many(fake, 120)
     fake.deals["600"].history.clear()  # none of the four was ever set
 
-    found, warnings = await read_deal_field_ages(fake, NAMES, [*ids, "600", "9999"])
+    found, warnings, owed = await read_deal_field_ages(fake, NAMES, [*ids, "600", "9999"])
 
     assert warnings == []
+    assert owed == []  # every request answered: 9999 isn't owed, HubSpot just doesn't have it
     assert [len(batch) for batch in fake.history_asked] == [50, 50, 21]  # each id once
     assert len(found) == 120 and "9999" not in found  # HubSpot has no deal 9999
     assert found["600"] == {} and found["601"] == {"next_step": iso(OCT)}
@@ -314,11 +317,12 @@ async def test_the_first_failed_request_ends_the_read_and_keeps_what_was_read() 
     fake = FailsOn(2, HubSpotUnavailable("HubSpot is busy", "Try again."))
     ids = many(fake, 120)
 
-    found, warnings = await read_deal_field_ages(fake, NAMES, ids)
+    found, warnings, owed = await read_deal_field_ages(fake, NAMES, ids)
 
     assert warnings == [DEAL_AGES_FAILED]
     assert sorted(found) == sorted(ids[:50])  # the first request's deals; the rest keep theirs
     assert fake.asked == 2  # it stopped there: no third request
+    assert owed == ids[50:]  # the failed request's deals and the ones never asked for (T1-5)
 
 
 @pytest.mark.parametrize(
@@ -337,9 +341,9 @@ async def test_any_failure_is_one_warning_in_plain_words_and_never_raises(
     ids = many(fake, 3)
 
     with caplog.at_level("WARNING"):
-        found, warnings = await read_deal_field_ages(fake, NAMES, ids)
+        found, warnings, owed = await read_deal_field_ages(fake, NAMES, ids)
 
-    assert (found, warnings) == ({}, [warning])
+    assert (found, warnings, owed) == ({}, [warning], ids)
     for words in ("hs_next_step", ".py", "core/", "HUBSPOT", "scope"):
         assert words not in warning  # no field name, file or setting on screen
     assert "Northwind" not in caplog.text  # and no name in the log
@@ -347,8 +351,8 @@ async def test_any_failure_is_one_warning_in_plain_words_and_never_raises(
 
 async def test_nothing_is_asked_without_deals_or_without_fields() -> None:
     fake = FakeHubSpot()
-    assert await read_deal_field_ages(fake, NAMES, []) == ({}, [])
-    assert await read_deal_field_ages(fake, {}, ["501"]) == ({}, [])
+    assert await read_deal_field_ages(fake, NAMES, []) == ({}, [], [])
+    assert await read_deal_field_ages(fake, {}, ["501"]) == ({}, [], [])
     assert fake.history_asked == []
 
 
@@ -392,7 +396,13 @@ def with_history(fake: FakeHubSpot | None = None) -> FakeHubSpot:
 
 
 async def ages(session: AsyncSession, deal_id: str) -> dict[str, str]:
-    return dict((await deal(session, deal_id)).field_changed_at)
+    """The deal's saved dates, without the "owed" mark (`owed` reads that)."""
+    saved = (await deal(session, deal_id)).field_changed_at
+    return {name: value for name, value in saved.items() if name != AGES_OWED}
+
+
+async def owed(session: AsyncSession, deal_id: str) -> bool:
+    return owes_field_ages((await deal(session, deal_id)).field_changed_at)
 
 
 @pytest.mark.integration
@@ -484,6 +494,91 @@ async def test_a_failed_history_read_keeps_the_old_dates_and_doesnt_stop_the_syn
     out = await sync(session_factory, fake, mode="full")
     assert DEAL_AGES_FAILED not in out.warnings and DEAL_AGES_WAITING not in out.warnings
     assert (await ages(session, "501"))["next_step"] == iso(DEC)
+
+
+@pytest.mark.integration
+async def test_a_failed_history_read_in_a_changes_sync_is_asked_again_by_the_next_one(
+    session_factory: async_sessionmaker[AsyncSession], session: AsyncSession
+) -> None:
+    """PLAN-V40 T1-5, finding 1. A rep rewrites a next step, and the history read fails that
+    morning. The sync ends "done", so the next changes sync starts after it and HubSpot no
+    longer lists the deal as changed. Without the mark, its old date stayed until the next full
+    copy, and the page said "not updated for a while" about a step rewritten that day."""
+    fake = with_history()
+    await sync(session_factory, fake)
+    assert not await owed(session, "502")
+
+    # Changes sync 1: 502's next step is rewritten, and HubSpot fails on the history read.
+    nothing_changed(fake)
+    fake.deals["502"].properties[NEXT_STEP] = "Book the site visit"
+    fake.deals["502"].changed_on(NEXT_STEP, DEC)
+    fake.deals["502"].updated_at = datetime.now(UTC)
+    fake.fail["field_history_deals"] = [HubSpotUnavailable("HubSpot is busy", "Try again.")]
+    out = await sync(session_factory, fake)
+
+    assert (out.status, out.mode, out.deals_read) == ("done", "changes", 1)
+    assert DEAL_AGES_FAILED in out.warnings
+    assert (await deal(session, "502")).next_step == "Book the site visit"  # the new text came
+    assert await ages(session, "502") == {"next_step": iso(OCT)}  # its old date stays for now
+    assert await owed(session, "502") and not await owed(session, "501")
+    # The mark is never read as a date.
+    assert read_field_ages((await deal(session, "502")).field_changed_at) == {"next_step": OCT}
+
+    # Changes sync 2: nothing changed in HubSpot since, and 502 is asked for again all the same.
+    nothing_changed(fake)
+    fake.history_asked.clear()
+    out = await sync(session_factory, fake)
+
+    assert (out.status, out.mode, out.deals_read) == ("done", "changes", 0)
+    assert fake.history_asked == [("502",)]
+    assert DEAL_AGES_FAILED not in out.warnings
+    assert await ages(session, "502") == {"next_step": iso(DEC)}  # the real date, one sync later
+    assert not await owed(session, "502")
+
+    # Changes sync 3: nothing is owed any more, so nothing is asked.
+    fake.history_asked.clear()
+    out = await sync(session_factory, fake)
+    assert (out.mode, fake.history_asked) == ("changes", [])
+
+
+@pytest.mark.integration
+async def test_an_owed_deal_stays_owed_until_a_read_answers_and_a_closed_one_isnt_asked(
+    session_factory: async_sessionmaker[AsyncSession], session: AsyncSession
+) -> None:
+    fake = with_history()
+    await sync(session_factory, fake)
+
+    # A full copy whose history read fails: every active deal is owed, with its dates kept.
+    fake.fail["field_history_deals"] = [HubSpotUnavailable("HubSpot is busy", "Try again.")]
+    await sync(session_factory, fake, mode="full")
+    assert [await owed(session, i) for i in ("501", "502", "504", "503")] == [
+        True,
+        True,
+        True,
+        False,  # won: never asked for, so never owed
+    ]
+    first = (await deal(session, "501")).field_changed_at[AGES_OWED]
+
+    # It fails again in a changes sync: the deals stay owed, since the first time it failed.
+    nothing_changed(fake)
+    fake.calls.clear()
+    fake.fail["field_history_deals"] = [HubSpotUnavailable("HubSpot is busy", "Try again.")]
+    out = await sync(session_factory, fake)
+    assert (out.mode, out.deals_read) == ("changes", 0)
+    assert fake.calls.count("field_history_deals") == 1  # asked again, though nothing changed
+    assert DEAL_AGES_FAILED in out.warnings
+    assert (await deal(session, "501")).field_changed_at[AGES_OWED] == first
+
+    # 502 is won meanwhile. The next changes sync asks for the two still active, and no more.
+    nothing_changed(fake)
+    fake.deals["502"].properties["dealstage"] = "closedwon"
+    fake.deals["502"].updated_at = datetime.now(UTC)
+    fake.history_asked.clear()
+    out = await sync(session_factory, fake)
+    assert (out.mode, out.deals_read) == ("changes", 1)
+    assert [sorted(batch) for batch in fake.history_asked] == [["501", "504"]]
+    assert not await owed(session, "501") and not await owed(session, "504")
+    assert (await ages(session, "501"))["next_step"] == iso(NOV)
 
 
 @pytest.mark.integration

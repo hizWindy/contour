@@ -6,17 +6,18 @@ The export and the sync share the same savers (`upsert_companies`, `replace_offi
 Postgres takes at most 65,535 values in one statement, and Contour has about 14,000 companies.
 """
 
-from collections.abc import Iterable, Mapping, Sequence
-from datetime import datetime
-from typing import Any
+from collections.abc import Collection, Iterable, Mapping, Sequence
+from datetime import UTC, datetime
+from typing import Any, cast
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import bindparam, delete, func, select, update
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import CursorResult, bindparam, delete, func, literal, select, update
+from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.hubspot.deals import same_stage
 from core.hubspot.importer import CompanyRow, DealRow, HubSpotExport, OfficeRow
-from core.hubspot.mapping import DealContactRow, DealStageRow
+from core.hubspot.mapping import AGES_OWED, DealContactRow, DealStageRow
 from core.hubspot.models import (
     HubSpotCompany,
     HubSpotDeal,
@@ -207,6 +208,47 @@ async def save_deal_field_ages(session: AsyncSession, ages: Mapping[str, Mapping
     for chunk in _chunks(rows):
         await connection.execute(statement, list(chunk))
     return len(rows)
+
+
+async def mark_deal_field_ages_owed(
+    session: AsyncSession, deal_ids: Collection[str], at: datetime
+) -> int:
+    """Marks the deals whose field history HubSpot didn't answer for (PLAN-V40 T1-5): the key
+    `AGES_OWED` joins the deal's `field_changed_at`, with `at`. The dates beside it stay as they
+    are. The next sync asks again for the active ones (`deals_owed_field_ages`), and a read that
+    answers replaces the whole value (`save_deal_field_ages`), so the mark goes. A deal already
+    marked keeps its first time, and one our copy doesn't hold is passed over. The caller
+    commits. Returns how many deals were newly marked."""
+    mark = literal({AGES_OWED: at.astimezone(UTC).isoformat()}, JSONB)
+    marked = 0
+    for ids in _chunks(list(dict.fromkeys(deal_ids)), ID_CHUNK):
+        result = await session.execute(
+            update(HubSpotDeal)
+            .where(
+                HubSpotDeal.hubspot_deal_id.in_(ids),
+                ~HubSpotDeal.field_changed_at.has_key(AGES_OWED),
+            )
+            .values(field_changed_at=HubSpotDeal.field_changed_at.op("||")(mark))
+            .execution_options(synchronize_session=False)
+        )
+        marked += cast("CursorResult[Any]", result).rowcount
+    return marked
+
+
+async def deals_owed_field_ages(session: AsyncSession) -> list[str]:
+    """The ids of the active deals the sync still owes a read of their field history
+    (`mark_deal_field_ages_owed`), in id order. A deal in a closed stage isn't listed: its dates
+    aren't shown, and it is read again if it opens (HubSpot lists it as changed)."""
+    rows = await session.scalars(
+        select(HubSpotDeal.hubspot_deal_id)
+        .join(HubSpotDealStage, same_stage())
+        .where(
+            HubSpotDealStage.closed.is_(False),
+            HubSpotDeal.field_changed_at.has_key(AGES_OWED),
+        )
+        .order_by(HubSpotDeal.hubspot_deal_id)
+    )
+    return list(rows)
 
 
 async def replace_owner_teams(session: AsyncSession, teams: Sequence[dict[str, Any]]) -> int:

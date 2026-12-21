@@ -121,6 +121,11 @@ LABELLED = frozenset({"industry", "lifecycle_stage"})
 # the keys of `core.hubspot_deals.field_changed_at`. `deal_overview` is one of Contour's own.
 DealAge = Literal["next_step", "deal_overview", "amount", "close_date"]
 DEAL_AGES: Final[tuple[DealAge, ...]] = get_args(DealAge)
+# Beside the four dates in `field_changed_at`: the sync asked HubSpot when this deal's fields
+# last changed and got no answer (PLAN-V40 T1-5). Its value is when that first happened. The next
+# sync asks again, whether or not the deal changed since, and a read that answers replaces the
+# whole value, so the mark goes with it. It is never read as a date (`read_field_ages`).
+AGES_OWED: Final = "owed_since"
 
 
 # --- The field map ---------------------------------------------------------------------------
@@ -656,6 +661,12 @@ def stamp_field_ages(
         if name in wrote:
             found[ours] = at.astimezone(UTC).isoformat()
     return found
+
+
+def owes_field_ages(saved: Mapping[str, Any] | None) -> bool:
+    """Whether the sync still owes this deal a read of its field history (`AGES_OWED`): the
+    dates it has may be older than HubSpot's."""
+    return AGES_OWED in (saved or {})
 
 
 def read_field_ages(saved: Mapping[str, Any] | None) -> dict[DealAge, datetime]:
