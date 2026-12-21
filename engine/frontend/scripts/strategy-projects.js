@@ -58,11 +58,11 @@
  *    list" beside Edit; the Actions and Meetings tabs, kept in the address; nothing scrolls
  *    sideways or is cut off, and on touch every control is 44px tall or more.
  * 9. **Quicker to work, by doing it, at 1440 and 390px:** a card's save holds 5 seconds in a
- *    message with Undo; Undo with the mouse sends no save, takes the change off the update and opens
- *    the form with what was typed; the next save goes once, for that one field, and the message
- *    says where it landed; the list reads again and the card shows its next reason's button, which
- *    opens Actions on that project. "Take it off the list" closes the panel and its Undo brings
- *    the project back. An add's Undo, on the message, works with the mouse while the Add pop-up
+ *    message with Undo, after a check that carries the value and writes nothing; Undo with the
+ *    mouse sends nothing more and opens the form with what was typed; the next save goes once, with
+ *    its check's seal only, and the message says where it landed; the list reads again and the
+ *    card shows its next reason's button, which opens that project's panel on its Actions tab.
+ *    "Take it off the list" closes the panel and its Undo puts the same row back. An add's Undo, on the message, works with the mouse while the Add pop-up
  *    is open, and the pop-up stays. On a phone, Back closes the panel's sheet after a tab change
  *    and a step, and leaves no panel under it. **By keyboard, at 1440px:** a card's button, its
  *    form, Save, Esc as Undo, then Save again; the panel's tabs with the arrow keys, Next and
@@ -326,24 +326,24 @@ function listWith(list, change) {
 
 /**
  * The list once a card's one field was saved (PLAN-V40 choice 46): the row has the new date or
- * the next action, and the card shows its next reason, or leaves.
+ * the next action, and the card shows its next reason, or leaves. `value` is what its check carried.
  */
-function afterCardSave(list, id, only, change, version) {
+function afterCardSave(list, id, only, value) {
   const next = listWith(list, (project) => {
     if (project.id !== id) return project
     if (only === 'next_action') {
       return {
         ...project,
         next_action: {
-          what: change.next_action.what,
-          due_on: change.next_action.due_on,
+          what: value.next_action.what,
+          due_on: value.next_action.due_on,
           owner: null,
           late: false,
           source: 'update',
         },
       }
     }
-    const on = change.fields.strategy_on ?? change.fields.close_on
+    const on = value.strategy_on ?? value.close_on
     return {
       ...project,
       ...(only === 'strategy_on' ? { strategy_on: on } : { close_on: on }),
@@ -356,7 +356,7 @@ function afterCardSave(list, id, only, change, version) {
     cards: next.cards.flatMap((card) => {
       if (card.project_id !== id) return [card]
       const reasons = card.reasons.slice(1)
-      return reasons.length > 0 ? [{ ...card, reasons, update_version: version }] : []
+      return reasons.length > 0 ? [{ ...card, reasons }] : []
     }),
   }
 }
@@ -368,17 +368,17 @@ function afterCardSave(list, id, only, change, version) {
  * edit and Research's free check.
  *
  * PLAN-V40 Part 6: it keeps the list as the page changes it. A project taken off leaves the list
- * and comes back when its deal is added again; a card's save (the Edit, the check and the save of
- * one field, each with the update's version) changes the row and the card; a tick on the panel's
+ * and its Undo puts the same row back; a card's save (the check, which carries the value and
+ * writes nothing, then the save with its seal) changes the row and the card; a tick on the panel's
  * Actions tab is kept.
  */
 function fakeServer(start, me = RUNS, check = null, texts = null) {
   let list = start
   const sent = []
   const asked = []
-  /** Each update's version, and the change its last Edit put on it. */
-  const versions = new Map()
-  const edits = new Map()
+  /** Each card's check, by its seal ("check-1"): the project, the field and the value it carried. */
+  const seals = new Map()
+  let sealed = 0
   /** The deals added from the pop-up, by their new project, so an add's Undo can take one off. */
   const added = new Map()
   /** Each project's actions, once read, so a tick is kept. */
@@ -415,28 +415,27 @@ function fakeServer(start, me = RUNS, check = null, texts = null) {
     if (path === '/strategy-meeting/now') return json({ ...NOW, can_run: canRun })
     if (path === '/hubspot/syncs') return json([])
     if (path === '/strategy-meeting/projects' && method === 'GET') return json(list)
+    // The Undo of "Take it off the list": the same row comes back, by the take off's version.
+    const restore = /^\/strategy-meeting\/projects\/([^/]+)\/restore$/.exec(path)
+    const back = restore ? allOf(start).find((item) => item.id === restore[1]) : undefined
+    if (back && method === 'POST') {
+      const body = request.postDataJSON()
+      list = start
+      return json({
+        id: back.id,
+        hubspot_deal_id: back.hubspot_deal_id,
+        company_name: back.company_name,
+        deal_name: back.deal_name,
+        group: back.group,
+        focus: back.focus,
+        rating: back.rating,
+        strategy_on: back.strategy_on,
+        on_list: true,
+        version: body.version + 1,
+      })
+    }
     if (path === '/strategy-meeting/projects' && method === 'POST') {
       const deal = request.postDataJSON()
-      // A deal that was taken off comes back as the same row (an Undo of "Take it off the list").
-      const back = allOf(start).find((item) => item.hubspot_deal_id === deal.hubspot_deal_id)
-      if (back && !allOf(list).some((item) => item.id === back.id)) {
-        list = start
-        return json(
-          {
-            id: back.id,
-            hubspot_deal_id: back.hubspot_deal_id,
-            company_name: back.company_name,
-            deal_name: back.deal_name,
-            group: back.group,
-            focus: back.focus,
-            rating: back.rating,
-            strategy_on: back.strategy_on,
-            on_list: true,
-            version: back.version + 2,
-          },
-          201,
-        )
-      }
       // Add to Key projects: the deal is on the list now (the list itself stays as it was here).
       const known = fixtures
         .suggestedDeals()
@@ -499,40 +498,25 @@ function fakeServer(start, me = RUNS, check = null, texts = null) {
         }),
       )
     }
-    // A card's save (PLAN-V40 choice 46): the Edit, the check and the save, by the update's version.
-    const edit = /^\/strategy-meeting\/updates\/([^/]+)$/.exec(path)
-    const edited = edit ? allOf(list).find((item) => item.id === edit[1]) : undefined
-    if (edited && method === 'PATCH') {
-      const body = request.postDataJSON()
-      const card = list.cards.find((item) => item.project_id === edited.id)
-      const now = versions.get(edited.id) ?? card?.update_version ?? 0
-      if (body.version !== now) {
-        return json(
-          {
-            title: 'This update changed',
-            status: 409,
-            detail: 'Someone changed it since you opened it. Try again.',
-            code: 'update_changed',
-            request_id: 'K0',
-          },
-          409,
-        )
-      }
-      versions.set(edited.id, now + 1)
-      if (body.fields || body.next_action) edits.set(edited.id, body)
-      return json(updateOf(edited, now + 1))
-    }
+    // A card's save (PLAN-V40 choice 46, T6-7): the check carries the value and writes nothing;
+    // the save sends back the check's seal, and nothing else.
     if (path === '/strategy-meeting/updates/preview' && method === 'POST') {
       const body = request.postDataJSON()
       return json({
-        items: body.items.map((item) => ({
-          project_id: item.project_id,
-          update_id: '44444444-5555-6666-7777-888888888801',
-          version: item.version,
-          write_id: `write-${String(item.version)}`,
-          changes: [],
-          problem: null,
-        })),
+        items: body.items.map((item) => {
+          sealed += 1
+          const seal = `check-${String(sealed)}`
+          seals.set(seal, { id: item.project_id, only: body.only?.[0], value: body.value })
+          return {
+            project_id: item.project_id,
+            update_id: null,
+            version: 0,
+            write_id: null,
+            card_check: seal,
+            changes: [],
+            problem: null,
+          }
+        }),
       })
     }
     if (path === '/strategy-meeting/updates/save' && method === 'POST') {
@@ -540,17 +524,25 @@ function fakeServer(start, me = RUNS, check = null, texts = null) {
       return json({
         items: body.items.map((item) => {
           const project = allOf(list).find((one) => one.id === item.project_id)
-          const version = item.version + 1
-          versions.set(item.project_id, version)
-          const only = body.only?.[0]
-          list = afterCardSave(list, item.project_id, only, edits.get(item.project_id), version)
+          const checked = seals.get(item.card_check)
+          seals.delete(item.card_check)
+          if (!checked) {
+            return {
+              project_id: item.project_id,
+              saved: false,
+              problem: 'This change needs a fresh check before it is saved. Press Save again.',
+              where: null,
+              card: updateOf(project, 1),
+            }
+          }
+          list = afterCardSave(list, checked.id, checked.only, checked.value)
           return {
             project_id: item.project_id,
             saved: true,
             problem: null,
             // Contract by is HubSpot's close date; Strategy by and the next action stay here.
-            where: only === 'close_date' ? 'hubspot' : 'contour',
-            card: updateOf(project, version),
+            where: checked.only === 'close_date' ? 'hubspot' : 'contour',
+            card: updateOf(project, 1),
           }
         }),
       })
@@ -2309,13 +2301,16 @@ async function checkCardSave(browser, size) {
     `${at}: Undo opens the form again with the date, and the focus in it (${await focusedWords(page)})`,
   )
   await page.waitForTimeout(5600)
-  const edits = sentTo(server, 'PATCH', `/strategy-meeting/updates/${ACME_SOFTWARE}`)
+  const cardChecks = sentTo(server, 'POST', '/strategy-meeting/updates/preview')
   check(
-    sentTo(server, 'POST', '/strategy-meeting/updates/save').length === 0 &&
-      edits.length === 2 &&
-      JSON.stringify(edits[1].body) ===
-        JSON.stringify({ version: 1, undo_fields: ['strategy_on'] }),
-    `${at}: after Undo no save goes, and the change comes off the update (${JSON.stringify(edits.at(-1)?.body)})`,
+    server.sent.length === 1 &&
+      JSON.stringify(cardChecks[0]?.body) ===
+        JSON.stringify({
+          items: [{ project_id: ACME_SOFTWARE }],
+          only: ['strategy_on'],
+          value: { strategy_on: '2027-01-15' },
+        }),
+    `${at}: after Undo nothing more goes: only the check, which carried the value (${JSON.stringify(server.sent.map((one) => `${one.method} ${one.path}`))})`,
   )
 
   // Save again: 5 seconds, then that one field goes, once.
@@ -2331,10 +2326,10 @@ async function checkCardSave(browser, size) {
     saves.length === 1 &&
       JSON.stringify(saves[0].body) ===
         JSON.stringify({
-          items: [{ project_id: ACME_SOFTWARE, version: 3, write_id: 'write-3' }],
+          items: [{ project_id: ACME_SOFTWARE, card_check: 'check-2' }],
           only: ['strategy_on'],
         }),
-    `${at}: the save goes once, for Strategy by only, and the message says where it landed (${JSON.stringify(saves[0]?.body)})`,
+    `${at}: the save goes once, with its check's seal only, and the message says where it landed (${JSON.stringify(saves[0]?.body)})`,
   )
   // The list read again: the row has the new date, and the card shows its next reason.
   await acme.locator('[data-card-fix]', { hasText: 'Open the action' }).waitFor({ timeout: 10_000 })
@@ -2353,14 +2348,18 @@ async function checkCardSave(browser, size) {
   fits(await measure(page, MAIN), `${at}, after the save`)
   await shot(page, `quicker-card-saved-${String(size.width)}`, false)
 
-  // "Open the action": Actions on Everyone, searched for the project.
+  // "Open the action": that project's panel, on its Actions tab, on this page.
   await acme.locator('[data-card-fix]').click()
-  await page.waitForURL(/\/strategy-meeting\/actions\?/, { timeout: 15_000 })
+  const panel = page.getByRole('dialog', { name: 'Acme Software' })
+  const actionsTab = panel.getByRole('tab', { name: /^Actions/ })
+  await actionsTab.waitFor({ timeout: 15_000 })
+  await pause(page)
   check(
-    new URL(page.url()).pathname === '/strategy-meeting/actions' &&
-      searchOf(page).get('view') === 'everyone' &&
-      searchOf(page).get('q') === 'Acme Software',
-    `${at}: Open the action opens Actions on Everyone, searched for the project (${page.url()})`,
+    new URL(page.url()).pathname === '/strategy-meeting' &&
+      searchOf(page).get('project') === ACME_SOFTWARE &&
+      searchOf(page).get('panel') === 'actions' &&
+      (await actionsTab.getAttribute('aria-selected')) === 'true',
+    `${at}: Open the action opens the project's panel on its Actions tab (${page.url()})`,
   )
   await context.close()
 }
@@ -2387,10 +2386,13 @@ async function checkTakeOff(browser) {
   await off.getByRole('button', { name: 'Undo' }).click()
   await toastWith(page, 'Sample Legal is back on the list.').waitFor({ timeout: 10_000 })
   await page.locator(row).waitFor({ timeout: 10_000 })
-  const adds = sentTo(server, 'POST', '/strategy-meeting/projects')
+  const restores = sentTo(server, 'POST', `/strategy-meeting/projects/${SAMPLE_LEGAL}/restore`)
+  const tookOff = allOf(quickerList()).find((item) => item.id === SAMPLE_LEGAL)
   check(
-    adds.length === 1 && adds[0].body?.hubspot_deal_id === '9002',
-    `${at}: Undo adds the deal again once, and its row is back (${JSON.stringify(adds[0]?.body)})`,
+    restores.length === 1 &&
+      restores[0].body?.version === (tookOff?.version ?? 0) + 1 &&
+      sentTo(server, 'POST', '/strategy-meeting/projects').length === 0,
+    `${at}: Undo puts the same row back once, by the take off's version, and its row is back (${JSON.stringify(restores[0]?.body)})`,
   )
   await context.close()
 }
