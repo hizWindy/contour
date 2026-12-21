@@ -23,6 +23,11 @@ saving them.
   had, so a change made since is never overwritten.
 - **A save a stopped backend left** "saving" for `STUCK_AFTER` may start again (`stuck`). An Edit
   of it puts it back to a draft that waits to be saved, so it never stays "saving".
+- **A card's change on Key projects** (PLAN-V40 T6-7: `only` on the preview and the save) is
+  `card_save.py`'s: its check writes nothing, and its save writes the one field through the same
+  parts as here (`preview_hubspot`, `apply_hubspot`, Key projects' own path and `keep_action`).
+- **Still saved** (`_settle`): an update that was saved for this meeting, and has nothing left
+  to save after an Edit, is "saved" again and not a draft to check.
 
 The project's own fields kept in Contour HQ (its place on the list, Take it off the list, the
 strategy date and the rating) go through Key projects' own path (`project_edit.apply`): the same
@@ -50,6 +55,7 @@ from apps.strategy_meeting import (
     update_store,
 )
 from apps.strategy_meeting.schemas import (
+    SavedWhere,
     StrategyDealFieldsIn,
     StrategySaveChangeOut,
     StrategySaveIn,
@@ -71,7 +77,7 @@ from apps.strategy_meeting.updates import (
     NO_ACTION,
     Board,
     Change,
-    Pending,
+    NextAction,
     card,
     hubspot_ready,
     list_move,
@@ -114,6 +120,26 @@ DEAL_GONE: Final = (
     "then try again."
 )
 KEPT_FILL: Final = "HubSpot has a value here now, so it is kept."
+HELD: Final = (
+    "HubSpot changed {named} since your check, so this update wasn't saved. Check it, then save "
+    "again."
+)
+
+
+@dataclass(frozen=True)
+class Words:
+    """What a save says when it can't be saved: a whole update's (`WHOLE`), or a card's change
+    (`card_save.PART`)."""
+
+    changed: str
+    check_first: str
+    off: str
+    down: str
+    not_taken: str
+    held: str  # with {named}
+
+
+WHOLE: Final = Words(CHANGED, CHECK_FIRST, UPDATES_OFF, HUBSPOT_DOWN, NOT_TAKEN, HELD)
 
 
 def not_on_list() -> Problem:
@@ -138,6 +164,7 @@ def invalid(detail: str) -> Problem:
 
 
 def subject_of(row: Update) -> str:
+    """A whole update's write subject: one for each version, so a retry never writes twice."""
     return f"{SUBJECT}:{row.id}:{row.version}"
 
 
@@ -182,9 +209,11 @@ async def _row(
     return row
 
 
-def _check_mine(
+def check_mine(
     board: Board, project_ids: Sequence[uuid.UUID], *, user_id: uuid.UUID | None, runs: bool
 ) -> None:
+    """404 `update_not_on_list` for a project off the list now, and 403 `update_not_yours` for
+    one this person may not change (choice 3)."""
     for project_id in project_ids:
         if project_id not in board.standing:
             raise not_on_list()
@@ -280,7 +309,7 @@ async def edit(
 ) -> StrategyUpdateOut:
     """Applies one card's changes (see the module text) and gives the card back."""
     board = await read_board(session, settings, now)
-    _check_mine(board, [project_id], user_id=user_id, runs=runs)
+    check_mine(board, [project_id], user_id=user_id, runs=runs)
     row = await _row(session, settings, board, project_id, version=body.version, now=now)
     if row is None:
         raise update_changed()
@@ -325,15 +354,41 @@ async def edit(
     await session.commit()
     log.info("strategy_update_edited", extra={"update_id": str(row.id)})
     fresh = await read_board(session, settings, now)
+    if await _settle(session, settings, fresh, project_id, now):
+        fresh = await read_board(session, settings, now)
     return await card(
         session, settings, fresh, project_id, user_id=user_id, runs=runs, can_write=True, now=now
     )
 
 
+async def _settle(
+    session: AsyncSession, settings: Settings, board: Board, project_id: uuid.UUID, now: datetime
+) -> bool:
+    """An update that was saved for this meeting, and has nothing left to save, is "saved" again
+    (see the module text). True when this call made it so. It commits."""
+    seen = board.rows.get(project_id)
+    if seen is None or seen.state != "draft" or seen.saved_at is None:
+        return False
+    if project_id not in board.listed:
+        return False
+    live = await live_draft(session, settings, board, project_id, now)
+    plan = pending(settings, board, project_id, live=live)
+    if plan.refused is not None or any(change.before != change.after for change in plan.changes):
+        return False
+    row = await update_store.locked(session, project_id, board.week.meeting_on)
+    if row is None or row.version != seen.version or row.state != "draft":
+        await session.rollback()
+        return False
+    row.state, row.error = "saved", None
+    await session.commit()
+    log.info("strategy_update_still_saved", extra={"update_id": str(row.id)})
+    return True
+
+
 # --- Preview -------------------------------------------------------------------------------------
 
 
-def _change_out(change: Change, written: FieldChange | None = None) -> StrategySaveChangeOut:
+def change_out(change: Change, written: FieldChange | None = None) -> StrategySaveChangeOut:
     """One change as the save's summary shows it. A HubSpot change shows HubSpot's value now."""
     if written is None:
         return StrategySaveChangeOut(
@@ -359,15 +414,17 @@ def _change_out(change: Change, written: FieldChange | None = None) -> StrategyS
 
 
 def _kept_fill(change: Change) -> StrategySaveChangeOut:
-    return _change_out(change).model_copy(update={"written": False, "reason": KEPT_FILL})
+    return change_out(change).model_copy(update={"written": False, "reason": KEPT_FILL})
 
 
-def _request(board: Board, row: Update, changes: Sequence[Change]) -> core_fills.ReplaceRequest:
-    item = board.listed[row.project_id]
+def _request(
+    board: Board, project_id: uuid.UUID, subject: str, changes: Sequence[Change]
+) -> core_fills.ReplaceRequest:
+    item = board.listed[project_id]
     project, deal = item.project, item.deal
     return core_fills.ReplaceRequest(
         app=APP,
-        subject=subject_of(row),
+        subject=subject,
         deal_id=project.hubspot_deal_id,
         company_id=deal.hubspot_company_id if deal is not None else None,
         company_name=project.company_name or project.deal_name,
@@ -381,38 +438,41 @@ def _request(board: Board, row: Update, changes: Sequence[Change]) -> core_fills
 
 
 @dataclass(frozen=True)
-class _Checked:
-    """What HubSpot's preview said for one update."""
+class Checked:
+    """What HubSpot's preview said for one update, or for a card's change."""
 
     write_id: uuid.UUID | None
     changes: list[StrategySaveChangeOut]
     problem: str | None
 
 
-async def _preview_hubspot(
+async def preview_hubspot(
     session: AsyncSession,
     app: FastAPI,
     settings: Settings,
     board: Board,
-    row: Update,
-    plan: Pending,
-) -> _Checked:
-    """The HubSpot part of one update, previewed by the replace writer. A fill HubSpot has a
-    value for now is taken out and kept. Nothing is written."""
-    wanted = plan.to_hubspot
-    off = FILLS_OFF if all(change.fill for change in wanted) else UPDATES_OFF
+    project_id: uuid.UUID,
+    subject: str,
+    changes: Sequence[Change],
+    words: Words = WHOLE,
+) -> Checked:
+    """The HubSpot changes of one update, or of a card's change, previewed by the replace writer
+    under `subject`. A fill HubSpot has a value for now is taken out and kept. Nothing is
+    written. It commits first: no database connection waits on HubSpot."""
+    wanted = list(changes)
+    off = FILLS_OFF if all(change.fill for change in wanted) else words.off
     if not hubspot_ready(app, settings):
-        return _Checked(None, [_change_out(change) for change in wanted], off)
+        return Checked(None, [change_out(change) for change in wanted], off)
     await session.commit()  # no database connection waits on HubSpot
     kept: list[Change] = []
     try:
         async with open_hubspot(app) as hubspot:
             if hubspot is None:
-                return _Checked(None, [_change_out(change) for change in wanted], off)
+                return Checked(None, [change_out(change) for change in wanted], off)
             if await write_scope_state(app, hubspot, DEALS_WRITE_SCOPE, "deals") == "no":
-                return _Checked(None, [_change_out(change) for change in wanted], off)
+                return Checked(None, [change_out(change) for change in wanted], off)
             write = await core_fills.preview_replace(
-                session, hubspot, settings, _request(board, row, wanted)
+                session, hubspot, settings, _request(board, project_id, subject, wanted)
             )
             found = {item.property: item for item in write.plan.fields}
             kept = [change for change in wanted if change.fill and _has_value(found, change)]
@@ -420,19 +480,19 @@ async def _preview_hubspot(
                 wanted = [change for change in wanted if change not in kept]
                 if wanted:
                     write = await core_fills.preview_replace(
-                        session, hubspot, settings, _request(board, row, wanted)
+                        session, hubspot, settings, _request(board, project_id, subject, wanted)
                     )
                     found = {item.property: item for item in write.plan.fields}
     except HubSpotNotFound:
-        return _Checked(None, [_change_out(change) for change in plan.to_hubspot], DEAL_GONE)
+        return Checked(None, [change_out(change) for change in changes], DEAL_GONE)
     except HubSpotError as error:
         log.warning("strategy_update_preview_failed", extra={"error": type(error).__name__})
-        return _Checked(None, [_change_out(change) for change in plan.to_hubspot], HUBSPOT_DOWN)
-    shown = [_change_out(change, found.get(change.hubspot or "")) for change in wanted]
+        return Checked(None, [change_out(change) for change in changes], words.down)
+    shown = [change_out(change, found.get(change.hubspot or "")) for change in wanted]
     shown += [_kept_fill(change) for change in kept]
     if not wanted:
-        return _Checked(None, shown, None)
-    return _Checked(write.id, shown, SAVING_NOW if write.status == "writing" else None)
+        return Checked(None, shown, None)
+    return Checked(write.id, shown, SAVING_NOW if write.status == "writing" else None)
 
 
 def _has_value(found: dict[str, FieldChange], change: Change) -> bool:
@@ -452,13 +512,16 @@ async def preview(
     runs: bool,
 ) -> StrategySavePreviewOut:
     """What saving these updates would change and where (see the module text). Nothing is
-    saved; the HubSpot part is a preview in HubSpot's write log."""
+    saved; the HubSpot part is a preview in HubSpot's write log. A card's change (`only`) is
+    `card_save.check`'s."""
     board = await read_board(session, settings, now)
     picks = list({pick.project_id: pick for pick in body.items}.values())
-    _check_mine(board, [pick.project_id for pick in picks], user_id=user_id, runs=runs)
+    check_mine(board, [pick.project_id for pick in picks], user_id=user_id, runs=runs)
     stale: dict[uuid.UUID, int] = {}
     for pick in picks:
-        row = await _row(session, settings, board, pick.project_id, version=pick.version, now=now)
+        row = await _row(
+            session, settings, board, pick.project_id, version=pick.version or 0, now=now
+        )
         if row is None:
             found = await update_store.locked(session, pick.project_id, board.week.meeting_on)
             stale[pick.project_id] = found.version if found is not None else 0
@@ -477,14 +540,16 @@ async def preview(
             continue
         live = await live_draft(session, settings, board, pick.project_id, now)
         plan = pending(settings, board, pick.project_id, live=live)
-        contour = [_change_out(change) for change in plan.changes if change.where == "contour"]
+        contour = [change_out(change) for change in plan.changes if change.where == "contour"]
         if plan.refused is not None:
             items.append(_preview_item(row, contour, plan.refused, None))
             continue
         if not plan.to_hubspot:
             items.append(_preview_item(row, contour, None, None))
             continue
-        checked = await _preview_hubspot(session, app, settings, board, row, plan)
+        checked = await preview_hubspot(
+            session, app, settings, board, pick.project_id, subject_of(row), plan.to_hubspot
+        )
         items.append(
             _preview_item(row, [*checked.changes, *contour], checked.problem, checked.write_id)
         )
@@ -512,9 +577,12 @@ def _preview_item(
 
 
 @dataclass(frozen=True)
-class _Outcome:
+class Outcome:
+    """One save's result: saved, or why not in plain words. `where`: a card's change, saved."""
+
     saved: bool
     problem: str | None
+    where: SavedWhere | None = None
 
 
 async def _not_saved(session: AsyncSession, update_id: uuid.UUID, why: str, now: datetime) -> None:
@@ -528,16 +596,55 @@ async def _not_saved(session: AsyncSession, update_id: uuid.UUID, why: str, now:
         await session.commit()
 
 
-def _held_words(write: WriteOut) -> str | None:
+def _held_words(write: WriteOut, words: Words) -> str | None:
     held = [name for step in write.steps for name in step.held]
     if not held:
         return None
     labels = {item.property: item.label for item in write.plan.fields}
-    named = ", ".join(labels.get(name, name) for name in held)
-    return (
-        f"HubSpot changed {named} since your check, so this update wasn't saved. Check it, then "
-        "save again."
-    )
+    return words.held.format(named=", ".join(labels.get(name, name) for name in held))
+
+
+@dataclass(frozen=True)
+class Tried:
+    """What HubSpot's write of a preview did: `write` when it was written, else why not.
+    `busy`: another save is writing it right now, so nothing about the update changes."""
+
+    write: WriteOut | None
+    problem: str | None
+    busy: bool = False
+
+
+async def apply_hubspot(
+    session: AsyncSession, app: FastAPI, settings: Settings, write_id: uuid.UUID, words: Words
+) -> Tried:
+    """Writes a previewed HubSpot change through the replace writer, which reads HubSpot again
+    first: a field changed there since the preview is held, not written, and named in the
+    answer's words. The caller has committed: no database connection waits on HubSpot."""
+    try:
+        async with open_hubspot(app) as hubspot:
+            if hubspot is None:
+                return Tried(None, words.off)
+            if await write_scope_state(app, hubspot, DEALS_WRITE_SCOPE, "deals") == "no":
+                return Tried(None, words.off)
+            written = await core_fills.apply_replace(session, hubspot, settings, write_id)
+    except HubSpotWritesOff:
+        return Tried(None, words.off)
+    except WriteInProgress:
+        return Tried(None, SAVING_NOW, busy=True)
+    except WriteNotFound:
+        return Tried(None, words.check_first)
+    except HubSpotError as error:
+        log.warning("strategy_update_save_failed", extra={"error": type(error).__name__})
+        return Tried(None, words.down)
+    if core_fills.missing_scope(written):  # the key lost the scope since: nothing was written
+        learn_write_scope(app, DEALS_WRITE_SCOPE, "no")
+        return Tried(None, words.off)
+    held = _held_words(written, words)
+    if held is not None:
+        return Tried(None, held)
+    if written.status != "done":
+        return Tried(None, words.not_taken)
+    return Tried(written, None)
 
 
 async def _write_hubspot(
@@ -547,45 +654,20 @@ async def _write_hubspot(
     row: Update,
     write_id: uuid.UUID,
     now: datetime,
-) -> tuple[_Outcome, uuid.UUID | None]:
+) -> tuple[Outcome, uuid.UUID | None]:
     """Writes the update's HubSpot part as it was previewed. On a failure the update is "not
     saved". The row is "saving" while HubSpot answers, and no connection waits."""
     update_id = row.id
     row.state, row.updated_at = "saving", now
     await session.commit()
-    try:
-        async with open_hubspot(app) as hubspot:
-            if hubspot is None:
-                await _not_saved(session, update_id, UPDATES_OFF, now)
-                return _Outcome(False, UPDATES_OFF), None
-            if await write_scope_state(app, hubspot, DEALS_WRITE_SCOPE, "deals") == "no":
-                await _not_saved(session, update_id, UPDATES_OFF, now)
-                return _Outcome(False, UPDATES_OFF), None
-            written = await core_fills.apply_replace(session, hubspot, settings, write_id)
-    except HubSpotWritesOff:
-        await _not_saved(session, update_id, UPDATES_OFF, now)
-        return _Outcome(False, UPDATES_OFF), None
-    except WriteInProgress:
-        return _Outcome(False, SAVING_NOW), None
-    except WriteNotFound:
-        await _not_saved(session, update_id, CHECK_FIRST, now)
-        return _Outcome(False, CHECK_FIRST), None
-    except HubSpotError as error:
-        log.warning("strategy_update_save_failed", extra={"error": type(error).__name__})
-        await _not_saved(session, update_id, HUBSPOT_DOWN, now)
-        return _Outcome(False, HUBSPOT_DOWN), None
-    if core_fills.missing_scope(written):  # the key lost the scope since: nothing was written
-        learn_write_scope(app, DEALS_WRITE_SCOPE, "no")
-        await _not_saved(session, update_id, UPDATES_OFF, now)
-        return _Outcome(False, UPDATES_OFF), None
-    held = _held_words(written)
-    if held is not None:
-        await _not_saved(session, update_id, held, now)
-        return _Outcome(False, held), None
-    if written.status != "done":
-        await _not_saved(session, update_id, NOT_TAKEN, now)
-        return _Outcome(False, NOT_TAKEN), None
-    return _Outcome(True, None), written.id
+    tried = await apply_hubspot(session, app, settings, write_id, WHOLE)
+    if tried.busy:
+        return Outcome(False, SAVING_NOW), None
+    if tried.write is None:
+        why = tried.problem or NOT_TAKEN
+        await _not_saved(session, update_id, why, now)
+        return Outcome(False, why), None
+    return Outcome(True, None), tried.write.id
 
 
 async def _save_one(
@@ -599,34 +681,34 @@ async def _save_one(
     write_id: uuid.UUID | None,
     user_id: uuid.UUID | None,
     now: datetime,
-) -> _Outcome:
+) -> Outcome:
     row = await update_store.locked(session, project_id, board.week.meeting_on)
     if row is None or row.version != version:
         await session.rollback()
-        return _Outcome(False, CHANGED)
+        return Outcome(False, CHANGED)
     if row.state == "saving" and not stuck(row, now):
         await session.rollback()
-        return _Outcome(False, SAVING_NOW)
+        return Outcome(False, SAVING_NOW)
     live = await live_draft(session, settings, board, project_id, now)
     plan = pending(settings, board, project_id, live=live)
     if plan.refused is not None:
         await session.rollback()
-        return _Outcome(False, plan.refused)
+        return Outcome(False, plan.refused)
     hubspot_write: uuid.UUID | None = None
     if plan.to_hubspot:
         saved = await session.get(HubSpotWrite, write_id) if write_id is not None else None
         if saved is None or saved.app != APP or saved.subject != subject_of(row):
             await session.rollback()
-            return _Outcome(False, CHECK_FIRST)
+            return Outcome(False, CHECK_FIRST)
         if not hubspot_ready(app, settings):
             await _not_saved(session, row.id, UPDATES_OFF, now)
-            return _Outcome(False, UPDATES_OFF)
+            return Outcome(False, UPDATES_OFF)
         outcome, hubspot_write = await _write_hubspot(session, app, settings, row, saved.id, now)
         if not outcome.saved:
             return outcome
         fresh = await update_store.locked(session, project_id, board.week.meeting_on)
         if fresh is None:
-            return _Outcome(False, CHANGED)
+            return Outcome(False, CHANGED)
         row = fresh
     project = await session.get(Project, project_id, with_for_update=True, populate_existing=True)
     if project is not None:
@@ -646,7 +728,7 @@ async def _save_one(
         except Problem as problem:  # the project or the field map changed since the check
             why = problem.detail or problem.title
             await _not_saved(session, row.id, why, now)
-            return _Outcome(False, why)
+            return Outcome(False, why)
     action = plan.next_action
     row.saved_text = plan.status or None
     row.saved_next_action = action.what if action is not None else None
@@ -662,7 +744,28 @@ async def _save_one(
         "strategy_update_saved",
         extra={"update_id": str(row.id), "to_hubspot": len(plan.to_hubspot)},
     )
-    return _Outcome(True, None)
+    return Outcome(True, None)
+
+
+async def keep_action(
+    session: AsyncSession,
+    row: Update,
+    action: NextAction | None,
+    *,
+    last: Update | None,
+    now: datetime,
+) -> None:
+    """The next action as it stands after a card's save (`card_save.py`), kept where every screen
+    reads it: on the project's last saved update (`last`, as `update_store.latest_saved` reads
+    it). A project whose update was never saved keeps it on this meeting's update (`row`), which
+    stays unsaved (`saved_at` empty). The caller holds `row` and commits."""
+    kept = row
+    if last is not None and last.id != row.id:
+        kept = await update_store.by_id(session, last.id) or row
+        kept.updated_at = now
+    kept.saved_next_action = action.what if action is not None else None
+    kept.saved_next_action_on = action.due_on if action is not None else None
+    kept.saved_next_action_owner_id = action.owner_id if action is not None else None
 
 
 async def save(
@@ -676,12 +779,12 @@ async def save(
     runs: bool,
 ) -> StrategySaveOut:
     """Saves the previewed updates, one after the other (see the module text). One that can't be
-    saved never stops the next."""
+    saved never stops the next. A card's change (`only`) is `card_save.save`'s."""
     board = await read_board(session, settings, now)
     picks = list({pick.project_id: pick for pick in body.items}.values())
-    _check_mine(board, [pick.project_id for pick in picks], user_id=user_id, runs=runs)
+    check_mine(board, [pick.project_id for pick in picks], user_id=user_id, runs=runs)
     await session.commit()
-    outcomes: dict[uuid.UUID, _Outcome] = {}
+    outcomes: dict[uuid.UUID, Outcome] = {}
     for pick in picks:
         outcomes[pick.project_id] = await _save_one(
             session,
@@ -689,7 +792,7 @@ async def save(
             settings,
             board,
             pick.project_id,
-            version=pick.version,
+            version=pick.version or 0,
             write_id=pick.write_id,
             user_id=user_id,
             now=now,
@@ -714,7 +817,11 @@ async def save(
         )
         results.append(
             StrategySaveResultOut(
-                project_id=pick.project_id, saved=outcome.saved, problem=outcome.problem, card=shown
+                project_id=pick.project_id,
+                saved=outcome.saved,
+                problem=outcome.problem,
+                card=shown,
+                where=outcome.where,
             )
         )
     return StrategySaveOut(items=results)

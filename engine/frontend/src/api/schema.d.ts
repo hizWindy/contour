@@ -5357,7 +5357,7 @@ export interface paths {
         };
         /**
          * The Actions page
-         * @description Mine or Everyone (with each one's open count), the four tiles for that view (Late, Due this week, Looks done and Done on time), the three tabs' counts, and one tab's rows, a page at a time. To do now: the late ones first, then the ones due by Sunday. Later: after this week. Done: done or closed since the older of the last two meetings, the newest first. From Contour HQ's own tables and its copy of HubSpot: no AI and no HubSpot request. With sign-in off nothing is mine. While AI task 9 is on, an open action's row has its head start (`head_start`), written ahead when the minutes were sent, and the Due this week tile counts them. 403 `feature_not_allowed` without either Strategy meeting tick.
+         * @description Mine or Everyone (with each one's open count), the four tiles for that view (Late, Due this week, Looks done and Done on time), the three tabs' counts, and one tab's rows, a page at a time. To do now: the late ones first, then the ones due by Sunday. Later: after this week. Done: done or closed since the older of the last two meetings, the newest first. From Contour HQ's own tables and its copy of HubSpot: no AI and no HubSpot request. With sign-in off nothing is mine. While AI task 9 is on, an open action's row has its head start (`head_start`), written ahead when the minutes were sent, and the Due this week tile counts them. With a search (`q`), the rows are the ones where each word is in the action's words, its project's name, its company's name or its owner's name, on every page of the tab: `total` is how many it finds in this tab, `tab_total` how many the tab has, and each tab's `found` how many it finds there. The tiles and the tabs' counts keep counting every action. 403 `feature_not_allowed` without either Strategy meeting tick.
          */
         get: operations["strategy_actions"];
         put?: never;
@@ -6085,7 +6085,7 @@ export interface paths {
         };
         /**
          * Export to Excel
-         * @description The whole list as a CSV file in the sheet's 14 columns, section by section, each section closed by its total. Money in dollars, like 2100000.00. A cell that a spreadsheet could read as a formula gets a ' in front. It downloads and is never cached. 403 `feature_not_allowed` without either Strategy meeting tick.
+         * @description The whole list as an Excel file (`key-projects-2026-12-21.xlsx`) with two sheets. "Key projects", to read and print: the title, the next meeting, when HubSpot was copied and who exported it, four totals, then each group and section with its rows and a Total, in 13 columns. "Data": one plain table in the sheet's 14 columns, one row a project, for filters and pivot tables. Money is a number and a day is a date. A Total is a number, the same sum the page shows, never a formula. Text that a spreadsheet could read as a formula is written as text. It prints on A4, on its side, one page wide. It downloads and is never cached. 403 `feature_not_allowed` without either Strategy meeting tick.
          */
         get: operations["strategy_projects_export"];
         put?: never;
@@ -6145,7 +6145,7 @@ export interface paths {
         };
         /**
          * A project's panel
-         * @description A project's row, its section, its Talk about it first card, where each fact is from, the description and its history, newest first. Its win plan, its handover note (a CR project, once it moved from BD) and its news that matters, as they were written ahead: no AI request. 404 `project_not_found` when it isn't on the list. 403 `feature_not_allowed` without either Strategy meeting tick.
+         * @description A project's row, its section, its Talk about it first card, where each fact is from, the description and its history, newest first. Its win plan, its handover note (a CR project, once it moved from BD) and its news that matters, as they were written ahead: no AI request. `action_count` and `meeting_count` are the Actions and Meetings tabs' counts; their rows are `/projects/{project_id}/actions` and `/meetings`. 404 `project_off_list` once it was taken off the list, and `project_not_found` when it never was a project. 403 `feature_not_allowed` without either Strategy meeting tick.
          */
         get: operations["strategy_project"];
         put?: never;
@@ -6164,6 +6164,26 @@ export interface paths {
         patch: operations["strategy_project_move"];
         trace?: never;
     };
+    "/strategy-meeting/projects/{project_id}/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A project's actions
+         * @description The panel's Actions tab: this project's actions from every meeting. The open ones come first, the soonest due on top (so the late ones lead), then the done and closed ones, the newest first. Each row is the Actions page's own, so its tick, Undo and close are the Actions routes, with the same rule for whose action it is (`can_change`); a row has no head start here (`head_start` null: the Actions page shows those). A project that was taken off the list still reads its actions (`project.on_list` false). From Contour HQ's own tables: no AI request and no HubSpot request. 404 `project_not_found` for an id that never was a project. 403 `feature_not_allowed` without either Strategy meeting tick.
+         */
+        get: operations["strategy_project_actions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/strategy-meeting/projects/{project_id}/handover": {
         parameters: {
             query?: never;
@@ -6178,6 +6198,46 @@ export interface paths {
          */
         put: operations["strategy_project_handover"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/strategy-meeting/projects/{project_id}/meetings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A project's meetings
+         * @description The panel's Meetings tab: each meeting that had a note, an action or a change for this project, the newest first, with its day, what was said about it (oldest first), the actions agreed for it (as they stand now) and the changes agreed for it (as the minutes say them). A meeting under way is listed too (`state` open). A project that was taken off the list still reads its meetings (`project.on_list` false). From Contour HQ's own tables: no AI request and no HubSpot request. 404 `project_not_found` for an id that never was a project. 403 `feature_not_allowed` without either Strategy meeting tick.
+         */
+        get: operations["strategy_project_meetings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/strategy-meeting/projects/{project_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put a project back on the list
+         * @description Undo of Take it off the list: the same row comes back as it was, with its group, Focus follow-up, rating, strategy date, who added it and when, and its history, even when its deal is no longer open in the copy. Send the version the take off gave. A project that is on the list already (Undo pressed twice, or someone added it back) is done: the answer is the project as it is, with nothing changed. The Run tick may put back any project; a rep only their own (403 `not_your_project`). 409 `project_changed` when someone changed it since. 409 `list_full`. 404 `project_not_found` for an id that never was a project. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without either Strategy meeting tick.
+         */
+        post: operations["strategy_project_restore"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6279,7 +6339,7 @@ export interface paths {
         put?: never;
         /**
          * Check what saving these updates would change
-         * @description For each update: every change, where it goes (HubSpot or Contour HQ), the value now and the new one, and whether it will be written. A field AI filled is written only into an empty field: one HubSpot filled since is kept, with the reason. The HubSpot part is a preview in HubSpot's write log (`write_id`): nothing is written. An update that can't be saved now says why, in plain words. 403 `viewer_read_only` for a Viewer. 403 `update_not_yours` for a project that isn't mine, without the Run tick. 404 `update_not_on_list` for a project that isn't on the list now. 403 `feature_not_allowed` without either Strategy meeting tick.
+         * @description For each update: every change, where it goes (HubSpot or Contour HQ), the value now and the new one, and whether it will be written. A field AI filled is written only into an empty field: one HubSpot filled since is kept, with the reason. The HubSpot part is a preview in HubSpot's write log (`write_id`): nothing is written. An update that can't be saved now says why, in plain words. Send each card's `version`. A card's change on Key projects (`only`, one project, no version): the new `value` of that one field, checked as a status update's save would and written nowhere, not even on the update. Its `card_check` seals what was checked, to send back with the save; null with a `problem` (nothing new, the update being saved, HubSpot off, down or refusing, or a value Key projects' rules refuse). 422 `update_invalid` for a next action with no words or an owner who isn't on the team. 403 `viewer_read_only` for a Viewer. 403 `update_not_yours` for a project that isn't mine, without the Run tick. 404 `update_not_on_list` for a project that isn't on the list now. 403 `feature_not_allowed` without either Strategy meeting tick.
          */
         post: operations["preview_strategy_updates"];
         delete?: never;
@@ -6319,7 +6379,7 @@ export interface paths {
         put?: never;
         /**
          * Save these status updates
-         * @description Saves each previewed update, one after the other, with the `version` and `write_id` the preview gave: HubSpot's fields through the replace writer (HubSpot is read again first, and its old value kept in the write log), then the fields kept in Contour HQ. One that can't be saved never stops the next: it is left "not saved", with the reason, and Try again previews and saves it again without writing anything twice. Gives each card back. 403 `viewer_read_only` for a Viewer. 403 `update_not_yours` for a project that isn't mine, without the Run tick. 404 `update_not_on_list` for a project that isn't on the list now. 403 `feature_not_allowed` without either Strategy meeting tick.
+         * @description Saves each previewed update, one after the other, with the `version` and `write_id` the preview gave: HubSpot's fields through the replace writer (HubSpot is read again first, and its old value kept in the write log), then the fields kept in Contour HQ. One that can't be saved never stops the next: it is left "not saved", with the reason, and Try again previews and saves it again without writing anything twice. Gives each card back. A card's change on Key projects (`only` as the check had it, one project, its `card_check` and nothing else): writes exactly what was checked, once, and only for the person who checked it, with a line in the project's history saying who and when; `where` says where it went: hubspot or contour. The rep's own unsaved value for that field on the draft is replaced; every other unsaved edit, and the update's state, stay as they were. If it can't be written (a second save, the update or the value changed since, a check over 10 minutes old, HubSpot off, down, refusing or changed since), nothing changes and `problem` says why, in plain words. 403 `viewer_read_only` for a Viewer. 403 `update_not_yours` for a project that isn't mine, without the Run tick. 404 `update_not_on_list` for a project that isn't on the list now. 403 `feature_not_allowed` without either Strategy meeting tick.
          */
         post: operations["save_strategy_updates"];
         delete?: never;
@@ -25474,6 +25534,11 @@ export interface components {
              */
             count: number;
             /**
+             * Found
+             * @description With a search (`q`): how many of this tab's rows it finds. None: no search. `count`, `late` and `words` count every row, searched or not
+             */
+            found?: number | null;
+            /**
              * Late
              * @description To do now only: the late ones. Else 0
              */
@@ -25566,7 +25631,8 @@ export interface components {
         /**
          * StrategyActionsOut
          * @description The Actions page: Mine or Everyone, the four tiles, the three tabs and one tab's rows.
-         *     From Contour HQ's own tables only: no AI and no HubSpot request.
+         *     From Contour HQ's own tables only: no AI and no HubSpot request. A search (`q`) narrows the
+         *     rows only: the counts and the tiles keep counting every action.
          */
         StrategyActionsOut: {
             /**
@@ -25599,10 +25665,21 @@ export interface components {
             /** Offset */
             offset: number;
             /**
+             * Q
+             * @description The search as it was read, its words one space apart. None: no search
+             * @example jo northwind
+             */
+            q?: string | null;
+            /**
              * Tab
              * @enum {string}
              */
             tab: "now" | "later" | "done";
+            /**
+             * Tab Total
+             * @description Rows in this tab with no search. With `total`: Showing 3 of 24 actions.
+             */
+            tab_total?: number;
             /**
              * Tabs
              * @description To do now, Later and Done, in order
@@ -25618,7 +25695,7 @@ export interface components {
             today: string;
             /**
              * Total
-             * @description Rows in this tab, past this page too
+             * @description Rows in this tab, past this page too. With a search (`q`): the rows it finds in this tab
              */
             total: number;
             /**
@@ -25752,6 +25829,12 @@ export interface components {
         StrategyCardOut: {
             /** @description Who to ask: the BD rep, or the Client relations rep for CR */
             ask: components["schemas"]["StrategyRepOut"] | null;
+            /**
+             * Company Key
+             * @description The company's key, as /companies/<key> uses it, for Prep a call. null: the deal isn't in the copy, or it has no company there
+             * @example 101
+             */
+            company_key?: string | null;
             /** Company Name */
             company_name: string | null;
             /** Deal Name */
@@ -25782,6 +25865,24 @@ export interface components {
              * @enum {string}
              */
             section: "bd_now" | "bd_next" | "bd_focus" | "cr_now" | "cr_next";
+        };
+        /**
+         * StrategyCardValueIn
+         * @description A card's new value on Key projects (PLAN-V40 T6-7): only the field `only` names.
+         */
+        StrategyCardValueIn: {
+            /**
+             * Close On
+             * @description Contract by: HubSpot's close date
+             */
+            close_on?: string | null;
+            /** @description The next action: what, by when and who on the team */
+            next_action?: components["schemas"]["StrategyNextActionIn"] | null;
+            /**
+             * Strategy On
+             * @description Strategy by: the new date
+             */
+            strategy_on?: string | null;
         };
         /**
          * StrategyChangeIn
@@ -26406,7 +26507,7 @@ export interface components {
             by: components["schemas"]["StrategyPersonOut"] | null;
             /**
              * Field
-             * @description added, taken_off, group, focus, rating, strategy_on, cr_rep or talk_first
+             * @description added, taken_off, group, focus, rating, strategy_on, cr_rep, talk_first, close_date (Contract by) or next_action (the last two from a card's save, PLAN-V40 T6-7)
              */
             field: string;
             /** From Value */
@@ -27942,6 +28043,49 @@ export interface components {
             what?: string | null;
         };
         /**
+         * StrategyProjectActionsOut
+         * @description One project's actions from every meeting, for its panel's Actions tab. Each row is the
+         *     Actions page's own, so a tick works the same way, with the same rule for whose it is.
+         */
+        StrategyProjectActionsOut: {
+            /**
+             * Done
+             * @description The done and closed ones
+             */
+            done: number;
+            /**
+             * Items
+             * @description The open ones first, the soonest due on top (so the late ones lead), then the done and closed ones, the newest first. `head_start` is always null here: the Actions page shows it
+             */
+            items: components["schemas"]["StrategyActionOut"][];
+            /**
+             * Late
+             * @description Of the open ones, those due before today
+             */
+            late: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /**
+             * Open
+             * @description Of those, the open ones
+             */
+            open: number;
+            project: components["schemas"]["StrategyProjectRefOut"];
+            /**
+             * Today
+             * Format: date
+             * @description Melbourne's day
+             */
+            today: string;
+            /**
+             * Total
+             * @description Every action it has, past this page too
+             */
+            total: number;
+        };
+        /**
          * StrategyProjectAddIn
          * @description A deal to add to the list.
          */
@@ -27964,6 +28108,163 @@ export interface components {
             hubspot_deal_id: string;
         };
         /**
+         * StrategyProjectAgreedActionOut
+         * @description An action a meeting agreed for the project, as it stands now.
+         */
+        StrategyProjectAgreedActionOut: {
+            /**
+             * Due On
+             * Format: date
+             */
+            due_on: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Late
+             * @description Open, and due before today (Melbourne's)
+             */
+            late: boolean;
+            /** @description null: the account is gone */
+            owner: components["schemas"]["StrategyPersonOut"] | null;
+            /**
+             * Status
+             * @description As it is now: open, done or closed
+             * @enum {string}
+             */
+            status: "open" | "done" | "closed";
+            /**
+             * What
+             * @example Call their CFO about the new strategy date
+             */
+            what: string;
+        };
+        /**
+         * StrategyProjectAgreedChangeOut
+         * @description A change a meeting agreed for the project: one of its deal's fields, or one of its
+         *     actions' task (a new due day, or closed).
+         */
+        StrategyProjectAgreedChangeOut: {
+            /**
+             * Action What
+             * @description A task change's action, in its words. Else null
+             */
+            action_what: string | null;
+            /**
+             * Field
+             * @description A deal change's field, like close_date. Else null
+             */
+            field: string | null;
+            /**
+             * Field Label
+             * @example Close date
+             * @example Task's due date
+             * @example Close the task
+             */
+            field_label: string;
+            /**
+             * From Value
+             * @description As the card shows it
+             * @example Wed 9 Dec 2026
+             * @example A$2,400,000
+             */
+            from_value: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "deal" | "task_due" | "task_close";
+            /**
+             * To Value
+             * @example Fri 15 Jan 2027
+             */
+            to_value: string | null;
+            /**
+             * Where
+             * @description hubspot: it goes to HubSpot with the minutes. contour: the field is kept in Contour HQ, and it is saved there with the minutes
+             * @enum {string}
+             */
+            where: "hubspot" | "contour";
+        };
+        /**
+         * StrategyProjectMeetingOut
+         * @description One meeting, as far as it was about the project.
+         */
+        StrategyProjectMeetingOut: {
+            /**
+             * Actions
+             * @description The actions agreed for it, in the order they were added
+             */
+            actions: components["schemas"]["StrategyProjectAgreedActionOut"][];
+            /**
+             * Changes
+             * @description The changes agreed for it, in the order they were added
+             */
+            changes: components["schemas"]["StrategyProjectAgreedChangeOut"][];
+            /**
+             * Meeting Id
+             * Format: uuid
+             */
+            meeting_id: string;
+            /**
+             * Meeting On
+             * Format: date
+             * @description The Melbourne day it was held
+             */
+            meeting_on: string;
+            /**
+             * Minutes Sent At
+             * @description When its minutes were sent: what it agreed went out then. null: not yet
+             */
+            minutes_sent_at: string | null;
+            /**
+             * Notes
+             * @description What was said about it, oldest first
+             */
+            notes: components["schemas"]["StrategyProjectNoteOut"][];
+            /**
+             * State
+             * @description open: it is under way now
+             * @enum {string}
+             */
+            state: "open" | "ended";
+        };
+        /**
+         * StrategyProjectMeetingsOut
+         * @description The meetings that had a note, an action or a change for one project, for its panel's
+         *     Meetings tab.
+         */
+        StrategyProjectMeetingsOut: {
+            /**
+             * Items
+             * @description The newest meeting first
+             */
+            items: components["schemas"]["StrategyProjectMeetingOut"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            project: components["schemas"]["StrategyProjectRefOut"];
+            /**
+             * Today
+             * Format: date
+             * @description Melbourne's day
+             */
+            today: string;
+            /**
+             * Total
+             * @description Every such meeting, past this page too
+             */
+            total: number;
+        };
+        /**
          * StrategyProjectMoveIn
          * @description A move: send only what changes, with the version you saw. `rating` or `strategy_on` sent
          *     as null clears it.
@@ -27979,6 +28280,29 @@ export interface components {
             strategy_on?: string | null;
             /** Version */
             version: number;
+        };
+        /**
+         * StrategyProjectNoteOut
+         * @description What was said about the project in a meeting, as the note was saved.
+         */
+        StrategyProjectNoteOut: {
+            /** @description null: the account is gone */
+            author: components["schemas"]["StrategyPersonOut"] | null;
+            /**
+             * Body
+             * @description As saved: email addresses and phone numbers are cut out
+             */
+            body: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
         };
         /**
          * StrategyProjectOut
@@ -28152,6 +28476,11 @@ export interface components {
          *     description and its history.
          */
         StrategyProjectPanelOut: {
+            /**
+             * Action Count
+             * @description Its actions from every meeting, open and done: "Actions 2"
+             */
+            action_count?: number;
             card: components["schemas"]["StrategyCardOut"] | null;
             /**
              * Description
@@ -28167,6 +28496,11 @@ export interface components {
              * @description The newest 20, newest first
              */
             history: components["schemas"]["StrategyHistoryOut"][];
+            /**
+             * Meeting Count
+             * @description The meetings that had a note, an action or a change for it: "Meetings 2"
+             */
+            meeting_count?: number;
             /** @description null: no news that matters, or AI's news is switched off */
             news?: components["schemas"]["StrategyNewsOut"] | null;
             project: components["schemas"]["StrategyProjectOut"];
@@ -28181,6 +28515,45 @@ export interface components {
             sources: components["schemas"]["StrategySourceOut"][];
             /** @description null: none for this project (Research isn't part of this Contour) */
             win_plan?: components["schemas"]["StrategyWinPlanOut"] | null;
+        };
+        /**
+         * StrategyProjectRefOut
+         * @description The project a read is about, on the list or taken off it, by its names now.
+         */
+        StrategyProjectRefOut: {
+            /**
+             * Company Name
+             * @example Northwind
+             */
+            company_name: string | null;
+            /**
+             * Deal Name
+             * @example Head office fit-out
+             */
+            deal_name: string;
+            /** Hubspot Deal Id */
+            hubspot_deal_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * On List
+             * @description false: it was taken off the list. Its past still reads
+             */
+            on_list: boolean;
+        };
+        /**
+         * StrategyProjectRestoreIn
+         * @description Undo of "Take it off the list" (PLAN-V40 T6-7).
+         */
+        StrategyProjectRestoreIn: {
+            /**
+             * Version
+             * @description The version the take off gave
+             */
+            version: number;
         };
         /**
          * StrategyProjectStateOut
@@ -28608,14 +28981,25 @@ export interface components {
         };
         /**
          * StrategySaveIn
-         * @description The previewed updates to save, after the website's 5-second hold.
+         * @description The previewed updates to save, after the website's 5-second hold. With `only`: one card's
+         *     change, as its check sealed it (PLAN-V40 T6-7): send the same `only` the check had.
          */
         StrategySaveIn: {
             /** Items */
             items: components["schemas"]["StrategySaveItemIn"][];
+            /**
+             * Only
+             * @description A card's change on Key projects: the one field it saves, and nothing else: strategy_on (Strategy by), close_date (Contract by) or next_action. Never the status words, the choice, AI's fills or the update's other changes. Left out: the whole update
+             */
+            only?: ("strategy_on" | "close_date" | "next_action")[] | null;
         };
         /** StrategySaveItemIn */
         StrategySaveItemIn: {
+            /**
+             * Card Check
+             * @description A card's save (`only`): the check's card_check, as it came
+             */
+            card_check?: string | null;
             /**
              * Project Id
              * Format: uuid
@@ -28623,12 +29007,12 @@ export interface components {
             project_id: string;
             /**
              * Version
-             * @description The version the preview gave
+             * @description A whole update's: the version the preview gave
              */
-            version: number;
+            version?: number | null;
             /**
              * Write Id
-             * @description The preview's, when it gave one
+             * @description A whole update's: the preview's, when it gave one
              */
             write_id?: string | null;
         };
@@ -28642,6 +29026,11 @@ export interface components {
          * @description What saving one update would do. Nothing is saved yet.
          */
         StrategySavePreviewItemOut: {
+            /**
+             * Card Check
+             * @description A card's check (`only`): what it checked, sealed. Send it back with the save, as it is: the save writes exactly that. null: a whole update's check, or one that can't be saved (problem says why)
+             */
+            card_check?: string | null;
             /** Changes */
             changes: components["schemas"]["StrategySaveChangeOut"][];
             /**
@@ -28656,17 +29045,17 @@ export interface components {
             project_id: string;
             /**
              * Update Id
-             * Format: uuid
+             * @description null: a card's check on a project with no update yet (a check makes none)
              */
-            update_id: string;
+            update_id: string | null;
             /**
              * Version
-             * @description Send it back with the save
+             * @description A whole update's: send it back with the save. A card's check: the update's version now, for information (0: none yet)
              */
             version: number;
             /**
              * Write Id
-             * @description HubSpot's preview, to send with the save. null: nothing goes to HubSpot
+             * @description A whole update's: HubSpot's preview, to send with the save. null: nothing goes to HubSpot, or a card's check (its card_check holds HubSpot's preview)
              */
             write_id: string | null;
         };
@@ -28693,6 +29082,11 @@ export interface components {
             project_id: string;
             /** Saved */
             saved: boolean;
+            /**
+             * Where
+             * @description A save of named fields (`only`) that was saved: hubspot when any of it went to HubSpot ("Saved to HubSpot."), else contour ("Saved in Contour HQ."). null: a whole update's save, or it wasn't saved
+             */
+            where?: ("hubspot" | "contour") | null;
         };
         /**
          * StrategySectionOut
@@ -29399,9 +29793,9 @@ export interface components {
             project_id: string;
             /**
              * Version
-             * @description The card's version, as the page has it
+             * @description The card's version, as the page has it. A whole update's: left out for a card's change (`only`), as the server reads the update itself
              */
-            version: number;
+            version?: number | null;
         };
         /**
          * StrategyUpdatePlaceOut
@@ -29506,11 +29900,19 @@ export interface components {
         };
         /**
          * StrategyUpdatesPreviewIn
-         * @description The updates to save: one, or every ready one.
+         * @description The updates to save: one, or every ready one. With `only` and `value`: one card's change on
+         *     Key projects, checked and not written anywhere (PLAN-V40 T6-7).
          */
         StrategyUpdatesPreviewIn: {
             /** Items */
             items: components["schemas"]["StrategyUpdatePickIn"][];
+            /**
+             * Only
+             * @description A card's change on Key projects: the one field it saves, and nothing else: strategy_on (Strategy by), close_date (Contract by) or next_action. Never the status words, the choice, AI's fills or the update's other changes. Left out: the whole update
+             */
+            only?: ("strategy_on" | "close_date" | "next_action")[] | null;
+            /** @description A card's change (`only`): the new value of that one field */
+            value?: components["schemas"]["StrategyCardValueIn"] | null;
         };
         /**
          * StrategyWeekTileOut
@@ -70148,6 +70550,8 @@ export interface operations {
                 tab?: "now" | "later" | "done";
                 limit?: number;
                 offset?: number;
+                /** @description Words to look for in an action's words, project, company and owner */
+                q?: string | null;
             };
             header?: never;
             path?: never;
@@ -74847,13 +75251,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The CSV file */
+            /** @description The Excel file */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/csv": string;
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };
             /** @description The request can't be understood */
@@ -75572,6 +75976,131 @@ export interface operations {
             };
         };
     };
+    strategy_project_actions: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The project's id */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyProjectActionsOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     strategy_project_handover: {
         parameters: {
             query?: never;
@@ -75595,6 +76124,257 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StrategyHandoverOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    strategy_project_meetings: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The project's id */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyProjectMeetingsOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    strategy_project_restore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The project's id */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategyProjectRestoreIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategyProjectStateOut"];
                 };
             };
             /** @description The request can't be understood */

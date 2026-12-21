@@ -27,6 +27,9 @@
   there now isn't a change. "No next action" in Edit (`no_action`) keeps none and never takes
   the draft's: one there now is emptied in Contour HQ, and refused in plain words for a HubSpot
   field, which can't be emptied from here.
+- **A card's change on Key projects** (PLAN-V40 T6-7) is worked out by `card_save.change_of`
+  from the value the card sends, with the same helpers (`action_now`, `action_words`,
+  `mapped_to`): never from the update, which a card's check doesn't touch.
 
 Reads only: no AI and no HubSpot request.
 """
@@ -272,7 +275,8 @@ class Pending:
         return [change for change in self.changes if change.where == "hubspot"]
 
 
-def _iso(day: date | None) -> str | None:
+def iso_day(day: date | None) -> str | None:
+    """A day in HubSpot's own form (YYYY-MM-DD), as a change's before and after show it."""
     return day.isoformat() if day is not None else None
 
 
@@ -351,7 +355,8 @@ def draft_text(row: Update | None, live: str) -> str:
     return live
 
 
-def _mapped(settings: Settings, field: SaveFieldName) -> str | None:
+def mapped_to(settings: Settings, field: SaveFieldName) -> str | None:
+    """The HubSpot field the field map keeps this field in. None: Contour HQ keeps it."""
     tab = MAPPED.get(field)
     return fields.place(settings, tab).hubspot if tab is not None else None
 
@@ -360,13 +365,7 @@ def _list_mapped(settings: Settings) -> bool:
     return any(fields.place(settings, field).hubspot is not None for field in LIST_FIELDS)
 
 
-def pending(
-    settings: Settings,
-    board: Board,
-    project_id: uuid.UUID,
-    *,
-    live: str,
-) -> Pending:
+def pending(settings: Settings, board: Board, project_id: uuid.UUID, *, live: str) -> Pending:
     """What saving the project's update now would keep and change (see the module text). `live`:
     code's draft, for a project with no draft saved yet."""
     item = board.listed[project_id]
@@ -378,16 +377,16 @@ def pending(
     choice = row.choice if row is not None else "draft"
     changes: list[Change] = []
     refused: str | None = None
-    if choice == "keep_old":  # the status and the next action stay; the deal's fields still save
-        text = current or ""
-        action = there_now
-    else:
+    keeps_words = choice == "keep_old"  # the status words and the next action stay
+    text = current or ""
+    action = there_now
+    if not keeps_words:
         text = (
             row.own_text
             if row is not None and choice == "own" and row.own_text
             else (draft_text(row, live))
         )
-        status_field = _mapped(settings, "status")
+        status_field = mapped_to(settings, "status")
         changes.append(
             Change(
                 "status",
@@ -397,7 +396,8 @@ def pending(
                 hubspot=status_field,
             )
         )
-        action_field = _mapped(settings, "next_action")
+    if not keeps_words:
+        action_field = mapped_to(settings, "next_action")
         words_now = deal_values.next_action_now(settings, deal, last)
         new_action = None if no_action(row) else (own_action(row) or draft_action(row))
         if new_action is not None and new_action != there_now:  # the same isn't a change
@@ -433,7 +433,7 @@ def pending(
                 Change(
                     name,
                     "hubspot",
-                    _iso(deal.close_date if deal is not None else None),
+                    iso_day(deal.close_date if deal is not None else None),
                     value.on.isoformat(),
                     fill=fill,
                     hubspot=map_of["close_date"],
@@ -459,10 +459,10 @@ def pending(
                 )
             )
         elif name in ("strategy_on", "rating"):
-            mapped = _mapped(settings, name)
+            mapped = mapped_to(settings, name)
             if name == "strategy_on":
                 had = deal_values.strategy_on(settings, project, deal)
-                before_text, after_text = _iso(had), _iso(value.on)
+                before_text, after_text = iso_day(had), iso_day(value.on)
                 if fill and had is not None:
                     continue
             else:
@@ -558,7 +558,7 @@ def _field_where(settings: Settings, name: DealFieldName) -> SavedWhere:
     if name in ("close_date", "amount"):
         return "hubspot"
     if name in ("strategy_on", "rating"):
-        return "hubspot" if _mapped(settings, name) else "contour"
+        return "hubspot" if mapped_to(settings, name) else "contour"
     return "contour"
 
 
@@ -613,7 +613,7 @@ async def card(
     plan = pending(settings, board, project_id, live=live)
     by_ai = row is not None and bool(row.ai_text)
     sources = row.ai_sources if row is not None and by_ai else []
-    status_field = _mapped(settings, "status")
+    status_field = mapped_to(settings, "status")
     return StrategyUpdateOut(
         project_id=project_id,
         update_id=row.id if row is not None else None,
@@ -749,7 +749,9 @@ def _mark(board: Board, projects: Sequence[uuid.UUID]) -> TeamMark:
         return "ready"
     started = any(
         project_id in board.rows
-        and drafts.touched(board.rows[project_id], board.field_rows(project_id))
+        and drafts.touched(
+            board.rows[project_id], board.field_rows(project_id), board.latest.get(project_id)
+        )
         for project_id in projects
     )
     return "in_progress" if ready or started else "not_started"

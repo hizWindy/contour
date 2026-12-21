@@ -41292,6 +41292,19 @@
             "title": "Count",
             "type": "integer"
           },
+          "found": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With a search (`q`): how many of this tab's rows it finds. None: no search. `count`, `late` and `words` count every row, searched or not",
+            "title": "Found"
+          },
           "late": {
             "description": "To do now only: the late ones. Else 0",
             "minimum": 0.0,
@@ -41477,7 +41490,7 @@
         "type": "object"
       },
       "StrategyActionsOut": {
-        "description": "The Actions page: Mine or Everyone, the four tiles, the three tabs and one tab's rows.\nFrom Contour HQ's own tables only: no AI and no HubSpot request.",
+        "description": "The Actions page: Mine or Everyone, the four tiles, the three tabs and one tab's rows.\nFrom Contour HQ's own tables only: no AI and no HubSpot request. A search (`q`) narrows the\nrows only: the counts and the tiles keep counting every action.",
         "properties": {
           "can_run": {
             "description": "The Run tick, and not a Viewer: I may change anyone's",
@@ -41525,6 +41538,21 @@
             "title": "Offset",
             "type": "integer"
           },
+          "q": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The search as it was read, its words one space apart. None: no search",
+            "examples": [
+              "jo northwind"
+            ],
+            "title": "Q"
+          },
           "tab": {
             "enum": [
               "now",
@@ -41533,6 +41561,12 @@
             ],
             "title": "Tab",
             "type": "string"
+          },
+          "tab_total": {
+            "description": "Rows in this tab with no search. With `total`: Showing 3 of 24 actions.",
+            "minimum": 0.0,
+            "title": "Tab Total",
+            "type": "integer"
           },
           "tabs": {
             "description": "To do now, Later and Done, in order",
@@ -41553,7 +41587,7 @@
             "type": "string"
           },
           "total": {
-            "description": "Rows in this tab, past this page too",
+            "description": "Rows in this tab, past this page too. With a search (`q`): the rows it finds in this tab",
             "minimum": 0.0,
             "title": "Total",
             "type": "integer"
@@ -41849,6 +41883,21 @@
             ],
             "description": "Who to ask: the BD rep, or the Client relations rep for CR"
           },
+          "company_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The company's key, as /companies/<key> uses it, for Prep a call. null: the deal isn't in the copy, or it has no company there",
+            "examples": [
+              "101"
+            ],
+            "title": "Company Key"
+          },
           "company_name": {
             "anyOf": [
               {
@@ -41923,6 +41972,51 @@
           "question"
         ],
         "title": "StrategyCardOut",
+        "type": "object"
+      },
+      "StrategyCardValueIn": {
+        "additionalProperties": false,
+        "description": "A card's new value on Key projects (PLAN-V40 T6-7): only the field `only` names.",
+        "properties": {
+          "close_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Contract by: HubSpot's close date",
+            "title": "Close On"
+          },
+          "next_action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyNextActionIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The next action: what, by when and who on the team"
+          },
+          "strategy_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Strategy by: the new date",
+            "title": "Strategy On"
+          }
+        },
+        "title": "StrategyCardValueIn",
         "type": "object"
       },
       "StrategyChangeIn": {
@@ -43418,7 +43512,7 @@
             "description": "null: HubSpot, a job, or sign-in is off"
           },
           "field": {
-            "description": "added, taken_off, group, focus, rating, strategy_on, cr_rep or talk_first",
+            "description": "added, taken_off, group, focus, rating, strategy_on, cr_rep, talk_first, close_date (Contract by) or next_action (the last two from a card's save, PLAN-V40 T6-7)",
             "title": "Field",
             "type": "string"
           },
@@ -46636,6 +46730,73 @@
         "title": "StrategyPickIn",
         "type": "object"
       },
+      "StrategyProjectActionsOut": {
+        "description": "One project's actions from every meeting, for its panel's Actions tab. Each row is the\nActions page's own, so a tick works the same way, with the same rule for whose it is.",
+        "properties": {
+          "done": {
+            "description": "The done and closed ones",
+            "minimum": 0.0,
+            "title": "Done",
+            "type": "integer"
+          },
+          "items": {
+            "description": "The open ones first, the soonest due on top (so the late ones lead), then the done and closed ones, the newest first. `head_start` is always null here: the Actions page shows it",
+            "items": {
+              "$ref": "#/components/schemas/StrategyActionOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "late": {
+            "description": "Of the open ones, those due before today",
+            "minimum": 0.0,
+            "title": "Late",
+            "type": "integer"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "open": {
+            "description": "Of those, the open ones",
+            "minimum": 0.0,
+            "title": "Open",
+            "type": "integer"
+          },
+          "project": {
+            "$ref": "#/components/schemas/StrategyProjectRefOut"
+          },
+          "today": {
+            "description": "Melbourne's day",
+            "format": "date",
+            "title": "Today",
+            "type": "string"
+          },
+          "total": {
+            "description": "Every action it has, past this page too",
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project",
+          "today",
+          "items",
+          "total",
+          "open",
+          "late",
+          "done",
+          "limit",
+          "offset"
+        ],
+        "title": "StrategyProjectActionsOut",
+        "type": "object"
+      },
       "StrategyProjectAddIn": {
         "additionalProperties": false,
         "description": "A deal to add to the list.",
@@ -46676,6 +46837,286 @@
           "hubspot_deal_id"
         ],
         "title": "StrategyProjectAddIn",
+        "type": "object"
+      },
+      "StrategyProjectAgreedActionOut": {
+        "description": "An action a meeting agreed for the project, as it stands now.",
+        "properties": {
+          "due_on": {
+            "format": "date",
+            "title": "Due On",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "late": {
+            "description": "Open, and due before today (Melbourne's)",
+            "title": "Late",
+            "type": "boolean"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyPersonOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: the account is gone"
+          },
+          "status": {
+            "description": "As it is now: open, done or closed",
+            "enum": [
+              "open",
+              "done",
+              "closed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "what": {
+            "examples": [
+              "Call their CFO about the new strategy date"
+            ],
+            "title": "What",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "what",
+          "owner",
+          "due_on",
+          "status",
+          "late"
+        ],
+        "title": "StrategyProjectAgreedActionOut",
+        "type": "object"
+      },
+      "StrategyProjectAgreedChangeOut": {
+        "description": "A change a meeting agreed for the project: one of its deal's fields, or one of its\nactions' task (a new due day, or closed).",
+        "properties": {
+          "action_what": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A task change's action, in its words. Else null",
+            "title": "Action What"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A deal change's field, like close_date. Else null",
+            "title": "Field"
+          },
+          "field_label": {
+            "examples": [
+              "Close date",
+              "Task's due date",
+              "Close the task"
+            ],
+            "title": "Field Label",
+            "type": "string"
+          },
+          "from_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As the card shows it",
+            "examples": [
+              "Wed 9 Dec 2026",
+              "A$2,400,000"
+            ],
+            "title": "From Value"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "deal",
+              "task_due",
+              "task_close"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "to_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "Fri 15 Jan 2027"
+            ],
+            "title": "To Value"
+          },
+          "where": {
+            "description": "hubspot: it goes to HubSpot with the minutes. contour: the field is kept in Contour HQ, and it is saved there with the minutes",
+            "enum": [
+              "hubspot",
+              "contour"
+            ],
+            "title": "Where",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "field",
+          "field_label",
+          "from_value",
+          "to_value",
+          "action_what",
+          "where"
+        ],
+        "title": "StrategyProjectAgreedChangeOut",
+        "type": "object"
+      },
+      "StrategyProjectMeetingOut": {
+        "description": "One meeting, as far as it was about the project.",
+        "properties": {
+          "actions": {
+            "description": "The actions agreed for it, in the order they were added",
+            "items": {
+              "$ref": "#/components/schemas/StrategyProjectAgreedActionOut"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "changes": {
+            "description": "The changes agreed for it, in the order they were added",
+            "items": {
+              "$ref": "#/components/schemas/StrategyProjectAgreedChangeOut"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "meeting_id": {
+            "format": "uuid",
+            "title": "Meeting Id",
+            "type": "string"
+          },
+          "meeting_on": {
+            "description": "The Melbourne day it was held",
+            "format": "date",
+            "title": "Meeting On",
+            "type": "string"
+          },
+          "minutes_sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When its minutes were sent: what it agreed went out then. null: not yet",
+            "title": "Minutes Sent At"
+          },
+          "notes": {
+            "description": "What was said about it, oldest first",
+            "items": {
+              "$ref": "#/components/schemas/StrategyProjectNoteOut"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "state": {
+            "description": "open: it is under way now",
+            "enum": [
+              "open",
+              "ended"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "meeting_on",
+          "state",
+          "minutes_sent_at",
+          "notes",
+          "actions",
+          "changes"
+        ],
+        "title": "StrategyProjectMeetingOut",
+        "type": "object"
+      },
+      "StrategyProjectMeetingsOut": {
+        "description": "The meetings that had a note, an action or a change for one project, for its panel's\nMeetings tab.",
+        "properties": {
+          "items": {
+            "description": "The newest meeting first",
+            "items": {
+              "$ref": "#/components/schemas/StrategyProjectMeetingOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "project": {
+            "$ref": "#/components/schemas/StrategyProjectRefOut"
+          },
+          "today": {
+            "description": "Melbourne's day",
+            "format": "date",
+            "title": "Today",
+            "type": "string"
+          },
+          "total": {
+            "description": "Every such meeting, past this page too",
+            "minimum": 0.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project",
+          "today",
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "StrategyProjectMeetingsOut",
         "type": "object"
       },
       "StrategyProjectMoveIn": {
@@ -46744,6 +47185,45 @@
           "version"
         ],
         "title": "StrategyProjectMoveIn",
+        "type": "object"
+      },
+      "StrategyProjectNoteOut": {
+        "description": "What was said about the project in a meeting, as the note was saved.",
+        "properties": {
+          "author": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyPersonOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: the account is gone"
+          },
+          "body": {
+            "description": "As saved: email addresses and phone numbers are cut out",
+            "title": "Body",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "body",
+          "author",
+          "created_at"
+        ],
+        "title": "StrategyProjectNoteOut",
         "type": "object"
       },
       "StrategyProjectOut": {
@@ -47095,6 +47575,12 @@
       "StrategyProjectPanelOut": {
         "description": "A project's panel: its row, the section's name, its card, where each fact is from, the\ndescription and its history.",
         "properties": {
+          "action_count": {
+            "description": "Its actions from every meeting, open and done: \"Actions 2\"",
+            "minimum": 0.0,
+            "title": "Action Count",
+            "type": "integer"
+          },
           "card": {
             "anyOf": [
               {
@@ -47139,6 +47625,12 @@
             },
             "title": "History",
             "type": "array"
+          },
+          "meeting_count": {
+            "description": "The meetings that had a note, an action or a change for it: \"Meetings 2\"",
+            "minimum": 0.0,
+            "title": "Meeting Count",
+            "type": "integer"
           },
           "news": {
             "anyOf": [
@@ -47201,6 +47693,73 @@
           "history"
         ],
         "title": "StrategyProjectPanelOut",
+        "type": "object"
+      },
+      "StrategyProjectRefOut": {
+        "description": "The project a read is about, on the list or taken off it, by its names now.",
+        "properties": {
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "Northwind"
+            ],
+            "title": "Company Name"
+          },
+          "deal_name": {
+            "examples": [
+              "Head office fit-out"
+            ],
+            "title": "Deal Name",
+            "type": "string"
+          },
+          "hubspot_deal_id": {
+            "title": "Hubspot Deal Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "on_list": {
+            "description": "false: it was taken off the list. Its past still reads",
+            "title": "On List",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "hubspot_deal_id",
+          "deal_name",
+          "company_name",
+          "on_list"
+        ],
+        "title": "StrategyProjectRefOut",
+        "type": "object"
+      },
+      "StrategyProjectRestoreIn": {
+        "additionalProperties": false,
+        "description": "Undo of \"Take it off the list\" (PLAN-V40 T6-7).",
+        "properties": {
+          "version": {
+            "description": "The version the take off gave",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "StrategyProjectRestoreIn",
         "type": "object"
       },
       "StrategyProjectStateOut": {
@@ -48142,7 +48701,7 @@
       },
       "StrategySaveIn": {
         "additionalProperties": false,
-        "description": "The previewed updates to save, after the website's 5-second hold.",
+        "description": "The previewed updates to save, after the website's 5-second hold. With `only`: one card's\nchange, as its check sealed it (PLAN-V40 T6-7): send the same `only` the check had.",
         "properties": {
           "items": {
             "items": {
@@ -48152,6 +48711,28 @@
             "minItems": 1,
             "title": "Items",
             "type": "array"
+          },
+          "only": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "strategy_on",
+                    "close_date",
+                    "next_action"
+                  ],
+                  "type": "string"
+                },
+                "maxItems": 1,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A card's change on Key projects: the one field it saves, and nothing else: strategy_on (Strategy by), close_date (Contract by) or next_action. Never the status words, the choice, AI's fills or the update's other changes. Left out: the whole update",
+            "title": "Only"
           }
         },
         "required": [
@@ -48163,16 +48744,37 @@
       "StrategySaveItemIn": {
         "additionalProperties": false,
         "properties": {
+          "card_check": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A card's save (`only`): the check's card_check, as it came",
+            "title": "Card Check"
+          },
           "project_id": {
             "format": "uuid",
             "title": "Project Id",
             "type": "string"
           },
           "version": {
-            "description": "The version the preview gave",
-            "minimum": 1.0,
-            "title": "Version",
-            "type": "integer"
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A whole update's: the version the preview gave",
+            "title": "Version"
           },
           "write_id": {
             "anyOf": [
@@ -48184,13 +48786,12 @@
                 "type": "null"
               }
             ],
-            "description": "The preview's, when it gave one",
+            "description": "A whole update's: the preview's, when it gave one",
             "title": "Write Id"
           }
         },
         "required": [
-          "project_id",
-          "version"
+          "project_id"
         ],
         "title": "StrategySaveItemIn",
         "type": "object"
@@ -48214,6 +48815,18 @@
       "StrategySavePreviewItemOut": {
         "description": "What saving one update would do. Nothing is saved yet.",
         "properties": {
+          "card_check": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A card's check (`only`): what it checked, sealed. Send it back with the save, as it is: the save writes exactly that. null: a whole update's check, or one that can't be saved (problem says why)",
+            "title": "Card Check"
+          },
           "changes": {
             "items": {
               "$ref": "#/components/schemas/StrategySaveChangeOut"
@@ -48239,13 +48852,21 @@
             "type": "string"
           },
           "update_id": {
-            "format": "uuid",
-            "title": "Update Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: a card's check on a project with no update yet (a check makes none)",
+            "title": "Update Id"
           },
           "version": {
-            "description": "Send it back with the save",
-            "minimum": 1.0,
+            "description": "A whole update's: send it back with the save. A card's check: the update's version now, for information (0: none yet)",
+            "minimum": 0.0,
             "title": "Version",
             "type": "integer"
           },
@@ -48259,7 +48880,7 @@
                 "type": "null"
               }
             ],
-            "description": "HubSpot's preview, to send with the save. null: nothing goes to HubSpot",
+            "description": "A whole update's: HubSpot's preview, to send with the save. null: nothing goes to HubSpot, or a card's check (its card_check holds HubSpot's preview)",
             "title": "Write Id"
           }
         },
@@ -48316,6 +48937,22 @@
           "saved": {
             "title": "Saved",
             "type": "boolean"
+          },
+          "where": {
+            "anyOf": [
+              {
+                "enum": [
+                  "hubspot",
+                  "contour"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A save of named fields (`only`) that was saved: hubspot when any of it went to HubSpot (\"Saved to HubSpot.\"), else contour (\"Saved in Contour HQ.\"). null: a whole update's save, or it wasn't saved",
+            "title": "Where"
           }
         },
         "required": [
@@ -49879,15 +50516,21 @@
             "type": "string"
           },
           "version": {
-            "description": "The card's version, as the page has it",
-            "minimum": 0.0,
-            "title": "Version",
-            "type": "integer"
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The card's version, as the page has it. A whole update's: left out for a card's change (`only`), as the server reads the update itself",
+            "title": "Version"
           }
         },
         "required": [
-          "project_id",
-          "version"
+          "project_id"
         ],
         "title": "StrategyUpdatePickIn",
         "type": "object"
@@ -50076,7 +50719,7 @@
       },
       "StrategyUpdatesPreviewIn": {
         "additionalProperties": false,
-        "description": "The updates to save: one, or every ready one.",
+        "description": "The updates to save: one, or every ready one. With `only` and `value`: one card's change on\nKey projects, checked and not written anywhere (PLAN-V40 T6-7).",
         "properties": {
           "items": {
             "items": {
@@ -50086,6 +50729,39 @@
             "minItems": 1,
             "title": "Items",
             "type": "array"
+          },
+          "only": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "strategy_on",
+                    "close_date",
+                    "next_action"
+                  ],
+                  "type": "string"
+                },
+                "maxItems": 1,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A card's change on Key projects: the one field it saves, and nothing else: strategy_on (Strategy by), close_date (Contract by) or next_action. Never the status words, the choice, AI's fills or the update's other changes. Left out: the whole update",
+            "title": "Only"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StrategyCardValueIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A card's change (`only`): the new value of that one field"
           }
         },
         "required": [
@@ -107200,7 +107876,7 @@
     },
     "/strategy-meeting/actions": {
       "get": {
-        "description": "Mine or Everyone (with each one's open count), the four tiles for that view (Late, Due this week, Looks done and Done on time), the three tabs' counts, and one tab's rows, a page at a time. To do now: the late ones first, then the ones due by Sunday. Later: after this week. Done: done or closed since the older of the last two meetings, the newest first. From Contour HQ's own tables and its copy of HubSpot: no AI and no HubSpot request. With sign-in off nothing is mine. While AI task 9 is on, an open action's row has its head start (`head_start`), written ahead when the minutes were sent, and the Due this week tile counts them. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "description": "Mine or Everyone (with each one's open count), the four tiles for that view (Late, Due this week, Looks done and Done on time), the three tabs' counts, and one tab's rows, a page at a time. To do now: the late ones first, then the ones due by Sunday. Later: after this week. Done: done or closed since the older of the last two meetings, the newest first. From Contour HQ's own tables and its copy of HubSpot: no AI and no HubSpot request. With sign-in off nothing is mine. While AI task 9 is on, an open action's row has its head start (`head_start`), written ahead when the minutes were sent, and the Due this week tile counts them. With a search (`q`), the rows are the ones where each word is in the action's words, its project's name, its company's name or its owner's name, on every page of the tab: `total` is how many it finds in this tab, `tab_total` how many the tab has, and each tab's `found` how many it finds there. The tiles and the tabs' counts keep counting every action. 403 `feature_not_allowed` without either Strategy meeting tick.",
         "operationId": "strategy_actions",
         "parameters": [
           {
@@ -107257,6 +107933,26 @@
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
+            }
+          },
+          {
+            "description": "Words to look for in an action's words, project, company and owner",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "pattern": "^[^\\x00]*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Words to look for in an action's words, project, company and owner",
+              "title": "Q"
             }
           }
         ],
@@ -113139,18 +113835,19 @@
     },
     "/strategy-meeting/projects/export": {
       "get": {
-        "description": "The whole list as a CSV file in the sheet's 14 columns, section by section, each section closed by its total. Money in dollars, like 2100000.00. A cell that a spreadsheet could read as a formula gets a ' in front. It downloads and is never cached. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "description": "The whole list as an Excel file (`key-projects-2026-12-21.xlsx`) with two sheets. \"Key projects\", to read and print: the title, the next meeting, when HubSpot was copied and who exported it, four totals, then each group and section with its rows and a Total, in 13 columns. \"Data\": one plain table in the sheet's 14 columns, one row a project, for filters and pivot tables. Money is a number and a day is a date. A Total is a number, the same sum the page shows, never a formula. Text that a spreadsheet could read as a formula is written as text. It prints on A4, on its side, one page wide. It downloads and is never cached. 403 `feature_not_allowed` without either Strategy meeting tick.",
         "operationId": "strategy_projects_export",
         "responses": {
           "200": {
             "content": {
-              "text/csv": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
                 "schema": {
+                  "format": "binary",
                   "type": "string"
                 }
               }
             },
-            "description": "The CSV file"
+            "description": "The Excel file"
           },
           "400": {
             "content": {
@@ -113722,7 +114419,7 @@
         ]
       },
       "get": {
-        "description": "A project's row, its section, its Talk about it first card, where each fact is from, the description and its history, newest first. Its win plan, its handover note (a CR project, once it moved from BD) and its news that matters, as they were written ahead: no AI request. 404 `project_not_found` when it isn't on the list. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "description": "A project's row, its section, its Talk about it first card, where each fact is from, the description and its history, newest first. Its win plan, its handover note (a CR project, once it moved from BD) and its news that matters, as they were written ahead: no AI request. `action_count` and `meeting_count` are the Actions and Meetings tabs' counts; their rows are `/projects/{project_id}/actions` and `/meetings`. 404 `project_off_list` once it was taken off the list, and `project_not_found` when it never was a project. 403 `feature_not_allowed` without either Strategy meeting tick.",
         "operationId": "strategy_project",
         "parameters": [
           {
@@ -114030,6 +114727,181 @@
         ]
       }
     },
+    "/strategy-meeting/projects/{project_id}/actions": {
+      "get": {
+        "description": "The panel's Actions tab: this project's actions from every meeting. The open ones come first, the soonest due on top (so the late ones lead), then the done and closed ones, the newest first. Each row is the Actions page's own, so its tick, Undo and close are the Actions routes, with the same rule for whose action it is (`can_change`); a row has no head start here (`head_start` null: the Actions page shows those). A project that was taken off the list still reads its actions (`project.on_list` false). From Contour HQ's own tables: no AI request and no HubSpot request. 404 `project_not_found` for an id that never was a project. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "operationId": "strategy_project_actions",
+        "parameters": [
+          {
+            "description": "The project's id",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "The project's id",
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyProjectActionsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "A project's actions",
+        "tags": [
+          "Strategy meeting"
+        ]
+      }
+    },
     "/strategy-meeting/projects/{project_id}/handover": {
       "put": {
         "description": "Saves the three parts of a project's handover note as a person edited them, with the version last read. The note then says it was edited, and AI never writes over it. Email addresses and phone numbers are cut out. The Run tick may edit any project's note; a rep only their own (403 `not_your_project`). 409 `handover_changed` when it changed since. 404 `handover_not_found` before the project ever moved from BD to CR. 404 `project_not_found`. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without either Strategy meeting tick.",
@@ -114186,6 +115058,342 @@
           }
         ],
         "summary": "Edit the handover note",
+        "tags": [
+          "Strategy meeting"
+        ]
+      }
+    },
+    "/strategy-meeting/projects/{project_id}/meetings": {
+      "get": {
+        "description": "The panel's Meetings tab: each meeting that had a note, an action or a change for this project, the newest first, with its day, what was said about it (oldest first), the actions agreed for it (as they stand now) and the changes agreed for it (as the minutes say them). A meeting under way is listed too (`state` open). A project that was taken off the list still reads its meetings (`project.on_list` false). From Contour HQ's own tables: no AI request and no HubSpot request. 404 `project_not_found` for an id that never was a project. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "operationId": "strategy_project_meetings",
+        "parameters": [
+          {
+            "description": "The project's id",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "The project's id",
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyProjectMeetingsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "A project's meetings",
+        "tags": [
+          "Strategy meeting"
+        ]
+      }
+    },
+    "/strategy-meeting/projects/{project_id}/restore": {
+      "post": {
+        "description": "Undo of Take it off the list: the same row comes back as it was, with its group, Focus follow-up, rating, strategy date, who added it and when, and its history, even when its deal is no longer open in the copy. Send the version the take off gave. A project that is on the list already (Undo pressed twice, or someone added it back) is done: the answer is the project as it is, with nothing changed. The Run tick may put back any project; a rep only their own (403 `not_your_project`). 409 `project_changed` when someone changed it since. 409 `list_full`. 404 `project_not_found` for an id that never was a project. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "operationId": "strategy_project_restore",
+        "parameters": [
+          {
+            "description": "The project's id",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "The project's id",
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyProjectRestoreIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyProjectStateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Put a project back on the list",
         "tags": [
           "Strategy meeting"
         ]
@@ -114907,7 +116115,7 @@
     },
     "/strategy-meeting/updates/preview": {
       "post": {
-        "description": "For each update: every change, where it goes (HubSpot or Contour HQ), the value now and the new one, and whether it will be written. A field AI filled is written only into an empty field: one HubSpot filled since is kept, with the reason. The HubSpot part is a preview in HubSpot's write log (`write_id`): nothing is written. An update that can't be saved now says why, in plain words. 403 `viewer_read_only` for a Viewer. 403 `update_not_yours` for a project that isn't mine, without the Run tick. 404 `update_not_on_list` for a project that isn't on the list now. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "description": "For each update: every change, where it goes (HubSpot or Contour HQ), the value now and the new one, and whether it will be written. A field AI filled is written only into an empty field: one HubSpot filled since is kept, with the reason. The HubSpot part is a preview in HubSpot's write log (`write_id`): nothing is written. An update that can't be saved now says why, in plain words. Send each card's `version`. A card's change on Key projects (`only`, one project, no version): the new `value` of that one field, checked as a status update's save would and written nowhere, not even on the update. Its `card_check` seals what was checked, to send back with the save; null with a `problem` (nothing new, the update being saved, HubSpot off, down or refusing, or a value Key projects' rules refuse). 422 `update_invalid` for a next action with no words or an owner who isn't on the team. 403 `viewer_read_only` for a Viewer. 403 `update_not_yours` for a project that isn't mine, without the Run tick. 404 `update_not_on_list` for a project that isn't on the list now. 403 `feature_not_allowed` without either Strategy meeting tick.",
         "operationId": "preview_strategy_updates",
         "requestBody": {
           "content": {
@@ -115201,7 +116409,7 @@
     },
     "/strategy-meeting/updates/save": {
       "post": {
-        "description": "Saves each previewed update, one after the other, with the `version` and `write_id` the preview gave: HubSpot's fields through the replace writer (HubSpot is read again first, and its old value kept in the write log), then the fields kept in Contour HQ. One that can't be saved never stops the next: it is left \"not saved\", with the reason, and Try again previews and saves it again without writing anything twice. Gives each card back. 403 `viewer_read_only` for a Viewer. 403 `update_not_yours` for a project that isn't mine, without the Run tick. 404 `update_not_on_list` for a project that isn't on the list now. 403 `feature_not_allowed` without either Strategy meeting tick.",
+        "description": "Saves each previewed update, one after the other, with the `version` and `write_id` the preview gave: HubSpot's fields through the replace writer (HubSpot is read again first, and its old value kept in the write log), then the fields kept in Contour HQ. One that can't be saved never stops the next: it is left \"not saved\", with the reason, and Try again previews and saves it again without writing anything twice. Gives each card back. A card's change on Key projects (`only` as the check had it, one project, its `card_check` and nothing else): writes exactly what was checked, once, and only for the person who checked it, with a line in the project's history saying who and when; `where` says where it went: hubspot or contour. The rep's own unsaved value for that field on the draft is replaced; every other unsaved edit, and the update's state, stay as they were. If it can't be written (a second save, the update or the value changed since, a check over 10 minutes old, HubSpot off, down, refusing or changed since), nothing changes and `problem` says why, in plain words. 403 `viewer_read_only` for a Viewer. 403 `update_not_yours` for a project that isn't mine, without the Run tick. 404 `update_not_on_list` for a project that isn't on the list now. 403 `feature_not_allowed` without either Strategy meeting tick.",
         "operationId": "save_strategy_updates",
         "requestBody": {
           "content": {

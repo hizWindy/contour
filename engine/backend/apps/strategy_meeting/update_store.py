@@ -67,15 +67,28 @@ async def latest_saved(
     session: AsyncSession, project_ids: Iterable[uuid.UUID]
 ) -> dict[uuid.UUID, Update]:
     """Each project's last saved update, for any meeting: what the card shows as "now", and what
-    code's own draft starts from."""
+    code's own draft starts from.
+
+    A project whose update was never saved may still have a next action a card on Key projects
+    saved on its own (PLAN-V40 T6-7, `card_save.py`): then it is the update that keeps it, with
+    `saved_at` still empty, so every reader sees that next action and none takes the update for
+    a saved one. A saved update always comes before it."""
     wanted = list(project_ids)
     if not wanted:
         return {}
     rows = await session.scalars(
         select(Update)
-        .where(Update.project_id.in_(wanted), Update.saved_at.is_not(None))
+        .where(
+            Update.project_id.in_(wanted),
+            or_(Update.saved_at.is_not(None), Update.saved_next_action.is_not(None)),
+        )
         .ext(distinct_on(Update.project_id))
-        .order_by(Update.project_id, Update.saved_at.desc(), Update.id)
+        .order_by(
+            Update.project_id,
+            Update.saved_at.desc().nulls_last(),
+            Update.meeting_on.desc(),
+            Update.id,
+        )
     )
     return {row.project_id: row for row in rows}
 
@@ -169,6 +182,13 @@ async def add_draft(
         .returning(Update.id)
     )
     return made is not None
+
+
+async def remove(session: AsyncSession, update_id: uuid.UUID) -> None:
+    """An update a card's save made for its record, when HubSpot then didn't take the change
+    (PLAN-V40 T6-7, `card_save.py`): gone again, so the project is as it was. Nothing else has
+    touched it: it was "saving" all along."""
+    await session.execute(delete(Update).where(Update.id == update_id))
 
 
 async def claim_for_ai(

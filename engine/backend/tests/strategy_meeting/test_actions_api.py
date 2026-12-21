@@ -3,6 +3,8 @@ HubSpot (`FakeHubSpot`) and no AI:
 
 - the page: Mine or Everyone with their counts, the four tiles, the three tabs, the rows and a
   page at a time, with no AI and no HubSpot request when it opens;
+- the search (PLAN-V40 T6-4): an action found by its words, its project, its company and its
+  owner, past the first 100 rows, while the tiles and the tabs keep counting every action;
 - the tick sets the HubSpot task done, and Undo sets it back (with the status it had); either one
   sent twice, even at once, changes it once and never toggles;
 - a person ticks (and undoes) their own actions, the Run tick anyone's, and a Viewer gets 403,
@@ -266,10 +268,11 @@ async def test_the_page_shows_mine_with_its_tiles_tabs_and_rows(
         },
     }
     assert jo["tabs"] == [
-        {"tab": "now", "count": 4, "late": 2, "words": "4 open · 2 late"},
-        {"tab": "later", "count": 0, "late": 0, "words": "0 open · after this week"},
-        {"tab": "done", "count": 1, "late": 0, "words": "1 since 8 Dec"},
+        {"tab": "now", "count": 4, "late": 2, "words": "4 open · 2 late", "found": None},
+        {"tab": "later", "count": 0, "late": 0, "words": "0 open · after this week", "found": None},
+        {"tab": "done", "count": 1, "late": 0, "words": "1 since 8 Dec", "found": None},
     ]
+    assert (jo["q"], jo["tab_total"]) == (None, 4)  # no search: every row of the tab
     assert (jo["total"], jo["limit"], jo["offset"], jo["done_since"], jo["can_run"]) == (
         4,
         100,
@@ -388,6 +391,139 @@ async def test_a_viewer_reads_and_someone_without_a_tick_is_turned_away(
     assert (vera["tiles"]["late"]["button"], vera["can_run"]) == (None, False)
     async with as_person(world, "nobody") as browser:
         assert (await browser.get(ACTIONS)).status_code == 403
+
+
+# --- The search (PLAN-V40 T6-4, choice 44) -------------------------------------------------------
+
+
+def whats(page: dict[str, Any]) -> list[str]:
+    return [item["what"] for item in page["items"]]
+
+
+def found_of(page: dict[str, Any]) -> dict[str, int | None]:
+    return {tab["tab"]: tab["found"] for tab in page["tabs"]}
+
+
+async def test_the_search_finds_an_action_by_its_words_project_company_and_owner(
+    world: World, hubspot: FakeHubSpot, settings: dict[str, Any]
+) -> None:
+    await a_week(world, hubspot)
+    # By its words.
+    words = await page_of(world, "chair", view="everyone", q="engagement")
+    assert whats(words) == ["Send the engagement letter"]
+    assert (words["q"], words["total"], words["tab_total"]) == ("engagement", 1, 5)
+    assert found_of(words) == {"now": 1, "later": 0, "done": 0}
+    # By its project: each word is looked for, so "level 3" is the project "Northwind level 3".
+    project = await page_of(world, "chair", view="everyone", q="level 3")
+    assert whats(project) == ["Introduce Northwind to our Geelong team", "Call the MD"]
+    assert {item["project"] for item in project["items"]} == {"Northwind level 3"}
+    assert (project["total"], project["tab_total"]) == (2, 5)
+    # By its company, in each tab.
+    company = await page_of(world, "chair", view="everyone", q="quillstone")
+    assert whats(company) == ["Send the engagement letter"]
+    assert found_of(company) == {"now": 1, "later": 1, "done": 1}
+    later = await page_of(world, "chair", view="everyone", tab="later", q="quillstone")
+    assert whats(later) == ["Send the cost plan before the review"]
+    assert (later["total"], later["tab_total"]) == (1, 1)
+    done = await page_of(world, "chair", view="everyone", tab="done", q="quillstone")
+    assert whats(done) == ["Book the budget meeting"]
+    assert (done["total"], done["tab_total"]) == (1, 2)
+    # By its owner.
+    owner = await page_of(world, "chair", view="everyone", q="jo")
+    assert {item["owner"]["name"] for item in owner["items"]} == {"Jo Sample"}
+    assert (owner["total"], owner["tab_total"]) == (4, 5)
+    # Words from two of them: Jo's actions about a layout.
+    both = await page_of(world, "chair", view="everyone", q="jo layout")
+    assert whats(both) == [
+        "Ask Northwind for feedback on the layout",
+        "Send the second layout option",
+    ]
+    # Capitals and extra spaces don't matter, and the answer says the search as it was read.
+    loud = await page_of(world, "chair", view="everyone", q="  QUILLSTONE   Letter ")
+    assert (whats(loud), loud["q"]) == (["Send the engagement letter"], "QUILLSTONE Letter")
+    # Nothing found is an empty tab, not an error. A % or an _ is looked for as it is.
+    for nothing in ("zebra", "%", "_", "jo quillstone"):
+        none = await page_of(world, "chair", view="everyone", q=nothing)
+        assert (none["items"], none["total"], none["tab_total"]) == ([], 0, 5), nothing
+        assert found_of(none) == {"now": 0, "later": 0, "done": 0}
+    assert hubspot.calls == []  # no HubSpot request (and no AI: see the fixture)
+
+
+async def test_the_search_narrows_the_rows_and_nothing_else(
+    world: World, hubspot: FakeHubSpot, settings: dict[str, Any]
+) -> None:
+    await a_week(world, hubspot)
+    plain = await page_of(world, "chair", view="everyone")
+    found = await page_of(world, "chair", view="everyone", q="quillstone")
+    # The tiles, Mine and Everyone, and each tab's count and words keep counting every action.
+    assert found["tiles"] == plain["tiles"]
+    assert (found["mine"], found["everyone"]) == (plain["mine"], plain["everyone"])
+    for key in ("tab", "count", "late", "words"):
+        assert [tab[key] for tab in found["tabs"]] == [tab[key] for tab in plain["tabs"]]
+    assert (plain["q"], plain["total"], plain["tab_total"]) == (None, 5, 5)
+    assert found_of(plain) == {"now": None, "later": None, "done": None}
+    # Only spaces is no search.
+    blank = await page_of(world, "chair", view="everyone", q="   ")
+    assert (blank["q"], blank["total"], whats(blank)) == (None, 5, whats(plain))
+    # Mine is searched as Mine: Sam has nothing at Northwind.
+    sam = await page_of(world, "sam.sample", q="northwind")
+    assert (sam["items"], sam["total"], sam["tab_total"]) == ([], 0, 1)
+    sam = await page_of(world, "sam.sample", q="letter")
+    assert (whats(sam), sam["total"], sam["tab_total"]) == (["Send the engagement letter"], 1, 1)
+    async with as_person(world, "chair") as browser:
+        too_long = await browser.get(ACTIONS, params={"q": "x" * 101})
+        assert too_long.status_code == 422
+        assert (await browser.get(ACTIONS, params={"q": "x" * 100})).status_code == 200
+    async with as_person(world, "nobody") as browser:
+        assert (await browser.get(ACTIONS, params={"q": "letter"})).status_code == 403
+
+
+async def test_the_search_finds_an_action_past_the_first_100_rows(
+    world: World, hubspot: FakeHubSpot, settings: dict[str, Any]
+) -> None:
+    week = await a_week(world, hubspot)
+    async with world.factory() as db:
+        meeting_id = (await db.scalars(select(Action.meeting_id).limit(1))).one()
+        project = (await db.scalars(select(Project).where(Project.hubspot_deal_id == "10"))).one()
+    # 130 more for the chair, due on Thursday, and one after them all, due on Saturday.
+    more = [
+        Action(
+            meeting_id=meeting_id,
+            project_id=project.id,
+            hubspot_deal_id="10",
+            what=f"Check drawing {number}",
+            owner_id=week.people["chair"],
+            due_on=date(2026, 12, 17),
+        )
+        for number in range(1, 131)
+    ]
+    chairs = Action(
+        meeting_id=meeting_id,
+        project_id=project.id,
+        hubspot_deal_id="10",
+        what="Order the zebra chairs",
+        owner_id=week.people["chair"],
+        due_on=date(2026, 12, 19),
+    )
+    await add(world, *more, chairs)
+    plain = await page_of(world, "chair", view="everyone")
+    assert (len(plain["items"]), plain["total"]) == (100, 136)
+    assert "Order the zebra chairs" not in whats(plain)  # it is on the second page
+    found = await page_of(world, "chair", view="everyone", q="zebra")
+    assert whats(found) == ["Order the zebra chairs"]
+    assert (found["total"], found["tab_total"], found["offset"]) == (1, 136, 0)
+    assert found_of(found) == {"now": 1, "later": 0, "done": 0}
+    # A search with many rows comes a page at a time too.
+    first = await page_of(world, "chair", view="everyone", q="drawing")
+    assert (len(first["items"]), first["total"], first["tab_total"]) == (100, 130, 136)
+    second = await page_of(world, "chair", view="everyone", q="drawing", offset=100)
+    assert (len(second["items"]), second["total"]) == (30, 130)
+    seen = {item["id"] for item in first["items"]} | {item["id"] for item in second["items"]}
+    assert len(seen) == 130
+    # By the owner, past the first page: everything of the chair's.
+    theirs = await page_of(world, "chair", view="everyone", q="chair", limit=200)
+    assert (len(theirs["items"]), theirs["total"]) == (131, 131)
+    assert hubspot.calls == []
 
 
 # --- The tick and its Undo -----------------------------------------------------------------------

@@ -9,17 +9,15 @@
  * - **Only what changed is sent,** with the version last read. Someone else's change meanwhile
  *   (409 `project_changed`) isn't saved: the panel reads the project again and says so, and the form
  *   starts again from what is there now.
- * - **"Take it off the list"** is the Run tick's, at once, with Undo, which adds the deal again with
- *   its history. A rep takes off their own in Status updates (choice 8).
+ *
+ * "Take it off the list" was here: it is beside Edit now, in view (`take-off.tsx`, PLAN-V40
+ * choice 39).
  */
-import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { toApiProblem } from '@/api/client'
 import {
-  addProjectAgain,
   useMoveProject,
-  useTakeOffProject,
   type StrategyGroupKey,
   type StrategyProject,
   type StrategySource,
@@ -27,7 +25,7 @@ import {
 import { Segmented } from '@/components/motion/segmented'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
-import { changeDetail, toastProblem } from '@/lib/problems'
+import { changeDetail } from '@/lib/problems'
 import {
   editableHere,
   moveBody,
@@ -37,7 +35,6 @@ import {
   type RatingChoice,
 } from './edit-body'
 import {
-  backWords,
   CANCEL,
   EDIT,
   FOCUS_FOLLOW_UP,
@@ -51,47 +48,30 @@ import {
   SAVE,
   savedWords,
   SAVING,
-  TAKE_OFF,
-  takenOffWords,
-  TAKING_OFF,
-  UNDO,
 } from './panel-words'
 
 export interface EditProjectProps {
   project: StrategyProject
   sources: readonly StrategySource[]
-  /** The Run tick: "Take it off the list", with Undo. */
-  canRun: boolean
   /** The form closes: saved, cancelled, or nothing changed. */
   onDone: () => void
   /** Someone else changed it first: the panel says so and reads it again. */
   onConflict: () => void
-  /** It is off the list: the panel closes. */
-  onTakenOff: () => void
 }
 
-export function EditProject({
-  project,
-  sources,
-  canRun,
-  onDone,
-  onConflict,
-  onTakenOff,
-}: EditProjectProps) {
+export function EditProject({ project, sources, onDone, onConflict }: EditProjectProps) {
   const [group, setGroup] = useState<StrategyGroupKey>(project.group)
   const [focus, setFocus] = useState(project.focus)
   const [rating, setRating] = useState<RatingChoice>(ratingChoice(project.rating))
   const [problem, setProblem] = useState<string | null>(null)
   const move = useMoveProject()
-  const takeOff = useTakeOffProject()
-  const client = useQueryClient()
   const focusId = useId()
   const groupLabel = useId()
   const ratingLabel = useId()
   const ratingHelp = useId()
   const form = useRef<HTMLFormElement>(null)
   const company = project.company_name ?? project.deal_name
-  const busy = move.isPending || takeOff.isPending
+  const busy = move.isPending
 
   // The form takes the focus as it opens: its first choice.
   useEffect(() => {
@@ -127,41 +107,6 @@ export function EditProject({
             return
           }
           setProblem([failed.title, changeDetail(failed)].filter(Boolean).join('. '))
-        },
-      },
-    )
-  }
-
-  const takeItOff = (): void => {
-    if (busy) return
-    takeOff.mutate(
-      { id: project.id, version: project.version },
-      {
-        onSuccess: (state) => {
-          onTakenOff()
-          toast(takenOffWords(company), {
-            action: {
-              label: UNDO,
-              // The panel has gone by now: the add runs on its own, not as this form's.
-              onClick: () => {
-                addProjectAgain(client, {
-                  hubspot_deal_id: state.hubspot_deal_id,
-                  group: state.group,
-                  focus: state.group === 'bd' && state.focus,
-                }).then(() => {
-                  toast(backWords(company))
-                }, toastProblem)
-              },
-            },
-          })
-        },
-        onError: (error) => {
-          const failed = toApiProblem(error)
-          if (failed.code === 'project_changed') {
-            onConflict()
-            return
-          }
-          toastProblem(error)
         },
       },
     )
@@ -275,17 +220,6 @@ export function EditProject({
         <Button type="button" variant="ghost" className="touch:h-11" onClick={onDone}>
           {CANCEL}
         </Button>
-        {canRun ? (
-          <Button
-            type="button"
-            variant="ghost"
-            className="text-muted-foreground hover:text-destructive touch:h-11 sm:ml-auto"
-            aria-disabled={busy || undefined}
-            onClick={takeItOff}
-          >
-            {takeOff.isPending ? TAKING_OFF : TAKE_OFF}
-          </Button>
-        ) : null}
       </div>
     </form>
   )

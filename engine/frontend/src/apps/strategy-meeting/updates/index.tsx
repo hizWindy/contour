@@ -57,6 +57,7 @@ import {
   STRATEGY_MEETING_PATH,
   STRATEGY_TICKS,
 } from '../names'
+import { ProjectPanelHost } from '../projects/panel-host'
 import { DraftCard } from './draft-card'
 import { EditUpdate } from './edit-update'
 import { UPDATE_ICONS } from './icons'
@@ -579,7 +580,9 @@ function StatusUpdates() {
 export default function StatusUpdatesPage() {
   return (
     <FeatureGuard feature={STRATEGY_TICKS} page={STRATEGY_MEETING}>
-      <StatusUpdates />
+      <ProjectPanelHost>
+        <StatusUpdates />
+      </ProjectPanelHost>
     </FeatureGuard>
   )
 }

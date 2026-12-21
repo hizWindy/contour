@@ -136,13 +136,14 @@ export function movedWords(times: number): string {
   return times === 2 ? 'Moved twice' : `Moved ${pluralise(times, 'time')}`
 }
 
-/** The list's foot. */
+/** The list's toolbar (Add, the Run tick) and the page's header (Export, either tick). */
 export const ADD_TO_KEY_PROJECTS = 'Add to Key projects'
 export const EXPORT_TO_EXCEL = 'Export to Excel'
 export const EXPORTING = 'Exporting…'
 export const EXPORTED = 'Key projects exported'
-export const NOBODY_TYPES =
-  'Nobody types on this page. To change a row, save your update in Status updates, or change the deal in HubSpot.'
+/** The page's last line: where a row is changed (PLAN-V40 choice 46: a card saves two fields). */
+export const TO_CHANGE_A_ROW =
+  "To change a row, use a card's button, save your update in Status updates, or change the deal in HubSpot."
 
 /** "2 deals aren't shown: they have no company in HubSpot." */
 export function notShownWords(count: number): string {
@@ -159,7 +160,10 @@ export const EMPTY_RUN_LINE =
 export const EMPTY_JOIN_LINE =
   'The person who runs the strategy meeting sets up the list. It shows here once they do.'
 
-/** File names: "key-projects-2026-12-21.csv", as the server names it. */
+/**
+ * The Excel file's name, "key-projects-2026-12-21.xlsx", as the server names it (PLAN-V40 choice
+ * 47): used only when the answer carries no name.
+ */
 export function exportName(today: string): string {
-  return `key-projects-${today}.csv`
+  return `key-projects-${today}.xlsx`
 }

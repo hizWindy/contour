@@ -14,12 +14,16 @@ import type {
   StrategyMinutesPeople,
   StrategyNews,
   StrategyProject,
+  StrategyProjectActions,
+  StrategyProjectMeeting,
+  StrategyProjectMeetings,
   StrategyProjectPanel,
   StrategyProjects,
   StrategyRep,
   StrategySectionKey,
   StrategyWinPlan,
 } from '@/api/hooks/strategy-projects'
+import type { Action } from '../actions/queries'
 
 /** Monday 21 Dec 2026, the day before the meeting, in Melbourne. */
 export const LIST_TODAY = '2026-12-21'
@@ -436,7 +440,7 @@ function cardsOf(projects: readonly StrategyProject[]): StrategyCard[] {
     reasons: StrategyCard['reasons'],
     ask: StrategyRep | null,
     question: string | null,
-  ) => {
+  ): StrategyCard | null => {
     const project = projects.find((one) => one.company_name === company)
     if (!project) return null
     return {
@@ -448,7 +452,9 @@ function cardsOf(projects: readonly StrategyProject[]): StrategyCard[] {
       reasons,
       ask,
       question,
-    } satisfies StrategyCard
+      // Its company in HubSpot, as `/companies/<key>` has it.
+      company_key: `7${project.hubspot_deal_id.slice(1)}`,
+    }
   }
   return [
     card(
@@ -675,7 +681,209 @@ export function projectPanel(
         by: { id: SAM.account_id ?? '', name: SAM.name },
       },
     ],
+    action_count: 3,
+    meeting_count: 2,
     ...change,
+  }
+}
+
+/** The meetings a project's past names, the newest first: 15 Dec, 8 Dec, 1 Dec and so on back. */
+const MEETING_IDS = Array.from(
+  { length: 12 },
+  (_, index) => `0a9c0000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+) as [string, ...string[]]
+const MEETING_DAYS = [
+  '2026-12-15',
+  '2026-12-08',
+  '2026-12-01',
+  '2026-11-24',
+  '2026-11-17',
+  '2026-11-10',
+  '2026-11-03',
+  '2026-10-27',
+  '2026-10-20',
+  '2026-10-13',
+  '2026-10-06',
+  '2026-09-29',
+]
+
+/** A project's number, from its id's last digits. */
+function numberOf(id: string): number {
+  return Number(id.slice(-4))
+}
+
+/** An action's id from its project and its place: "ac700000-…-000100000002". */
+export function projectActionId(project: string, place: number): string {
+  return `ac700000-0000-4000-8000-${String(numberOf(project)).padStart(4, '0')}${String(place).padStart(8, '0')}`
+}
+
+/** One action of a project, as the Actions page's row has it. Each test changes what it needs. */
+export function projectAction(
+  project: StrategyProject,
+  place: number,
+  change: Partial<Action> = {},
+): Action {
+  const name = project.company_name ?? project.deal_name
+  return {
+    id: projectActionId(project.id, place),
+    what: 'Send the fee proposal',
+    can_change: project.can_change,
+    company: project.company_name,
+    project: project.deal_name,
+    project_id: project.id,
+    hubspot_deal_id: project.hubspot_deal_id,
+    due_on: '2026-12-23',
+    done_at: null,
+    done_by: null,
+    from_words: `${name} · from the 15 Dec meeting`,
+    group: 'this_week',
+    head_start: null,
+    looks_done: null,
+    mark: { kind: 'this_week', words: 'Wed 23 Dec' },
+    meeting_id: MEETING_IDS[0],
+    meeting_on: LAST_MEETING_ON,
+    mine: project.mine,
+    on_time: null,
+    owner: {
+      id: project.bd_rep?.account_id ?? JO.account_id ?? '',
+      name: project.bd_rep?.name ?? JO.name,
+    },
+    replaced_by: null,
+    status: 'open',
+    task: 'sent',
+    task_words: null,
+    ...change,
+  }
+}
+
+/**
+ * A project's actions from every meeting, as its panel's Actions tab reads them: a late one on
+ * top, one due this week, then one done. `items` replaces them.
+ */
+export function projectActions(
+  project: StrategyProject,
+  items?: readonly Action[],
+): StrategyProjectActions {
+  const rows = items ?? [
+    projectAction(project, 1, {
+      what: 'Call the CFO about the new strategy date',
+      due_on: '2026-12-18',
+      group: 'late',
+      mark: { kind: 'late', words: 'Late · due Fri 18 Dec' },
+    }),
+    projectAction(project, 2),
+    projectAction(project, 3, {
+      what: 'Book the site walk',
+      status: 'done',
+      group: 'done',
+      due_on: '2026-12-11',
+      done_at: '2026-12-10T03:00:00Z',
+      done_by: { id: SAM.account_id ?? '', name: SAM.name },
+      on_time: true,
+      mark: { kind: 'done', words: 'Done · in HubSpot' },
+      meeting_id: MEETING_IDS[1] ?? MEETING_IDS[0],
+      meeting_on: '2026-12-08',
+      from_words: `${project.company_name ?? project.deal_name} · from the 8 Dec meeting`,
+    }),
+  ]
+  const open = rows.filter((row) => row.status === 'open')
+  return {
+    project: {
+      id: project.id,
+      hubspot_deal_id: project.hubspot_deal_id,
+      deal_name: project.deal_name,
+      company_name: project.company_name,
+      on_list: true,
+    },
+    today: LIST_TODAY,
+    items: [...rows],
+    total: rows.length,
+    open: open.length,
+    late: open.filter((row) => row.group === 'late').length,
+    done: rows.length - open.length,
+    limit: 100,
+    offset: 0,
+  }
+}
+
+/** One meeting, as far as it was about a project: a note, an action agreed and a change agreed. */
+export function projectMeeting(
+  project: StrategyProject,
+  place: number,
+  change: Partial<StrategyProjectMeeting> = {},
+): StrategyProjectMeeting {
+  const day = MEETING_DAYS[place] ?? '2026-09-22'
+  return {
+    meeting_id: MEETING_IDS[place] ?? MEETING_IDS[0],
+    meeting_on: day,
+    state: 'ended',
+    minutes_sent_at: `${day}T05:00:00Z`,
+    notes: [
+      {
+        id: `0a9c1000-0000-4000-8000-${String(place + 1).padStart(12, '0')}`,
+        body:
+          place === 0
+            ? 'The board picks between two buildings on 18 Dec. We are on both shortlists.'
+            : `Still waiting on their board (meeting ${String(place + 1)}).`,
+        author: { id: SAM.account_id ?? '', name: SAM.name },
+        created_at: `${day}T02:10:00Z`,
+      },
+    ],
+    actions:
+      place === 0
+        ? [
+            {
+              id: projectActionId(project.id, 1),
+              what: 'Call the CFO about the new strategy date',
+              owner: { id: JO.account_id ?? '', name: JO.name },
+              due_on: '2026-12-18',
+              status: 'open',
+              late: true,
+            },
+          ]
+        : [],
+    changes:
+      place === 0
+        ? [
+            {
+              id: '0a9c2000-0000-4000-8000-000000000001',
+              kind: 'deal',
+              field: 'close_date',
+              field_label: 'Close date',
+              from_value: 'Fri 12 Feb 2027',
+              to_value: 'Fri 12 Mar 2027',
+              action_what: null,
+              where: 'hubspot',
+            },
+          ]
+        : [],
+    ...change,
+  }
+}
+
+/**
+ * A project's meetings as its panel's Meetings tab reads them, the newest first: `count` in all,
+ * and the newest `limit` of them in this answer.
+ */
+export function projectMeetings(
+  project: StrategyProject,
+  count = 2,
+  limit = 50,
+): StrategyProjectMeetings {
+  const all = Array.from({ length: count }, (_, place) => projectMeeting(project, place))
+  return {
+    project: {
+      id: project.id,
+      hubspot_deal_id: project.hubspot_deal_id,
+      deal_name: project.deal_name,
+      company_name: project.company_name,
+      on_list: true,
+    },
+    today: LIST_TODAY,
+    items: all.slice(0, limit),
+    total: count,
+    limit,
+    offset: 0,
   }
 }
 

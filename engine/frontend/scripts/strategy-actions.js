@@ -1,6 +1,6 @@
 /**
  * PLAN-V38 T5-3's browser check: the Strategy meeting's Actions page (choice 29, "Screen sizes"),
- * with T6-5's head starts.
+ * with T6-5's head starts, and PLAN-V40 T6-4's search and project names (choices 43 and 44).
  *
  *   node scripts/strategy-actions.js                      # from engine/frontend
  *   SHOTS=/some/folder node scripts/strategy-actions.js   # and a screenshot of each size and theme
@@ -9,9 +9,10 @@
  * Chromium: the real page, in the app's own frame, as people get it. There is no backend: every
  * API call is answered here, from the tests' made-up actions
  * (`src/apps/strategy-meeting/actions/fixtures.ts`), which change as a tick, an Undo, a bulk
- * button or Send the invite changes them, and the server's own `/api` proxy points at a closed
- * port while it runs. On the tests' day (Thursday 17 December 2026, Melbourne time), at 390, 768,
- * 1024, 1280 and 1440px wide, in light and dark, it checks:
+ * button or Send the invite changes them, and which a search narrows as the server does; a
+ * project's panel is answered from the Key projects fixtures. The server's own `/api` proxy points
+ * at a closed port while it runs. On the tests' day (Thursday 17 December 2026, Melbourne time),
+ * at 360, 390, 768, 1024, 1280 and 1440px wide, in light and dark, it checks:
  *
  * 1. nothing scrolls sideways and nothing is cut off: Mine's To do now, then Everyone's To do now,
  *    Later and Done;
@@ -35,7 +36,20 @@
  * 8. and by keyboard alone, at 390 and 1440: the email's pop-up opens from its line, the focus
  *    starts on "Copy the email", which copies, and Esc gives the focus back, with nothing sent;
  *    then, as the owner, a free time picked with the arrows, "Send the invite" and its Undo (nothing
- *    sent), then again: after 5 seconds one invite goes, the row leaves and the focus moves on.
+ *    sent), then again: after 5 seconds one invite goes, the row leaves and the focus moves on;
+ * 9. the search (PLAN-V40 choice 44), at 1440, 1280, 390 and 360px, in light and dark: the box is
+ *    over the tabs; typing asks the server once for the whole word; the page says "Showing N of M
+ *    actions." with "Show all", and each tab says how many it found; the tiles and the switch
+ *    count as before; `?q=` is in the address and a reload keeps it; a search with no match says
+ *    so; "Show all" clears the search and takes the focus to the box; nothing scrolls sideways or
+ *    is cut off, and on a phone every control is 44px or more each way;
+ * 10. a project's name (choice 43), at the same sizes: it is a button that opens the project's
+ *    panel in place (a sheet on a phone), with the project in the address, the four tabs on one
+ *    row and no Previous and Next; the panel fits the screen; Esc closes it (on a phone, Back),
+ *    and the focus goes back to the name. Nothing is sent;
+ * 11. and both by keyboard alone, at 390 and 1440: Tab reaches the box, the keys search, Tab
+ *    reaches a project's name, Enter opens the panel, Esc gives the focus back, and Enter on
+ *    "Show all" lands in the box.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. Made-up names
  * only, and nothing is sent anywhere: an API call it doesn't know gets a 404 here, and is listed.
@@ -63,7 +77,17 @@ const SIZES = [
   { width: 1280, height: 800 },
   { width: 1440, height: 900 },
 ]
+/** The page's own layout: a small phone too. */
+const LAYOUT_SIZES = [{ width: 360, height: 740 }, ...SIZES]
 const KEYBOARD_SIZES = [SIZES[0], SIZES[4]]
+/** PLAN-V40 Part 6's sizes for the search and a project's name: two laptops and two phones. */
+const SEARCH_SIZES = [
+  { width: 1440, height: 900 },
+  { width: 1280, height: 800 },
+  { width: 390, height: 844 },
+  { width: 360, height: 740 },
+]
+const PROJECTS = '/strategy-meeting/projects'
 const THEMES = ['light', 'dark']
 const MELBOURNE = { timezoneId: 'Australia/Melbourne', locale: 'en-AU' }
 /** The tests' day. */
@@ -94,6 +118,8 @@ const source = await createServer({
   server: { middlewareMode: true, hmr: false, ws: false },
 })
 const fx = await source.ssrLoadModule('/src/apps/strategy-meeting/actions/fixtures.ts')
+// The Key projects fixtures: what a project's panel reads when a name opens it.
+const projectFx = await source.ssrLoadModule('/src/apps/strategy-meeting/projects/fixtures.ts')
 
 // The website as people get it: built, then served.
 const OUT = join(tmpdir(), 'contour-strategy-actions-check')
@@ -137,13 +163,30 @@ const unanswered = new Set()
 
 /**
  * Answers the website's API calls from one made-up server (`fixtures.ts`): who is signed in, the
- * lists, the task check, each change, several at once and Send the invite. Each change is kept in
- * `sent`.
+ * lists (narrowed by `q`, as the server does), the task check, each change, several at once and
+ * Send the invite; and, for a project's name, the Key projects list and that project's panel, its
+ * actions and its meetings. Each change is kept in `sent`, each list read's search in `searches`
+ * and each read of a project in `panels`.
  */
 function serve(page, { run = false, alex = false } = {}) {
   const state = fx.actionsState({ canRun: run, me: alex ? fx.ALEX.id : fx.SAM.id })
   const sent = []
+  const searches = []
+  const panels = []
   const me = signedIn(run, alex)
+  // The projects the actions name, as Key projects has them: one a project, by its id.
+  const projects = new Map()
+  for (const action of state.rows) {
+    if (!action.project_id || projects.has(action.project_id)) continue
+    projects.set(
+      action.project_id,
+      projectFx.strategyProject({
+        id: action.project_id,
+        company_name: action.company,
+        deal_name: action.project ?? 'A project',
+      }),
+    )
+  }
   void page.route('**/api/v1/**', async (route) => {
     const request = route.request()
     const url = new URL(request.url())
@@ -155,7 +198,25 @@ function serve(page, { run = false, alex = false } = {}) {
     if (path === ACTIONS && request.method() === 'GET') {
       const view = url.searchParams.get('view') === 'everyone' ? 'everyone' : 'mine'
       const tab = url.searchParams.get('tab')
-      return json(fx.pageOf(state, view, tab === 'later' || tab === 'done' ? tab : 'now'))
+      const q = url.searchParams.get('q') ?? ''
+      searches.push(q)
+      return json(fx.pageOf(state, view, tab === 'later' || tab === 'done' ? tab : 'now', q))
+    }
+    if (path === PROJECTS && request.method() === 'GET') {
+      return json(projectFx.keyProjects({ projects: [...projects.values()] }))
+    }
+    const past = /^\/strategy-meeting\/projects\/([^/]+)\/(actions|meetings)$/.exec(path)
+    const pastOf = past ? projects.get(past[1]) : undefined
+    if (pastOf && request.method() === 'GET') {
+      panels.push(`${past[1]}/${past[2]}`)
+      if (past[2] === 'actions') return json(projectFx.projectActions(pastOf))
+      return json(projectFx.projectMeetings(pastOf, 2, Number(url.searchParams.get('limit') ?? 50)))
+    }
+    const panel = /^\/strategy-meeting\/projects\/([^/]+)$/.exec(path)
+    const panelOf = panel ? projects.get(panel[1]) : undefined
+    if (panelOf && request.method() === 'GET') {
+      panels.push(panel[1])
+      return json(projectFx.projectPanel(panelOf))
     }
     if (path === `${ACTIONS}/check` && request.method() === 'POST') return json(fx.checked())
     if (path === `${ACTIONS}/bulk` && request.method() === 'POST') {
@@ -179,7 +240,7 @@ function serve(page, { run = false, alex = false } = {}) {
     unanswered.add(`${request.method()} ${path}`)
     return problem({ status: 404, code: null, title: 'Not found', detail: 'Not in this check.' })
   })
-  return { state, sent }
+  return { state, sent, searches, panels }
 }
 
 async function newPage(browser, size, theme, extra = {}) {
@@ -980,10 +1041,362 @@ async function checkHeadStartKeys(browser, size) {
   await own.close()
 }
 
+// --- PLAN-V40 T6-4: the search, and a project's name ---------------------------------------------
+
+/** The rows in sight: the open tab's, without a row on its way out. */
+const rowsShown = (page) =>
+  page.evaluate(
+    () =>
+      [...document.querySelectorAll('[role="tabpanel"]:not([hidden]) [data-action-row]')].filter(
+        (row) => !row.closest('[inert]'),
+      ).length,
+  )
+const searchBox = (page) => page.getByRole('searchbox', { name: 'Search actions' })
+const searchLine = (page) =>
+  page.locator('[role="tabpanel"]:not([hidden]) [data-slot="search-line"]')
+const paramOf = (page, name) => new URL(page.url()).searchParams.get(name)
+
+/** What the tiles and the switch count: the same, searched or not. */
+const countsOf = (page) =>
+  page.evaluate(() =>
+    [
+      ...[...document.querySelectorAll('[data-slot="tile-row"] [data-slot="tile"]')].map(
+        (tile) => tile.textContent ?? '',
+      ),
+      document.querySelector('[role="radiogroup"]')?.textContent ?? '',
+    ].join(' | '),
+  )
+
+/** Each tab's "N found", in order, while a search is on. */
+const foundOnTabs = (page) =>
+  page
+    .locator('[data-actions-tabs] [role="tab"] [data-slot="tab-found"]')
+    .evaluateAll((all) => all.map((one) => (one.textContent ?? '').trim()))
+
+/** Types a search and waits for the server's answer to show. */
+async function searchFor(page, words) {
+  await searchBox(page).fill(words)
+  await page.waitForFunction(
+    (wanted) => new URL(window.location.href).searchParams.get('q') === wanted,
+    words,
+  )
+  await page
+    .locator('[data-actions-tabs] [role="tab"] [data-slot="tab-found"]')
+    .first()
+    .waitFor({ timeout: 10_000 })
+  await page.waitForTimeout(400)
+}
+
+/**
+ * A project's panel, measured in its own box: where it sits, its tabs on one row, anything past
+ * its edge or cut, and (on touch) each control under 44px each way, by what a finger can hit.
+ */
+function measurePanel(page, taps) {
+  return page.getByRole('dialog').evaluate(
+    (box, { taps, tap }) => {
+      const view = { width: document.documentElement.clientWidth, height: window.innerHeight }
+      const named = (element) =>
+        `${element.tagName.toLowerCase()} "${(element.getAttribute('aria-label') ?? element.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40)}"`
+      const px = (value) => Number.parseFloat(value) || 0
+      const room = (element) => {
+        const rect = element.getBoundingClientRect()
+        const after = getComputedStyle(element, '::after')
+        if (after.content === 'none' || after.position !== 'absolute') return rect
+        return {
+          width: Math.max(rect.width, rect.width - px(after.left) - px(after.right)),
+          height: Math.max(rect.height, rect.height - px(after.top) - px(after.bottom)),
+        }
+      }
+      const edge = box.getBoundingClientRect()
+      const cut = []
+      const small = []
+      for (const element of box.querySelectorAll('*')) {
+        if (element.closest('.sr-only')) continue
+        const rect = element.getBoundingClientRect()
+        if (rect.width <= 1 || rect.height <= 1) continue
+        const clips = ['hidden', 'clip'].includes(getComputedStyle(element).overflowX)
+        if (rect.right > edge.right + 1 || rect.left < edge.left - 1)
+          cut.push(`${named(element)} runs past its edge`)
+        else if (clips && element.scrollWidth > element.clientWidth + 1)
+          cut.push(`${named(element)} is cut off`)
+        if (taps && element.matches('button, [role=tab], a[data-slot=button]')) {
+          const { width: wide, height: tall } = room(element)
+          if (wide < tap - 0.5 || tall < tap - 0.5)
+            small.push(
+              `${named(element)} is ${String(Math.round(wide))}x${String(Math.round(tall))}`,
+            )
+        }
+      }
+      const tabs = [...box.querySelectorAll('[data-slot="panel-tabs"] [role="tab"]')]
+      const tops = tabs.map((tab) => tab.getBoundingClientRect().top)
+      const row = box.querySelector('[data-slot="panel-tabs"]')
+      return {
+        sheet:
+          box.matches('[data-slot="bottom-sheet"]') ||
+          box.closest('[data-slot="bottom-sheet"]') !== null,
+        inside:
+          edge.top >= -0.5 &&
+          edge.left >= -0.5 &&
+          edge.right <= view.width + 0.5 &&
+          edge.bottom <= view.height + 0.5,
+        tabs: tabs.map((tab) => (tab.getAttribute('aria-label') ?? tab.textContent ?? '').trim()),
+        oneRow:
+          tops.every((top) => Math.abs(top - (tops[0] ?? 0)) <= 1.5) &&
+          Boolean(row && row.scrollWidth <= row.clientWidth + 1),
+        steps: box.querySelectorAll('[data-slot="panel-steps"]').length,
+        sideways: document.documentElement.scrollWidth > window.innerWidth,
+        cut,
+        small,
+      }
+    },
+    { taps, tap: TAP },
+  )
+}
+
+/** The search, then a project's name, at one size and theme. */
+async function checkSearch(browser, size, theme) {
+  const at = `search ${String(size.width)}x${String(size.height)} ${theme}`
+  const touch = size.width < 1024
+  const phone = size.width < 640
+  const name = `actions-search-${String(size.width)}-${theme}`
+  const page = await newPage(browser, size, theme)
+  const { sent, searches, panels } = serve(page)
+  await open(page, '?view=everyone')
+  const before = await rowsShown(page)
+  const counts = await countsOf(page)
+  check(
+    (await searchLine(page).count()) === 0 && (await foundOnTabs(page)).length === 0,
+    `${at}: with no search, nothing says what is hidden`,
+  )
+  const place = await page.evaluate(() => {
+    const box = document.querySelector('[data-slot="actions-search"]')?.getBoundingClientRect()
+    const tabs = document
+      .querySelector('[data-actions-tabs] [role="tablist"]')
+      ?.getBoundingClientRect()
+    const tiles = document.querySelector('[data-slot="tile-row"]')?.getBoundingClientRect()
+    return box && tabs && tiles
+      ? { over: box.bottom <= tabs.top + 1, under: box.top >= tiles.bottom - 1 }
+      : null
+  })
+  check(
+    place !== null && place.over && place.under,
+    `${at}: the search box is under the tiles and over the tabs`,
+  )
+
+  // A search: one read for the whole word, the line, and each tab's "found".
+  const reads = searches.length
+  await searchFor(page, 'northwind')
+  const asked = searches.slice(reads)
+  check(
+    asked.length > 0 && asked.every((q) => q === 'northwind'),
+    `${at}: the server is asked for the whole word only (${asked.join(', ')})`,
+  )
+  const found = await rowsShown(page)
+  const line = ((await searchLine(page).locator('[role="status"]').textContent()) ?? '').trim()
+  check(
+    found > 0 &&
+      found < before &&
+      line === `Showing ${String(found)} of ${String(before)} actions.` &&
+      (await searchLine(page).getByRole('button', { name: 'Show all' }).count()) === 1,
+    `${at}: the page says what it hides, with "Show all" (${line})`,
+  )
+  const tabsFound = await foundOnTabs(page)
+  check(
+    tabsFound.length === 3 &&
+      tabsFound.every((words) => /^\d+ found$/.test(words)) &&
+      tabsFound[0] === `${String(found)} found`,
+    `${at}: each tab says how many it found (${tabsFound.join(', ')})`,
+  )
+  check(
+    (await countsOf(page)) === counts,
+    `${at}: the tiles and the switch count every action, searched or not`,
+  )
+  check(
+    paramOf(page, 'q') === 'northwind' && paramOf(page, 'view') === 'everyone',
+    `${at}: the search is in the address, with the view kept (${page.url()})`,
+  )
+  report(await measure(page, touch), `${at}, searched`, touch)
+
+  // No match: the page says so, with its own Show all.
+  await searchFor(page, 'zzzz')
+  check(
+    (await page.getByRole('heading', { name: 'No action matches your search.' }).count()) === 1 &&
+      (await rowsShown(page)) === 0,
+    `${at}: a search with no match says so`,
+  )
+  report(await measure(page, touch), `${at}, no match`, touch)
+
+  // Show all: the search goes, and the focus lands in the box.
+  await searchFor(page, 'northwind')
+  await searchLine(page).getByRole('button', { name: 'Show all' }).click()
+  await searchLine(page).waitFor({ state: 'detached', timeout: 10_000 })
+  await page.waitForTimeout(400)
+  check(
+    (await searchBox(page).inputValue()) === '' &&
+      (await rowsShown(page)) === before &&
+      paramOf(page, 'q') === null &&
+      (await page.evaluate(() => document.activeElement?.getAttribute('type') === 'search')),
+    `${at}: Show all clears the search, and the focus is in the box (${page.url()})`,
+  )
+
+  // A project's name: a button that opens the panel in place.
+  const first = page.locator('[role="tabpanel"]:not([hidden]) [data-project-name]').first()
+  const projectId = await first.getAttribute('data-project-name')
+  const projectName = ((await first.textContent()) ?? '').trim()
+  check(
+    (await first.evaluate((one) => one.tagName)) === 'BUTTON' &&
+      (await first.getAttribute('aria-haspopup')) === 'dialog' &&
+      panels.length === 0,
+    `${at}: a project's name is a button, and nothing of the panel is read before it is pressed (${projectName})`,
+  )
+  await first.click()
+  const dialog = page.getByRole('dialog', { name: projectName })
+  await dialog.getByRole('tab', { name: 'Status' }).waitFor({ timeout: 20_000 })
+  await settle(page)
+  await page.waitForTimeout(400)
+  const panel = await measurePanel(page, touch)
+  check(
+    paramOf(page, 'project') === projectId && panels.includes(projectId ?? ''),
+    `${at}: the name opens ${projectName}'s panel in place, with the project in the address`,
+  )
+  check(
+    JSON.stringify(panel.tabs) ===
+      JSON.stringify(['Status', 'Actions 3', 'Meetings 2', 'Win plan']) && panel.oneRow,
+    `${at}: the panel's four tabs are on one row (${panel.tabs.join(', ')})`,
+  )
+  check(panel.steps === 0, `${at}: no Previous and Next here: this page has no list to follow`)
+  check(
+    panel.inside && (phone ? panel.sheet : !panel.sheet),
+    `${at}: the panel fits the screen, as ${phone ? 'a sheet' : 'a panel at the side'}`,
+  )
+  check(!panel.sideways, `${at}, the panel: nothing scrolls sideways`)
+  check(
+    panel.cut.length === 0,
+    `${at}, the panel: nothing is cut off ${panel.cut.slice(0, 3).join('; ')}`,
+  )
+  if (touch) {
+    check(
+      panel.small.length === 0,
+      `${at}, the panel: every button and tab is ${String(TAP)}px or more each way ${panel.small.slice(0, 4).join('; ')}`,
+    )
+  }
+  await popShot(page, `${name}-panel`)
+
+  // It closes by Esc (on a phone, by Back), and the name has the focus again.
+  if (phone) await page.goBack()
+  else await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'detached', timeout: 10_000 })
+  await page.waitForTimeout(400)
+  const back = await page.evaluate(
+    () => document.activeElement?.getAttribute('data-project-name') ?? null,
+  )
+  check(
+    paramOf(page, 'project') === null && paramOf(page, 'view') === 'everyone',
+    `${at}: ${phone ? 'Back' : 'Esc'} closes the panel, and the page is as it was (${page.url()})`,
+  )
+  check(back === projectId, `${at}: the focus is back on the name (${String(back)})`)
+  check(sent.length === 0, `${at}: nothing is sent (${sent.join(' | ')})`)
+
+  // The shot (see `shot`): the page with a search on.
+  await searchFor(page, 'northwind')
+  await shot(page, name)
+
+  // A reload keeps the search: the box and the read both have it. It comes last: under this
+  // check's fixed clock, a reload leaves the page's own clock seconds ahead of its timeline, so a
+  // row that fades after it would start late (in this check only, not in a real browser).
+  await page.reload()
+  await page.locator('[data-slot="action-list"]').first().waitFor({ timeout: 60_000 })
+  await page.locator('#splash').waitFor({ state: 'detached', timeout: 60_000 })
+  await searchLine(page).waitFor({ timeout: 10_000 })
+  await page.waitForTimeout(400)
+  check(
+    (await searchBox(page).inputValue()) === 'northwind' &&
+      (await rowsShown(page)) === found &&
+      paramOf(page, 'q') === 'northwind',
+    `${at}: a reload keeps the search, in the address, the box and the list`,
+  )
+  await page.close()
+}
+
+/** The search and a project's name, by keyboard alone. */
+async function checkSearchKeys(browser, size) {
+  const at = `search keys ${String(size.width)}`
+  const page = await newPage(browser, size, 'light')
+  const { sent } = serve(page)
+  await open(page, '?view=everyone')
+  const before = await rowsShown(page)
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  const onBox = await tabUntil(
+    page,
+    () => document.activeElement?.getAttribute('type') === 'search',
+  )
+  check(onBox, `${at}: Tab reaches the search box`)
+  await page.keyboard.type('northwind')
+  await searchLine(page).waitFor({ timeout: 10_000 })
+  await page.waitForTimeout(400)
+  const found = await rowsShown(page)
+  check(
+    found > 0 && found < before && paramOf(page, 'q') === 'northwind',
+    `${at}: the keys search, and the focus stays in the box (${String(found)} of ${String(before)})`,
+  )
+  check(
+    await page.evaluate(() => document.activeElement?.getAttribute('type') === 'search'),
+    `${at}: the box keeps the focus while the list changes`,
+  )
+
+  // Tab on to a project's name; Enter opens its panel, Esc gives the focus back.
+  const onName = await tabUntil(page, () => document.activeElement?.matches('[data-project-name]'))
+  const named = await page.evaluate(() => ({
+    id: document.activeElement?.getAttribute('data-project-name') ?? null,
+    words: (document.activeElement?.textContent ?? '').trim(),
+  }))
+  check(onName && named.id !== null, `${at}: Tab reaches a project's name (${named.words})`)
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('dialog', { name: named.words })
+  await dialog.getByRole('tab', { name: 'Status' }).waitFor({ timeout: 20_000 })
+  await settle(page)
+  check(
+    paramOf(page, 'project') === named.id && paramOf(page, 'q') === 'northwind',
+    `${at}: Enter opens its panel, with the search kept (${page.url()})`,
+  )
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'detached', timeout: 10_000 })
+  await page.waitForTimeout(400)
+  const back = await page.evaluate(
+    () => document.activeElement?.getAttribute('data-project-name') ?? null,
+  )
+  check(
+    back === named.id && paramOf(page, 'project') === null && paramOf(page, 'q') === 'northwind',
+    `${at}: Esc closes it, and the focus is back on the name (${String(back)})`,
+  )
+
+  // Back to "Show all": Enter clears the search, and the focus lands in the box.
+  const onShowAll = await tabUntil(
+    page,
+    () => document.activeElement?.textContent?.trim() === 'Show all',
+    40,
+    true,
+  )
+  check(onShowAll, `${at}: Shift+Tab reaches "Show all"`)
+  await page.keyboard.press('Enter')
+  await searchLine(page).waitFor({ state: 'detached', timeout: 10_000 })
+  await page.waitForTimeout(400)
+  check(
+    (await searchBox(page).inputValue()) === '' &&
+      (await rowsShown(page)) === before &&
+      paramOf(page, 'q') === null &&
+      (await page.evaluate(() => document.activeElement?.getAttribute('type') === 'search')),
+    `${at}: Enter on "Show all" clears the search, and the focus is in the box`,
+  )
+  check(sent.length === 0, `${at}: nothing is sent (${sent.join(' | ')})`)
+  await page.close()
+}
+
 const browser = await chromium.launch()
 try {
   for (const theme of THEMES) {
-    for (const size of SIZES) {
+    for (const size of LAYOUT_SIZES) {
       await checkLayout(browser, size, theme)
     }
   }
@@ -997,6 +1410,14 @@ try {
   }
   for (const size of KEYBOARD_SIZES) {
     await checkHeadStartKeys(browser, size)
+  }
+  for (const theme of THEMES) {
+    for (const size of SEARCH_SIZES) {
+      await checkSearch(browser, size, theme)
+    }
+  }
+  for (const size of KEYBOARD_SIZES) {
+    await checkSearchKeys(browser, size)
   }
 } finally {
   await browser.close()

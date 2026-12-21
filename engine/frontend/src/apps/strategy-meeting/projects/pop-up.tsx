@@ -4,6 +4,8 @@
  * (DESIGN.md "Sheets from the bottom"), as Status updates' Edit is. Esc, its close button, a click
  * outside and (on a phone) Back close it, and the focus goes back to the button that opened it, or
  * to `returnFocus` when that button has gone (Set up's "Add to Key projects", once Set up closes).
+ * A click on a message (an add's Undo) isn't a click outside: the message takes it, and the pop-up
+ * stays open, as a sheet does.
  *
  * A foot that stays in view while the pop-up scrolls, like Set up's buttons, reads its padding from
  * three values: `--pop-pad-x` and `--pop-pad-b`, the scrolling box's own padding beside and below,
@@ -85,6 +87,10 @@ export function PopUp({
           'max-h-[calc(100dvh-2rem)] gap-5 overflow-y-auto [--pop-end:1.5rem] [--pop-pad-b:1.5rem] [--pop-pad-x:1.5rem]',
           wide ? 'sm:max-w-2xl' : 'sm:max-w-lg',
         )}
+        onInteractOutside={(event) => {
+          const target = event.target instanceof Element ? event.target : null
+          if (target?.closest('[data-sonner-toaster]')) event.preventDefault()
+        }}
         onOpenAutoFocus={(event) => {
           const first = initialFocus?.current
           if (first) {

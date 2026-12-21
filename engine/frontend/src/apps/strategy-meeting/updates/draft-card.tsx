@@ -28,6 +28,7 @@ import { centsOrNull } from '@/lib/money'
 import { cn } from '@/lib/utils'
 import { NO_VALUE } from '../kit/words'
 import { WAITS } from '../kit/busy'
+import { ProjectName } from '../projects/panel-host'
 import { UPDATE_ICONS } from './icons'
 import { SectionLine } from './section-line'
 import {
@@ -261,7 +262,12 @@ export function DraftCard({
         <div className="flex min-w-0 flex-[1_1_14rem] flex-col gap-0.5">
           <SectionLine section={card.section} />
           <h3 id={titleId} className="text-section font-semibold text-balance break-words">
-            {card.company_name ?? card.deal_name}
+            {/* Its name opens the project's panel in place (PLAN-V40 choice 43). */}
+            <ProjectName
+              id={card.project_id}
+              name={card.company_name ?? card.deal_name}
+              look="title"
+            />
           </h3>
           <p className="text-ui text-pretty break-words text-muted-foreground">
             {card.company_name ? `${card.deal_name} · ` : null}

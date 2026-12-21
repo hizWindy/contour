@@ -17,8 +17,13 @@ only their own projects; the Run tick anyone's (403 `update_not_yours`):
   the response (Part 6, `handover.write_soon`).
 - `POST /updates/remind`: today's one Remind email to a teammate.
 
-A route checks the request and calls a service (`updates.py`, `saving.py`, `remind.py`). The
-drafts are written ahead by the job (`jobs.py`), never when a page opens: no route here asks AI.
+A card on Key projects saves one field through the same preview and save (PLAN-V40 T6-7, with
+`only` and the new `value`): the check writes nothing and seals what it saw (`card_check`), and
+the save writes exactly that, once (`card_save.py`). The same people may, by the same checks.
+
+A route checks the request and calls a service (`updates.py`, `saving.py`, `card_save.py`,
+`remind.py`). The drafts are written ahead by the job (`jobs.py`), never when a page opens: no
+route here asks AI.
 """
 
 import uuid
@@ -26,7 +31,7 @@ from typing import Annotated, Final
 
 from fastapi import APIRouter, Depends, Query, Request
 
-from apps.strategy_meeting import handover, moves, remind, saving, updates
+from apps.strategy_meeting import card_save, handover, moves, remind, saving, updates
 from apps.strategy_meeting.api import runs
 from apps.strategy_meeting.now import JOIN, RUN
 from apps.strategy_meeting.schemas import (
@@ -178,7 +183,13 @@ async def change_strategy_update(
         "the new one, and whether it will be written. A field AI filled is written only into an "
         "empty field: one HubSpot filled since is kept, with the reason. The HubSpot part is a "
         "preview in HubSpot's write log (`write_id`): nothing is written. An update that can't "
-        "be saved now says why, in plain words. " + WRITES
+        "be saved now says why, in plain words. Send each card's `version`. A card's change on "
+        "Key projects (`only`, one project, no version): the new `value` of that one field, "
+        "checked as a status update's save would and written nowhere, not even on the update. "
+        "Its `card_check` seals what was checked, to send back with the save; null with a "
+        "`problem` (nothing new, the update being saved, HubSpot off, down or refusing, or a "
+        "value Key projects' rules refuse). 422 `update_invalid` for a next action with no "
+        "words or an owner who isn't on the team. " + WRITES
     ),
     dependencies=[WRITE],
 )
@@ -190,7 +201,8 @@ async def preview_strategy_updates(
     auth: SignedInDep,
     now: NowDep,
 ) -> StrategySavePreviewOut:
-    return await saving.preview(
+    service = card_save.check if body.only is not None else saving.preview
+    return await service(
         db, settings, now, body, app=request.app, user_id=_user(auth), runs=runs(auth)
     )
 
@@ -205,7 +217,14 @@ async def preview_strategy_updates(
         "first, and its old value kept in the write log), then the fields kept in Contour HQ. "
         'One that can\'t be saved never stops the next: it is left "not saved", with the '
         "reason, and Try again previews and saves it again without writing anything twice. "
-        "Gives each card back. " + WRITES
+        "Gives each card back. A card's change on Key projects (`only` as the check had it, one "
+        "project, its `card_check` and nothing else): writes exactly what was checked, once, "
+        "and only for the person who checked it, with a line in the project's history saying "
+        "who and when; `where` says where it went: hubspot or contour. The rep's own unsaved "
+        "value for that field on the draft is replaced; every other unsaved edit, and the "
+        "update's state, stay as they were. If it can't be written (a second save, the update "
+        "or the value changed since, a check over 10 minutes old, HubSpot off, down, refusing "
+        "or changed since), nothing changes and `problem` says why, in plain words. " + WRITES
     ),
     dependencies=[WRITE],
 )
@@ -217,7 +236,8 @@ async def save_strategy_updates(
     auth: SignedInDep,
     now: NowDep,
 ) -> StrategySaveOut:
-    saved = await saving.save(
+    service = card_save.save if body.only is not None else saving.save
+    saved = await service(
         db, settings, now, body, app=request.app, user_id=_user(auth), runs=runs(auth)
     )
     if moves.waiting(db):  # a project moved from BD to CR: its handover note is written next

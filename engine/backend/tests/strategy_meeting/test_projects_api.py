@@ -1,19 +1,31 @@
 """Key projects through the real routes (PLAN-V38 T2-1, choices 8 to 14), on the made-up list of
 `key_world.py`: the page's sections, totals, cards and changes; the panel; who may add, move and
-take off; the suggested first list; and no AI or HubSpot request when the page opens.
+take off, and Undo a take off (PLAN-V40 T6-7); the suggested first list; and no AI or HubSpot
+request when the page opens.
 """
 
+import uuid
 from typing import Any
 
 import pytest
+from sqlalchemy import delete, update
 
 from apps.strategy_meeting.tables import Project, ProjectChange
 from core.api.deps import claude_dependency
 from core.claude.client import claude_holder
+from core.hubspot.models import HubSpotDeal
 from tests.core.auth_world import World, all_rows
 from tests.core.hubspot_fake import FakeHubSpot
 from tests.strategy_meeting.helpers import API, as_person
-from tests.strategy_meeting.key_world import COPIED_AT, FULL_AT, NOW, deals, key_list, people
+from tests.strategy_meeting.key_world import (
+    COPIED_AT,
+    FULL_AT,
+    NOW,
+    at,
+    deals,
+    key_list,
+    people,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -261,8 +273,10 @@ async def test_a_rep_moves_and_takes_off_only_their_own_project(world: World) ->
         assert (gone.json()["on_list"], gone.json()["version"]) == (False, 2)
         again = await browser.patch(f"{PROJECTS}/{ten}", json={"version": 2, "rating": 1})
         assert (again.status_code, again.json()["code"]) == (404, "project_not_found")
-        panel = await browser.get(f"{PROJECTS}/{ten}")
-        assert panel.status_code == 404
+        panel = await browser.get(f"{PROJECTS}/{ten}")  # taken off: the panel says so
+        assert (panel.status_code, panel.json()["code"]) == (404, "project_off_list")
+        never = await browser.get(f"{PROJECTS}/{uuid.uuid4()}")
+        assert (never.status_code, never.json()["code"]) == (404, "project_not_found")
     async with as_person(world, "vera") as browser:
         answer = await browser.patch(f"{PROJECTS}/{nine}", json={"version": 2, "rating": 1})
         assert (answer.status_code, answer.json()["code"]) == (403, "viewer_read_only")
@@ -293,6 +307,96 @@ async def test_a_rep_moves_and_takes_off_only_their_own_project(world: World) ->
     assert ("strategy_on", None, "2027-01-20", "hand") in history
     kept = {row.id: row for row in await all_rows(world, Project)}
     assert kept[ten].removed_at is not None and kept[ten].removed_by == listed.people["jo"].id
+
+
+async def restore(browser: Any, project_id: Any, version: int) -> Any:
+    return await browser.post(f"{PROJECTS}/{project_id}/restore", json={"version": version})
+
+
+async def test_undo_of_take_it_off_puts_the_same_row_back_for_the_same_people(
+    world: World,
+) -> None:
+    listed = await key_list(world)
+    ten = listed.projects["10"].id  # Jo's
+    added_at = at(1)
+    async with world.factory() as db:
+        await db.execute(
+            update(Project)
+            .where(Project.id == ten)
+            .values(added_by=listed.people["chair"].id, added_at=added_at)
+        )
+        await db.commit()
+    async with as_person(world, "jo.sample") as jo:
+        gone = await jo.delete(f"{PROJECTS}/{ten}", params={"version": 1})
+        assert (gone.json()["on_list"], gone.json()["version"]) == (False, 2)
+    for login, status, code in (
+        ("sam.sample", 403, "not_your_project"),  # a rep, on someone else's project
+        ("vera", 403, "viewer_read_only"),
+        ("nina", 403, "feature_not_allowed"),
+    ):
+        async with as_person(world, login) as browser:
+            answer = await restore(browser, ten, 2)
+            assert (answer.status_code, answer.json()["code"]) == (status, code), login
+    async with as_person(world, "jo.sample") as jo:
+        stale = await restore(jo, ten, 1)
+        assert (stale.status_code, stale.json()["code"]) == (409, "project_changed")
+        never = await restore(jo, uuid.uuid4(), 1)
+        assert (never.status_code, never.json()["code"]) == (404, "project_not_found")
+        back = await restore(jo, ten, 2)
+        assert back.status_code == 200, back.text
+        assert (back.json()["id"], back.json()["on_list"], back.json()["version"]) == (
+            str(ten),
+            True,
+            3,
+        )
+        twice = await restore(jo, ten, 2)  # Undo pressed twice: it is back, so it is done
+        assert twice.status_code == 200, twice.text
+        assert twice.json() == back.json()
+        assert "10" in rows_of((await jo.get(PROJECTS)).json())
+    kept = {row.id: row for row in await all_rows(world, Project)}[ten]
+    assert (kept.added_by, kept.added_at) == (listed.people["chair"].id, added_at)  # as it was
+    assert (kept.removed_at, kept.removed_by, kept.group_key) == (None, None, "bd")
+    history = [
+        (line.field, line.via, line.changed_by)
+        for line in sorted(await all_rows(world, ProjectChange), key=lambda row: row.changed_at)
+        if line.project_id == ten
+    ]
+    jo_id = listed.people["jo"].id
+    assert history == [("taken_off", "hand", jo_id), ("added", "hand", jo_id)]
+
+
+async def test_undo_works_when_the_deal_left_the_copy_and_is_done_when_it_is_back(
+    world: World,
+) -> None:
+    listed = await key_list(world)
+    nine, hq = listed.projects["9"].id, listed.projects["13"].id
+    async with as_person(world, "chair") as chair:
+        gone = await chair.delete(f"{PROJECTS}/{nine}", params={"version": 1})
+        assert gone.status_code == 200, gone.text
+        async with world.factory() as db:  # its deal closed and left the copy since
+            await db.execute(delete(HubSpotDeal).where(HubSpotDeal.hubspot_deal_id == "9"))
+            await db.commit()
+        again = await chair.post(PROJECTS, json={"hubspot_deal_id": "9"})
+        assert (again.status_code, again.json()["code"]) == (404, "deal_not_found")  # Add can't
+        back = await restore(chair, nine, 2)
+        assert back.status_code == 200, back.text
+        assert (back.json()["on_list"], back.json()["rating"], back.json()["strategy_on"]) == (
+            True,
+            3,
+            "2026-12-22",
+        )  # as it was, with its rating and strategy date
+
+        # Someone adds the project back before Undo: Undo is done, and changes nothing.
+        off = await chair.delete(f"{PROJECTS}/{hq}", params={"version": 1})
+        assert off.status_code == 200, off.text
+        added = await chair.post(PROJECTS, json={"hubspot_deal_id": "13"})
+        assert added.status_code == 201, added.text
+    async with as_person(world, "jo.sample") as jo:  # Northwind HQ's rep
+        done = await restore(jo, hq, off.json()["version"])
+        assert done.status_code == 200, done.text
+        assert done.json() == added.json()
+    lines = [line.field for line in await all_rows(world, ProjectChange) if line.project_id == hq]
+    assert sorted(lines) == ["added", "taken_off"]  # Add's own line: none from Undo
 
 
 async def test_the_panel_says_where_each_fact_is_from(world: World) -> None:
