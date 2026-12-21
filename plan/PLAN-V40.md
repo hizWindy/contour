@@ -600,8 +600,9 @@ Same as PLAN-V38's "How to work this plan", with `plan-v40` for `plan-v38`:
 - [x] **T4-4. The check script and DESIGN.md.** (A new `scripts/company-page.js`; `engine/DESIGN.md`.)
   - **Done when:** at 1440 by 900, the people, the latest activity and the facts show without scrolling, for a company like the screenshots' (3 people, 2 meetings and 1 call); the script passes at every size in "Screen sizes"; and DESIGN.md says how the page is laid out, with any change Fable made.
   - Done on 21 Dec 2026 (`af4101bf`). `node scripts/company-page.js`: 226 checks passed. At 1440 by 900 the page is 922px tall (it was 1,898px).
-- [ ] **T4-5. The check of Part 4.** `user-sim` at each size and by keyboard alone, `design-review`, and `speed-check`.
+- [x] **T4-5. The check of Part 4.** `user-sim` at each size and by keyboard alone, `design-review`, and `speed-check`.
   - **Done when:** the findings are fixed or in the Log.
+  - Done (21 Dec 2026, lane C, 26 commits from `ad946a10` to `4f593a78`): the review's and the walk-through's 12 fixes, each with a test that fails without it. Three are left as they are (Log). Joined into `plan-v40` (`ce203801`).
 
 ## Part 5: A fast review
 
@@ -852,3 +853,18 @@ The build doesn't wait for these. Each step uses the answer that's there when it
     - **The sync skips a deal saved after it began,** so it can't undo a field's new age. A new test shows Contour HQ's own saves stamp a field's new age.
     - **A gap goes once HubSpot changed the field after the review,** to the exact time, not the day. Dropping a line whose value changed needs a fingerprint of each value: moved to a later plan.
     - **TBC:** whether HubSpot turns a bare domain, like northwind.com.au, into a link by itself.
+  - **T4-5, the check of Part 4, done** (lane C). What changed:
+    - **A long company name wraps** instead of running off the page. Focus comes back to the right button after call prep.
+    - **"More" on a long text keeps the page still,** instead of jumping to the text's last lines.
+    - **Activity says when it stops short.** The record now holds the last 20 past meetings, not 3, and the list stops before it would skip one. No AI request reads more than before: call prep still takes 5 calls.
+    - **An open deal's name links to its deal page,** only with the `companies.deals` tick.
+    - **Left as they are:** the quiet line always says "connections"; the last call note can sit behind "Show all"; and the browser's Back with the company dialog open leaves Companies.
+    - **TBC:** People shows 50 at most, so "People (50)" may not be everyone. Folding a list again after Back. A failed research read still says nothing. Not seen in dark mode or on a real phone.
+    - **Bundle:** a company's page adds 113,859 bytes (gzip), 2,708 over the start.
+  - **Part 6's card save, rebuilt** (lane K2, `8d8d5fa5`). A card's save no longer writes to the project's update before it's saved:
+    - **The check carries the new value and writes nothing.** It hands back a sealed `card_check` that lives 10 minutes. The save applies it once, through the same single path as a status update's save.
+    - **Undo, Esc or a closed tab sends nothing,** so nothing is left behind.
+    - **The save makes the meeting's update if there's none,** and takes it out again if HubSpot fails. A saved field replaces the rep's own unsaved value for it. Every other unsaved edit stays.
+    - **"Take it off the list"'s Undo puts back the same row** (`55ae1c10`), with who added it and when. A taken-off project's panel says so (`29a3b3c5`).
+    - **A second migration, `0056_v40_card_history`,** for the save's history lines (who, when, what). The plan said one migration. It follows `0055` at the join.
+    - **Limits:** a check made before the day-before job writes AI's draft needs a fresh check. If HubSpot is written but our record fails, the update stays "being saved" for up to 5 minutes, as a status update's save does today.
