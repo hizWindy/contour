@@ -9,8 +9,9 @@
  *   with its new version, which the next change and the save send back.
  * - **Saving** is two calls: the check (`POST /preview`), which reads each deal in HubSpot again and
  *   says what will change, then, after the page's 5-second hold, the save (`POST /save`).
- * - **A Key projects card saves one field** (PLAN-V40 choice 46): the same three calls, with the
- *   check and the save naming the field (`only`), so the status words and the rest stay as they are.
+ * - **A Key projects card saves one field** (PLAN-V40 choice 46, T6-7): its own check, which carries
+ *   the new value and writes nothing, then its save, which sends back the check's `card_check` and
+ *   nothing else. No change to the update first, and nothing to take back.
  * - Every key starts with `strategy-meeting`, so a save reads the tab's counts again with it.
  */
 import {
@@ -44,6 +45,8 @@ export type StrategyRemind = Schemas['StrategyRemindOut']
 export type StrategyPerson = Schemas['StrategyPersonOut']
 /** A field a Key projects card saves on its own: the check and the save name it. */
 export type StrategyCardField = NonNullable<Schemas['StrategySaveIn']['only']>[number]
+/** A card's new value: only the field its check names. */
+export type StrategyCardValue = Schemas['StrategyCardValueIn']
 
 export const updatesKeys = {
   all: [...strategyKeys.all, 'updates'] as const,
@@ -149,18 +152,10 @@ export interface SavePick {
   version: number
 }
 
-/**
- * The check before a save: what will change, and HubSpot's preview to send back with it. `only`:
- * a Key projects card's one field, and then the save names the same.
- */
-export async function previewUpdates(
-  items: readonly SavePick[],
-  only?: readonly StrategyCardField[],
-): Promise<StrategySavePreview> {
+/** The check before a whole update's save: what will change, and HubSpot's preview to send back. */
+export async function previewUpdates(items: readonly SavePick[]): Promise<StrategySavePreview> {
   return unwrap(
-    await api.POST('/strategy-meeting/updates/preview', {
-      body: only ? { items: [...items], only: [...only] } : { items: [...items] },
-    }),
+    await api.POST('/strategy-meeting/updates/preview', { body: { items: [...items] } }),
   )
 }
 
@@ -168,14 +163,37 @@ export interface SaveItem extends SavePick {
   write_id: string | null
 }
 
-/** The save itself, after the hold. `only`: the field the check named, for a card's save. */
-export async function saveUpdates(
-  items: readonly SaveItem[],
-  only?: readonly StrategyCardField[],
+/** A whole update's save, after the hold. */
+export async function saveUpdates(items: readonly SaveItem[]): Promise<StrategySaveResult> {
+  return unwrap(await api.POST('/strategy-meeting/updates/save', { body: { items: [...items] } }))
+}
+
+/**
+ * A Key projects card's check (PLAN-V40 T6-7): one project, one field and its new value, checked
+ * as a status update's save would and written nowhere. No version: the server reads the update
+ * itself. Its `card_check` goes back with the save; null with a `problem` that says why not.
+ */
+export async function checkCard(
+  projectId: string,
+  field: StrategyCardField,
+  value: StrategyCardValue,
+): Promise<StrategySavePreview> {
+  return unwrap(
+    await api.POST('/strategy-meeting/updates/preview', {
+      body: { items: [{ project_id: projectId }], only: [field], value },
+    }),
+  )
+}
+
+/** A card's save, after the hold: exactly what its check sealed, once. Never a version or write id. */
+export async function saveCard(
+  projectId: string,
+  field: StrategyCardField,
+  cardCheck: string,
 ): Promise<StrategySaveResult> {
   return unwrap(
     await api.POST('/strategy-meeting/updates/save', {
-      body: only ? { items: [...items], only: [...only] } : { items: [...items] },
+      body: { items: [{ project_id: projectId, card_check: cardCheck }], only: [field] },
     }),
   )
 }

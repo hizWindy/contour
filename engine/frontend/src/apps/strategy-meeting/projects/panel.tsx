@@ -380,7 +380,6 @@ function Body({ panel, sections, today, canRun, tab, onTab, onTakenOff, onRetry 
   const project = panel.project
   const editable = project.can_change && canEditHere(panel.sources)
   const card = panel.card
-  const name = project.company_name ?? project.deal_name
   return (
     <div className="flex flex-col gap-5">
       {!project.in_copy ? (
@@ -488,7 +487,7 @@ function Body({ panel, sections, today, canRun, tab, onTab, onTakenOff, onRetry 
           <StatusTab panel={panel} sections={sections} today={today} />
         </TabsContent>
         <TabsContent value="actions" className="min-w-0">
-          <ActionsTab projectId={project.id} name={name} />
+          <ActionsTab projectId={project.id} name={project.deal_name} />
         </TabsContent>
         <TabsContent value="meetings" className="min-w-0">
           <MeetingsTab projectId={project.id} />

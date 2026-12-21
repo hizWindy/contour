@@ -452,9 +452,8 @@ function cardsOf(projects: readonly StrategyProject[]): StrategyCard[] {
       reasons,
       ask,
       question,
-      // Its company in HubSpot, as `/companies/<key>` has it, and no status update yet.
+      // Its company in HubSpot, as `/companies/<key>` has it.
       company_key: `7${project.hubspot_deal_id.slice(1)}`,
-      update_version: 0,
     }
   }
   return [

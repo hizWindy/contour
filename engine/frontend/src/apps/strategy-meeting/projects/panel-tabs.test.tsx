@@ -213,7 +213,7 @@ describe('the Actions tab', () => {
     return within(dialog).findByRole('list', { name: "The project's actions" })
   }
 
-  it("lists the project's actions, the open ones first, and opens Actions on the project", async () => {
+  it("lists the project's actions, the open ones first, and opens Actions on the project by its own name", async () => {
     show({ search: ACTIONS })
     const list = await actionsList()
     const rows = [...list.querySelectorAll('[data-action-row]')]
@@ -228,7 +228,8 @@ describe('the Actions tab', () => {
     expect(dialog).toHaveTextContent('2 to do · 1 late · 1 done')
     expect(within(dialog).getByRole('link', { name: 'Show these on Actions' })).toHaveAttribute(
       'href',
-      '/strategy-meeting/actions?view=everyone&q=Northwind+Traders',
+      // The project's own name, its deal's, not its company's (K-REVIEW finding 9).
+      '/strategy-meeting/actions?view=everyone&q=Head+office+over+two+levels',
     )
   })
 

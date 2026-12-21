@@ -5,14 +5,16 @@
  * - each reason's button, and none for a date that moved twice or a card put first by hand;
  * - no button for a Viewer, or on someone else's project without the Run tick (the server refusing
  *   the same is `tests/strategy_meeting/test_card_saves.py`; here, the form says its words);
- * - "Set a new date" and "Add a next action" saving that one field only, through the check, the
- *   hold with Undo and the save, with the status words untouched;
+ * - "Set a new date" and "Add a next action" saving that one field only, through the check (which
+ *   carries the value and writes nothing), the hold with Undo and the save (which sends back the
+ *   check's seal and nothing else), with the status words untouched;
+ * - Undo, Esc, a refusal or leaving the page sending nothing more, and no "Saving…" left behind;
  * - the message saying where it was saved, then the row, the totals and the card following, and a
  *   refused save in plain words;
- * - "Prep a call" opening the company's call prep, and "Open the action" opening Actions on that
- *   project.
+ * - "Prep a call" opening the company's call prep, and "Open the action" opening that project's
+ *   panel on its Actions tab.
  *
- * A fake server keeps each update's version, as the real one does. Made-up names only.
+ * A fake server seals each check, as the real one does. Made-up names only.
  */
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes, useLocation } from 'react-router'
@@ -104,7 +106,6 @@ function card(
     ask: null,
     question: null,
     company_key: `7${project.hubspot_deal_id.slice(1)}`,
-    update_version: 0,
     ...change,
   }
 }
@@ -124,73 +125,64 @@ interface UpdatesOptions {
   checkProblem?: string
   /** The save was refused: its words. */
   saveProblem?: string
-  /** The Edit is refused, like a project that isn't mine. */
-  edit?: () => Response
+  /** The check is refused, like a project that isn't mine. */
+  check?: () => Response
   /** The list once a save went. */
   after?: StrategyProjects
 }
 
-const CHANGED = 'This update changed since you opened it. Try again.'
+/** A card's check, as the page sends it: one project, one field, and its new value. */
+interface CheckBody {
+  items: { project_id: string }[]
+  only: string[]
+  value: Record<string, unknown>
+}
+
+/** A card's save: the check's seal, and nothing else. */
+interface SaveBody {
+  items: { project_id: string; card_check: string }[]
+  only: string[]
+}
 
 /**
- * The status updates' three routes, as a card's save uses them. Each update keeps its version: an
- * Edit with an old one is refused, as the server does.
+ * The status updates' two routes, as a card's save uses them. Each check writes nothing and gives
+ * a new seal ("check-1", "check-2"), which the save sends back.
  */
 function updatesServer(start: StrategyProjects, options: UpdatesOptions = {}) {
   let list = start
-  const versions = new Map<string, number>()
-  const update = (id: string, version: number) =>
-    anUpdate({
-      project_id: id,
-      version,
-      company_name: row(start, id).company_name,
-      deal_name: row(start, id).deal_name,
-    })
-  interface Picks {
-    items: { project_id: string; version: number; write_id?: string | null }[]
-  }
+  let checks = 0
   const more: Record<string, unknown> = {
     [LIST_PATH]: (call: Call) => (call.method === 'GET' ? Response.json(list) : undefined),
-    [`${API}/updates/preview`]: (call: Call) =>
-      Response.json({
-        items: (call.body as Picks).items.map((item) => ({
+    [`${API}/updates/preview`]: (call: Call) => {
+      const refused = options.check?.()
+      if (refused) return refused
+      checks += 1
+      return Response.json({
+        items: (call.body as CheckBody).items.map((item) => ({
           project_id: item.project_id,
-          update_id: '44444444-5555-6666-7777-888888888801',
-          version: item.version,
-          write_id: options.checkProblem ? null : `write-${String(item.version)}`,
+          update_id: null,
+          version: 0,
+          write_id: null,
+          card_check: options.checkProblem ? null : `check-${String(checks)}`,
           changes: [],
           problem: options.checkProblem ?? null,
         })),
-      }),
+      })
+    },
     [`${API}/updates/save`]: (call: Call) =>
       Response.json({
-        items: (call.body as Picks).items.map((item) => {
+        items: (call.body as SaveBody).items.map((item) => {
           const saved = options.saveProblem === undefined
-          const version = saved ? item.version + 1 : item.version
-          versions.set(item.project_id, version)
           if (saved && options.after) list = options.after
           return {
             project_id: item.project_id,
             saved,
             problem: options.saveProblem ?? null,
             where: saved ? (options.where ?? 'contour') : null,
-            card: update(item.project_id, version),
+            card: anUpdate({ project_id: item.project_id, version: saved ? 1 : 0 }),
           }
         }),
       }),
-  }
-  for (const one of start.cards) {
-    const id = one.project_id
-    more[`${API}/updates/${id}`] = (call: Call) => {
-      const refused = options.edit?.()
-      if (refused) return refused
-      const now = versions.get(id) ?? one.update_version ?? 0
-      if ((call.body as { version: number }).version !== now) {
-        return problem(409, 'update_changed', 'This update changed', CHANGED)
-      }
-      versions.set(id, now + 1)
-      return Response.json(update(id, now + 1))
-    }
   }
   return more
 }
@@ -222,7 +214,7 @@ function show({
   where: lands,
   checkProblem,
   saveProblem,
-  edit,
+  check,
   after,
   ...options
 }: ShowOptions = {}) {
@@ -231,7 +223,7 @@ function show({
     ...options,
     list,
     more: {
-      ...updatesServer(list, { where: lands, checkProblem, saveProblem, edit, after }),
+      ...updatesServer(list, { where: lands, checkProblem, saveProblem, check, after }),
       ...options.more,
     },
   })
@@ -286,7 +278,7 @@ function fixes(box: HTMLElement, company: string): string[] {
   )
 }
 
-/** The calls that change something, as "PATCH /updates/<id>". */
+/** The calls that aren't reads, as "POST /updates/preview". */
 function writes(calls: readonly Call[]): string[] {
   return changes(calls).map((call) => `${call.method} ${call.path.replace(API, '')}`)
 }
@@ -340,7 +332,7 @@ describe("a card's one button", () => {
     expect(within(box).getByRole('button', { name: 'Set a new date: Acme Software' })).toBeVisible()
     expect(within(box).getByRole('link', { name: 'Prep a call: Contoso Media' })).toBeVisible()
     expect(
-      within(box).getByRole('link', { name: 'Open the action: Contoso Freight' }),
+      within(box).getByRole('button', { name: 'Open the action: Contoso Freight' }),
     ).toBeVisible()
     expect(
       within(box).getByRole('button', { name: 'Add a next action: Northwind Freight' }),
@@ -396,7 +388,7 @@ describe("a card's one button", () => {
 
   it("says so in the server's words when it refuses the change, and sends nothing more", async () => {
     const { calls, user } = show({
-      edit: () =>
+      check: () =>
         problem(
           403,
           'update_not_yours',
@@ -412,9 +404,9 @@ describe("a card's one button", () => {
     expect(await within(form).findByRole('alert')).toHaveTextContent(
       "This isn't your project. Only its rep, or the person who runs the meeting, can change it.",
     )
-    // The form stays, with what was typed, and nothing else left.
+    // The form stays, with what was typed: only the check went, and it writes nothing.
     expect(within(form).getByLabelText('New Strategy by')).toHaveValue('2027-01-15')
-    expect(writes(calls)).toEqual([`PATCH /updates/${ACME_SOFTWARE}`])
+    expect(writes(calls)).toEqual(['POST /updates/preview'])
   })
 
   it('"Prep a call" opens the company\'s call prep, for someone with the Companies ticks', async () => {
@@ -441,15 +433,24 @@ describe("a card's one button", () => {
     expect(box.querySelectorAll('[data-card-fix]')).toHaveLength(0)
   })
 
-  it('"Open the action" opens Actions on Everyone, searched for that project', async () => {
-    const { user } = show({
+  it('"Open the action" opens that project\'s panel on its Actions tab, on the same page', async () => {
+    const { calls, user } = show({
       list: withCards(rowsFor('run'), (rows) => [card(rows, ACME_SOFTWARE, ['late_action'])]),
     })
     const box = await talk()
-    const open = within(box).getByRole('link', { name: 'Open the action: Acme Software' })
-    expect(open).toHaveAttribute('href', '/strategy-meeting/actions?view=everyone&q=Acme+Software')
+    const open = within(box).getByRole('button', { name: 'Open the action: Acme Software' })
+    expect(open).toHaveAttribute('aria-haspopup', 'dialog')
     await user.click(open)
-    expect(where()).toBe('/strategy-meeting/actions?view=everyone&q=Acme+Software')
+    const dialog = await screen.findByRole('dialog', { name: 'Acme Software' })
+    expect(await within(dialog).findByRole('tab', { name: /^Actions/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(where()).toBe(`/strategy-meeting?project=${ACME_SOFTWARE}&panel=actions`)
+    // Exactly that project's actions: its own read, not Actions' search.
+    await waitFor(() => {
+      expect(calls.some((call) => call.path === `${LIST_PATH}/${ACME_SOFTWARE}/actions`)).toBe(true)
+    })
   })
 })
 
@@ -466,18 +467,19 @@ describe('"Set a new date"', () => {
     await user.type(date, '2027-01-15')
     await user.click(within(form).getByRole('button', { name: 'Save' }))
 
-    // The check: the change on the project's own update, then the preview of that field only.
+    // The check: that field's new value, and nothing written, not even on the update.
     const message = await holdSays('Acme Software: Strategy by will be 15 Jan 2027.')
     expect(within(message).getByRole('button', { name: 'Undo' })).toBeVisible()
     // Said once for a screen reader, and counted on screen.
     expect(within(message).getAllByText('Saving in 5 s. Nothing has been saved yet.')).toHaveLength(
       2,
     )
-    expect(sent(calls, 'PATCH', `/updates/${ACME_SOFTWARE}`)).toEqual([
-      { version: 0, fields: { strategy_on: '2027-01-15' } },
-    ])
     expect(sent(calls, 'POST', '/updates/preview')).toEqual([
-      { items: [{ project_id: ACME_SOFTWARE, version: 1 }], only: ['strategy_on'] },
+      {
+        items: [{ project_id: ACME_SOFTWARE }],
+        only: ['strategy_on'],
+        value: { strategy_on: '2027-01-15' },
+      },
     ])
     // The form has closed, and the card says it waits, in place of its button.
     expect(within(box).queryByRole('form')).toBeNull()
@@ -492,20 +494,14 @@ describe('"Set a new date"', () => {
     await wait(1000)
     await waitFor(() => {
       expect(sent(calls, 'POST', '/updates/save')).toEqual([
-        {
-          items: [{ project_id: ACME_SOFTWARE, version: 1, write_id: 'write-1' }],
-          only: ['strategy_on'],
-        },
+        { items: [{ project_id: ACME_SOFTWARE, card_check: 'check-1' }], only: ['strategy_on'] },
       ])
     })
-    // That one field, and nothing else: never the status words, the choice or another field.
-    expect(writes(calls)).toEqual([
-      `PATCH /updates/${ACME_SOFTWARE}`,
-      'POST /updates/preview',
-      'POST /updates/save',
-    ])
+    // That one field, and nothing else: never the status words, the choice or another field, and
+    // never a version or a write id with `only`.
+    expect(writes(calls)).toEqual(['POST /updates/preview', 'POST /updates/save'])
     expect(JSON.stringify(changes(calls).map((call) => call.body))).not.toMatch(
-      /own_text|choice|status|next_action|close/,
+      /own_text|choice|status|next_action|close|version|write_id/,
     )
   })
 
@@ -522,21 +518,19 @@ describe('"Set a new date"', () => {
     expect(
       await screen.findByText('Contoso Media: Contract by is now 10 Feb 2027. Saved to HubSpot.'),
     ).toBeVisible()
-    expect(sent(calls, 'PATCH', `/updates/${CONTOSO_MEDIA}`)).toEqual([
-      { version: 0, fields: { close_on: '2027-02-10' } },
-    ])
     expect(sent(calls, 'POST', '/updates/preview')).toEqual([
-      { items: [{ project_id: CONTOSO_MEDIA, version: 1 }], only: ['close_date'] },
+      {
+        items: [{ project_id: CONTOSO_MEDIA }],
+        only: ['close_date'],
+        value: { close_on: '2027-02-10' },
+      },
     ])
     expect(sent(calls, 'POST', '/updates/save')).toEqual([
-      {
-        items: [{ project_id: CONTOSO_MEDIA, version: 1, write_id: 'write-1' }],
-        only: ['close_date'],
-      },
+      { items: [{ project_id: CONTOSO_MEDIA, card_check: 'check-1' }], only: ['close_date'] },
     ])
   })
 
-  it('sends no save after Undo, takes the change off the update, and opens the form with what was typed', async () => {
+  it('sends nothing after Undo or Esc, and opens the form with what was typed', async () => {
     startManualClock()
     const { calls, user } = show()
     const box = await talk()
@@ -551,36 +545,28 @@ describe('"Set a new date"', () => {
     const date = await within(box).findByLabelText('New Strategy by')
     expect(date).toHaveValue('2027-01-15')
     expect(date).toHaveFocus()
-    await waitFor(() => {
-      expect(sent(calls, 'PATCH', `/updates/${ACME_SOFTWARE}`)).toEqual([
-        { version: 0, fields: { strategy_on: '2027-01-15' } },
-        { version: 1, undo_fields: ['strategy_on'] },
-      ])
-    })
     await wait(HOLD_MS * 2)
-    expect(sent(calls, 'POST', '/updates/save')).toEqual([])
+    // Only the check went, and it wrote nothing: there is nothing to take back.
+    expect(writes(calls)).toEqual(['POST /updates/preview'])
     await waitFor(() => {
       expect(screen.queryByText('Acme Software: Strategy by will be 15 Jan 2027.')).toBeNull()
     })
 
-    // Esc is Undo too, and a second try sends the update's newest version.
+    // Esc is Undo too, and a second try checks its own value afresh.
     await user.clear(date)
     await user.type(date, '2027-01-22')
     await user.click(within(box).getByRole('button', { name: 'Save' }))
     await holdSays('Acme Software: Strategy by will be 22 Jan 2027.')
-    expect(sent(calls, 'PATCH', `/updates/${ACME_SOFTWARE}`).at(-1)).toEqual({
-      version: 2,
-      fields: { strategy_on: '2027-01-22' },
+    expect(sent(calls, 'POST', '/updates/preview').at(-1)).toEqual({
+      items: [{ project_id: ACME_SOFTWARE }],
+      only: ['strategy_on'],
+      value: { strategy_on: '2027-01-22' },
     })
     await wait(600)
     await user.keyboard('{Escape}')
     expect(await within(box).findByLabelText('New Strategy by')).toHaveValue('2027-01-22')
     await wait(HOLD_MS * 2)
-    expect(sent(calls, 'POST', '/updates/save')).toEqual([])
-    expect(sent(calls, 'PATCH', `/updates/${ACME_SOFTWARE}`).at(-1)).toEqual({
-      version: 3,
-      undo_fields: ['strategy_on'],
-    })
+    expect(writes(calls)).toEqual(['POST /updates/preview', 'POST /updates/preview'])
   })
 
   it('sends one save for a double press on Save, or Enter twice', async () => {
@@ -596,7 +582,6 @@ describe('"Set a new date"', () => {
     await waitFor(() => {
       expect(sent(calls, 'POST', '/updates/save')).toHaveLength(1)
     })
-    expect(sent(calls, 'PATCH', `/updates/${ACME_SOFTWARE}`)).toHaveLength(1)
     expect(sent(calls, 'POST', '/updates/preview')).toHaveLength(1)
   })
 
@@ -622,7 +607,7 @@ describe('"Set a new date"', () => {
     })
   })
 
-  it('sends nothing when the page is left in the 5 seconds, and takes the change off the update', async () => {
+  it('sends nothing when the page is left in the 5 seconds', async () => {
     startManualClock()
     const { calls, user, unmount } = show()
     const box = await talk()
@@ -633,11 +618,28 @@ describe('"Set a new date"', () => {
     await wait(1000)
     unmount()
     await wait(HOLD_MS * 2)
-    expect(sent(calls, 'POST', '/updates/save')).toEqual([])
-    expect(sent(calls, 'PATCH', `/updates/${ACME_SOFTWARE}`)).toEqual([
-      { version: 0, fields: { strategy_on: '2027-01-15' } },
-      { version: 1, undo_fields: ['strategy_on'] },
-    ])
+    expect(writes(calls)).toEqual(['POST /updates/preview'])
+  })
+
+  it('leaves no "Saving…" when the page is hidden in the 5 seconds, and sends nothing', async () => {
+    startManualClock()
+    const { calls, user } = show()
+    const box = await talk()
+    await user.click(within(box).getByRole('button', { name: 'Set a new date: Acme Software' }))
+    await user.type(within(box).getByLabelText('New Strategy by'), '2027-01-15')
+    await user.click(within(box).getByRole('button', { name: 'Save' }))
+    await holdSays('Acme Software: Strategy by will be 15 Jan 2027.')
+    expect(cardFor(box, 'Acme Software')).toHaveTextContent('Saving…')
+    // A link, a closed tab or the browser's page cache: Back would bring this page back as it is.
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'))
+    })
+    await waitFor(() => {
+      expect(cardFor(box, 'Acme Software')).not.toHaveTextContent('Saving…')
+    })
+    expect(fixes(box, 'Acme Software')).toEqual(['Set a new date'])
+    await wait(HOLD_MS * 2)
+    expect(writes(calls)).toEqual(['POST /updates/preview'])
   })
 
   it('asks for a date first, and for a new one, and sends nothing', async () => {
@@ -709,32 +711,29 @@ describe('"Add a next action"', () => {
     expect(cardFor(box, 'Northwind Freight')).toHaveTextContent(
       'Next action: Call their COO about the lease. Saving…',
     )
-    expect(sent(calls, 'PATCH', `/updates/${NORTHWIND_FREIGHT}`)).toEqual([
+    expect(sent(calls, 'POST', '/updates/preview')).toEqual([
       {
-        version: 0,
-        next_action: {
-          what: 'Call their COO about the lease',
-          due_on: '2027-01-08',
-          owner_id: KIM.account_id,
+        items: [{ project_id: NORTHWIND_FREIGHT }],
+        only: ['next_action'],
+        value: {
+          next_action: {
+            what: 'Call their COO about the lease',
+            due_on: '2027-01-08',
+            owner_id: KIM.account_id,
+          },
         },
       },
-    ])
-    expect(sent(calls, 'POST', '/updates/preview')).toEqual([
-      { items: [{ project_id: NORTHWIND_FREIGHT, version: 1 }], only: ['next_action'] },
     ])
     await wait(HOLD_MS)
     expect(
       await screen.findByText('Next action added for Northwind Freight. Saved in Contour HQ.'),
     ).toBeVisible()
     expect(sent(calls, 'POST', '/updates/save')).toEqual([
-      {
-        items: [{ project_id: NORTHWIND_FREIGHT, version: 1, write_id: 'write-1' }],
-        only: ['next_action'],
-      },
+      { items: [{ project_id: NORTHWIND_FREIGHT, card_check: 'check-1' }], only: ['next_action'] },
     ])
-    // Never the status words, a date or the choice.
+    // Never the status words, a date or the choice, and never a version or a write id.
     expect(JSON.stringify(changes(calls).map((call) => call.body))).not.toMatch(
-      /own_text|choice|status|fields|close|strategy/,
+      /own_text|choice|status|fields|close|strategy|version|write_id/,
     )
   })
 
@@ -759,15 +758,18 @@ describe('"Add a next action"', () => {
     await user.click(screen.getByRole('option', { name: ALEX.name }))
     await user.click(within(form).getByRole('button', { name: 'Save' }))
     await holdSays('Northwind Freight: the next action will be “Send the fee proposal”.')
-    expect(sent(calls, 'PATCH', `/updates/${NORTHWIND_FREIGHT}`)).toEqual([
+    expect(sent(calls, 'POST', '/updates/preview')).toEqual([
       {
-        version: 0,
-        next_action: { what: 'Send the fee proposal', due_on: null, owner_id: ALEX.account_id },
+        items: [{ project_id: NORTHWIND_FREIGHT }],
+        only: ['next_action'],
+        value: {
+          next_action: { what: 'Send the fee proposal', due_on: null, owner_id: ALEX.account_id },
+        },
       },
     ])
   })
 
-  it('puts the update back after Undo, and opens the form with what was typed', async () => {
+  it('sends nothing after Undo, and opens the form with what was typed', async () => {
     startManualClock()
     const { calls, user } = show()
     const box = await talk()
@@ -782,14 +784,9 @@ describe('"Add a next action"', () => {
     expect(what).toHaveValue('Call their COO')
     expect(what).toHaveFocus()
     expect(within(box).getByRole('combobox', { name: 'Who' })).toHaveTextContent(KIM.name)
-    await waitFor(() => {
-      expect(sent(calls, 'PATCH', `/updates/${NORTHWIND_FREIGHT}`).at(-1)).toEqual({
-        version: 1,
-        next_action: null,
-      })
-    })
     await wait(HOLD_MS * 2)
-    expect(sent(calls, 'POST', '/updates/save')).toEqual([])
+    // The rep's own next action, if they had one, is as it was: nothing touched the update.
+    expect(writes(calls)).toEqual(['POST /updates/preview'])
   })
 
   it('asks what the next action is first, and sends nothing', async () => {
@@ -829,7 +826,7 @@ describe("after a card's save", () => {
     )
     const next = keyProjects({ projects: moved })
     const after = withCards(next, (rows) => [
-      card(rows, ACME_SOFTWARE, ['late_action'], { update_version: 2 }),
+      card(rows, ACME_SOFTWARE, ['late_action']),
       card(rows, CONTOSO_MEDIA, ['date_passed']),
     ])
     const { calls, user } = show({ list: before, after })
@@ -908,13 +905,8 @@ describe("after a card's save", () => {
     const title = await screen.findByText("Acme Software: Strategy by wasn't saved.")
     expect(title.closest('[data-sonner-toast]')).toHaveTextContent(refused)
     expect(screen.queryByText(/is now 15 Jan 2027/)).toBeNull()
-    // The change comes off the update again, so nothing waits on it.
-    await waitFor(() => {
-      expect(sent(calls, 'PATCH', `/updates/${ACME_SOFTWARE}`)).toEqual([
-        { version: 0, fields: { strategy_on: '2027-01-15' } },
-        { version: 1, undo_fields: ['strategy_on'] },
-      ])
-    })
+    // Nothing to take back: the check wrote nothing, and the refused save changed nothing.
+    expect(writes(calls)).toEqual(['POST /updates/preview', 'POST /updates/save'])
     // The card is as it was, and its form is open with what was typed, to try again.
     const date = await within(box).findByLabelText('New Strategy by')
     expect(date).toHaveValue('2027-01-15')
@@ -922,7 +914,7 @@ describe("after a card's save", () => {
     expect(companies('To handover/strategy this quarter')).toContain('Acme Software')
   })
 
-  it('says why in the form when the check refuses it, sends no save, and takes the change off', async () => {
+  it('says why in the form when the check refuses it, and sends no save', async () => {
     startManualClock()
     const off = 'Sending to HubSpot is switched off, so this change was not saved.'
     const { calls, user } = show({ checkProblem: off })
@@ -935,52 +927,51 @@ describe("after a card's save", () => {
     expect(within(form).getByLabelText('New Contract by')).toHaveValue('2027-02-10')
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
     await wait(HOLD_MS * 2)
-    expect(writes(calls)).toEqual([
-      `PATCH /updates/${CONTOSO_MEDIA}`,
-      'POST /updates/preview',
-      `PATCH /updates/${CONTOSO_MEDIA}`,
-    ])
-    expect(sent(calls, 'PATCH', `/updates/${CONTOSO_MEDIA}`).at(-1)).toEqual({
-      version: 1,
-      undo_fields: ['close_date'],
-    })
+    expect(writes(calls)).toEqual(['POST /updates/preview'])
   })
 
-  it('reads the list again when the update changed meanwhile, so the next try goes', async () => {
+  it('checks afresh on each try, so a stale check is never sent again', async () => {
     startManualClock()
-    // Someone changed the update since the list was read: the card's version is old.
-    const stale = withCards(rowsFor('run'), (rows) => [card(rows, ACME_SOFTWARE, ['date_passed'])])
-    const fresh = withCards(stale, (rows) => [
-      card(rows, ACME_SOFTWARE, ['date_passed'], { update_version: 4 }),
-    ])
-    let list = stale
+    const stale = 'This change needs a fresh check before it is saved. Press Save again.'
+    let saves = 0
     const { calls, user } = show({
-      list: stale,
       more: {
-        [LIST_PATH]: () => Response.json(list),
-        [`${API}/updates/${ACME_SOFTWARE}`]: (call: Call) => {
-          const body = call.body as { version: number }
-          if (body.version !== 4) {
-            list = fresh
-            return problem(409, 'update_changed', 'This update changed', CHANGED)
-          }
-          return Response.json(anUpdate({ project_id: ACME_SOFTWARE, version: 5 }))
+        [`${API}/updates/save`]: (call: Call) => {
+          saves += 1
+          const saved = saves > 1
+          return Response.json({
+            items: (call.body as SaveBody).items.map((item) => ({
+              project_id: item.project_id,
+              saved,
+              problem: saved ? null : stale,
+              where: saved ? 'contour' : null,
+              card: anUpdate({ project_id: item.project_id, version: 1 }),
+            })),
+          })
         },
       },
     })
     const box = await talk()
     await user.click(within(box).getByRole('button', { name: 'Set a new date: Acme Software' }))
-    const form = within(box).getByRole('form', { name: 'Set a new date: Acme Software' })
-    await user.type(within(form).getByLabelText('New Strategy by'), '2027-01-15')
-    await user.click(within(form).getByRole('button', { name: 'Save' }))
-    expect(await within(form).findByRole('alert')).toHaveTextContent(
-      `This update changed. ${CHANGED}`,
-    )
-    await user.click(within(form).getByRole('button', { name: 'Save' }))
+    await user.type(within(box).getByLabelText('New Strategy by'), '2027-01-15')
+    await user.click(within(box).getByRole('button', { name: 'Save' }))
     await holdSays('Acme Software: Strategy by will be 15 Jan 2027.')
-    expect(sent(calls, 'PATCH', `/updates/${ACME_SOFTWARE}`)).toEqual([
-      { version: 0, fields: { strategy_on: '2027-01-15' } },
-      { version: 4, fields: { strategy_on: '2027-01-15' } },
+    await wait(HOLD_MS)
+    const title = await screen.findByText("Acme Software: Strategy by wasn't saved.")
+    expect(title.closest('[data-sonner-toast]')).toHaveTextContent(stale)
+
+    // The form is open again with the date: Save checks again, and the save sends the new seal.
+    await user.click(await within(box).findByRole('button', { name: 'Save' }))
+    await holdSays('Acme Software: Strategy by will be 15 Jan 2027.')
+    await wait(HOLD_MS)
+    expect(
+      await screen.findByText(
+        'Acme Software: Strategy by is now 15 Jan 2027. Saved in Contour HQ.',
+      ),
+    ).toBeVisible()
+    expect(sent(calls, 'POST', '/updates/save')).toEqual([
+      { items: [{ project_id: ACME_SOFTWARE, card_check: 'check-1' }], only: ['strategy_on'] },
+      { items: [{ project_id: ACME_SOFTWARE, card_check: 'check-2' }], only: ['strategy_on'] },
     ])
   })
 })

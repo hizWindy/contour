@@ -8,7 +8,8 @@
  *   way in, and a click anywhere else on the card reaches it too, as when the card was one button.
  * - **One button a card,** chosen by its first reason (`card-fix.ts`): "Set a new date" and "Add a
  *   next action" open a small form in the card (`card-form.tsx`), "Prep a call" opens the company's
- *   call prep, and "Open the action" opens Actions on the project. Only for someone who may change
+ *   call prep, and "Open the action" opens the project's panel on its Actions tab, on this page
+ *   (exactly that project's actions: K-REVIEW finding 9). Only for someone who may change
  *   the project; everyone else sees the card with no button. One form is open at a time.
  * - **A card's save** is the check, 5 seconds with Undo, then the save (`use-card-save.tsx`). The
  *   card says so while it waits, in place of its button.
@@ -33,6 +34,7 @@ import { cardName, fixOf, peopleOf, repToStart, type CardChange, type CardFix } 
 import { CardForm } from './card-form'
 import { FIX_WORDS, fixLabel, waitingWords } from './card-words'
 import { allProjects, findProject } from './model'
+import type { PanelTab } from './panel-tab'
 import { useCardSaves, type CardStart } from './use-card-save'
 import { askWords, NOTHING_FIRST, TALK_FIRST, TALK_FIRST_LINE } from './words'
 
@@ -40,7 +42,8 @@ export interface TalkFirstProps {
   list: StrategyProjects
   /** The open project, so its card shows it is open. */
   openId: string | null
-  onOpen: (projectId: string) => void
+  /** Opens a project's panel: on Status, or on a tab ("Open the action": Actions). */
+  onOpen: (projectId: string, tab?: PanelTab) => void
 }
 
 /** The card whose form is open, with what it starts from. */
@@ -155,8 +158,9 @@ export function TalkFirst({ list, openId, onOpen }: TalkFirstProps) {
                   <FixButton
                     card={card}
                     fix={fix}
-                    onForm={() => {
-                      setForm({ projectId: id, initial: null, takeFocus: true })
+                    onPress={() => {
+                      if (fix.kind === 'action') onOpen(id, 'actions')
+                      else setForm({ projectId: id, initial: null, takeFocus: true })
                     }}
                   />
                 )
@@ -244,18 +248,18 @@ function TalkCard({
   )
 }
 
-/** A card's one button: a form's opener, or a link to call prep or to Actions. */
+/** A card's one button: a form's opener, the panel's Actions tab, or a link to call prep. */
 function FixButton({
   card,
   fix,
-  onForm,
+  onPress,
 }: {
   card: StrategyCard
   fix: CardFix
-  onForm: () => void
+  onPress: () => void
 }) {
   const label = fixLabel(fix.kind, cardName(card))
-  if (fix.kind === 'prep' || fix.kind === 'action') {
+  if (fix.kind === 'prep') {
     return (
       <Button asChild variant="outline" size="sm" className="relative z-10">
         <Link to={fix.href} data-card-fix="" aria-label={label}>
@@ -271,8 +275,9 @@ function FixButton({
       size="sm"
       data-card-fix=""
       aria-label={label}
+      aria-haspopup={fix.kind === 'action' ? 'dialog' : undefined}
       className="relative z-10"
-      onClick={onForm}
+      onClick={onPress}
     >
       {FIX_WORDS[fix.kind]}
     </Button>

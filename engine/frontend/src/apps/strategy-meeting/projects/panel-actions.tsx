@@ -83,7 +83,10 @@ function Loading() {
 
 export interface ActionsTabProps {
   projectId: string
-  /** The company, or the deal when it has none: what Actions' search box gets. */
+  /**
+   * The project's own name, its deal's: what Actions' search box gets, so another key project of
+   * the same company doesn't show (K-REVIEW finding 9).
+   */
   name: string
 }
 

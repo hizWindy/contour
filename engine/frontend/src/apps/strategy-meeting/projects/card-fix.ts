@@ -7,7 +7,7 @@
  * |---|---|---|
  * | A date that passed | Set a new date | A small form on the card, with one date |
  * | Weeks with no activity | Prep a call | Opens the company's call prep |
- * | A late action | Open the action | Opens Actions on Everyone, searched for the project |
+ * | A late action | Open the action | Opens the project's panel on its Actions tab, on the page |
  * | No next action | Add a next action | A small form on the card: what, by when and who |
  * | A date that moved twice, or put first by hand | None | It needs talking about, not a click |
  *
@@ -18,11 +18,10 @@
 import type { StrategyCard, StrategyProject, StrategyRep } from '@/api/hooks/strategy-projects'
 import type {
   StrategyCardField,
+  StrategyCardValue,
   StrategyPerson,
-  StrategyUpdateEdit,
 } from '@/api/hooks/strategy-updates'
 import { prepHref, type NextStepAccess } from '@/components/next-step'
-import { actionsHref } from '../actions/params'
 import { CONTRACT_BY, STRATEGY_BY } from './panel-words'
 
 /** The deal's date a card can set: the one its row shows. */
@@ -32,7 +31,7 @@ export type CardFix =
   | { kind: 'date'; field: CardDateField; label: string }
   | { kind: 'next_action' }
   | { kind: 'prep'; href: string }
-  | { kind: 'action'; href: string }
+  | { kind: 'action' }
 
 /** What a card's form saves: one date, or the next action. */
 export type CardChange =
@@ -66,7 +65,8 @@ export function fixOf(
         ? { kind: 'prep', href: prepHref(card.company_key) }
         : null
     case 'late_action':
-      return { kind: 'action', href: actionsHref(cardName(card)) }
+      // Exactly this project's actions: its panel's Actions tab (K-REVIEW finding 9).
+      return { kind: 'action' }
     case 'no_next_action':
       return { kind: 'next_action' }
     default:
@@ -81,20 +81,14 @@ export function onlyOf(change: CardChange): StrategyCardField {
   return change.field === 'close_on' ? 'close_date' : 'strategy_on'
 }
 
-/** The change as the update takes it, before the check. */
-export function editOf(change: CardChange): Omit<StrategyUpdateEdit, 'version'> {
+/** The new value the check carries: that one field's, and nothing else. Nothing is written by it. */
+export function valueOf(change: CardChange): StrategyCardValue {
   if (change.kind === 'next_action') {
     return {
       next_action: { what: change.what.trim(), due_on: change.dueOn, owner_id: change.ownerId },
     }
   }
-  return { fields: { [change.field]: change.on } }
-}
-
-/** Taking that change off the update again: Undo, or a save that was refused. */
-export function backOf(change: CardChange): Omit<StrategyUpdateEdit, 'version'> {
-  if (change.kind === 'next_action') return { next_action: null }
-  return { undo_fields: [change.field === 'close_on' ? 'close_date' : 'strategy_on'] }
+  return change.field === 'close_on' ? { close_on: change.on } : { strategy_on: change.on }
 }
 
 /** The project's rep, as its group's list names them: who a new next action starts with. */

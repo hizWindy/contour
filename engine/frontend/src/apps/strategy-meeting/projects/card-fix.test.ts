@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { StrategyCard, StrategyProject } from '@/api/hooks/strategy-projects'
-import { backOf, editOf, fixOf, onlyOf, peopleOf, repToStart, type CardChange } from './card-fix'
+import { fixOf, onlyOf, peopleOf, repToStart, valueOf, type CardChange } from './card-fix'
 import { ALEX, JO, keyProjects, KIM, SAM } from './fixtures'
 import { allProjects } from './model'
 
@@ -32,7 +32,6 @@ function card(
     ask: null,
     question: null,
     company_key: '7003',
-    update_version: 0,
     ...change,
   }
 }
@@ -51,10 +50,8 @@ describe("a card's one button", () => {
       kind: 'prep',
       href: '/companies/7003?prep=1',
     })
-    expect(fixOf(card(acme, ['late_action']), acme, ALL)).toEqual({
-      kind: 'action',
-      href: '/strategy-meeting/actions?view=everyone&q=Acme+Software',
-    })
+    // The project's own panel, on its Actions tab (K-REVIEW finding 9).
+    expect(fixOf(card(acme, ['late_action']), acme, ALL)).toEqual({ kind: 'action' })
     expect(fixOf(card(acme, ['no_next_action']), acme, ALL)).toEqual({ kind: 'next_action' })
     expect(fixOf(card(acme, ['moved', 'date_passed']), acme, ALL)).toBeNull()
     expect(fixOf(card(acme, ['put_first', 'quiet']), acme, ALL)).toBeNull()
@@ -81,14 +78,6 @@ describe("a card's one button", () => {
     expect(fixOf({ ...quiet, company_key: null }, acme, ALL)).toBeNull()
     expect(fixOf(quiet, acme, { companies: true, callPrep: false })).toBeNull()
     expect(fixOf(quiet, acme, { companies: false, callPrep: true })).toBeNull()
-  })
-
-  it('searches Actions by the deal when the project has no company', () => {
-    const lone = card(acme, ['late_action'], { company_name: null })
-    expect(fixOf(lone, acme, ALL)).toEqual({
-      kind: 'action',
-      href: '/strategy-meeting/actions?view=everyone&q=Refit+of+level+9',
-    })
   })
 })
 
@@ -120,15 +109,12 @@ describe("what a card's form sends", () => {
     ])
   })
 
-  it('puts that field on the update, and takes it off again', () => {
-    expect(editOf(strategy)).toEqual({ fields: { strategy_on: '2027-01-15' } })
-    expect(backOf(strategy)).toEqual({ undo_fields: ['strategy_on'] })
-    expect(editOf(close)).toEqual({ fields: { close_on: '2027-02-10' } })
-    expect(backOf(close)).toEqual({ undo_fields: ['close_date'] })
-    expect(editOf(next)).toEqual({
+  it("carries that one field's new value to the check, and nothing else", () => {
+    expect(valueOf(strategy)).toEqual({ strategy_on: '2027-01-15' })
+    expect(valueOf(close)).toEqual({ close_on: '2027-02-10' })
+    expect(valueOf(next)).toEqual({
       next_action: { what: 'Call their COO', due_on: null, owner_id: KIM.account_id },
     })
-    expect(backOf(next)).toEqual({ next_action: null })
   })
 })
 

@@ -76,7 +76,14 @@ import {
 } from './model'
 import { NowTile } from './now-tile'
 import { ProjectPanel } from './panel'
-import { closePanel, openPanel, PROJECT_PARAM } from './panel-tab'
+import {
+  closePanel,
+  openPanel,
+  PROJECT_PARAM,
+  readPanelTab,
+  writePanelTab,
+  type PanelTab,
+} from './panel-tab'
 import { TalkFirst } from './talk-first'
 import { ChangedTile, CheckTile, QuarterTile } from './tiles'
 import {
@@ -239,12 +246,12 @@ function KeyProjects() {
     return next
   }
 
-  const openProject = (id: string): void => {
+  const openProject = (id: string, tab: PanelTab = 'status'): void => {
     const active = document.activeElement
     opener.current = active instanceof HTMLElement && active !== document.body ? active : null
-    // From a row or a card the panel opens on Status.
-    const next = showProject(id, false)
-    if (id === openId) return
+    // From a row or a card's name the panel opens on Status; "Open the action" on Actions.
+    const next = writePanelTab(showProject(id, false), tab)
+    if (id === openId && (tab === 'status' || readPanelTab(params) === tab)) return
     void navigate({ search: `?${next.toString()}` }, { preventScrollReset: true })
   }
 
