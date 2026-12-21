@@ -19,6 +19,7 @@ from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.companies import note_company, note_store
+from apps.companies.deals.ahead import deals_changed
 from apps.companies.deps import LeadsDep
 from apps.companies.note_batch import NoteSender
 from apps.companies.notes import NoteSorter
@@ -77,7 +78,12 @@ def note_sender(request: Request) -> NoteSender:
     if sender is None:
         app = request.app
         sessions = getattr(app.state, "session_factory", None) or get_sessionmaker()
-        sender = NoteSender(sessions=sessions, hubspot=lambda: open_hubspot(app))
+        sender = NoteSender(
+            sessions=sessions,
+            hubspot=lambda: open_hubspot(app),
+            # A landed call makes its company's deal reviews again (PLAN-V40 choice 28).
+            changed=lambda company: deals_changed(app, company_id=company),
+        )
         app.state.note_sender = sender
     return sender
 

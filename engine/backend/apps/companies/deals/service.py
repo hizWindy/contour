@@ -94,7 +94,7 @@ from apps.companies.deals.scores import Score, load_scores, score_deal
 from apps.companies.deals.since import since_last_contact
 from apps.companies.deals.store import DealRecord, LastCall
 from apps.companies.deals.update import deal_not_found, fills_of, review_not_found
-from apps.companies.deals.verdict import checks_verdict, is_thin
+from apps.companies.deals.verdict import checks_verdict, is_thin, read_of
 from apps.companies.deals.visibility import DealAccess
 from apps.companies.note_store import sending_state
 from core.api.errors import Problem
@@ -679,7 +679,14 @@ async def deal_page(
         ],
         scores=DealScores(admin=_score(scores.admin), engagement=_score(scores.engagement)),
         stale=[StaleField(**age.model_dump()) for age in scores.stale],
-        checks_verdict=checks_verdict(checks, thin=thin, days=look_back),
+        checks_verdict=checks_verdict(
+            checks,
+            thin=thin,
+            days=look_back,
+            read=read_of(facts.engagement),
+            # The research report is looked for only for someone with the Research tick (T2-5).
+            research_days=reviews.REPORT_FRESH_DAYS if access.reports else None,
+        ),
         mine=access.me is not None and record.deal.owner_id == access.me,
         gaps=gaps,
         missing=[MissingOut(id=field.id, label=field.label) for field in missing],
@@ -768,12 +775,12 @@ async def one_rated(
 
 
 async def review_now(
-    session: AsyncSession, row: DealReview, *, reused: bool = False
+    session: AsyncSession, row: DealReview, *, reused: bool = False, unchanged: bool = False
 ) -> DealReviewOut:
     """The review as the contract has it, with a review's usual time while it runs (PLAN-V31
     T2-2), read from the search log at most once a minute."""
     usual = await usual_seconds(session, reviews.STEP) if row.status == "reviewing" else None
-    return review_out(row, reused=reused, usual_seconds=usual)
+    return review_out(row, reused=reused, unchanged=unchanged, usual_seconds=usual)
 
 
 async def open_review(
@@ -782,6 +789,7 @@ async def open_review(
     deal_id: str,
     *,
     again: bool,
+    anyway: bool = False,
     settings: Settings,
     runner: ReviewRunner,
     now: datetime,
@@ -789,6 +797,10 @@ async def open_review(
     """The deal's review once its page is open: a ready one (free), else the one running, else a
     new one, run in the background. Also whether it is ready now (the route answers 200, else
     202). Raises the review's refusals in plain words: reviews off, the day cap reached.
+
+    Review again (`again`) on a deal where nothing the review reads has changed gives the ready
+    review back, `unchanged`, free (PLAN-V40 choice 29); Review anyway (`anyway`) starts a new one
+    even then.
 
     It reads the deal and its stage only (PLAN-V40 T1-5): who may see it and whether it is
     active. The review reads the rest itself (`review.build_pack`), in the background."""
@@ -804,7 +816,8 @@ async def open_review(
             settings=settings,
             reports=access.reports,
             made_by=access.auth.user.id if access.auth is not None else None,
-            again=again,
+            again=again or anyway,
+            anyway=anyway,
             running=runner.running,
             now=now,
         )
@@ -814,7 +827,10 @@ async def open_review(
         raise review_running()  # one made with a research report this person can't see
     if started.new:
         runner.start(started.review.id, reviews.ReviewContext.of(settings, reports=access.reports))
-    return await review_now(session, started.review, reused=started.reused), started.reused
+    answer = await review_now(
+        session, started.review, reused=started.reused, unchanged=started.unchanged
+    )
+    return answer, started.reused
 
 
 async def read_review(

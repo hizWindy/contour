@@ -4,7 +4,8 @@ fake Claude (`tests/lead_finder/samples.py`), which records every request.
 Done when:
 - only open deals with a stale review are reviewed, the most recently changed first;
 - the job stops at its own cap, apart from the cap for the reviews people start;
-- it writes up to 3 reviews at once;
+- it writes up to 3 reviews at once, and 3 at once when Claude's Jobs lane allows (PLAN-V40
+  T5-2): `test_the_morning_job_runs_3_at_once_when_the_jobs_lane_allows`;
 - a deal opened after the job shows the saved review at once, and no new review starts;
 - the job is off by default.
 
@@ -44,8 +45,10 @@ from apps.companies.deals.review import (
     start_review,
 )
 from apps.companies.jobs import JOBS, pick_targets
+from core import work
 from core.api.deps import settings_dependency
 from core.claude.client import Reply, Thinking, WebTools
+from core.claude.limiter import ClaudeLanes
 from core.config import Settings
 from core.hubspot.models import (
     HubSpotCall,
@@ -348,6 +351,61 @@ async def test_it_writes_up_to_3_reviews_at_once(
     morning = await review_ahead(an_app(session_factory, fake), settings)
 
     assert (morning.reviewed, fake.most) == (5, at_once)
+
+
+@dataclass
+class Laned(Watched):
+    """`Watched`, where each request first takes a place in Claude's real lanes, as the client
+    does (`AnthropicClaude.ask`), in the lane of the work that asks."""
+
+    lanes: ClaudeLanes = field(default_factory=ClaudeLanes)
+
+    async def ask[T: BaseModel](
+        self,
+        *,
+        system: str,
+        prompt: str,
+        form: type[T],
+        web: WebTools | None = None,
+        model: str | None = None,
+        effort: str | None = None,
+        max_continues: int | None = None,
+        max_tokens: int | None = None,
+        thinking: Thinking | None = None,
+    ) -> Reply[T]:
+        async with self.lanes.acquire():
+            return await super().ask(
+                system=system,
+                prompt=prompt,
+                form=form,
+                web=web,
+                model=model,
+                effort=effort,
+                max_continues=max_continues,
+                max_tokens=max_tokens,
+                thinking=thinking,
+            )
+
+
+@pytest.mark.parametrize(("jobs_lane", "most"), [(3, 3), (1, 1)])
+async def test_the_morning_job_runs_3_at_once_when_the_jobs_lane_allows(
+    session_factory: async_sessionmaker[AsyncSession],
+    session: AsyncSession,
+    jobs_lane: int,
+    most: int,
+) -> None:
+    """PLAN-V40 T5-2 (choice 27): 3 at once with the Jobs lane at 3 (M3, on Al-khair's word), and
+    1 at a time with today's 1. The People lane is apart, so a person never waits for them
+    (`tests/core/test_claude_lanes.py`)."""
+    await northwind(session, *(a_deal(f"63{n}", changed=ago(hours=n + 1)) for n in range(5)))
+    fake = Laned(wanted=most, lanes=ClaudeLanes(jobs=jobs_lane))
+    settings = Settings(_env_file=None, deal_review_enabled=True)  # 3 at once, the default
+
+    with work.doing(work.Work(lane="jobs")):  # as the scheduler starts it
+        morning = await review_ahead(an_app(session_factory, fake), settings)
+
+    assert settings.deal_reviews_ahead_at_once == 3
+    assert (morning.reviewed, fake.most) == (5, most)
 
 
 # --- The deal page shows it at once --------------------------------------------------------------

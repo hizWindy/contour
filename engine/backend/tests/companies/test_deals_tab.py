@@ -767,7 +767,8 @@ async def test_opening_a_deal_starts_its_review_and_the_page_reads_it_until_read
         ready = await wait_ready(client, "502", review_id)
         again = await client.post(f"{DEALS}/502/review", json={})  # opened again: free
         page = await got(client, f"{DEALS}/502")
-        anew = await client.post(f"{DEALS}/502/review", json={"again": True})
+        # Review anyway (PLAN-V40 choice 29): Review again alone gives back the unchanged one.
+        anew = await client.post(f"{DEALS}/502/review", json={"again": True, "anyway": True})
         newer = await wait_ready(client, "502", anew.json()["id"])
     assert (before["review"], before["review_can_start"], before["review_note"]) == (
         None,

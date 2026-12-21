@@ -1333,7 +1333,7 @@ export interface paths {
         };
         /**
          * One deal
-         * @description One active deal's page: its row as the list has it, its next step and dates, Contour's own fields with a value, the contacts on it with each one's last call and its outcome (null while our copy has no HubSpot contacts), every check (most important first), the stage's missing fields and good next steps (from the playbook), its review and the review's fills. `scores` (PLAN-V40): the Admin and the Engagement score, each with its number, its word and the points it lost in words. `stale`: when the next step, the overview, the amount and the close date last changed in HubSpot, each with its limit. Both are free, made by code, and the same for a Viewer. `since_last_contact` (PLAN-V32): the company's news since the deal's last contact, from its fresh research report, only with the Research tick, else null. Free: it never starts a review and never asks Claude, so the website may fetch it ahead. `review` is the one running, else a ready one from the last 7 days, else one that failed then, else null. `review_can_start` says whether POST /deals/{deal_id}/review may start one now, and `review_note` why not. `owner`, `rating`, `q`, `sort` and `flag` are the list's: `position`, `total`, `previous` (K) and `next` (J, Next deal) say where the deal sits in it. A deal not in that list still opens, with `position` null. 404 `deal_not_found` (not in our HubSpot copy) or `deal_not_active` (HubSpot marks its stage closed now). 422 `unknown_flag` for a flag the checks don't have. Behind the Deals tick; a Viewer may read it.
+         * @description One active deal's page: its row as the list has it, its next step and dates, Contour's own fields with a value, the contacts on it with each one's last call and its outcome (null while our copy has no HubSpot contacts), every check (most important first), the stage's missing fields and good next steps (from the playbook), its review and the review's fills. `scores` (PLAN-V40): the Admin and the Engagement score, each with its number, its word and the points it lost in words. `stale`: when the next step, the overview, the amount and the close date last changed in HubSpot, each with its limit. Both are free, made by code, and the same for a Viewer. `since_last_contact` (PLAN-V32): the company's news since the deal's last contact, from its fresh research report, only with the Research tick, else null. Free: it never starts a review and never asks Claude, so the website may fetch it ahead. `review` is the one a person started while it runs, else a ready one from the last 7 days, else one made in the background (made ahead, or made again after a change, PLAN-V40) while it runs, else one that failed then, else null: a review made in the background leaves the last ready one on the page until it is ready. `review_can_start` says whether POST /deals/{deal_id}/review may start one now, and `review_note` why not. `owner`, `rating`, `q`, `sort` and `flag` are the list's: `position`, `total`, `previous` (K) and `next` (J, Next deal) say where the deal sits in it. A deal not in that list still opens, with `position` null. 404 `deal_not_found` (not in our HubSpot copy) or `deal_not_active` (HubSpot marks its stage closed now). 422 `unknown_flag` for a flag the checks don't have. Behind the Deals tick; a Viewer may read it.
          */
         get: operations["read_deal"];
         put?: never;
@@ -1439,7 +1439,7 @@ export interface paths {
         put?: never;
         /**
          * Review a deal
-         * @description The deal's review, once its page is open (PLAN-V29 choice 33): a ready one from the last `deal_review_reuse_days` (7) comes back free, with 200. Otherwise the one running comes back, or a new one starts in the background: 202, `status` `reviewing`, with `waiting_ahead` (requests ahead of it at Claude) while it waits. Read it every 2 seconds with GET /deals/{deal_id}/reviews/{review_id} until `status` is `ready` (with `review` and `sources`) or `failed` (with `error` in plain words). `again` (Review again) starts a new one even when one is ready. One small Claude request, about US$0.02 (TBC), within the day cap, the daily limit and the lanes. 409 `deal_review_off` while deal reviews are off, `deal_review_day_cap` once today's reviews reach the day cap, `deal_review_running` when someone else's review (made with a research report) is running. 404 `deal_not_found` or `deal_not_active`. Behind the Deals tick; a Viewer gets 403 `viewer_read_only`: a Viewer's open never starts a paid review.
+         * @description The deal's review, once its page is open (PLAN-V29 choice 33): a ready one from the last `deal_review_reuse_days` (7) comes back free, with 200. Otherwise the one running comes back, or a new one starts in the background: 202, `status` `reviewing`, with `waiting_ahead` (requests ahead of it at Claude) while it waits. Read it every 2 seconds with GET /deals/{deal_id}/reviews/{review_id} until `status` is `ready` (with `review` and `sources`) or `failed` (with `error` in plain words). `again` (Review again) starts a new one even when one is ready, unless nothing the review reads has changed since it (PLAN-V40 choice 29): then the ready one comes back at once with 200 and `unchanged` true, free. `anyway` (Review anyway) starts a new one even then. One small Claude request, about US$0.02 (TBC), within the day cap, the daily limit and the lanes. 409 `deal_review_off` while deal reviews are off, `deal_review_day_cap` once today's reviews reach the day cap, `deal_review_running` when someone else's review (made with a research report) is running. 404 `deal_not_found` or `deal_not_active`. Behind the Deals tick; a Viewer gets 403 `viewer_read_only`: a Viewer's open never starts a paid review.
          */
         post: operations["start_deal_review"];
         delete?: never;
@@ -10882,7 +10882,7 @@ export interface components {
             reasons: components["schemas"]["CheckReason"][];
             /**
              * Text
-             * @description 'Not enough to judge: no calls, meetings or research in 90 days.' when `thin`. null otherwise: the checks write no sentence
+             * @description When `thin`, what was read, like 'Not enough to judge: no connected calls or meetings in 90 days.' (research is named only for someone with the Research tick). null otherwise: the checks write no sentence
              */
             text: string | null;
             /**
@@ -13550,10 +13550,15 @@ export interface components {
         DealReviewIn: {
             /**
              * Again
-             * @description Review again: a new review even if one is ready
+             * @description Review again: a new review even if one is ready. Since PLAN-V40 (choice 29), when nothing the review reads has changed since the ready one, that one comes back at once with `unchanged` true, free, and nothing is sent to AI
              * @default false
              */
             again: boolean;
+            /**
+             * Anyway
+             * @description Review anyway (PLAN-V40 choice 29): a new review even when nothing has changed. It implies `again`. False when left out
+             */
+            anyway?: boolean;
         };
         /**
          * DealReviewOut
@@ -13604,6 +13609,11 @@ export interface components {
              * @enum {string}
              */
             status: "reviewing" | "ready" | "failed";
+            /**
+             * Unchanged
+             * @description PLAN-V40 choice 29: Review again on a deal where nothing the review reads has changed since this ready review (its fingerprint is the same). It comes back at once, free, and nothing is sent to AI. Show 'Nothing new since the review on {created_at's day}.' with Review anyway, which sends `anyway`. False on every other answer
+             */
+            unchanged?: boolean;
             /**
              * Usual Seconds
              * @description While it runs: how long a review usually takes, in seconds (the median of the last 30 days). None with fewer than 5 timed reviews, and once it ends

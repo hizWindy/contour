@@ -45,7 +45,8 @@ from tests.companies.test_deal_review import (
 from tests.lead_finder.samples import FakeClaude, sample_review
 
 pytestmark = pytest.mark.integration
-THIN = "Not enough to judge: no calls, meetings or research in 90 days."
+# Our copy holds no meetings here, and no research report was looked for (T2-5).
+THIN = "Not enough to judge: no connected calls in 90 days."
 
 
 def iso(moment: datetime) -> str:
@@ -185,7 +186,7 @@ async def test_each_new_field_is_kept_or_dropped_by_its_rule(
         }
     )
     plain = await review(session_factory, FakeClaude(review_answer=sample_review()))
-    row = await review(session_factory, FakeClaude(review_answer=answer), again=True)
+    row = await review(session_factory, FakeClaude(review_answer=answer), anyway=True)
 
     out = review_out(row)
     assert out.status == "ready" and out.review is not None

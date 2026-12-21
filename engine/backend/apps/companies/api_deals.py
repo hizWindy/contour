@@ -217,8 +217,11 @@ async def list_deal_owners(session: SessionDep, access: AccessDep) -> DealOwners
         "`since_last_contact` (PLAN-V32): the company's news since the deal's "
         "last contact, from its fresh research report, only with the Research tick, else null. "
         "Free: it never starts a review and never asks Claude, so the website may fetch it "
-        "ahead. `review` is the one running, else a "
-        "ready one from the last 7 days, else one that failed then, else null. "
+        "ahead. `review` is the one a person started while it runs, else a "
+        "ready one from the last 7 days, else one made in the background (made ahead, or made "
+        "again after a change, PLAN-V40) while it runs, else one that failed then, else null: "
+        "a review made in the background leaves the last ready one on the page until it is "
+        "ready. "
         "`review_can_start` says whether POST /deals/{deal_id}/review may start one now, and "
         "`review_note` why not. `owner`, `rating`, `q`, `sort` and `flag` are the list's: "
         "`position`, `total`, `previous` (K) and `next` (J, Next deal) say where the deal sits "
@@ -271,7 +274,10 @@ async def read_deal(
         "`waiting_ahead` (requests ahead of it at Claude) while it waits. Read it every 2 "
         "seconds with GET /deals/{deal_id}/reviews/{review_id} until `status` is `ready` (with "
         "`review` and `sources`) or `failed` (with `error` in plain words). `again` (Review "
-        "again) starts a new one even when one is ready. One small Claude request, about "
+        "again) starts a new one even when one is ready, unless nothing the review reads has "
+        "changed since it (PLAN-V40 choice 29): then the ready one comes back at once with 200 "
+        "and `unchanged` true, free. `anyway` (Review anyway) starts a new one even then. One "
+        "small Claude request, about "
         "US$0.02 (TBC), within the day cap, the daily limit and the lanes. 409 `deal_review_off` "
         "while deal reviews are off, `deal_review_day_cap` once today's reviews reach the day "
         "cap, `deal_review_running` when someone else's review (made with a research report) is "
@@ -291,7 +297,14 @@ async def start_deal_review(
     now: NowDep,
 ) -> DealReviewOut:
     review, ready = await service.open_review(
-        session, access, deal_id, again=body.again, settings=settings, runner=runner, now=now
+        session,
+        access,
+        deal_id,
+        again=body.again,
+        anyway=body.anyway,
+        settings=settings,
+        runner=runner,
+        now=now,
     )
     if ready:
         response.status_code = 200
