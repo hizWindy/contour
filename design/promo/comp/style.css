@@ -1,0 +1,25 @@
+@font-face{font-family:'Titillium Web';font-weight:300;src:url(assets/fonts/titillium-web-latin-300-normal.woff2) format('woff2')}
+@font-face{font-family:'Titillium Web';font-weight:400;src:url(assets/fonts/titillium-web-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Titillium Web';font-weight:600;src:url(assets/fonts/titillium-web-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'Titillium Web';font-weight:700;src:url(assets/fonts/titillium-web-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:'IBM Plex Serif';font-weight:400;src:url(assets/fonts/ibm-plex-serif-latin-400-normal.woff2) format('woff2')}
+:root{--ink:#26231b;--quiet:#5c584e;--page:#f4f5ef;--card:#fbfbf8;--stone:#e5e8db;--border:#d3d7c6;--navy:#233a56;--cobalt:#2f5bd8;--peri:#7c8ff0;--apricot:#f29a5b;--night:#0c1524;--cream:#f4f5ef}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden;background:#000;color-scheme:light;font-family:'Titillium Web';color:var(--ink);-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision}
+#stage{position:absolute;inset:0;overflow:hidden}
+.scene{position:absolute;inset:0;overflow:hidden;display:none}
+.abs{position:absolute}
+.fill{position:absolute;inset:0}
+.p3d{perspective:2400px;transform-style:preserve-3d}
+iframe{display:block;border:0;background:transparent;color-scheme:light}
+/* words */
+.t{position:absolute;font-weight:600;letter-spacing:-.022em;line-height:1.08;white-space:nowrap}
+.t .w{display:inline-block;position:relative;padding:0 .02em .14em;margin:0 -.02em -.14em}
+.t .s{display:inline-block;width:.26em}
+.t em{font-style:normal}
+.t .g{background:linear-gradient(96deg,#2f5bd8 0%,#7c8ff0 46%,#f29a5b 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.dark .t{color:var(--cream)}
+.dark .t .g{background:linear-gradient(96deg,#9db8ff 0%,#d9c7f2 40%,#ffb27a 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.crop{position:absolute;overflow:hidden;background:var(--card)}
+.crop iframe{position:absolute}
+.lift{position:absolute;border-radius:14px}

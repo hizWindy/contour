@@ -1,0 +1,16 @@
+# Drawn or unpacked again by make.sh
+frames/
+lib/node_modules/
+lib/package-lock.json
+comp/frames
+comp/snap/
+comp/assets/*.f32
+comp/assets/aus/
+main.f32
+aus.json
+aus-poly.json
+audio/*.wav
+audio/*.npy
+audio/*.pkl
+__pycache__/
+*.mp4
