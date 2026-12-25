@@ -1,0 +1,2 @@
+<!doctype html><link rel="stylesheet" href="../style.css"><body style="margin:0;background:#000"><canvas id=c width=1920 height=1080 style="display:block"></canvas><script type=module>
+import { site } from './site.js'; import { plan, roof } from './plan.js'; import * as scene from './scene.js'; await document.fonts.load('600 44px "Titillium Web"'); window.scene = scene; window.T = await site(document.getElementById('c'), plan(), roof()); window.ready = true;</script>
