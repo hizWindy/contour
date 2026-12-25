@@ -1,0 +1,11 @@
+# Drawn or copied again by make.sh
+comp/
+frames/
+test/
+speed.txt
+audio/*.wav
+audio/*.npy
+audio/*.pkl
+__pycache__/
+*.mp4
+*.jpg

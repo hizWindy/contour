@@ -1,0 +1,9 @@
+// A browser page drawn only when asked: one drawing for each picture taken, instead of three.
+const { chromium } = require('playwright');
+exports.open = async (url, scale) => { const b = await chromium.launch({ args: ['--enable-begin-frame-control', '--run-all-compositor-stages-before-draw', '--disable-new-content-rendering-timeout', '--disable-threaded-animation', '--disable-threaded-scrolling', '--disable-checker-imaging', '--disable-image-animation-resync', '--font-render-hinting=none'] });
+  const x = await b.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: scale }), root = await b.newBrowserCDPSession(), { browserContextIds: ids } = await root.send('Target.getBrowserContexts'); const got = x.waitForEvent('page'); await root.send('Target.createTarget', { url: 'about:blank', width: 1920, height: 1080, browserContextId: ids[ids.length - 1], enableBeginFrameControl: true }); const p = await got, c = await x.newCDPSession(p); await c.send('HeadlessExperimental.enable').catch(() => {});
+  const tick = o => c.send('HeadlessExperimental.beginFrame', { interval: 16, ...o });
+  // Waits for something on the page while still giving the page its frames.
+  const until = async job => { let done = false, err; const j = job.then(v => { done = true; return v; }, e => { done = true; err = e; }); await Promise.race([j, new Promise(r => setTimeout(r, 30))]); while (!done) { await tick({ noDisplayUpdates: true }).catch(() => {}); await new Promise(r => setTimeout(r, 1)); } const v = await j; if (err) throw err; return v; };
+  p.on('pageerror', e => console.log('ERR', e.message.slice(0, 300))); await until(p.goto(url)); await until(p.waitForFunction('window.ready', null, { timeout: 120000, polling: 50 }));
+  return { b, p, c, tick, until, take: async () => { const r = await tick({ screenshot: { format: 'jpeg', quality: 100, optimizeForSpeed: true } }); return r.screenshotData && Buffer.from(r.screenshotData, 'base64'); } }; };

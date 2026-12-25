@@ -4,6 +4,8 @@ This folder holds everything that makes the promo: a 58 second film, 1920 by 108
 
 Every screen in it is the real app. The companies, people and numbers are made up. Don't put real client data in it.
 
+The shorter film for Al-khair's portfolio (44 seconds) is in [folio/](folio/README.md). It reads these files, so don't move or rename them.
+
 ## Change something
 
 | To change | Open |

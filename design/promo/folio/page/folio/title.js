@@ -1,0 +1,5 @@
+// 0 to 4.8: night. Who it is for, and what it does. The first picture already says it.
+import { h, words, wordsIn, wordsOut, onSeek, clamp } from '../lib.js';
+export async function title(tl, top) { const box = h('<div class="fill dark"></div>', top); h('<div class="fill" style="background:linear-gradient(180deg,rgba(8,15,28,.50) 0%,rgba(8,15,28,.26) 34%,rgba(8,15,28,0) 58%)"></div>', box); tl.fromTo(box.firstElementChild, { opacity: 1 }, { opacity: 0, duration: .4, ease: 'none' }, 4.3);
+  const a = words(box, 'Contour designs|and builds *offices.*', { y: 292, size: 132 }); a.style.transform += ' '; a.style.visibility = 'visible'; wordsOut(tl, a, 1.98, { stagger: .035, dur: .36 }); const k = { s: 0 }; tl.fromTo(k, { s: 0 }, { s: 1, duration: 2.4, ease: 'none' }, 0); onSeek(t => { if (t < 2.7) a.style.transform = `translate(-50%,-50%) scale(${1 + .022 * t / 2.4})`; });
+  const b = words(box, 'One AI app helps its team|*find*, *win* and *run* the work.', { y: 288, size: 116 }); wordsIn(tl, b, 2.3, { stagger: .055, dur: .75 }); wordsOut(tl, b, 4.26, { stagger: .01, dur: .28 }); }

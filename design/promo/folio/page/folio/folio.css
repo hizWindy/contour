@@ -1,0 +1,8 @@
+#view{position:absolute;inset:0;perspective-origin:960px 540px;overflow:hidden}
+.rig{position:absolute;left:960px;top:540px;width:0;height:0;transform-style:preserve-3d;transform-origin:0 0}
+.win{position:absolute;left:-720px;top:-450px;width:1440px;height:900px;border-radius:16px;overflow:hidden;background:#f4f5ef}
+.halo{position:absolute;left:-700px;top:-430px;width:1400px;height:860px;border-radius:90px;filter:blur(70px)}
+.edge{position:absolute;left:-720px;top:-450px;width:1440px;height:900px;border-radius:16px;pointer-events:none}
+.part{position:absolute;border-radius:12px;overflow:hidden;background:#fbfbf8}
+.eye{position:absolute;left:960px;top:0;transform:translateX(-50%);display:flex;align-items:center;gap:15px;font-weight:600;font-size:35px;letter-spacing:-.008em;white-space:nowrap}
+.eye i{display:grid;place-items:center;width:50px;height:50px;border-radius:13px;font-style:normal}
