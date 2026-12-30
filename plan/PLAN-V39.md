@@ -521,3 +521,9 @@ The build doesn't wait for these. Each step uses the answer that's there when it
     - One, in `finance/test_card_tables.py`, expects the error name of an older PostgreSQL. PostgreSQL 18 still refuses the delete.
   - **Confirmed on the server,** from the demo app's own log (29 Dec): the night's reset ran on each of 10 nights at 3:00 am in Melbourne, and took 8 to 9 seconds on the last three, against the 90. `demo.contourhq.online` answers since 21 Dec, 23:41 UTC. The log's two errors are the database's maintenance window (Tuesday 03:22 UTC): the app was back in 5 seconds.
   - **Docker Desktop** was started on Al-khair's word, for a throwaway test database in memory. Both are stopped.
+  - **The demo app's deploy of the joined code** (30 Dec, 04:03 UTC, by hand): `1831d622-f035-4abf-9e25-3d9b46b3fcbf`, built from `5a2ebe61`, active in 7 minutes.
+    - The migrate job ended clean, and the health check answers 200. The sign-in page opens with the Demo band at laptop and phone size. The backend's log has no error, and no outside call was tried.
+    - **Its samples are still the ones from before the join** until the next reset: 3:00 am in Melbourne, or when the first account is made. PLAN-V40's new samples show after that.
+    - **Live is untouched:** `contour-hq` is on the same deploy (`f791a53d`), and answers 200.
+  - **Left for M1, before `master` moves:** the `merge-check` skill's `security-check`, `flow-trace` and `design-review` on the whole diff. They ran on 19 Dec on the demo's code. After the join, only the hand-made parts were read again. `npm ci` wasn't run: the installed packages match the lock file (874, none differ).
+  - **Not confirmed yet:** sign-in on the server. It needs the first account.
