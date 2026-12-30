@@ -11,10 +11,10 @@ One session builds it, in four parts, on `plan-v39`, in one lane, to keep Claude
 
 **TBC** means to be confirmed.
 
-- **Status:** written on 18 Dec 2026 in a Claude Code session on the web, from Al-khair's chat of 18 Dec. Checked against the code on `master` (`5e387b4`). Parts 1 to 4 were built on 18 and 19 Dec at the laptop, on `plan-v39`. Not merged: `master` doesn't have it.
+- **Status:** written on 18 Dec 2026 in a Claude Code session on the web, from Al-khair's chat of 18 Dec. Checked against the code on `master` (`5e387b4`). Parts 1 to 4 were built on 18 and 19 Dec at the laptop, on `plan-v39`. On 30 Dec it took PLAN-V40's code, so it holds everything `master` has. `master` doesn't have the demo yet.
 - **Built by:** Al-khair's Claude Code at the laptop, when he says `implement v39` there ("for me to run through locally"), or a cloud session. **Signed off by:** Al-khair, for the code, the screens and every DigitalOcean step.
-- **Last updated:** 19 Dec 2026.
-- **Progress:** Before the build: 1 of 2 (S0). Parts 1 to 4: 11 of 11. M1 to M4: 0 of 4. On DigitalOcean: the demo's database and app are made, ahead of M2 (see the Log). Next: the `demo` CNAME and the first account (Al-khair), his look at the screens, then `merge v39`.
+- **Last updated:** 30 Dec 2026.
+- **Progress:** Before the build: 1 of 2 (S0). Parts 1 to 4: 11 of 11. M1 to M4: 0 of 4. On DigitalOcean: the demo's database and app are made, ahead of M2 (see the Log). The address is live since 21 Dec. Next: the first account (Al-khair, in the dashboard) and their look at the screens, then `master` moves to `plan-v39` (`merge v39`), it is pushed (`deploy v39`), and the demo app builds from `master`.
 - **Sources:**
   - Al-khair's chat of 18 Dec, in the cloud session that joined PLAN-V38 (his words are below).
   - The code on `master` (`5e387b4`), read on 18 Dec (see "What exists already").
@@ -261,7 +261,7 @@ One session builds every step in order, in one lane. It does small steps itself 
   - Run the `merge-check` skill. Then `master` moves to `plan-v39`. **No push.**
 - [ ] **M2. Deploy** (`deploy v39`, at the laptop, each step on Al-khair's word).
   - **Done early, on 18 and 19 Dec** (see the Log): the database, the app (it builds from `plan-v39`), the domain on the app, and trusted sources.
-  - **Still open:** live's push, the first account, the CNAME in Cloudflare, and the demo app's branch to `master`.
+  - **Still open:** live's push, the first account, and the demo app's branch to `master`, with deploy on push (decided 29 Dec: see the Log).
   - **Live:** push `master`, which deploys with the demo off. Check live is as before: the health check, sign-in and one tab.
   - **The database** (about US$15 a month, TBC). Always give `--region syd1`, or it goes to New York:
     - `doctl databases create contour-demo-db --region syd1 --size db-s-1vcpu-1gb --version 18 --context contour`
@@ -500,3 +500,24 @@ The build doesn't wait for these. Each step uses the answer that's there when it
     - **Not confirmed yet:** the API through `demo.contourhq.online`, and sign-in on the server. Both need the CNAME and the first account.
     - **Live is untouched:** `contour-hq` is on the same deploy (`5e387b4`), and its health check answers 200.
   - **At the laptop:** Docker Desktop and the local database (`contour-engine-db`) were started for the tests without asking Al-khair first, and stopped at the end. The local test database `leadfinder_test_v39` is left in it.
+- 29 and 30 Dec 2026, at the laptop: PLAN-V40 joined into `plan-v39`, on Al-khair's word ("okay do it please cleanly. Before that pull any changes from the github").
+  - **Decided by Al-khair (29 Dec):** one `master` for both sites, not a demo branch of its own that falls behind. The order: join on `plan-v39` and deploy only the demo; Al-khair looks; `master` moves and is pushed, which deploys live with the demo off; then the demo app builds from `master`, with deploy on push. That answers A4.
+  - **What came in:** `origin/plan-v40` (`8a4ab54d`: `master`'s `f791a53d` and one line of its plan), as the merge commit `20f52f01`. So the demo has the deal check, the company page and Key projects' new tools. GitHub had nothing newer on either branch.
+  - **Five files clashed,** each fixed by hand, with both sides kept:
+    - `apps/companies/api.py`: a company's meetings keep the demo's guard and gain PLAN-V40's "older meetings".
+    - `deal-page.tsx`: PLAN-V40's layout, with this plan's rule for "Make it a task".
+    - `tests/e2e/serve.py`: PLAN-V40's change to the made-up deals moved to `samples.py`, where T2-1 put the samples.
+    - `DESIGN.md` and the root `AGENTS.md`: both plans' lines.
+  - **Two demo tests follow PLAN-V40's samples,** which add people, calls and a review in its new form: `test_companies.py` counts only this plan's 40 companies, and `test_features_on.py` empties the week it tests and reads the new review. No app code changed for them.
+  - **The checks on the joined code:**
+    - Ruff, the format check, mypy, the website's type check, its linter and `npm run build`: pass. The API contract and the website's types, made again: no difference. The gates: 3 passed.
+    - One migration head, `0056_v40_card_history`. All 55 migrations run on an empty database, and the schema map matches.
+    - Backend tests: 7,355 passed without a database, and 3,421 with one and the memory model. 12 don't pass, and the same 12 fail on `master` (see below).
+    - Website tests: 8,175 passed. The 5 that fail are the 5 of the baseline of 18 Dec. The first visit is 288,105 bytes (gzip), 476 more than before the join.
+    - The demo run at the laptop, in a real browser: 54 kinds of page at laptop size and 43 at phone size opened with no error. PLAN-V40's new buttons work on the samples (the verdict and scores, Send to {owner} with Undo, Review again, the project's panel, Take it off the list with Undo, Add to Key projects, Export to Excel). Each of the 8 projects off in turn: its pages and menu entry go, and no other page links into it. "Reset now" took 8 seconds. No outside call was tried.
+  - **The 12 tests that fail on `master` too** (not changed here; for Al-khair):
+    - Four hit Windows' limits, not a fault. Two start a program from the test's own loop (`test_hubspot_deal_sync.py`, `dashboards/test_check.py`), and two in `finance/test_card_api.py` have a whole file in their name. All four pass with a small stand-in for those two limits.
+    - Seven expect the app as it was. Six are in `lead_finder/test_runs.py` (3), `test_flow.py` (2) and `test_sweeps.py` (1): watchlist runs are off since PLAN-V27, and a run has up to 8 ways to search since PLAN-V36, not 4 (the test's run used 6). One is in `core/test_newsletters_list.py`: both newsletters are on since 8 Dec.
+    - One, in `finance/test_card_tables.py`, expects the error name of an older PostgreSQL. PostgreSQL 18 still refuses the delete.
+  - **Confirmed on the server,** from the demo app's own log (29 Dec): the night's reset ran on each of 10 nights at 3:00 am in Melbourne, and took 8 to 9 seconds on the last three, against the 90. `demo.contourhq.online` answers since 21 Dec, 23:41 UTC. The log's two errors are the database's maintenance window (Tuesday 03:22 UTC): the app was back in 5 seconds.
+  - **Docker Desktop** was started on Al-khair's word, for a throwaway test database in memory. Both are stopped.
