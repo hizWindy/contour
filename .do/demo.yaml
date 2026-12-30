@@ -22,8 +22,8 @@
 # refuses to start and names the setting (engine/backend/demo/guard.py). FIRST_ADMIN_EMAIL and
 # FIRST_ADMIN_PASSWORD are the only values the dashboard adds.
 #
-# It deploys only when asked (`doctl apps create-deployment <app id> --wait`): a push to `master`
-# builds live, never this app (PLAN-V39 A4).
+# It deploys by itself on each push to `master`, the same push that deploys live, so the demo
+# never falls behind (PLAN-V39 A4, Al-khair's choice of 29 Dec 2026).
 
 alerts:
   - rule: DEPLOYMENT_FAILED
@@ -47,7 +47,7 @@ services:
     github:
       repo: hizWindy/contour
       branch: master
-      deploy_on_push: false
+      deploy_on_push: true
     # The demo's image builds from engine/, with its own Dockerfile: it holds tests/ (the
     # stand-ins and the samples) and demo/ (the runner), which live's image leaves out.
     source_dir: engine
@@ -82,7 +82,7 @@ static_sites:
     github:
       repo: hizWindy/contour
       branch: master
-      deploy_on_push: false
+      deploy_on_push: true
     source_dir: engine/frontend
     environment_slug: node-js
     build_command: npm run build
@@ -99,7 +99,7 @@ jobs:
     github:
       repo: hizWindy/contour
       branch: master
-      deploy_on_push: false
+      deploy_on_push: true
     source_dir: engine
     dockerfile_path: engine/demo.Dockerfile
     run_command: python -m demo.serve --migrate-only

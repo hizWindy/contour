@@ -319,10 +319,12 @@ def test_the_health_check_only_asks_the_port() -> None:
     assert f"EXPOSE {port}" in DOCKERFILE.read_text(encoding="utf-8")
 
 
-def test_nothing_deploys_by_itself_on_a_push() -> None:
-    """PLAN-V39 A4: a push to master builds live, never the demo."""
+def test_every_part_deploys_by_itself_on_a_push_to_master() -> None:
+    """PLAN-V39 A4, as Al-khair chose on 29 Dec 2026: one `master` builds both sites, so the demo
+    never falls behind live."""
     for item in components():
-        assert item["github"]["deploy_on_push"] is False, item["name"]
+        assert item["github"]["branch"] == "master", item["name"]
+        assert item["github"]["deploy_on_push"] is True, item["name"]
 
 
 def test_every_part_is_built_from_the_same_repo_and_branch() -> None:
@@ -334,6 +336,9 @@ def test_the_website_is_the_same_build_as_lives() -> None:
     """One website build serves both sites: it learns that it is the demo from the server."""
     (mine,) = spec()["static_sites"]
     (live,) = live_spec()["static_sites"]
+    # Live deploys on a push too, but its file still says no (PLAN-V30 A4).
+    for site in (mine, live):
+        del site["github"]["deploy_on_push"]
     assert mine == live
     assert spec()["ingress"] == live_spec()["ingress"]
 

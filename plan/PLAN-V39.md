@@ -11,10 +11,10 @@ One session builds it, in four parts, on `plan-v39`, in one lane, to keep Claude
 
 **TBC** means to be confirmed.
 
-- **Status:** written on 18 Dec 2026 in a Claude Code session on the web, from Al-khair's chat of 18 Dec. Checked against the code on `master` (`5e387b4`). Parts 1 to 4 were built on 18 and 19 Dec at the laptop, on `plan-v39`. On 30 Dec it took PLAN-V40's code, so it holds everything `master` has. `master` doesn't have the demo yet.
+- **Status:** written on 18 Dec 2026 in a Claude Code session on the web, from Al-khair's chat of 18 Dec. Checked against the code on `master` (`5e387b4`). Parts 1 to 4 were built on 18 and 19 Dec at the laptop, on `plan-v39`. On 30 Dec it took PLAN-V40's code, was joined into `master` and pushed, on Al-khair's word.
 - **Built by:** Al-khair's Claude Code at the laptop, when he says `implement v39` there ("for me to run through locally"), or a cloud session. **Signed off by:** Al-khair, for the code, the screens and every DigitalOcean step.
 - **Last updated:** 30 Dec 2026.
-- **Progress:** Before the build: 1 of 2 (S0). Parts 1 to 4: 11 of 11. M1 to M4: 0 of 4. On DigitalOcean: the demo's database and app are made, ahead of M2 (see the Log). The address is live since 21 Dec. Next: the first account (Al-khair, in the dashboard) and their look at the screens, then `master` moves to `plan-v39` (`merge v39`), it is pushed (`deploy v39`), and the demo app builds from `master`.
+- **Progress:** Before the build: 1 of 2 (S0). Parts 1 to 4: 11 of 11. M1 to M4: 1 of 4 (M1), and M2 is pushed. On DigitalOcean: the demo's database and app are made, the address is live since 21 Dec, and the first account since 30 Dec. Next: M2's check of both sites, M3 (Al-khair's look and the invites) and M4 (the AI Brain's note).
 - **Sources:**
   - Al-khair's chat of 18 Dec, in the cloud session that joined PLAN-V38 (his words are below).
   - The code on `master` (`5e387b4`), read on 18 Dec (see "What exists already").
@@ -255,7 +255,7 @@ One session builds every step in order, in one lane. It does small steps itself 
 
 ## Merge, checks and going live
 
-- [ ] **M1. Merge** (`merge v39`, at the laptop).
+- [x] **M1. Merge** (`merge v39`, at the laptop). Done 30 Dec, with the push of M2 (see the Log).
   - Run `npm ci` in `engine/frontend`, then the full suite with the memory model, and `npm run build`.
   - Run the demo locally (T1-3) on an empty local database. Click through each project, switch each one off and on, and Reset.
   - Run the `merge-check` skill. Then `master` moves to `plan-v39`. **No push.**
@@ -527,3 +527,7 @@ The build doesn't wait for these. Each step uses the answer that's there when it
     - **Live is untouched:** `contour-hq` is on the same deploy (`f791a53d`), and answers 200.
   - **Left for M1, before `master` moves:** the `merge-check` skill's `security-check`, `flow-trace` and `design-review` on the whole diff. They ran on 19 Dec on the demo's code. After the join, only the hand-made parts were read again. `npm ci` wasn't run: the installed packages match the lock file (874, none differ).
   - **Not confirmed yet:** sign-in on the server. It needs the first account.
+- 30 Dec 2026, at the laptop: joined into `master` and pushed, on Al-khair's word ("Just direct do it").
+  - **The first account.** Al-khair set it in the dashboard. The first try failed (deploy `58f69b0f`, 05:41 UTC): the password was under 14 characters, so the migrate job refused it, and DigitalOcean put the last deploy back by itself. The second (`159c833a`, 05:48 UTC) made the Platform admin, and that start reset the samples, so PLAN-V40's show now.
+  - **Deploy on push:** `.do/demo.yaml` says so for all three parts, `test_demo_files.py` checks it, and the skills and `engine/AGENTS.md` say that one push deploys both sites.
+  - **What `master` gets, with the demo off:** no migration, no new package, no change to live's spec file, no key and no private file. Live's image leaves `demo/` out. Each new check in the projects asks `core/demo.py`, which answers "show everything" on live.

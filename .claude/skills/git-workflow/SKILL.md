@@ -50,7 +50,7 @@ Only on Al-khair's word (the go signal `merge vNN`), and only after the `merge-c
 Only on Al-khair's word (the go signal `deploy vNN`).
 
 - `git push origin master`. Never force-push `master`, and never rewrite history that has been pushed.
-- **Since 1 Dec 2026 a push to `master` deploys the live app** (PLAN-V30's Log), although `.do/app.yaml` still says `deploy_on_push: false`. So `merge vNN` moves `master` at the laptop without pushing, and the push is `deploy vNN`.
+- **Since 1 Dec 2026 a push to `master` deploys the live app** (PLAN-V30's Log), and since 30 Dec 2026 the demo site too (PLAN-V39's Log), although `.do/app.yaml` still says `deploy_on_push: false`. So `merge vNN` moves `master` at the laptop without pushing, and the push is `deploy vNN`.
 
 ## Cleaning up
 
