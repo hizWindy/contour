@@ -196,6 +196,18 @@ class HubSpotDeal(Base):
     custom_fields: Mapped[dict[str, str]] = mapped_column(
         JSONB, default=dict, server_default=text("'{}'::jsonb")
     )
+    # PLAN-V40 T1-1 (choice 5): when HubSpot last changed the next step, the overview, the amount
+    # and the close date, by our name for each, as UTC times in ISO text:
+    # {"next_step": "2026-10-12T03:15:00+00:00"}. From HubSpot's field history, read by the sync
+    # for the active deals it reads. A field never set isn't listed, and `{}` also means the
+    # history wasn't read yet (a deal from an export, or one not read since the update). The
+    # sync writes it (`service.save_deal_field_ages`), a write through Contour stamps the fields
+    # it wrote (`mapping.stamp_field_ages`, T1-5), and `mapping.read_field_ages` reads it. One
+    # more key, "owed_since" (`mapping.AGES_OWED`, T1-5), is a mark and not a field's date: the
+    # sync asked HubSpot for this deal's history and got no answer, so the next sync asks again.
+    field_changed_at: Mapped[dict[str, str]] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb")
+    )
 
 
 class HubSpotDealStage(Base):

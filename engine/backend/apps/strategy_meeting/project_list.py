@@ -139,6 +139,17 @@ def project_not_found() -> Problem:
     )
 
 
+def project_off_list() -> Problem:
+    """A project's panel once it was taken off the list (K-REVIEW finding 13): not "not found",
+    so the website can say so and offer the way back."""
+    return Problem(
+        404,
+        "Not on the list now",
+        "This project was taken off the key projects list, so its panel isn't open any more.",
+        code="project_off_list",
+    )
+
+
 @dataclass(frozen=True)
 class Listing:
     """The list as it stands: the page, each row and card by project, and the cards' facts for
@@ -796,6 +807,7 @@ async def read_list(
                 facts,
                 on=settings.ai_strategy_question_enabled,
             ),
+            company_key=(item.deal.hubspot_company_id or None) if item.deal is not None else None,
         )
 
     rows: dict[uuid.UUID, StrategyProjectOut] = {}
@@ -946,10 +958,14 @@ async def panel(
     person: Person,
     project_id: uuid.UUID,
 ) -> StrategyProjectPanelOut:
-    """One project's panel. 404 when it isn't on the list."""
+    """One project's panel. 404 `project_off_list` once it was taken off the list, and
+    `project_not_found` when it never was a project."""
     listing = await read_list(session, settings, now, person)
     row = listing.rows.get(project_id)
     if row is None:
+        project = await project_store.by_id(session, project_id)
+        if project is not None and project.removed_at is not None:
+            raise project_off_list()
         raise project_not_found()
     lines = await project_store.history(session, project_id, most=HISTORY_MOST)
     accounts = await team_store.by_ids(

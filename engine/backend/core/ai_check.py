@@ -1,17 +1,21 @@
 """`engine ai-check` (PLAN-V31 choice 13, T1-6): the quality test that picks each AI task's
-default. It tries tasks on samples from the local HubSpot copy with four setups, and Al-khair
-grades the answers with the setup hidden.
+default. It tries tasks on samples from the local HubSpot copy with five setups, and Al-khair
+grades the answers with the setup hidden. The fifth, "Claude Opus 5.5, high", is PLAN-V40's
+(choice 14, T2-4), for the deal review.
 
 - **Free part** (`engine ai-check`). Each project's `AppSpec.ai_checks` builds its samples as the
   task builds its requests, 10 for each task (Companies: the deal review and call prep). They are
   saved in `ai-check/`, a folder git ignores, because they hold company names, which stay out of
-  git and the Log. It prints how many requests the paid part sends (2 tasks x 4 setups x 10
-  samples = 80) and the most they could cost. It sends nothing.
+  git and the Log. It prints how many requests the paid part sends (2 tasks x 5 setups x 10
+  samples = 100), each setup's requests, and the most they could cost. It sends nothing.
+- **One task alone** (`--task deal_review`, PLAN-V40 T2-4): only that task's samples are built
+  and sent, so the deal review can be checked on its own (1 task x 5 setups x 10 samples = 50).
+  A task no project has is refused in words that list the ones there are.
 - **Paid part** (`engine ai-check --yes`). It builds the samples again and sends each to each
   setup through the normal Claude client, so the daily limit and the request log apply. A request
   is logged under the step `ai_check:<task>`, which no AI task's usual time counts, with no
   subject. Each answer is saved with its time, tokens, cost and whether it was cut off.
-- **Grading.** `answers.md` shows each sample's answers as A to D, shuffled for each sample, so the
+- **Grading.** `answers.md` shows each sample's answers as A to E, shuffled for each sample, so the
   setup is hidden. `key.json` says which letter is which setup: open it only after grading.
   `grades.csv` has a row for each answer, to fill with a grade from 1 to 5.
 - **Score** (`engine ai-check --score`). Each task's setups with their mean grade, median time,
@@ -93,8 +97,10 @@ SETUPS: Final[tuple[Setup, ...]] = (
     ),
     Setup("opus-low", "Claude Opus 5.5, low", "claude-opus-5-5", "low", None),
     Setup("opus-medium", "Claude Opus 5.5, medium", "claude-opus-5-5", "medium", None),
+    # PLAN-V40 choice 14: what the deal review may run on, once Al-khair has graded it blind.
+    Setup("opus-high", "Claude Opus 5.5, high", "claude-opus-5-5", "high", None),
 )
-LABELS: Final[tuple[str, ...]] = ("A", "B", "C", "D")  # one for each setup
+LABELS: Final[tuple[str, ...]] = ("A", "B", "C", "D", "E")  # one for each setup
 
 
 @dataclass(frozen=True)
@@ -150,8 +156,21 @@ class Result:
     error: str | None = None  # why no answer came at all, in words
 
 
-def checks_of(specs: "Sequence[AppSpec]") -> list[AICheck]:
-    return [check for spec in specs for check in spec.ai_checks]
+class UnknownTask(Exception):
+    """`--task` named a task no project's AI check has. Its text is for the person."""
+
+
+def checks_of(specs: "Sequence[AppSpec]", task: str | None = None) -> list[AICheck]:
+    """Every project's AI checks, or with `task` (PLAN-V40 T2-4) only that one, like
+    "deal_review". Raises `UnknownTask`, in plain words, for a task there is none of."""
+    checks = [check for spec in specs for check in spec.ai_checks]
+    if task is None:
+        return checks
+    chosen = [check for check in checks if check.task == task]
+    if not chosen:
+        known = ", ".join(check.task for check in checks) or "none"
+        raise UnknownTask(f"No AI task is called {task!r}. Use one of: {known}.")
+    return chosen
 
 
 # --- The free part ------------------------------------------------------------------------------
@@ -188,6 +207,23 @@ def most_cost(samples: Sequence[Sample], setups: Sequence[Setup] = SETUPS) -> De
     return total
 
 
+def setup_lines(samples: Sequence[Sample], setups: Sequence[Setup] = SETUPS) -> list[str]:
+    """One line a setup: its name, the requests it gets and the most they could cost. No company
+    or person name, so it can go in the Log."""
+    return [
+        f"  {setup.name}: {len(samples)} requests, at most US${most_cost(samples, [setup]):.2f}"
+        for setup in setups
+    ]
+
+
+def _plural(count: int, word: str) -> str:
+    return f"{count} {word}{'' if count == 1 else 's'}"
+
+
+def _command(task: str | None, option: str) -> str:
+    return f"engine ai-check{f' --task {task}' if task else ''} {option}"
+
+
 def _counts(samples: Sequence[Sample], checks: Sequence[AICheck]) -> str:
     made = {check.task: 0 for check in checks}
     for sample in samples:
@@ -208,10 +244,14 @@ async def free(
     sessions: async_sessionmaker[AsyncSession],
     settings: Settings,
     specs: "Sequence[AppSpec]",
+    task: str | None = None,
 ) -> tuple[str, bool]:
-    """Builds the samples and saves them, and says what the paid part would send and cost. It
-    sends nothing."""
-    checks = checks_of(specs)
+    """Builds the samples and saves them, and says what the paid part would send and cost, each
+    setup on its own line. It sends nothing. `task`: only this task's samples."""
+    try:
+        checks = checks_of(specs, task)
+    except UnknownTask as error:
+        return f"{error} Nothing was built or sent.", False
     samples = await build_samples(sessions, settings, checks, count)
     if not samples:
         return (
@@ -224,10 +264,11 @@ async def free(
     lines = [
         f"Built the samples from the HubSpot copy: {_counts(samples, checks)}.",
         f"Saved in {folder} (git ignores it: the samples hold company names).",
-        f"The paid part sends {requests} requests ({len(checks)} tasks x {len(SETUPS)} setups x "
-        f"up to {count} samples), at most US${most_cost(samples):.2f}. It counts in the daily "
-        "limit for all Claude spending.",
-        "Nothing was sent. To send them: engine ai-check --yes",
+        f"The paid part sends {requests} requests ({_plural(len(checks), 'task')} x "
+        f"{len(SETUPS)} setups x up to {count} samples), at most US${most_cost(samples):.2f}. "
+        "It counts in the daily limit for all Claude spending.",
+        *setup_lines(samples),
+        f"Nothing was sent. To send them: {_command(task, '--yes')}",
     ]
     return "\n".join(lines), True
 
@@ -356,14 +397,15 @@ def answers_page(
     key: dict[str, dict[str, str]],
     checks: Sequence[AICheck],
 ) -> str:
-    """The answers to grade, A to D for each sample, with nothing that tells the setup: no
+    """The answers to grade, A to E for each sample, with nothing that tells the setup: no
     model, no time and no cost."""
     names = {check.task: check.name for check in checks}
     found = {(r.task, r.number, r.setup): r for r in results}
     parts = [
         "# The answers to grade",
         "",
-        "Each sample's answers are A to D. The setup behind each letter changes from sample to "
+        f"Each sample's answers are {LABELS[0]} to {LABELS[-1]}. The setup behind each letter "
+        "changes from sample to "
         f"sample, and only {KEY_FILE} says which is which: open it after grading. Write a grade "
         f"from {LOWEST_GRADE} (poor) to {HIGHEST_GRADE} (best) for each answer in {GRADES_FILE}, "
         "then run: engine ai-check --score",
@@ -421,9 +463,14 @@ async def paid(
     specs: "Sequence[AppSpec]",
     claude: Claude,
     rng: random.Random | None = None,
+    task: str | None = None,
 ) -> tuple[str, bool]:
-    """Builds the samples again, sends each to each setup, and writes the files to grade."""
-    checks = checks_of(specs)
+    """Builds the samples again, sends each to each setup, and writes the files to grade.
+    `task`: only this task's samples."""
+    try:
+        checks = checks_of(specs, task)
+    except UnknownTask as error:
+        return f"{error} Nothing was sent.", False
     samples = await build_samples(sessions, settings, checks, count)
     if not samples:
         return (

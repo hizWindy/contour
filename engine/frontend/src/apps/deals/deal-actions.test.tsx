@@ -9,7 +9,8 @@
  *   under one Idempotency-Key, and the focus back on the button that opened it;
  * - Call opens call prep; without call prep it is Make it a task, a call task;
  * - Fill in HubSpot: the preview, 5 seconds with Undo, one send, Copy while writing is off, and the
- *   row's own words after; a field off the fill list opens the deal in HubSpot;
+ *   row's own words after; a field off the fill list opens the deal in HubSpot (each row in the
+ *   gaps, PLAN-V40 T3-2, once Show opens them; Send to {owner} is `gaps.test.tsx`);
  * - what a Viewer and an account with no HubSpot user see.
  *
  * The page's parts and the review's states are `deal-page.test.tsx`. The clock is 12:00 pm on
@@ -133,9 +134,21 @@ function stepRow(text: string): HTMLElement {
   return row
 }
 
-/** One row of "Missing for the {stage} stage", by its field. */
-function missingRow(field: string): HTMLElement {
-  const row = document.querySelector<HTMLElement>(`[data-field=${field}]`)
+/** The gaps' one line (PLAN-V40 T3-2): the part, named by the server's sentence. */
+function gapsPart(): HTMLElement {
+  const part = document.querySelector<HTMLElement>('[data-slot=deal-gaps]')
+  if (!part) throw new Error('No gaps')
+  return part
+}
+
+/** Show: the gaps' groups open in place. */
+async function openGaps(user: { click: (element: Element) => Promise<void> }): Promise<void> {
+  await user.click(within(gapsPart()).getByRole('button', { name: 'Show' }))
+}
+
+/** One row of the gaps' groups, by its field, once they are open. */
+function gapRow(field: string): HTMLElement {
+  const row = gapsPart().querySelector<HTMLElement>(`[data-field=${field}]`)
   if (!row) throw new Error(`No row for ${field}`)
   return row
 }
@@ -427,8 +440,12 @@ describe.each([
     const server = dealServer({ reviews: { [RED_ID]: readyReview() } })
     const { user } = renderDeal()
     await opened()
-    const row = missingRow('second_contact_talked_to')
-    expect(row).toHaveTextContent('Second contact talked to: Yes')
+    await openGaps(user)
+    // A fill for a field this stage doesn't need keeps its row, under "Also from the calls".
+    const row = gapRow('second_contact_talked_to')
+    expect(row.closest('section')).toHaveAccessibleName('Also from the calls')
+    expect(within(row).getByText('Second contact talked to')).toBeInTheDocument()
+    expect(within(row).getByText('Yes')).toBeInTheDocument()
     expect(within(row).getByText('the call on 12 Nov 2026')).toBeInTheDocument()
 
     await user.click(within(row).getByRole('button', { name: 'Fill in HubSpot' }))
@@ -470,11 +487,11 @@ describe.each([
     // The deal is read again: the row says it was written, and has nothing left to fill.
     await waitFor(() => {
       expect(
-        within(missingRow('second_contact_talked_to')).getByText('Written to HubSpot'),
+        within(gapRow('second_contact_talked_to')).getByText('Written to HubSpot'),
       ).toBeInTheDocument()
     })
     expect(
-      within(missingRow('second_contact_talked_to')).queryByRole('button', {
+      within(gapRow('second_contact_talked_to')).queryByRole('button', {
         name: 'Fill in HubSpot',
       }),
     ).toBeNull()
@@ -497,8 +514,9 @@ describe.each([
     })
     const { user } = renderDeal()
     await opened()
+    await openGaps(user)
     await user.click(
-      within(missingRow('second_contact_talked_to')).getByRole('button', {
+      within(gapRow('second_contact_talked_to')).getByRole('button', {
         name: 'Fill in HubSpot',
       }),
     )
@@ -516,7 +534,8 @@ describe.each([
     dealServer({ reviews: { [RED_ID]: readyReview() } })
     const { user } = renderDeal()
     await opened()
-    const button = within(missingRow('second_contact_talked_to')).getByRole('button', {
+    await openGaps(user)
+    const button = within(gapRow('second_contact_talked_to')).getByRole('button', {
       name: 'Fill in HubSpot',
     })
     act(() => {
@@ -547,11 +566,13 @@ describe.each([
     size()
     exactClock()
     dealServer({ reviews: { [RED_ID]: readyReview() } })
-    renderDeal()
+    const { user } = renderDeal()
     await opened()
+    await openGaps(user)
     // Amount has a line from the calls and no fill; Close date has neither.
+    expect(within(gapRow('amount')).getByText('No call names a budget yet.')).toBeInTheDocument()
     for (const field of ['amount', 'close_date']) {
-      const row = missingRow(field)
+      const row = gapRow(field)
       expect(within(row).queryByRole('button', { name: 'Fill in HubSpot' })).toBeNull()
       const link = within(row).getByRole('link', { name: /^Open in HubSpot/ })
       expect(link).toHaveAttribute('href', RED.hubspot_url)
@@ -571,8 +592,9 @@ describe.each([
     queryClient.setQueryData(list, dealPage())
     queryClient.setQueryData(todayKey(), { parts: ['deals'], deal_steps: [] })
     await opened()
+    await openGaps(user)
     await user.click(
-      within(missingRow('second_contact_talked_to')).getByRole('button', {
+      within(gapRow('second_contact_talked_to')).getByRole('button', {
         name: 'Fill in HubSpot',
       }),
     )
@@ -606,8 +628,13 @@ describe.each([
       expect(screen.queryByRole('button', { name })).toBeNull()
     }
     expect(screen.queryByRole('link', { name: 'Call' })).toBeNull()
-    const missing = screen.getByRole('region', { name: 'Missing for the Qualified Deal stage' })
-    expect(within(missing).queryByRole('link', { name: /^Open in HubSpot/ })).toBeNull()
+    // The gaps read, with no button: no Send to {owner}, and no row's.
+    const gaps = screen.getByRole('region', { name: 'HubSpot needs 2 fixes: amount, close date.' })
+    expect(within(gaps).queryByRole('button', { name: /^Send to/ })).toBeNull()
+    await openGaps(user)
+    expect(within(gaps).getAllByRole('listitem').length).toBeGreaterThan(0)
+    expect(within(gaps).queryByRole('link', { name: /^Open in HubSpot/ })).toBeNull()
+    expect(within(gaps).queryByRole('button', { name: 'Fill in HubSpot' })).toBeNull()
     // The email still reads, with Copy.
     await user.click(screen.getByRole('button', { name: 'Suggested email' }))
     const email = screen.getByRole('region', { name: 'Suggested email' })
@@ -633,9 +660,12 @@ describe.each([
       .queryAllByRole('link')
       .filter((link) => (link.getAttribute('href') ?? '').includes('hubspot.com'))
     expect(intoHubSpot).toEqual([])
-    // No task: the server refuses one without a HubSpot user. The call, in words.
+    // No task: the server refuses one without a HubSpot user. No Send to {owner} either. The
+    // call, in words.
     expect(screen.queryByRole('button', { name: 'Make it a task' })).toBeNull()
-    const row = missingRow('second_contact_talked_to')
+    expect(within(gapsPart()).queryByRole('button', { name: /^Send to/ })).toBeNull()
+    await openGaps(user)
+    const row = gapRow('second_contact_talked_to')
     expect(within(row).getByText('the call on 12 Nov 2026')).toBeInTheDocument()
 
     await user.click(within(row).getByRole('button', { name: 'Fill in HubSpot' }))

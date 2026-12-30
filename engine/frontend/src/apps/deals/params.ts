@@ -11,6 +11,10 @@
  * first, the default, and the API is asked without it. `flag` keeps only the deals with one
  * check's flag, like `flag=close_date_passed` (Reporting's Fix close dates); one the checks don't
  * have is ignored, so the API never answers it with a 422.
+ *
+ * PLAN-V40 choice 19 adds `sort=admin` and `sort=engagement`: the lowest score first, one the
+ * server can't judge yet last, newest first inside each. A deal's page keeps the order, so J, K
+ * and Next deal follow it.
  */
 import type { DealListQuery, DealPageQuery } from '@/api/hooks/deals'
 import type { DealOwners, DealRating } from '@/api/types'
@@ -20,7 +24,7 @@ export const PAGE_SIZE = 50
 
 export const RATINGS: readonly DealRating[] = ['red', 'amber', 'green']
 
-export const SORTS: readonly DealSort[] = ['newest', 'rating']
+export const SORTS: readonly DealSort[] = ['newest', 'rating', 'admin', 'engagement']
 
 /** Every check's id, in the checks' order (`rules.yaml`). */
 export const FLAG_IDS = Object.keys(FLAG_ONLY) as DealFlagId[]
@@ -34,7 +38,7 @@ const OWNER = /^(me|everyone|[0-9A-Za-z_-]{1,40})$/
 export interface DealsState {
   /** `me`, `everyone` or an owner id. Null: the default, worked out from the picker. */
   owner: string | null
-  /** Newest first (the default), or grouped by rating. */
+  /** Newest first (the default), grouped by rating, or the lowest Admin or Engagement first. */
   sort: DealSort
   rating: DealRating | null
   /** Only the deals this check flags. */
@@ -59,7 +63,7 @@ function rating(value: string | null): DealRating | null {
 }
 
 function sort(value: string | null): DealSort {
-  return value === 'rating' ? 'rating' : 'newest'
+  return SORTS.find((item) => item === value) ?? 'newest'
 }
 
 function flag(value: string | null): DealFlagId | null {

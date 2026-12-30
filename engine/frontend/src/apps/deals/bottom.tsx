@@ -5,7 +5,8 @@
  * - **Suggested email:** the subject and text, with Copy and Make it a task (`email.tsx`). "Draft
  *   the email" opens it, scrolls to it and puts the focus in it (choice 18). Only once Claude's
  *   review has one.
- * - **All checks · 8:** every check, flagged, clear or waiting, with its mark.
+ * - **All checks · 8:** every check, flagged, clear or waiting, with its mark. The three that
+ *   never count toward the rating (PLAN-V40 T1-3) say so under their words.
  * - **All HubSpot fields · 14:** every field our copy of HubSpot has for the deal.
  *
  * The counts are the deal's own.
@@ -19,7 +20,13 @@ import { formatDate, pluralise } from '@/lib/format'
 import { EmailPart } from './email'
 import type { ReviewView } from './review-view'
 import { firstUpper } from './words'
-import { allChecksTitle, allFieldsTitle, CHECK_CLEAR, SUGGESTED_EMAIL } from './page-words'
+import {
+  allChecksTitle,
+  allFieldsTitle,
+  CHECK_CLEAR,
+  NOT_IN_RATING,
+  SUGGESTED_EMAIL,
+} from './page-words'
 
 /** One field, as our copy of HubSpot has it. */
 interface FieldLine {
@@ -59,12 +66,24 @@ function fieldLinesOf(deal: DealOut): FieldLine[] {
   ]
 }
 
+/** A check's words, and under them, for one that never counts toward the rating, that it doesn't. */
+function CheckWords({ check, words }: { check: DealCheck; words: string | null }) {
+  return (
+    <span className="flex min-w-0 flex-col">
+      <span>{words}</span>
+      {check.counts === false ? (
+        <span className="text-caption text-muted-foreground">{NOT_IN_RATING}</span>
+      ) : null}
+    </span>
+  )
+}
+
 function CheckLine({ check }: { check: DealCheck }) {
   if (check.state === 'flag') {
     return (
       <li data-check={check.id} className="flex items-start gap-2">
         <OctagonAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
-        <span className="min-w-0">{check.words}</span>
+        <CheckWords check={check} words={check.words} />
       </li>
     )
   }
@@ -72,14 +91,14 @@ function CheckLine({ check }: { check: DealCheck }) {
     return (
       <li data-check={check.id} className="flex items-start gap-2">
         <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-pass" />
-        <span className="min-w-0">{CHECK_CLEAR[check.id]}</span>
+        <CheckWords check={check} words={CHECK_CLEAR[check.id]} />
       </li>
     )
   }
   return (
     <li data-check={check.id} className="flex items-start gap-2 text-muted-foreground">
       <CircleDashed aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-      <span className="min-w-0">{check.words}</span>
+      <CheckWords check={check} words={check.words} />
     </li>
   )
 }

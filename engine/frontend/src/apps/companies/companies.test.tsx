@@ -1,7 +1,10 @@
+import type { QueryClient } from '@tanstack/react-query'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import type { UserEvent } from '@testing-library/user-event'
 import { useLocation } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { SignIn } from '@/api/hooks/auth'
+import { queryKeys } from '@/api/query'
 import type {
   CompanyDetail,
   CompanyRow,
@@ -12,9 +15,10 @@ import type {
   PrepOut,
 } from '@/api/types'
 import { somethingElseOpen } from '@/apps/assistant/voice/keys'
+import type { Feature } from '@/auth/can'
 import { closeVoiceBar, isVoiceBarOpen, openVoiceBar } from '@/apps/assistant/voice/store'
 import { factIdsShown } from '@/test/fact-ids'
-import { renderWithProviders } from '@/test/render'
+import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import { asPhone } from '@/test/screen'
 import CompaniesPage from './index'
 
@@ -346,14 +350,35 @@ function Address() {
   return <output aria-label="Address">{useLocation().search}</output>
 }
 
-function renderCompanies(search = '') {
+function renderCompanies(search = '', queryClient?: QueryClient) {
   return renderWithProviders(
     <>
       <CompaniesPage />
       <Address />
     </>,
-    { route: `/companies${search}` },
+    { route: `/companies${search}`, ...(queryClient ? { queryClient } : {}) },
   )
+}
+
+/** A Viewer signed in with these ticks: they read, and change nothing. */
+function viewerWith(features: Feature[]): QueryClient {
+  const me: SignIn = {
+    state: 'signed_in',
+    user: {
+      id: '22222222-3333-4444-5555-666666666666',
+      email: 'kim@example.test',
+      username: 'kim',
+      name: 'Kim Sample',
+      position: null,
+      role: 'viewer',
+      apps: [...new Set(features.map((feature) => feature.split('.')[0] ?? ''))],
+      features,
+      hubspot: 'none',
+    },
+  }
+  const queryClient = createTestQueryClient()
+  queryClient.setQueryData(queryKeys.auth.me(), me)
+  return queryClient
 }
 
 afterEach(() => {
@@ -442,6 +467,27 @@ describe('the Companies page', () => {
     })
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'ABC Logistics' })).toHaveFocus()
+    })
+  })
+})
+
+describe('what Companies asks the server for (PLAN-V40 T4-5)', () => {
+  const paths = (backend: Backend): string[] =>
+    backend.requests.map((request) => new URL(request.url).pathname)
+
+  it("doesn't ask for the script style without the call prep tick: it would answer 403", async () => {
+    const backend = mockApi()
+    renderCompanies('', viewerWith(['companies.companies']))
+    expect(await screen.findByRole('button', { name: 'ABC Logistics' })).toBeInTheDocument()
+    expect(paths(backend)).toContain(API)
+    expect(paths(backend).filter((path) => path.includes('script-'))).toEqual([])
+  })
+
+  it('asks for the script style with the call prep tick', async () => {
+    const backend = mockApi()
+    renderCompanies('', viewerWith(['companies.companies', 'companies.call_prep']))
+    await waitFor(() => {
+      expect(paths(backend)).toContain(`${API}/script-style`)
     })
   })
 })
@@ -595,7 +641,7 @@ describe('one company search (PLAN-V36 T4-3)', () => {
     expect(await screen.findByRole('option', { name: /Jason Reeds/ })).toBeInTheDocument()
   })
 
-  it("on a phone, Back closes Who are you calling? and Companies stays (PLAN-V36 T4-4)", async () => {
+  it('on a phone, Back closes Who are you calling? and Companies stays (PLAN-V36 T4-4)', async () => {
     asPhone()
     mockApi()
     const { user } = renderCompanies()

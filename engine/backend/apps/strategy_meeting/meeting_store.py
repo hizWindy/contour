@@ -10,6 +10,9 @@ It writes two of a project's own fields, the way a meeting changes them (choices
 field the field map keeps in Contour HQ (`save_kept`), and "Put it first next week"
 (`set_talk_first`), each with its line in the list's history (`project_changes`, via
 `meeting`).
+
+PLAN-V40 Part 6 reads the meetings that had something for one project, for its panel
+(`about_project`, `count_about_project`).
 """
 
 import uuid
@@ -18,10 +21,19 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import Subquery, func, select, union
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.strategy_meeting.tables import Meeting, MeetingProject, Project, ProjectChange
+from apps.strategy_meeting.note_store import TRANSCRIPT_KEY
+from apps.strategy_meeting.tables import (
+    Action,
+    AgreedChange,
+    Meeting,
+    MeetingProject,
+    Note,
+    Project,
+    ProjectChange,
+)
 from core.auth.models import User
 from core.hubspot.models import HubSpotDeal, HubSpotOwner
 
@@ -66,6 +78,43 @@ async def recent(session: AsyncSession, *, limit: int = RECENT_MAX) -> list[Meet
     """The latest meetings, newest first."""
     rows = await session.scalars(
         select(Meeting).order_by(Meeting.started_at.desc(), Meeting.id).limit(limit)
+    )
+    return list(rows)
+
+
+# --- One project's meetings (PLAN-V40 T6-2) --------------------------------------------------
+
+
+def _about(project_id: uuid.UUID) -> Subquery:
+    """The ids of the meetings that had a note, an action or a change for the project. A note
+    never counts the transcript's own row."""
+    return union(
+        select(Note.meeting_id).where(
+            Note.project_id == project_id, Note.client_key != TRANSCRIPT_KEY
+        ),
+        select(Action.meeting_id).where(Action.project_id == project_id),
+        select(AgreedChange.meeting_id).where(AgreedChange.project_id == project_id),
+    ).subquery()
+
+
+async def count_about_project(session: AsyncSession, project_id: uuid.UUID) -> int:
+    """How many meetings had a note, an action or a change for the project."""
+    found = await session.scalar(select(func.count()).select_from(_about(project_id)))
+    return int(found or 0)
+
+
+async def about_project(
+    session: AsyncSession, project_id: uuid.UUID, *, limit: int, offset: int
+) -> list[Meeting]:
+    """The meetings that had a note, an action or a change for the project, newest first, open
+    or ended, a page at a time."""
+    ids = _about(project_id)
+    rows = await session.scalars(
+        select(Meeting)
+        .where(Meeting.id.in_(select(ids.c.meeting_id)))
+        .order_by(Meeting.meeting_on.desc(), Meeting.started_at.desc(), Meeting.id)
+        .limit(limit)
+        .offset(offset)
     )
     return list(rows)
 

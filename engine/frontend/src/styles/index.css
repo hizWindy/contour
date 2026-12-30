@@ -79,6 +79,39 @@
 }
 
 /*
+  Admin's People table (`src/apps/lead-finder/admin/people.tsx`, 20 Dec 2026, Al-khair's ask), the
+  same way: the table's box decides (`@container/people`), so the row's quick actions are always in
+  view and nothing scrolls sideways. Name, Role and access, and the actions always show; from 50rem
+  (800px) "Last signed in" too (`people-seen`), and from 59rem (944px) the HubSpot user
+  (`people-hubspot`). Under 50rem an invite's status sits under the email instead.
+*/
+@custom-variant people-seen {
+  @container people (min-width: 50rem) {
+    @slot;
+  }
+}
+
+@custom-variant people-hubspot {
+  @container people (min-width: 59rem) {
+    @slot;
+  }
+}
+
+/*
+  A company's record in two columns (`src/apps/companies/company-view.tsx`, PLAN-V40 T4-1), the same
+  way: the view's own box decides (`@container/company`), not the screen. From 56rem (896px) of box
+  the work sits on the left and the facts on the right (`company-wide`); under that, one column in
+  the same order. 896px is the width the page used to stop at: on a 1280px laptop with the menu open
+  the box is 976px, and about 960px once a scrollbar takes its room, so a higher number would leave
+  that laptop with one long column. The 768px dialog's box is 726px, so it keeps one column.
+*/
+@custom-variant company-wide {
+  @container company (min-width: 56rem) {
+    @slot;
+  }
+}
+
+/*
   A press feels physical (Improvements 1, #8): the button shrinks to 0.98 while it is held and
   springs back, on the same `soft` curve as a chip's press (tokens.css). It is CSS and not Motion's
   `whileTap` (the chips' `usePress`) on purpose: Motion's keyboard press fires a made-up

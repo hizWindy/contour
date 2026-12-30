@@ -33,6 +33,10 @@ answer about an unsure step.
   position). A logged meeting's note too. A linked account's call has no such line.
 - **A call that needs a company is never sent** (PLAN-V24 T3-1, choice 18): the preview and the
   send leave it out, with "Needs a company first.", and nothing for it reaches the writer.
+- **Its deals' reviews are made again** (PLAN-V40 choice 28): once a send lands something in
+  HubSpot (`done` or `partial`), the sender tells `changed` the company's HubSpot id, and the
+  Deals tab makes again the reviews of its open deals whose facts changed, in the background
+  (`deals/ahead.deals_changed`).
 """
 
 import asyncio
@@ -92,6 +96,7 @@ APP = "companies"
 TITLE_CHARS = 300
 START_CHARS = 200  # an FYI task for a call with no summary quotes how its note starts
 FINAL: Final = ("done", "partial", "failed", "uncertain")  # a write that has finished
+LANDED: Final = ("done", "partial")  # a write that changed something in HubSpot
 PREVIEWABLE: Final = ("to_confirm", "partial", "failed")  # notes with parts not yet in HubSpot
 
 # What the card and the answers say, in plain words (PLAN-V15 "Words for errors").
@@ -799,12 +804,17 @@ class NoteSender:
         writer: ActivityWriter | None = None,
         clock: Clock = _utc_now,
         settings: SettingsFn = effective_settings,
+        changed: Callable[[str], object] | None = None,
     ) -> None:
         self.sessions = sessions
         self.hubspot = hubspot
         self.writer = writer or ActivityWriter()
         self._clock = clock
         self._settings = settings  # read as each send starts (tests give their own)
+        # Told the HubSpot id of each company a note changed (its call or a field landed), so its
+        # deals' reviews are made again (PLAN-V40 choice 28, `deals.ahead.deals_changed`). It must
+        # not wait: it starts its work in the background.
+        self._changed = changed
         self._task: asyncio.Task[None] | None = None
         self._claimed = False
         self._notes: frozenset[uuid.UUID] = frozenset()
@@ -933,7 +943,20 @@ class NoteSender:
             card = NoteCard.model_validate(note.card or {})
             apply_landing(card, landing)
             settle_note(note, card, self._clock(), landing.url)
+            company = note.company_key
             await session.commit()
+        if written.status in LANDED and company is not None:
+            self._tell_changed(company)
+
+    def _tell_changed(self, company: str) -> None:
+        """Tells whoever asked (`changed`) that the company changed in HubSpot. Its problem never
+        stops a send."""
+        if self._changed is None:
+            return
+        try:
+            self._changed(company)
+        except Exception as error:
+            log.error("call_note_change_not_told", extra=where_failed(error))
 
     async def _stopped(self, in_flight: uuid.UUID | None, pending: Sequence[uuid.UUID]) -> None:
         """The batch stopped: the note in flight takes what its write says, and the notes not

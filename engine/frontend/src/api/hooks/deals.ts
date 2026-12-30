@@ -12,6 +12,8 @@
  *   the preview is sent. Undo sends nothing.
  * - **Make it a task:** the review's email as one HubSpot task, through Today's task route, with
  *   its preview first and one Idempotency-Key for both, so a double press adds one task.
+ * - **Send to {owner}** (PLAN-V40 T3-2): one HubSpot task with the deal's gaps, for its owner, in
+ *   words made by the server. Its check and its send take one Idempotency-Key and no body.
  */
 import {
   keepPreviousData,
@@ -24,7 +26,17 @@ import {
 import { api, unwrap, type ApiProblem } from '../client'
 import { queryKeys } from '../query'
 import { tasksKey, todayKey } from './assistant'
-import type { AssistantTaskIn, DealFillOut, DealReviewOut, HubSpotWrite, QueryOf } from '../types'
+import type {
+  AssistantTaskIn,
+  DealFillOut,
+  DealReviewOut,
+  HubSpotWrite,
+  QueryOf,
+  Schemas,
+} from '../types'
+
+/** Send to {owner}'s check: every gap as the deal is now, the task in words, and its write. */
+export type GapsSendOut = Schemas['GapsSendOut']
 
 export type DealListQuery = NonNullable<QueryOf<'list_deals'>>
 export type DealPageQuery = NonNullable<QueryOf<'read_deal'>>
@@ -101,17 +113,18 @@ export function useDealReview(dealId: string, reviewId: string | null, known?: D
 
 /**
  * Starts the deal's review, or gives back the one ready from the last 7 days (200, free) or the
- * one running (202). `again` is Review again. The answer goes in the review's own cache, so the
- * page shows it at once and reads it again from there.
+ * one running (202). `again` is Review again. `anyway` is Review anyway (PLAN-V40 choice 29): a new
+ * review even when nothing has changed. The answer goes in the review's own cache, so the page
+ * shows it at once and reads it again from there.
  */
 export function useStartDealReview(dealId: string) {
   const client = useQueryClient()
-  return useMutation<DealReviewOut, ApiProblem, { again: boolean }>({
-    mutationFn: async ({ again }) =>
+  return useMutation<DealReviewOut, ApiProblem, { again: boolean; anyway?: boolean }>({
+    mutationFn: async ({ again, anyway }) =>
       unwrap(
         await api.POST('/companies/deals/{deal_id}/review', {
           params: { path: { deal_id: dealId } },
-          body: { again },
+          body: anyway ? { again, anyway } : { again },
         }),
       ),
     onSuccess: (review) => {
@@ -190,6 +203,42 @@ export function useAddDealTask() {
       ),
     onSuccess: () => {
       // Today and Tasks list the new task: the Assistant's own lists are read again.
+      void client.invalidateQueries({ queryKey: todayKey() })
+      void client.invalidateQueries({ queryKey: tasksKey() })
+    },
+  })
+}
+
+/**
+ * Send to {owner}'s check (PLAN-V40 choice 18): every gap on the deal as it is now, the task in
+ * the server's words, and its write saved as previewed. Nothing is sent. No body: the words are
+ * never the website's. The key is the one the send will take.
+ */
+export function usePreviewDealGaps(dealId: string) {
+  return useMutation<GapsSendOut, ApiProblem, { key: string }>({
+    mutationFn: async ({ key }) =>
+      unwrap(
+        await api.POST('/companies/deals/{deal_id}/gaps/preview', {
+          params: { path: { deal_id: dealId }, header: { 'idempotency-key': key } },
+        }),
+      ),
+  })
+}
+
+/**
+ * After the hold: the task goes to the deal's owner in HubSpot. The check's key gives back the
+ * first write, so a double press adds one task. Today and Tasks list it.
+ */
+export function useSendDealGaps(dealId: string) {
+  const client = useQueryClient()
+  return useMutation<HubSpotWrite, ApiProblem, { key: string }>({
+    mutationFn: async ({ key }) =>
+      unwrap(
+        await api.POST('/companies/deals/{deal_id}/gaps', {
+          params: { path: { deal_id: dealId }, header: { 'idempotency-key': key } },
+        }),
+      ),
+    onSuccess: () => {
       void client.invalidateQueries({ queryKey: todayKey() })
       void client.invalidateQueries({ queryKey: tasksKey() })
     },

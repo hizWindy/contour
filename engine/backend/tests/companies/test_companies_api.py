@@ -456,6 +456,41 @@ async def test_people_and_calls_show_once_hubspot_gives_them(world: World) -> No
     assert detail["last_talk_note"] == "Lease is up next year. Call back in March."
 
 
+async def test_a_company_with_more_than_20_calls_says_it_has_older_ones(world: World) -> None:
+    """PLAN-V40 T4-5: the record carries the newest 20 calls, and says when there are more."""
+    await a_small_copy(world)
+    first = datetime(2026, 9, 1, 1, 0, tzinfo=UTC)
+
+    def call(number: int, company: str) -> HubSpotCall:
+        return HubSpotCall(
+            hubspot_id=f"k{company}-{number}",
+            hubspot_company_id=company,
+            called_at=first + timedelta(days=number),
+            outcome="No answer",
+        )
+
+    await add(
+        world,
+        *(call(number, "101") for number in range(21)),
+        *(call(number, "102") for number in range(20)),
+    )
+    async with signed_in_as(world, "mia", ["companies"]) as client:
+        busy = (await client.get(f"{API}/101")).json()
+        exact = (await client.get(f"{API}/102")).json()
+        lead_free = (await client.get(f"{API}/103")).json()
+    assert (len(busy["calls"]), busy["calls_more"]) == (20, True)
+    # Newest first: the oldest of the 21 is the one left out.
+    assert busy["calls"][0]["id"] == "k101-20"
+    assert busy["calls"][-1]["id"] == "k101-1"
+    # Exactly 20 is all of them: nothing older to point at.
+    assert (len(exact["calls"]), exact["calls_more"]) == (20, False)
+    assert (lead_free["calls"], lead_free["calls_more"], lead_free["meetings_more"]) == (
+        [],
+        False,
+        False,
+    )
+
+
 # --- D1: the prep box --------------------------------------------------------------------------
 
 

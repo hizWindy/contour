@@ -14,6 +14,33 @@ export const PAGE_LINE =
 export const LOADING = 'Loading the actions.'
 export const LOAD_FAILED = "The actions couldn't be loaded right now."
 
+/** The search (PLAN-V40 choice 44). */
+export const SEARCH_LABEL = 'Search actions'
+export const SEARCH_PLACEHOLDER = 'Search actions, projects or people'
+export const SHOW_ALL = 'Show all'
+export const NO_MATCH = 'No action matches your search.'
+
+/** What the search hides, in this tab: "Showing 3 of 41 actions." */
+export function showingWords(found: number, of: number): string {
+  return `Showing ${String(found)} of ${String(of)} ${of === 1 ? 'action' : 'actions'}.`
+}
+
+/** A tab's second line while searching: "3 found". */
+export function foundWords(found: number): string {
+  return `${String(found)} found`
+}
+
+/** Where the search found something when this tab has nothing: "2 in Later, 1 in Done." */
+export function foundElsewhere(
+  tabs: readonly { tab: ActionTab; found?: number | null }[],
+  here: ActionTab,
+): string | null {
+  const parts = tabs
+    .filter((one) => one.tab !== here && (one.found ?? 0) > 0)
+    .map((one) => `${String(one.found)} in ${TAB_NAMES[one.tab]}`)
+  return parts.length > 0 ? `${parts.join(', ')}.` : null
+}
+
 /** Mine or Everyone. */
 export const WHOSE = 'Whose actions'
 export const MINE = 'Mine'

@@ -7,6 +7,13 @@
  *
  * The step is a copy of the page's own history entry with one mark added, so the router reads the
  * same address and key from it, and nothing on the page changes when it is added.
+ *
+ * A page may change the address while its sheet is open, like the tab of a Key project's panel or
+ * its Previous and Next (PLAN-V40 choices 41 and 42). The router writes a new entry over the step,
+ * without the mark, so the page passes `sheetStepState()` as that change's `state`: the new entry
+ * is then still the sheet's step, and closing the sheet takes it away as before. When the sheet is
+ * left for another page, the entry under the step gets the address the sheet last had, so Back
+ * from that page opens what was on screen, not what the sheet first opened on.
  */
 import { useCallback, useEffect, useRef } from 'react'
 
@@ -15,6 +22,8 @@ const MARK = 'contour-sheet'
 
 interface Step {
   token: string
+  /** The address it was added at: the address of the entry under it. */
+  at: string
   /** Back took it away already. */
   gone: boolean
   /** Its effect was cleaned up: it goes, unless the effect runs again at once (StrictMode). */
@@ -32,9 +41,27 @@ function stateNow(): Record<string, unknown> {
     : {}
 }
 
+function addressNow(): string {
+  const { pathname, search, hash } = window.location
+  return `${pathname}${search}${hash}`
+}
+
+/**
+ * The mark on the browser's current history entry: the step's own, or the one a page carried
+ * through a change of address (the router keeps a change's `state` under `usr`).
+ */
+function markNow(): unknown {
+  const state = stateNow()
+  if (typeof state[MARK] === 'string') return state[MARK]
+  const carried: unknown = state.usr
+  return typeof carried === 'object' && carried !== null
+    ? (carried as Record<string, unknown>)[MARK]
+    : undefined
+}
+
 /** True while the browser's current history entry is this step. */
 function isOn(step: Step): boolean {
-  return stateNow()[MARK] === step.token
+  return markNow() === step.token
 }
 
 /**
@@ -43,7 +70,18 @@ function isOn(step: Step): boolean {
  * changing it sooner would replace the step, and leave the entry under it as it was.
  */
 export function onSheetStep(): boolean {
-  return typeof stateNow()[MARK] === 'string'
+  return typeof markNow() === 'string'
+}
+
+/**
+ * What a page passes as the router's `state` when it changes the address while its sheet is open:
+ * `navigate(to, { replace: true, state: sheetStepState() })`. The new entry is then still the
+ * sheet's step. Undefined when the current entry is no sheet's step, as on a laptop: the change
+ * then needs nothing from here.
+ */
+export function sheetStepState(): Record<string, string> | undefined {
+  const mark = markNow()
+  return typeof mark === 'string' ? { [MARK]: mark } : undefined
 }
 
 /**
@@ -58,8 +96,12 @@ function takeAway(step: Step): void {
     return
   }
   if (then) {
+    // The page changed the address while the sheet was open: the entry under the step still has
+    // the old one. Leaving for another page, it gets the last one, so Back from there opens it.
+    const last = addressNow()
     const done = (): void => {
       window.removeEventListener('popstate', done)
+      if (last !== step.at) window.history.replaceState(window.history.state, '', last)
       then()
     }
     window.addEventListener('popstate', done)
@@ -89,6 +131,7 @@ export function useBackStep(open: boolean, close: () => void): (then: () => void
       made += 1
       current = {
         token: `${Date.now().toString(36)}.${made.toString(36)}`,
+        at: addressNow(),
         gone: false,
         ending: false,
         then: null,

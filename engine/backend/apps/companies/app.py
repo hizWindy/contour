@@ -19,6 +19,7 @@ from apps.companies.deals.checks import load_rules as load_deal_rules
 from apps.companies.deals.fills import check_fills
 from apps.companies.deals.playbook import load_playbook
 from apps.companies.deals.review import ReviewRunner
+from apps.companies.deals.scores import load_scores
 from apps.companies.editables import EDITABLES
 from apps.companies.first_calls_job import JOBS as FIRST_CALLS_JOBS
 from apps.companies.first_calls_job import stop_first_calls
@@ -157,13 +158,14 @@ async def stop_background(app: FastAPI) -> None:
 
 def check_rules() -> None:
     """The Companies page's rules files: what a call may change (PLAN-V17 T2-3), the deal checks
-    and the playbook (PLAN-V29 T5-2), and the deal fields a review may fill (T5-4). The backend
-    won't start if one is wrong, or names a field the HubSpot field map doesn't have. The prep
-    settings are checked with the others."""
+    and the playbook (PLAN-V29 T5-2), the deal fields a review may fill (T5-4), and the deal
+    scores (PLAN-V40 T1-2). The backend won't start if one is wrong, or names a field the HubSpot
+    field map doesn't have. The prep settings are checked with the others."""
     check_note_fields()
     load_deal_rules()
     load_playbook()
     check_fills()
+    load_scores()
 
 
 APP = AppSpec(

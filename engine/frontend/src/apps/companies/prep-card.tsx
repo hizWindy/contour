@@ -11,7 +11,7 @@
 import { useId } from 'react'
 import type { CompanyDetail, PrepFacts } from '@/api/types'
 import { formatDate } from '@/lib/format'
-import { CallNote } from './company-view'
+import { CallNote } from './call-note'
 import { Quiet } from './sales-script'
 import { WAITING_FOR_PEOPLE } from './words'
 

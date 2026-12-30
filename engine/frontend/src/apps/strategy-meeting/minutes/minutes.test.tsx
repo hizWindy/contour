@@ -153,7 +153,8 @@ describe('Minutes on a laptop', () => {
     await user.click(screen.getByRole('button', { name: 'Show the 2 tasks' }))
     const one = screen.getByRole('checkbox', { name: 'Send the test fit' })
     expect(one).toHaveAttribute('aria-checked', 'true')
-    expect(screen.getByText('Northwind fit-out · Jo Sample · by Fri 18 Dec')).toBeInTheDocument()
+    // Its project's name is a link now, so the line is read as the row's words.
+    expect(one.closest('li')).toHaveTextContent('Northwind fit-out · Jo Sample · by Fri 18 Dec')
     expect(screen.getByText('From the transcript · 09:24')).toBeInTheDocument()
     await user.click(one)
     expect(screen.getByRole('checkbox', { name: 'Send all the tasks' })).toHaveAttribute(
@@ -980,7 +981,9 @@ describe('Minutes for each person and each state', () => {
     })
     await ready()
     await user.click(screen.getByRole('button', { name: 'Show the 2 tasks' }))
-    expect(screen.getByText(/Harbourline refit · No owner · by Tue 22 Dec/)).toBeInTheDocument()
+    expect(document.querySelector(`[data-part="${TASK_TWO}"]`)).toHaveTextContent(
+      /Harbourline refit · No owner · by Tue 22 Dec/,
+    )
     expect(screen.queryByText(CHRIS.name, { selector: 'li span' })).toBeNull()
   })
 })

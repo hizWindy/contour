@@ -1,8 +1,9 @@
 /**
  * The list (PLAN-V38 choice 16): two tabs, Business development and Client relations, each with
- * its subtotal and count; beside them Everyone or Mine and a search ("Search projects, places or
- * people"); then the tab's sections, each with its colour mark, count and total, and its projects
- * in the kit's rows (a card on a phone, two lines on a tablet, seven columns on a laptop).
+ * its subtotal and count; beside them Everyone or Mine, a search ("Search projects, places or
+ * people") and, for the Run tick, "Add to Key projects" (PLAN-V40 choice 38); then the tab's
+ * sections, each with its colour mark, count and total, and its projects in the kit's rows (a card
+ * on a phone, two lines on a tablet, seven columns on a laptop).
  *
  * - **A filter says what it hides:** "Showing 6 of 18 projects. The totals count only these.",
  *   with "Show all". The tabs and the sections count and add up only what shows, and each total
@@ -10,7 +11,8 @@
  * - **The search** waits 250ms after the last key (DESIGN.md "Speed"), then filters here: the
  *   rows carry every word it looks in. Search, Mine and "Show only these" open every folded
  *   section again (the page does it).
- * - **The foot:** "Add to Key projects" (the Run tick) and "Export to Excel" (either tick), quiet.
+ * - **No foot:** "Add to Key projects" is in the toolbar, and "Export to Excel" in the page's
+ *   header (`header.tsx`), where they are seen at once (PLAN-V40 "Decided in chat" 10).
  *
  * Presentational over the page's state: the page keeps the filters, the tab and what is folded.
  */
@@ -29,7 +31,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useDebounced } from '@/hooks/useDebounced'
 import { centsToDecimal } from '@/lib/money'
 import { ProjectList, ProjectRow, ProjectSection, RollingMoney, SECTION_TONES } from '../kit'
-import { ExportButton } from './export'
 import { isFiltered, rowOf, shownGroups, type Filters, type Who } from './model'
 import {
   ADD_TO_KEY_PROJECTS,
@@ -74,7 +75,7 @@ function SearchBox({
     settle(settled)
   }, [settled])
   return (
-    <div className="relative w-72 max-w-full max-sm:w-full">
+    <div className="relative w-72 max-w-full min-w-0 max-sm:w-full">
       <Search
         aria-hidden="true"
         className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
@@ -201,6 +202,20 @@ export function KeyProjectList({
                 onFiltersChange({ ...filters, words })
               }}
             />
+            {canRun ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="touch:h-11 max-sm:w-full"
+                data-slot="add-to-key-projects-button"
+                onClick={onAdd}
+                onPointerEnter={onAddNear}
+                onFocus={onAddNear}
+              >
+                <Plus aria-hidden="true" />
+                {ADD_TO_KEY_PROJECTS}
+              </Button>
+            ) : null}
           </div>
         </div>
 
@@ -270,22 +285,6 @@ export function KeyProjectList({
           </TabsContent>
         ))}
       </Tabs>
-
-      <div className="flex flex-wrap items-center gap-2 border-t pt-4">
-        {canRun ? (
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onAdd}
-            onPointerEnter={onAddNear}
-            onFocus={onAddNear}
-          >
-            <Plus aria-hidden="true" />
-            {ADD_TO_KEY_PROJECTS}
-          </Button>
-        ) : null}
-        <ExportButton today={list.today} className="sm:ml-auto" />
-      </div>
     </section>
   )
 }

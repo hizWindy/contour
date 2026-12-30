@@ -1,6 +1,7 @@
 /**
- * Meetings' Sync (PLAN-V18 T2-3): read HubSpot's meetings now, with a button at the toolbar's
- * right end and a quiet line under the toolbar that says when they were last read.
+ * Meetings' Sync (PLAN-V18 T2-3): read HubSpot's meetings now, with a button in the page's header
+ * beside New pre-read (since 20 Dec 2026; at the toolbar's right end before) and a quiet line under
+ * the header that says when they were last read.
  *
  * - **A press answers at once:** the refresh icon turns once (`SpinOnce`, one turn a press, never
  *   a loop) and the button reads "Checking HubSpot". The server answers at once too
@@ -37,7 +38,7 @@ const WORDS: Readonly<Record<SyncLook, string>> = {
 }
 
 /**
- * The outline button at the toolbar's right end, with the icon that turns once a press. What it
+ * The outline button in the page's header, with the icon that turns once a press. What it
  * does is its description (`note`), for the pointer (a tooltip) and for a screen reader. Today's
  * Sync (PLAN-V22 T2-2) is the same button, for the tasks.
  */
@@ -101,7 +102,7 @@ export function SyncButton({
 }
 
 /**
- * The quiet line under the toolbar: when HubSpot's meetings were last read, what the last press
+ * The quiet line under the header: when HubSpot's meetings were last read, what the last press
  * answered, or why a read didn't go (an Ochre mark and the words). It keeps its height while
  * empty, so the list under it never moves when the time arrives.
  */

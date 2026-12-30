@@ -10,6 +10,10 @@ the strategy meeting. Actions come only from meetings, so there is no "Add actio
   the date mark, its HubSpot task in words when it has none yet or it was deleted, "Looks done"
   with its proof, the newer action that replaces it, and AI task 9's head start (Part 6,
   `head_start_view.py`), which the Due this week tile counts ("AI has a head start on 4.").
+- **A search** (PLAN-V40 T6-4, choice 44): the tab's rows where each word is in the action's
+  words, its project, its company or its owner, on every page. The tiles, Mine and Everyone and
+  the tabs' counts keep counting every action; `total`, `tab_total` and each tab's `found` are
+  for "Showing 3 of 24 actions."
 
 The rules are code (`action_rules.py`). It reads Contour HQ's own tables and its copy of HubSpot:
 no AI and no HubSpot request when the page opens. A person may change their own actions, or
@@ -285,8 +289,10 @@ async def page(
     limit: int,
     offset: int,
     ai_on: bool,
+    q: str | None = None,
 ) -> StrategyActionsOut:
-    """The Actions page for one person (see the module text)."""
+    """The Actions page for one person (see the module text). `q`: a search, which narrows the
+    tab's rows and nothing else."""
     today = today_of(now)
     every = await action_store.facts(session)
     replaced = replacements([fact.rules() for fact in every], today)
@@ -304,8 +310,21 @@ async def page(
 
     late, this_week, later = of("late"), of("this_week"), of("later")
     done = [fact for fact in of("done") if _in_done_tab(fact, since_done)]
-    in_tab = {"now": late + this_week, "later": later, "done": done}[tab]
-    ordered = _order(tab, in_tab)
+    by_tab: dict[Tab, list[Fact]] = {"now": late + this_week, "later": later, "done": done}
+    in_tab = by_tab[tab]
+    # The search (PLAN-V40 T6-4): over every row of the three tabs, so a match on a later page
+    # is found too. The tiles and the tabs' own counts below never read it.
+    words = action_store.search_words(q)
+    hits: set[uuid.UUID] | None = None
+    if words:
+        every_tab = [fact.id for facts in by_tab.values() for fact in facts]
+        hits = await action_store.found_by(session, every_tab, words)
+
+    def found_in(facts: list[Fact]) -> list[Fact]:
+        return facts if hits is None else [fact for fact in facts if fact.id in hits]
+
+    listed = found_in(in_tab)
+    ordered = _order(tab, listed)
     page_ids = [fact.id for fact in ordered[offset : offset + limit]]
     looks = [fact for fact in shown if fact.shows_proof]
     newer = [replaced[action_id] for action_id in page_ids if action_id in replaced]
@@ -367,18 +386,31 @@ async def page(
             words=on_time_words(first, last, last_on),
         ),
     )
+
+    def found_count(facts: list[Fact]) -> int | None:
+        return None if hits is None else len(found_in(facts))
+
     tabs = [
         StrategyActionTabOut(
             tab="now",
             count=len(late) + len(this_week),
             late=len(late),
             words=now_tab_words(len(late) + len(this_week), len(late)),
+            found=found_count(by_tab["now"]),
         ),
         StrategyActionTabOut(
-            tab="later", count=len(later), late=0, words=later_tab_words(len(later))
+            tab="later",
+            count=len(later),
+            late=0,
+            words=later_tab_words(len(later)),
+            found=found_count(later),
         ),
         StrategyActionTabOut(
-            tab="done", count=len(done), late=0, words=done_tab_words(len(done), since_done)
+            tab="done",
+            count=len(done),
+            late=0,
+            words=done_tab_words(len(done), since_done),
+            found=found_count(done),
         ),
     ]
     return StrategyActionsOut(
@@ -390,12 +422,14 @@ async def page(
         tiles=tiles,
         tabs=tabs,
         items=_outs(page_ids, found, replaced, today=today, viewer=viewer, heads=heads),
-        total=len(in_tab),
+        total=len(listed),
         limit=limit,
         offset=offset,
         done_since=since_done,
         can_run=viewer.runs,
         words=PAGE_WORDS,
+        q=" ".join(words) or None,
+        tab_total=len(in_tab),
     )
 
 

@@ -41,6 +41,7 @@ import {
   type DaysChoice,
   type SignIn,
 } from './people-rules'
+import { PASSWORD_TIP, RowTip, TOOL_SIZE } from './people-tools'
 
 // --- Words --------------------------------------------------------------------------------------
 
@@ -456,17 +457,19 @@ export function ShowPassword({ person }: { person: Person }) {
         if (!next) show.reset()
       }}
     >
-      <PopoverTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          aria-label={`Show ${person.name}'s password`}
-        >
-          <KeyRound aria-hidden="true" />
-          Password
-        </Button>
-      </PopoverTrigger>
+      {/* One of the row's quick actions: an icon, with its name in a tooltip (20 Dec 2026). */}
+      <RowTip tip={PASSWORD_TIP}>
+        <PopoverTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size={TOOL_SIZE}
+            aria-label={`Show ${person.name}'s password`}
+          >
+            <KeyRound aria-hidden="true" />
+          </Button>
+        </PopoverTrigger>
+      </RowTip>
       <PopoverContent align="end" className="flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3">
         <p className="text-ui font-semibold">{`${firstName(person.name)}'s sign-in details`}</p>
         {!kept ? (

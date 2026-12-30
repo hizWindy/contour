@@ -6,6 +6,9 @@
  * 1. **The preview:** what HubSpot would get. Nothing is written.
  * 2. **The 5-second hold** with Undo, which takes the focus: "Updating HubSpot in 5 s." Undo, or
  *    Esc, sends nothing and comes back to the preview. Closing the dialog sends nothing either.
+ *    Undo takes the send button's place, so the second press of a double Enter or a double click
+ *    lands on it: it takes no press for its first 400 ms, nor a key held down, so a double press
+ *    sends once (PLAN-V40 T3-2, as the calendar's `HoldUndo` does). Esc still undoes at once.
  * 3. **The send,** then what happened, said once in the dialog's one live region.
  *
  * While it sends, the dialog stays open: Esc does nothing until it is done.
@@ -16,6 +19,7 @@
  */
 import { Send } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
+import { UNDO_GUARD_MS } from '@/apps/calendar/booking/hold-undo'
 import { Countdown } from '@/components/countdown'
 import {
   AlertDialog,
@@ -83,6 +87,18 @@ export function HoldDialog({
   const undoRef = useRef<HTMLButtonElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
   const lastPhase = useRef<SendPhase>(phase)
+  // Undo takes presses once the hold has run 400 ms: a double press's second press changes nothing.
+  const undoReady = useRef(false)
+  useEffect(() => {
+    if (phase !== 'hold') return
+    undoReady.current = false
+    const timer = window.setTimeout(() => {
+      undoReady.current = true
+    }, UNDO_GUARD_MS)
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [phase])
 
   // The focus follows the step: Undo while the hold runs, the send button after Undo, Close at
   // the end.
@@ -144,7 +160,12 @@ export function HoldDialog({
                 type="button"
                 variant="outline"
                 aria-describedby={`${slot}-hold`}
+                onKeyDown={(event) => {
+                  // A key held down since the press that started the hold never undoes it.
+                  if (event.repeat) event.preventDefault()
+                }}
                 onClick={() => {
+                  if (!undoReady.current) return
                   hold.undo()
                 }}
               >

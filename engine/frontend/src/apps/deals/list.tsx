@@ -12,6 +12,8 @@
  *   just this page ("Off track: 3 deals worth A$1.25M", from `DealPage.groups`). A click on the
  *   head folds the group shut, and again opens it. The folds stay while the page is open, on
  *   every page of the list.
+ * - **Lowest admin first** and **Lowest engagement first** (PLAN-V40 choice 19) are flat lists too,
+ *   in the server's order: the lowest score first, one not known yet last.
  * - **J and K** move through the rows on screen (a folded group's are skipped), each loaded ahead
  *   for free, and **Enter** opens one, as on the tables (`useListKeyboard`). A pointer resting on
  *   a row loads its deal first too (`useRowIntent`).

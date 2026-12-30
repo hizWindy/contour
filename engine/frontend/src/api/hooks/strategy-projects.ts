@@ -15,6 +15,10 @@
  *   the news, all written ahead, so opening a panel never asks AI. A handover note still being
  *   written reads the panel again every few seconds until it is there. Its edit sends the version
  *   last read: someone else's save meanwhile is 409 `handover_changed`.
+ * - **A project's past** (PLAN-V40 T6-2 and T6-3): its actions from every meeting and its meetings,
+ *   for the panel's Actions and Meetings tabs. Two reads of their own, asked for only when their
+ *   tab opens, so the panel opens as quickly as before. A project that was taken off the list
+ *   still reads them.
  */
 import {
   keepPreviousData,
@@ -60,11 +64,22 @@ export type StrategyHandover = Schemas['StrategyHandoverOut']
 export type StrategyHandoverSave = Schemas['StrategyHandoverIn']
 export type StrategyNews = Schemas['StrategyNewsOut']
 export type StrategyNewsItem = Schemas['StrategyNewsItemOut']
+export type StrategyProjectActions = Schemas['StrategyProjectActionsOut']
+export type StrategyProjectMeetings = Schemas['StrategyProjectMeetingsOut']
+export type StrategyProjectMeeting = Schemas['StrategyProjectMeetingOut']
+export type StrategyAgreedAction = Schemas['StrategyProjectAgreedActionOut']
+export type StrategyAgreedChange = Schemas['StrategyProjectAgreedChangeOut']
+export type StrategyProjectNote = Schemas['StrategyProjectNoteOut']
 
 export const projectsKeys = {
   all: [...strategyKeys.all, 'projects'] as const,
   list: () => [...strategyKeys.all, 'projects', 'list'] as const,
   panel: (id: string) => [...strategyKeys.all, 'projects', 'panel', id] as const,
+  /** A project's actions from every meeting: the panel's Actions tab. */
+  past: (id: string) => [...strategyKeys.all, 'projects', 'past', id] as const,
+  pastActions: (id: string) => [...strategyKeys.all, 'projects', 'past', id, 'actions'] as const,
+  pastMeetings: (id: string, limit: number) =>
+    [...strategyKeys.all, 'projects', 'past', id, 'meetings', limit] as const,
   suggested: () => [...strategyKeys.all, 'projects', 'suggested'] as const,
   deals: (words: string) => [...strategyKeys.all, 'projects', 'deals', words] as const,
   settings: () => [...strategyKeys.all, 'settings'] as const,
@@ -111,6 +126,48 @@ export function useProjectPanel(id: string | null) {
     ...projectPanelQueryOptions(id ?? ''),
     enabled: id !== null,
     refetchInterval: (query) => handoverPollMs(query.state.data),
+  })
+}
+
+/** The most actions the panel's Actions tab asks for. The Actions page has the rest. */
+export const PROJECT_ACTIONS_LIMIT = 100
+
+/**
+ * A project's actions from every meeting, the open ones first (the panel's Actions tab). Each row
+ * is the Actions page's own. Every answer is a fresh copy (`structuralSharing` off): a tick that
+ * the server refused is then drawn open again, as the answer says. `enabled`: once the tab opens.
+ */
+export function useProjectActions(id: string | null, enabled = true) {
+  return useQuery({
+    queryKey: projectsKeys.pastActions(id ?? ''),
+    queryFn: async ({ signal }): Promise<StrategyProjectActions> =>
+      unwrap(
+        await api.GET('/strategy-meeting/projects/{project_id}/actions', {
+          params: { path: { project_id: id ?? '' }, query: { limit: PROJECT_ACTIONS_LIMIT } },
+          signal,
+        }),
+      ),
+    enabled: id !== null && enabled,
+    structuralSharing: false,
+  })
+}
+
+/**
+ * The meetings that had a note, an action or a change for a project, the newest first (the panel's
+ * Meetings tab): the newest `limit`. The ones shown stay while more come ("Show all").
+ */
+export function useProjectMeetings(id: string | null, limit: number, enabled = true) {
+  return useQuery({
+    queryKey: projectsKeys.pastMeetings(id ?? '', limit),
+    queryFn: async ({ signal }): Promise<StrategyProjectMeetings> =>
+      unwrap(
+        await api.GET('/strategy-meeting/projects/{project_id}/meetings', {
+          params: { path: { project_id: id ?? '' }, query: { limit } },
+          signal,
+        }),
+      ),
+    enabled: id !== null && enabled,
+    placeholderData: (previous) => (previous?.project.id === id ? previous : undefined),
   })
 }
 
@@ -205,16 +262,48 @@ export function useAddProject() {
 }
 
 /**
- * The same add, from outside a screen: a toast's Undo, pressed after the panel that took the
- * project off has gone (a mutation's own callbacks never run once its screen has gone).
+ * The Undo of "Take it off the list" (PLAN-V40 T6-7), from outside a screen: the toast's Undo is
+ * pressed after the panel has gone (a mutation's own callbacks never run once its screen has gone).
+ * The same row comes back, with who added it and when, by the version the take off gave. One that
+ * is on the list already (Undo twice, or someone added it back) is done: the answer is the project
+ * as it is. The list reads again whatever the answer.
  */
-export async function addProjectAgain(
+export async function restoreProject(
   client: QueryClient,
-  deal: StrategyProjectAdd,
+  { id, version }: TakeOffInput,
 ): Promise<StrategyProjectState> {
-  const state = unwrap(await api.POST('/strategy-meeting/projects', { body: deal }))
-  projectsChanged(client)
-  return state
+  try {
+    return unwrap(
+      await api.POST('/strategy-meeting/projects/{project_id}/restore', {
+        params: { path: { project_id: id } },
+        body: { version },
+      }),
+    )
+  } finally {
+    projectsChanged(client)
+  }
+}
+
+/**
+ * The take off, from outside a screen (PLAN-V40 choices 38 and 39): the Undo of an add's message,
+ * and "Take it off the list" at the panel's top, whose panel closes as the project goes. The list
+ * reads again whatever the answer: a 409 means someone changed the project meanwhile. Add's own
+ * search keeps its rows with `keepSearch`, as `projectsChanged` does.
+ */
+export async function takeProjectOff(
+  client: QueryClient,
+  { id, version }: TakeOffInput,
+  { keepSearch = false } = {},
+): Promise<StrategyProjectState> {
+  try {
+    return unwrap(
+      await api.DELETE('/strategy-meeting/projects/{project_id}', {
+        params: { path: { project_id: id }, query: { version } },
+      }),
+    )
+  } finally {
+    projectsChanged(client, { keepSearch })
+  }
 }
 
 export interface MoveProjectInput {
@@ -306,7 +395,7 @@ export function useSaveMeetingSettings() {
   })
 }
 
-/** The export's file, and its name from the answer ("key-projects-2026-12-21.csv"). */
+/** The export's file, and its name from the answer ("key-projects-2026-12-21.xlsx"). */
 export interface ProjectsFile {
   blob: Blob
   filename: string
@@ -314,7 +403,10 @@ export interface ProjectsFile {
 
 const FILE_NAME = /filename="([\w.-]+)"/
 
-/** The whole list as a CSV file, never cached. Throws the `ApiProblem`. */
+/**
+ * The whole list as an Excel file (PLAN-V40 choice 47), never cached. It comes as the bytes the
+ * server sent, so the file opens in Excel as it was made. Throws the `ApiProblem`.
+ */
 export async function fetchProjectsFile(fallbackName: string): Promise<ProjectsFile> {
   const result = await api.GET('/strategy-meeting/projects/export', { parseAs: 'blob' })
   const named = FILE_NAME.exec(result.response.headers.get('content-disposition') ?? '')?.[1]

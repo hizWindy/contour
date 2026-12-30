@@ -27,6 +27,33 @@ describe('the source link', () => {
     expect(link).toHaveTextContent(/^Company page\(linkedin\.com\) \(opens in a new tab\)$/)
   })
 
+  it("keeps a wrapped link's icon on the line of its last letters (PLAN-V40 T4-5)", () => {
+    const href = 'https://sampleworkplacestrategygroup.example.com.au/about'
+    render(<SourceLink href={href} wrap />)
+    const link = screen.getByRole('link')
+    // The last letters and the icon are one piece that can't break, so a long address that fills
+    // its last line never leaves the icon on a line of its own.
+    const end = link.querySelector('[data-slot=source-link-end]')
+    expect(end).toHaveClass('whitespace-nowrap')
+    expect(end).toHaveTextContent(/^com\.au$/)
+    expect(end?.querySelector('svg')).not.toBeNull()
+    expect(link.querySelectorAll('svg')).toHaveLength(1)
+    // The address is whole for a reader and for copying.
+    expect(link).toHaveTextContent(
+      /^sampleworkplacestrategygroup\.example\.com\.au \(opens in a new tab\)$/,
+    )
+  })
+
+  it('keeps a short wrapped link whole, with its icon', () => {
+    render(<SourceLink href="https://a.io" label="Its site" wrap />)
+    const link = screen.getByRole('link')
+    expect(link).toHaveTextContent(/^Its site\(a\.io\) \(opens in a new tab\)$/)
+    const end = link.querySelector('[data-slot=source-link-end]')
+    // "(a.io)" is six letters: all of it stays with the icon.
+    expect(end).toHaveTextContent(/^\(a\.io\)$/)
+    expect(end?.querySelector('svg')).not.toBeNull()
+  })
+
   it('shows an address that is not a web page as text, never as a link', () => {
     render(<SourceLink href="javascript:alert(1)" />)
 

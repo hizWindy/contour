@@ -89,7 +89,9 @@ export function serveActions(options: ActionsServer = {}) {
       const search = new URLSearchParams(call.search)
       const view = search.get('view') === 'everyone' ? 'everyone' : 'mine'
       const tab = search.get('tab')
-      return Response.json(pageOf(state, view, tab === 'later' || tab === 'done' ? tab : 'now'))
+      return Response.json(
+        pageOf(state, view, tab === 'later' || tab === 'done' ? tab : 'now', search.get('q') ?? ''),
+      )
     },
     [`${BASE}/check`]: () => Response.json(options.check ?? checked()),
     [`${BASE}/bulk`]: (call: Call) => {

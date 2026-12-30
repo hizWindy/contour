@@ -31,6 +31,7 @@ import { melbourneDate, pluralise } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { ICONS, MARK_ICONS } from '../kit/icons'
 import { dayWords, initialsOf } from '../kit/words'
+import { ProjectName } from '../projects/panel-host'
 import { allSent, canTick, GROUPS, tally, type GroupKey, type Part } from './parts'
 import type { Minutes } from './queries'
 import { RetrySend } from './send'
@@ -314,6 +315,9 @@ function partWords(part: Part, minutes: Minutes, today: string) {
         more: task.tag,
         person: null,
         done: task.done ? (part.state === 'sent' ? DONE_ALREADY_SENT : DONE_ALREADY) : null,
+        // Its line starts with its project: the name opens the project's panel (PLAN-V40 choice 43).
+        project:
+          task.project_id && task.deal_name ? { id: task.project_id, name: task.deal_name } : null,
       }
     }
     case 'changes': {
@@ -366,6 +370,7 @@ function PartRow({
   const tickable = canTick(part, hubspotDown)
   const hasTick = canSend && part.state !== 'sent'
   const titleClass = 'text-ui font-semibold text-pretty break-words text-foreground'
+  const project = 'project' in words ? words.project : null
 
   return (
     <li
@@ -404,7 +409,14 @@ function PartRow({
         )}
         {words.line ? (
           <span className="text-caption text-pretty break-words text-muted-foreground">
-            {words.line}
+            {project && words.line.startsWith(project.name) ? (
+              <>
+                <ProjectName id={project.id} name={project.name} />
+                {words.line.slice(project.name.length)}
+              </>
+            ) : (
+              words.line
+            )}
           </span>
         ) : null}
         {'lines' in words && words.lines ? <NoteLines lines={words.lines} /> : null}

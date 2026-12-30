@@ -17,6 +17,8 @@ import {
   rowOf,
   searchWords,
   shownGroups,
+  shownIds,
+  stepsIn,
   type Filters,
 } from './model'
 
@@ -218,5 +220,37 @@ describe('HubSpot down', () => {
     expect(copyIsStale('2026-12-20T06:59:59Z', 26, now)).toBe(true)
     expect(copyIsStale(null, 26, now)).toBe(true)
     expect(copyIsStale('not a time', 26, now)).toBe(true)
+  })
+})
+
+describe("a project's place on the list, for its panel's Previous and Next", () => {
+  it("follows the list's order: each group's sections, Business development first", () => {
+    const list = keyProjects()
+    expect(shownIds(list, NO_FILTERS)).toEqual(allProjects(list).map((project) => project.id))
+  })
+
+  it('follows the filters: only what the list shows', () => {
+    const list = keyProjects()
+    const mine = shownIds(list, filters({ who: 'mine' }))
+    expect(mine.length).toBeGreaterThan(0)
+    expect(mine.length).toBeLessThan(list.count)
+    expect(mine).toEqual(
+      allProjects(list)
+        .filter((project) => project.mine)
+        .map((project) => project.id),
+    )
+  })
+
+  it('says the place from 1, with no project before the first or after the last', () => {
+    expect(stepsIn(['a', 'b', 'c'], 'a')).toEqual({ at: 1, of: 3, previous: null, next: 'b' })
+    expect(stepsIn(['a', 'b', 'c'], 'b')).toEqual({ at: 2, of: 3, previous: 'a', next: 'c' })
+    expect(stepsIn(['a', 'b', 'c'], 'c')).toEqual({ at: 3, of: 3, previous: 'b', next: null })
+    expect(stepsIn(['a'], 'a')).toEqual({ at: 1, of: 1, previous: null, next: null })
+  })
+
+  it('has no place for a project the list does not show, or with none open', () => {
+    expect(stepsIn(['a', 'b'], 'z')).toBeNull()
+    expect(stepsIn(['a', 'b'], null)).toBeNull()
+    expect(stepsIn([], 'a')).toBeNull()
   })
 })

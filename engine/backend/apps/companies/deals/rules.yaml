@@ -12,6 +12,8 @@
 # - words_text: the incumbent check's words when only the risks text names a competitor.
 # - action, action_none: the one suggested next step for a flag. Today shows the top one.
 # - days, most: the check's number.
+# - counts: false keeps a check out of the rating (PLAN-V40 choice 6). It still shows and has its
+#   action, and it is a deal's top flag only when nothing else flags. Such checks come last.
 #
 # "No contact" takes its number from the setting today_quiet_days (14), the one Today uses, so
 # the Deals tab and Today agree. The backend checks this file when it starts, and won't start if
@@ -25,6 +27,11 @@ rating:
 waiting:
   needs_contacts: Needs HubSpot contacts
   not_known: Not known yet. The next full HubSpot sync fills it in.
+  no_calls: Not known yet. Our HubSpot copy has no calls or meetings.
+  # Our copy holds calls and no meetings (meetings need their own HubSpot permission), or
+  # meetings and no calls: the check that needs the missing one can't say.
+  no_meetings: Not known yet. Our HubSpot copy has no meetings.
+  calls_missing: Not known yet. Our HubSpot copy has no calls.
 
 checks:
   - id: close_date_passed
@@ -59,6 +66,27 @@ checks:
     words: "Only {contacts} on the deal"
     words_none: No contacts on the deal
     action: Add a second contact to the deal
+  # The engagement checks (PLAN-V40 choices 6 and 7). They read the connected calls and the held
+  # meetings with the deal's company (scores.yaml says which count), and its offices' lease ends.
+  # Code fills in {days} (the check's number) and {month} ("June 2027").
+  # no_meeting and one_person read held meetings: `days` is at most 90, because our copy of
+  # HubSpot's meetings keeps the last 90 days. The backend won't start with more. The Engagement
+  # score's look-back in scores.yaml has the same limit.
+  - id: no_meeting
+    counts: false
+    days: 90
+    words: "No meeting in {days} days"
+    action: Book a meeting with the decision maker
+  - id: one_person # no one reached at all doesn't flag it: the checks above say the client is quiet
+    counts: false
+    days: 90
+    most: 1
+    words: "Only one person reached in {days} days"
+    action: Reach a second person at the client
+  - id: close_after_lease # the earliest lease end still ahead (TBC: which office)
+    counts: false
+    words: "The close date is after their lease ends in {month}"
+    action: Ask when they must move, and set the close date to fit
 
 # Contour's own deal fields the checks read, by our names in core/hubspot/fields.yaml (deal_custom).
 fields:

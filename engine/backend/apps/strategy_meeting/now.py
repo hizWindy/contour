@@ -4,7 +4,8 @@ Today's items all read it from here, so they always agree.
 - **The week** (`read_week`): the meeting it is heading to and when it starts, the open meeting,
   the last one that ended, and where today is (`cycle.py`).
 - **The list's standing** (`read_standing`): each project on the list, who owns its update, and
-  whether it is ready (`rules.py`).
+  whether it is ready (`rules.py`). Who owns a project taken off the list is read the same way
+  (`owners_of`), for its Undo.
 - **Now** (`now_for`): the counts for one person, and this quarter's total for Home's card
   (`quarter.py`, PLAN-V38 T7-2).
 
@@ -13,7 +14,7 @@ because Home and Today open often. It never writes.
 """
 
 import uuid
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Final
@@ -40,6 +41,7 @@ from apps.strategy_meeting.cycle import (
     week_of,
     where_today,
 )
+from apps.strategy_meeting.project_store import OnList
 from apps.strategy_meeting.rules import READY_WORDS, is_ready, owners
 from apps.strategy_meeting.schemas import StrategyNowOut
 from apps.strategy_meeting.tables import Meeting
@@ -106,43 +108,55 @@ def _cr_rep_owner(value: str | None, by_name: Mapping[str, str]) -> str | None:
     return by_name.get(text.lower())
 
 
-async def read_standing(session: AsyncSession, settings: Settings, week: Week) -> list[Standing]:
-    """Every project on the list, its owners and whether it is ready."""
-    listed = await project_store.on_list(session)
-    if not listed:
-        return []
+async def owners_of(
+    session: AsyncSession, settings: Settings, items: Sequence[OnList]
+) -> dict[uuid.UUID, frozenset[uuid.UUID]]:
+    """Who owns each project's update (choice 3), on the list or taken off it: the accounts of its
+    deal's HubSpot owner and of its Client relations rep."""
+    if not items:
+        return {}
     linked = await team_store.linked(session)
     with_hubspot = {account for accounts in linked.values() for account in accounts}
     cr_rep = fields.place(settings, "cr_rep")
     by_name = await team_store.owner_ids_by_name(session) if cr_rep.hubspot else {}
-    saved = await update_store.last_saved(session, [item.project.id for item in listed])
-    last_meeting_at = week.last.ended_at if week.last is not None else None
-    standing: list[Standing] = []
-    for item in listed:
+    found: dict[uuid.UUID, frozenset[uuid.UUID]] = {}
+    for item in items:
         project, deal = item.project, item.deal
         mapped_rep = (
             fields.copy_value(deal, cr_rep.hubspot)
             if cr_rep.hubspot is not None and deal is not None
             else None
         )
-        standing.append(
-            Standing(
-                project_id=project.id,
-                owners=owners(
-                    deal.owner_id if deal is not None else None,
-                    _cr_rep_owner(mapped_rep, by_name),
-                    project.cr_rep_id if cr_rep.hubspot is None else None,
-                    linked,
-                    with_hubspot,
-                ),
-                ready=is_ready(
-                    saved_at=saved.get(project.id),
-                    last_meeting_at=last_meeting_at,
-                    new_at=deal.last_activity if deal is not None else None,
-                ),
-            )
+        found[project.id] = owners(
+            deal.owner_id if deal is not None else None,
+            _cr_rep_owner(mapped_rep, by_name),
+            project.cr_rep_id if cr_rep.hubspot is None else None,
+            linked,
+            with_hubspot,
         )
-    return standing
+    return found
+
+
+async def read_standing(session: AsyncSession, settings: Settings, week: Week) -> list[Standing]:
+    """Every project on the list, its owners and whether it is ready."""
+    listed = await project_store.on_list(session)
+    if not listed:
+        return []
+    owned = await owners_of(session, settings, listed)
+    saved = await update_store.last_saved(session, [item.project.id for item in listed])
+    last_meeting_at = week.last.ended_at if week.last is not None else None
+    return [
+        Standing(
+            project_id=item.project.id,
+            owners=owned[item.project.id],
+            ready=is_ready(
+                saved_at=saved.get(item.project.id),
+                last_meeting_at=last_meeting_at,
+                new_at=item.deal.last_activity if item.deal is not None else None,
+            ),
+        )
+        for item in listed
+    ]
 
 
 def people_counts(standing: list[Standing]) -> tuple[int, int]:

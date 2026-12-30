@@ -35,6 +35,15 @@ import {
   STATUS_WORDS,
 } from './words'
 
+/**
+ * Marks a row's one button, so a click anywhere on Meetings' row presses it (`meeting-row.tsx`),
+ * and the row looks clickable only when there is one.
+ */
+export const ROW_ACTION = 'data-row-action'
+
+/** The mark, as a prop: `{...rowAction}` on the button. */
+const rowAction = { [ROW_ACTION]: '' }
+
 /** A row's one status: an icon and a word, never colour alone. */
 export function StatusLine({
   status,
@@ -77,6 +86,7 @@ export function RowAction({ item, status, past, draftIt, context, onLogMeeting }
         variant="outline"
         size="sm"
         className="touch:h-11"
+        {...rowAction}
         onClick={() => {
           onLogMeeting(item)
         }}
@@ -88,7 +98,7 @@ export function RowAction({ item, status, past, draftIt, context, onLogMeeting }
   }
   if (item.form && !draftIt.pending) {
     return (
-      <Button asChild variant="outline" size="sm" className="touch:h-11">
+      <Button asChild variant="outline" size="sm" className="touch:h-11" {...rowAction}>
         <Link to={preReadHref(item.form.id)}>
           {canWrite && status === 'draft' && !past ? CHECK_AND_SEND : OPEN}
           {heard}
@@ -108,6 +118,7 @@ export function RowAction({ item, status, past, draftIt, context, onLogMeeting }
               className="touch:h-11"
               disabled={draftIt.pending}
               aria-describedby={noteId}
+              {...rowAction}
               onClick={draftIt.draft}
             >
               {DRAFT_IT}

@@ -9,15 +9,20 @@
  *   actions, then the playbook's), each with Make it a task.
  * - **Ask on the next call:** Claude's 2 or 3 questions that fill the gaps, each with its source
  *   line. None before Claude's review, or on a review saved before PLAN-V32.
+ * - **Ask {owner}** (PLAN-V40 T3-3, choice 12): on someone else's deal (`mine` false), the review's
+ *   2 or 3 questions for a check-in with its owner, "Ask Priya", each with its source line. It
+ *   takes Ask on the next call's place, so the left column is Next steps and Ask {owner} (choice
+ *   15; TBC at the look). Never on your own deal, and not from a server that doesn't say whose
+ *   deal it is, nor a review saved before PLAN-V40: Ask on the next call shows, as before.
  */
-import type { DealOut } from '@/api/types'
+import type { DealOut, ReviewLine } from '@/api/types'
 import { SourceLine, type PlainSource } from '@/components/sources'
 import { StepButton } from './actions'
 import { actionPlanOf, stepsOf, type ActionAccess, type OpenTask } from './page-data'
 import { plainSourcesOf } from './review-data'
 import type { ReviewView } from './review-view'
 import { SourceAfter, Sourced } from './sources'
-import { ASK_NEXT, NEXT_STEPS } from './page-words'
+import { ASK_NEXT, askOwnerTitle, NEXT_STEPS } from './page-words'
 
 /**
  * A step's one quiet line under it: its why, then its plain source line, "They asked about Green
@@ -84,13 +89,22 @@ export function NextSteps({
   )
 }
 
-export function AskNext({ view }: { view: ReviewView }) {
-  const questions = view.body?.ask_next ?? []
-  if (questions.length === 0) return null
+/** A titled list of the review's questions, each with its plain source line after it. */
+function Questions({
+  id,
+  title,
+  questions,
+  view,
+}: {
+  id: string
+  title: string
+  questions: readonly ReviewLine[]
+  view: ReviewView
+}) {
   return (
-    <section aria-labelledby="deal-ask" className="flex flex-col gap-2">
-      <h2 id="deal-ask" className="text-section font-semibold text-balance">
-        {ASK_NEXT}
+    <section aria-labelledby={id} className="flex flex-col gap-2">
+      <h2 id={id} className="text-section font-semibold text-balance">
+        {title}
       </h2>
       <ul className="flex list-disc flex-col gap-1.5 pl-5 text-ui">
         {questions.map((question, index) => (
@@ -101,4 +115,22 @@ export function AskNext({ view }: { view: ReviewView }) {
       </ul>
     </section>
   )
+}
+
+/** Ask {owner} on someone else's deal, else Ask on the next call. */
+export function AskNext({ deal, view }: { deal: DealOut; view: ReviewView }) {
+  const forOwner = deal.mine === false ? (view.body?.ask_owner ?? []) : []
+  if (forOwner.length > 0) {
+    return (
+      <Questions
+        id="deal-ask-owner"
+        title={askOwnerTitle(deal.deal.owner)}
+        questions={forOwner}
+        view={view}
+      />
+    )
+  }
+  const questions = view.body?.ask_next ?? []
+  if (questions.length === 0) return null
+  return <Questions id="deal-ask" title={ASK_NEXT} questions={questions} view={view} />
 }

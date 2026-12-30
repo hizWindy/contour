@@ -397,8 +397,11 @@ async def count(factory: Factory, table: type, *where: Any) -> int:
 async def test_companies_its_search_call_prep_and_look_alikes_show_them(demo_site: Site) -> None:
     ours = HubSpotCompany.hubspot_id.in_(made_up.COMPANY_IDS)
     assert await count(demo_site.sessions, HubSpotCompany, ours) == 40
-    assert await count(demo_site.sessions, HubSpotContact) == 100
-    assert await count(demo_site.sessions, HubSpotOffice) == 65
+    # Theirs only: the deals' samples have people and an office of their own (PLAN-V40).
+    people_of_ours = HubSpotContact.hubspot_company_id.in_(made_up.COMPANY_IDS)
+    assert await count(demo_site.sessions, HubSpotContact, people_of_ours) == 100
+    offices_of_ours = HubSpotOffice.hubspot_company_id.in_(made_up.COMPANY_IDS)
+    assert await count(demo_site.sessions, HubSpotOffice, offices_of_ours) == 65
 
     # Companies: the list, a search by name and by industry, and the city and owner filters.
     everything = await demo_site.get("/companies?limit=100")

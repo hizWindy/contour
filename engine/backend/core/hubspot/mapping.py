@@ -24,7 +24,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Final, Literal, Self
+from typing import Any, Final, Literal, Self, get_args
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
@@ -117,6 +117,15 @@ DealColumn = Literal[
 ]
 # Our columns that hold a pick list's label, not HubSpot's stored code.
 LABELLED = frozenset({"industry", "lifecycle_stage"})
+# The deal fields whose last change our copy keeps (PLAN-V40 T1-1, choice 5), by our name for each:
+# the keys of `core.hubspot_deals.field_changed_at`. `deal_overview` is one of Contour's own.
+DealAge = Literal["next_step", "deal_overview", "amount", "close_date"]
+DEAL_AGES: Final[tuple[DealAge, ...]] = get_args(DealAge)
+# Beside the four dates in `field_changed_at`: the sync asked HubSpot when this deal's fields
+# last changed and got no answer (PLAN-V40 T1-5). Its value is when that first happened. The next
+# sync asks again, whether or not the deal changed since, and a read that answers replaces the
+# whole value, so the mark goes with it. It is never read as a date (`read_field_ages`).
+AGES_OWED: Final = "owed_since"
 
 
 # --- The field map ---------------------------------------------------------------------------
@@ -203,6 +212,18 @@ class FieldMap(BaseModel):
     def deal_properties(self) -> list[str]:
         """Every HubSpot field a deal read asks for: ours, then Contour's own."""
         return list(dict.fromkeys([*self.deals.values(), *self.deal_custom.values()]))
+
+    def deal_age_properties(self) -> dict[DealAge, str]:
+        """The deal fields whose last change the sync keeps (PLAN-V40 T1-1, choice 5), by our
+        name for each -> HubSpot's field: the next step, the overview, the amount and the close
+        date. One the map doesn't read is left out."""
+        found: dict[DealAge, str | None] = {
+            "next_step": self.deals.get("next_step"),
+            "deal_overview": self.deal_custom.get("deal_overview"),
+            "amount": self.deals.get("amount_aud"),
+            "close_date": self.deals.get("close_date"),
+        }
+        return {ours: name for ours, name in found.items() if name}
 
 
 @lru_cache
@@ -606,6 +627,64 @@ def custom_fields(record: HubSpotObject, fields: FieldMap, convert: Converter) -
 def labelled_fields(fields: FieldMap) -> list[str]:
     """The HubSpot company fields whose choices the sync must read, to save labels."""
     return [name for column, name in fields.companies.items() if column in LABELLED]
+
+
+# --- Field ages (PLAN-V40 T1-1) -------------------------------------------------------------
+
+
+def field_ages(changed: Mapping[str, datetime], names: Mapping[DealAge, str]) -> dict[str, str]:
+    """One deal's `field_changed_at`, from HubSpot's answer (HubSpot's field -> its last change)
+    and `names` (our name -> HubSpot's field): our name -> the time in UTC, as ISO text. A field
+    HubSpot gave no change for isn't listed."""
+    return {
+        ours: changed[name].astimezone(UTC).isoformat()
+        for ours, name in names.items()
+        if name in changed
+    }
+
+
+def stamp_field_ages(
+    saved: Mapping[str, Any] | None,
+    written: Iterable[str],
+    names: Mapping[DealAge, str],
+    at: datetime,
+) -> dict[str, Any]:
+    """A deal's `field_changed_at` after Contour itself wrote some of its fields to HubSpot at
+    `at` (PLAN-V40 T1-5): each of the four aged fields among `written` (HubSpot's field names)
+    now last changed at `at`, and everything else stays as it was. `names` is our name ->
+    HubSpot's field (`FieldMap.deal_age_properties`). Without this, a field filled through
+    Contour keeps its old age, and reads "not updated for a while", until the next sync reads
+    the deal. Every writer of a deal's fields into our copy goes through here."""
+    wrote = set(written)
+    found: dict[str, Any] = dict(saved or {})
+    for ours, name in names.items():
+        if name in wrote:
+            found[ours] = at.astimezone(UTC).isoformat()
+    return found
+
+
+def owes_field_ages(saved: Mapping[str, Any] | None) -> bool:
+    """Whether the sync still owes this deal a read of its field history (`AGES_OWED`): the
+    dates it has may be older than HubSpot's."""
+    return AGES_OWED in (saved or {})
+
+
+def read_field_ages(saved: Mapping[str, Any] | None) -> dict[DealAge, datetime]:
+    """A deal's `field_changed_at` as times in UTC, by our name. A key we don't know, or a value
+    that isn't a time, is left out: nothing here is ever guessed."""
+    found: dict[DealAge, datetime] = {}
+    for ours in DEAL_AGES:
+        value = (saved or {}).get(ours)
+        if not isinstance(value, str):
+            continue
+        try:
+            moment = datetime.fromisoformat(value)
+        except ValueError:
+            continue
+        found[ours] = (
+            moment.replace(tzinfo=UTC) if moment.tzinfo is None else moment.astimezone(UTC)
+        )
+    return found
 
 
 # --- Stages and a deal's contacts (PLAN-V29 T5-1) -------------------------------------------

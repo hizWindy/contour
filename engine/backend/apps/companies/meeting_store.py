@@ -23,7 +23,7 @@ import logging
 import re
 import uuid
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Final, Protocol
 
@@ -76,7 +76,10 @@ UPCOMING_DAYS: Final = 7  # Upcoming is the next 7 days
 DRAFT_STEP: Final = "meetings:form"  # a draft's Claude request, in the search log
 FORM_STEPS: Final = 3  # reading HubSpot, writing the summaries, ready for you to check
 PAST_DAYS: Final = 30  # how far back Past looks (TBC)
-COMPANY_MEETINGS: Final = 3  # a company's record shows its next three and its last three
+COMPANY_UPCOMING: Final = 3  # a company's record shows its next three meetings
+# ... and its last 20, as it does calls (PLAN-V40 T4-5). Only the record reads this: no AI
+# request does, so a bigger number never makes a request longer.
+COMPANY_PAST: Final = 20
 CANCELLED: Final = frozenset({"canceled", "cancelled"})  # HubSpot writes "canceled"
 
 # --- The words (PLAN-V15 "Words for errors") ---------------------------------------------------
@@ -710,6 +713,20 @@ async def meeting_detail(
     )
 
 
+def in_meetings(starts_at: datetime, now: datetime) -> bool:
+    """True when the Meetings page lists a meeting that starts then: in the next 7 days
+    (Upcoming) or the last 30 (Past), the same windows `meeting_list` reads."""
+    return now - timedelta(days=PAST_DAYS) <= starts_at < now + timedelta(days=UPCOMING_DAYS)
+
+
+@dataclass(frozen=True)
+class CompanyMeetings:
+    """A company's meetings for its record, and whether it has older ones than these."""
+
+    items: list[MeetingItem] = field(default_factory=list)
+    more_past: bool = False
+
+
 async def company_meetings(
     session: AsyncSession,
     key: str,
@@ -718,23 +735,27 @@ async def company_meetings(
     settings: Settings,
     now: datetime,
     me: str | None = None,
-) -> list[MeetingItem]:
-    """A company's next three meetings, soonest first, then its last three, newest first. Empty
-    while meetings are off or not read yet, and for a company not in HubSpot. `me`: the asking
-    rep's HubSpot owner, for each item's `mine`."""
+) -> CompanyMeetings:
+    """A company's next three meetings, soonest first, then its last 20, newest first, each
+    saying whether the Meetings page lists it (`in_meetings`). `more_past`: it has older past
+    meetings in our copy than those 20. Empty while meetings are off or not read yet, and for a
+    company not in HubSpot. `me`: the asking rep's HubSpot owner, for each item's `mine`."""
     if not settings.meeting_forms_enabled or key.startswith("lead:"):
-        return []
+        return CompanyMeetings()
     if (await source.status(session)).state != "ready":
-        return []
+        return CompanyMeetings()
     names = await company_names(session, [key])
     if key not in names:
-        return []
+        return CompanyMeetings()
     found = await source.for_company(session, key)
     ahead = sorted((m for m in found if m.starts_at >= now), key=lambda m: m.starts_at)
     behind = sorted((m for m in found if m.starts_at < now), key=lambda m: m.starts_at)
-    rows = [Row(m, names[key], group_of(m.starts_at, now)) for m in ahead[:COMPANY_MEETINGS]]
-    rows += [Row(m, names[key], None) for m in reversed(behind[-COMPANY_MEETINGS:])]
-    return await items_of(session, rows, me=me)
+    rows = [Row(m, names[key], group_of(m.starts_at, now)) for m in ahead[:COMPANY_UPCOMING]]
+    rows += [Row(m, names[key], None) for m in reversed(behind[-COMPANY_PAST:])]
+    items = await items_of(session, rows, me=me)
+    for item in items:
+        item.in_meetings = in_meetings(item.meeting.starts_at, now)
+    return CompanyMeetings(items=items, more_past=len(behind) > COMPANY_PAST)
 
 
 # --- A pre-read, as the routes send it ---------------------------------------------------------

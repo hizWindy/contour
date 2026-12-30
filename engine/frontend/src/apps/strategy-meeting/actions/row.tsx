@@ -18,6 +18,10 @@
  * minutes are sent, and a closed one never gets one, so it has no line). With none of them, there
  * is no line and no gap.
  *
+ * Where it is from starts with its project's name. On the Actions page the name is a link that
+ * opens the project's panel in place (PLAN-V40 choice 43, `nameOpens`); in the panel's own Actions
+ * tab it is plain words.
+ *
  * The tick is only on a row I may change (`can_change`): my own, or anyone's with the Run tick,
  * and never a Viewer's. A done or closed row (the Done tab) has its mark instead, and Undo only
  * when it was ticked or closed in this visit, as the prototype has it.
@@ -31,6 +35,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { cn } from '@/lib/utils'
 import { ICONS, MARK_ICONS } from '../kit/icons'
+import { ProjectName } from '../projects/panel-host'
 import { firstName, initialsOf } from '../kit/words'
 import { ACTION_ICONS } from './icons'
 import type { Action, ActionMarkKind, ActionView } from './queries'
@@ -236,6 +241,14 @@ export interface ActionRowProps extends RowHandlers {
   tickColumn: boolean
   /** Ticked or closed in this visit: Undo, on the Done tab. */
   recent: boolean
+  /** The project's name opens its panel: on the Actions page, not in the panel itself. */
+  nameOpens?: boolean
+}
+
+/** The project's name as `from_words` starts with it, or null when it doesn't. */
+function nameOf(action: Action): string | null {
+  const name = action.company ?? action.project
+  return name && action.project_id && action.from_words.startsWith(`${name} · `) ? name : null
 }
 
 /**
@@ -255,12 +268,14 @@ export function ActionRowParts({
   onClose,
   onUndo,
   onHeadStart,
+  nameOpens = false,
 }: ActionRowProps) {
   const { status } = action
   const open = status === 'open'
   const change = action.can_change
   const when = status === 'open' ? null : doneWhen(status, action.done_at, today)
   const from = when ? `${action.from_words} · ${when}` : action.from_words
+  const name = nameOpens ? nameOf(action) : null
   const looks = open && aiOn ? action.looks_done : null
   // The server sends it only while AI task 9 is on, and only on an open action.
   const head = open ? action.head_start : null
@@ -285,7 +300,14 @@ export function ActionRowParts({
         data-part="from"
         className="mt-0.5 min-w-0 text-caption break-words text-muted-foreground [grid-area:from]"
       >
-        {from}
+        {name ? (
+          <>
+            <ProjectName id={action.project_id} name={name} />
+            {from.slice(name.length)}
+          </>
+        ) : (
+          from
+        )}
       </p>
 
       {/* On a card the owner and the mark share a line; wider, each has its own area. */}

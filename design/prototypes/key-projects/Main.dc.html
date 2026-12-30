@@ -1,0 +1,704 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Key projects, with the changes</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Titillium+Web:wght@400;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F5EF}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+.b,.n,.g{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:10px;font-weight:600;border:1px solid #B9BDAA;background:#FBFBF8;white-space:nowrap}
+.b:hover{background:#E5E8DB}
+.n{background:#233A56;border-color:#233A56;color:#FBFBF8}.n:hover{background:#1A2C42}
+.g{border-color:transparent;background:transparent}.g:hover{background:#E5E8DB}
+.lk{border:0;background:none;padding:0;font-weight:600;text-align:left;text-decoration:underline;text-decoration-color:#B9BDAA;text-underline-offset:3px}
+.lk:hover{text-decoration-color:#26231B}
+:focus-visible{outline:2px solid #2F5BD8;outline-offset:2px}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip}
+.t td,.t th{padding:10px 12px;border-bottom:1px solid #E5E8DB;vertical-align:top;text-align:left;font-weight:400}
+.t thead th{padding:8px 12px;font-size:12.5px;font-weight:600;color:#5C584E}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:0}
+a{color:#1E3F9E}a:hover{color:#233A56}
+</style>
+</helmet>
+<div style="position: relative; min-height: 100vh; background: #F4F5EF; color: #26231B; font-family: 'Titillium Web', system-ui, sans-serif; font-size: 14px; line-height: 1.45">
+<div style="display: flex; flex-wrap: wrap; align-items: stretch; min-height: 100vh">
+
+<nav aria-label="Strategy meeting" style="flex: 1 1 180px; box-sizing: border-box; background: #E5E8DB; padding: 20px 12px; display: flex; flex-direction: column; gap: 4px">
+<div style="padding: 0 10px 8px; font-size: 12.5px; font-weight: 600; color: #5C584E">Strategy meeting</div>
+<sc-for list="{{nav}}" as="n" hint-placeholder-count="4">
+<button onClick="{{n.go}}" aria-current="{{n.current}}" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; padding: 0 10px; border: 0; border-radius: 8px; text-align: left; background: {{n.bg}}; font-weight: {{n.weight}}"><span>{{n.label}}</span><span style="font-size: 12.5px; color: #5C584E">{{n.count}}</span></button>
+</sc-for>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 20px 24px 28px; display: flex; flex-direction: column; gap: 20px">
+
+<sc-if value="{{isProjects}}" hint-placeholder-val="{{true}}">
+<header style="display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; justify-content: space-between">
+<div style="display: flex; gap: 12px; align-items: center">
+<div aria-hidden="true" style="width: 40px; height: 40px; border-radius: 10px; background: #E5E8DB; display: grid; place-items: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M3 10h18M3 15h18M9 4v16"></path></svg></div>
+<div>
+<h1 style="margin: 0; font-size: 24px; font-weight: 600; line-height: 1.2">Key projects</h1>
+<p style="margin: 2px 0 0; color: #5C584E">What's on the list, and what needs talking about?</p>
+<p style="margin: 2px 0 0; color: #5C584E; font-size: 13px">Up to date: today, 6:00 am</p>
+</div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+<button class="b" onClick="{{same}}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"></path></svg>Sync with HubSpot</button>
+<a class="b" href="Excel.dc.html" style="color: #26231B; text-decoration: none"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"></path></svg>Export to Excel</a>
+<sc-if value="{{showNew}}" hint-placeholder-val="{{true}}"><span style="font-size: 11px; font-weight: 600; color: #1E3F9E; background: #E1E8FA; border-radius: 999px; padding: 1px 8px; line-height: 18px">New: moved up</span></sc-if>
+<button class="b" aria-label="Meeting settings" onClick="{{same}}" style="padding: 0 11px"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 8h10M18 8h2M4 16h2M10 16h10"></path><circle cx="16" cy="8" r="2"></circle><circle cx="8" cy="16" r="2"></circle></svg></button>
+<button class="n" onClick="{{same}}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="2"></rect><path d="M8 20h8M12 16v4"></path></svg>Start meeting</button>
+</div>
+</header>
+
+<section aria-label="This week" style="display: flex; flex-wrap: wrap; gap: 16px">
+<div style="flex: 1 1 200px; box-sizing: border-box; padding: 14px 18px; border: 1px solid #9DB0EA; border-radius: 12px; background: #FBFBF8; display: flex; flex-direction: column; gap: 6px; align-items: flex-start">
+<div style="font-size: 13px; color: #5C584E; text-wrap: balance">Strategy meeting tomorrow, 9:00 am</div>
+<div style="font-size: 22px; font-weight: 600; line-height: 1.2">{{readyLine}}</div>
+<button class="b" onClick="{{goUpdates}}" style="min-height: 34px; margin-top: 4px">Open Status updates</button>
+</div>
+<div style="flex: 1 1 200px; box-sizing: border-box; padding: 14px 18px; border: 1px solid #D5D8C9; border-radius: 12px; background: #FBFBF8; display: flex; flex-direction: column; gap: 6px">
+<div style="font-size: 13px; color: #5C584E">This quarter, BD and CR</div>
+<div style="font-size: 22px; font-weight: 600; line-height: 1.2">{{quarterTotal}}</div>
+<div style="font-size: 13px; color: #5C584E">{{quarterCount}}</div>
+</div>
+<div style="flex: 1 1 200px; box-sizing: border-box; padding: 14px 18px; border: 1px solid #D5D8C9; border-radius: 12px; background: #FBFBF8; display: flex; flex-direction: column; gap: 6px">
+<div style="font-size: 13px; color: #5C584E">Changed since the last meeting</div>
+<div style="font-size: 22px; font-weight: 600; line-height: 1.2">2 projects</div>
+<div style="font-size: 13px; color: #5C584E">1 value up and 1 date passed.</div>
+</div>
+</section>
+
+<sc-if value="{{hasTalk}}" hint-placeholder-val="{{true}}">
+<section style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px">
+<h2 style="margin: 0; font-size: 18px; font-weight: 600; display: flex; align-items: center; gap: 8px"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h11l-2 4 2 4H5"></path></svg>Talk about these first</h2>
+<span style="font-size: 13px; color: #5C584E">Each one needs a decision, so the meeting starts with them.</span>
+<sc-if value="{{showNew}}" hint-placeholder-val="{{true}}"><span style="font-size: 11px; font-weight: 600; color: #1E3F9E; background: #E1E8FA; border-radius: 999px; padding: 1px 8px; line-height: 18px">New: a fix button on each card</span></sc-if>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px">
+<sc-for list="{{talk}}" as="k" hint-placeholder-count="2">
+<div style="flex: 1 1 260px; max-width: 380px; box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px 16px; border: 1px solid #D5D8C9; border-radius: 10px; background: #FBFBF8">
+<span style="display: flex; align-items: center; gap: 8px"><span aria-hidden="true" style="width: 4px; height: 16px; border-radius: 2px; background: #B4412D"></span><button class="lk" onClick="{{k.open}}">{{k.co}}</button></span>
+<span style="font-size: 13px; color: #5C584E">{{k.talk}}</span>
+<sc-if value="{{k.showBtn}}" hint-placeholder-val="{{true}}">
+<button class="b" onClick="{{k.fix}}" style="min-height: 34px; margin-top: 4px">{{k.btn}}</button>
+</sc-if>
+<sc-if value="{{k.isDate}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 4px">
+<label style="display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; font-weight: 600"><span>{{k.dateLabel}}</span><input type="date" value="{{k.fixDate}}" onChange="{{k.setFixDate}}" style="font-size: 14px; font-weight: 400; min-height: 36px; box-sizing: border-box; padding: 0 8px; border: 1px solid #B9BDAA; border-radius: 8px; background: #FFFFFF"></label>
+<button class="n" onClick="{{k.saveDate}}" style="min-height: 36px">Save</button>
+<button class="g" onClick="{{k.cancel}}" style="min-height: 36px">Cancel</button>
+</div>
+</sc-if>
+<sc-if value="{{k.isNext}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 8px; margin-top: 4px; width: 100%">
+<label style="display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; font-weight: 600"><span>What</span><input type="text" value="{{k.fixWhat}}" onChange="{{k.setFixWhat}}" placeholder="For example: send the proposal" style="font-size: 14px; font-weight: 400; min-height: 36px; box-sizing: border-box; padding: 0 8px; border: 1px solid #B9BDAA; border-radius: 8px; background: #FFFFFF"></label>
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px">
+<label style="display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; font-weight: 600"><span>By when</span><input type="date" value="{{k.fixDue}}" onChange="{{k.setFixDue}}" style="font-size: 14px; font-weight: 400; min-height: 36px; box-sizing: border-box; padding: 0 8px; border: 1px solid #B9BDAA; border-radius: 8px; background: #FFFFFF"></label>
+<button class="n" onClick="{{k.saveNext}}" style="min-height: 36px">Save</button>
+<button class="g" onClick="{{k.cancel}}" style="min-height: 36px">Cancel</button>
+</div>
+<span style="font-size: 12.5px; color: #5C584E">{{k.owner}}</span>
+</div>
+</sc-if>
+</div>
+</sc-for>
+</div>
+</section>
+</sc-if>
+
+<div style="display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-end; justify-content: space-between; border-bottom: 1px solid #D5D8C9">
+<div role="group" aria-label="Group" style="display: flex; gap: 4px">
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="2">
+<button onClick="{{g.pick}}" aria-pressed="{{g.on}}" style="display: flex; flex-direction: column; align-items: flex-start; padding: 6px 14px 8px; border: 0; background: none; border-bottom: 2px solid {{g.line}}; color: {{g.ink}}"><span style="font-weight: 600">{{g.label}}</span><span style="font-size: 12.5px">{{g.sub}}</span></button>
+</sc-for>
+</div>
+<div style="flex: 1 1 520px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; padding-bottom: 8px">
+<div role="group" aria-label="Whose projects" style="display: inline-flex; padding: 3px; gap: 2px; border: 1px solid #D5D8C9; border-radius: 10px; background: #FBFBF8">
+<sc-for list="{{whose}}" as="w" hint-placeholder-count="2">
+<button onClick="{{w.pick}}" aria-pressed="{{w.on}}" style="min-height: 32px; padding: 0 14px; border: 0; border-radius: 7px; font-weight: 600; background: {{w.bg}}; color: {{w.ink}}">{{w.label}}</button>
+</sc-for>
+</div>
+<label style="position: relative; display: flex; align-items: center; flex: 1 1 220px; max-width: 320px">
+<span style="position: absolute; left: -9999px">Search key projects</span>
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5C584E" stroke-width="1.5" stroke-linecap="round" style="position: absolute; left: 12px"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+<input type="search" value="{{q}}" onChange="{{setQ}}" placeholder="Search projects, places or people" style="width: 100%; box-sizing: border-box; min-height: 40px; padding: 0 10px 0 36px; border: 1px solid #B9BDAA; border-radius: 10px; background: #FBFBF8">
+</label>
+<button class="b" onClick="{{openAdd}}"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>Add to Key projects</button>
+<sc-if value="{{showNew}}" hint-placeholder-val="{{true}}"><span style="font-size: 11px; font-weight: 600; color: #1E3F9E; background: #E1E8FA; border-radius: 999px; padding: 1px 8px; line-height: 18px">New: moved up</span></sc-if>
+</div>
+</div>
+
+<sc-if value="{{filtered}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; color: #5C584E">
+<span>{{filterLine}}</span>
+<button class="lk" onClick="{{showAll}}" style="color: #26231B">Show all</button>
+</div>
+</sc-if>
+
+<sc-for list="{{sections}}" as="s" hint-placeholder-count="3">
+<section style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 10px">
+<span aria-hidden="true" style="width: 4px; height: 16px; border-radius: 2px; background: {{s.color}}"></span>
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">{{s.name}}</h2>
+<span style="font-size: 13px; color: #5C584E">{{s.count}}</span>
+<span style="margin-left: auto; font-weight: 600">{{s.total}}</span>
+</div>
+<sc-if value="{{s.has}}" hint-placeholder-val="{{true}}">
+<div style="overflow-x: auto; border: 1px solid #D5D8C9; border-radius: 10px; background: #FBFBF8">
+<table class="t" style="min-width: 600px">
+<thead>
+<tr>
+<th scope="col" style="width: 34%">Project</th>
+<th scope="col" style="width: 14%; text-align: right">Value</th>
+<th scope="col" style="width: 20%">Key date</th>
+<th scope="col" style="width: 20%">Next action</th>
+<th scope="col" style="width: 12%">Rep</th>
+</tr>
+</thead>
+<tbody>
+<sc-for list="{{s.rows}}" as="r" hint-placeholder-count="2">
+<tr style="background: {{r.bg}}">
+<th scope="row">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px">
+<button class="lk" onClick="{{r.open}}">{{r.co}}</button>
+<sc-if value="{{r.hasTalk}}" hint-placeholder-val="{{false}}"><span style="font-size: 11.5px; font-weight: 600; color: #8F3222; background: #F6E3DD; border-radius: 6px; padding: 0 6px; line-height: 18px">Talk first</span></sc-if>
+<sc-if value="{{r.isNew}}" hint-placeholder-val="{{false}}"><span style="font-size: 11.5px; font-weight: 600; color: #3F4726; background: #E6EAD6; border-radius: 6px; padding: 0 6px; line-height: 18px">Just added</span></sc-if>
+</div>
+<div style="font-size: 13px; color: #5C584E">{{r.proj}}</div>
+</th>
+<td style="text-align: right; font-weight: 600">{{r.money}}</td>
+<td><div>{{r.date}}</div><div style="font-size: 12.5px; font-weight: 600; color: #B4412D">{{r.mark}}</div></td>
+<td><div>{{r.next}}</div><div style="font-size: 12.5px; color: {{r.dueInk}}; font-weight: {{r.dueWeight}}">{{r.due}}</div></td>
+<td>{{r.rep}}</td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+</sc-if>
+<sc-if value="{{s.empty}}" hint-placeholder-val="{{false}}">
+<div style="padding: 12px 16px; border: 1px dashed #B9BDAA; border-radius: 10px; color: #5C584E">No projects here yet.</div>
+</sc-if>
+</section>
+</sc-for>
+
+<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; border-top: 1px solid #D5D8C9; padding-top: 14px">
+<span style="font-size: 13px; color: #5C584E; flex: 1 1 320px">Nobody types on this page. To change a row, save your update in Status updates, or change the deal in HubSpot.</span>
+</div>
+</sc-if>
+
+<sc-if value="{{isActions}}" hint-placeholder-val="{{false}}">
+<header>
+<h1 style="margin: 0; font-size: 24px; font-weight: 600; line-height: 1.2">Actions</h1>
+<p style="margin: 2px 0 0; color: #5C584E">What did we agree, and is it done?</p>
+</header>
+<section aria-label="Counts" style="display: flex; flex-wrap: wrap; gap: 16px">
+<div style="flex: 1 1 160px; box-sizing: border-box; padding: 14px 18px; border: 1px solid #D5D8C9; border-radius: 12px; background: #FBFBF8"><div style="font-size: 13px; color: #5C584E">Late</div><div style="font-size: 22px; font-weight: 600">{{lateCount}}</div></div>
+<div style="flex: 1 1 160px; box-sizing: border-box; padding: 14px 18px; border: 1px solid #D5D8C9; border-radius: 12px; background: #FBFBF8"><div style="font-size: 13px; color: #5C584E">Due this week</div><div style="font-size: 22px; font-weight: 600">{{weekCount}}</div></div>
+<div style="flex: 1 1 160px; box-sizing: border-box; padding: 14px 18px; border: 1px solid #D5D8C9; border-radius: 12px; background: #FBFBF8"><div style="font-size: 13px; color: #5C584E">Done</div><div style="font-size: 22px; font-weight: 600">{{doneCount}}</div></div>
+</section>
+<div style="display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center">
+<div role="group" aria-label="Whose actions" style="display: inline-flex; padding: 3px; gap: 2px; border: 1px solid #D5D8C9; border-radius: 10px; background: #FBFBF8">
+<sc-for list="{{aViews}}" as="w" hint-placeholder-count="2">
+<button onClick="{{w.pick}}" aria-pressed="{{w.on}}" style="min-height: 32px; padding: 0 14px; border: 0; border-radius: 7px; font-weight: 600; background: {{w.bg}}; color: {{w.ink}}">{{w.label}}</button>
+</sc-for>
+</div>
+<label style="position: relative; display: flex; align-items: center; flex: 1 1 260px; max-width: 360px">
+<span style="position: absolute; left: -9999px">Search actions</span>
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5C584E" stroke-width="1.5" stroke-linecap="round" style="position: absolute; left: 12px"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+<input type="search" value="{{aq}}" onChange="{{setAq}}" placeholder="Search actions, projects or people" style="width: 100%; box-sizing: border-box; min-height: 40px; padding: 0 12px 0 36px; border: 1px solid #B9BDAA; border-radius: 10px; background: #FBFBF8">
+</label>
+<sc-if value="{{showNew}}" hint-placeholder-val="{{true}}"><span style="font-size: 11px; font-weight: 600; color: #1E3F9E; background: #E1E8FA; border-radius: 999px; padding: 1px 8px; line-height: 18px">New: search</span></sc-if>
+</div>
+<sc-if value="{{aFiltered}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; color: #5C584E">
+<span>{{aLine}}</span>
+<button class="lk" onClick="{{aShowAll}}" style="color: #26231B">Show all</button>
+</div>
+</sc-if>
+<sc-if value="{{aHas}}" hint-placeholder-val="{{true}}">
+<div style="overflow-x: auto; border: 1px solid #D5D8C9; border-radius: 10px; background: #FBFBF8">
+<table class="t" style="min-width: 600px">
+<thead>
+<tr>
+<th scope="col" style="width: 8%">Done</th>
+<th scope="col" style="width: 38%">Action</th>
+<th scope="col" style="width: 24%">Project</th>
+<th scope="col" style="width: 12%">Owner</th>
+<th scope="col" style="width: 18%">Due</th>
+</tr>
+</thead>
+<tbody>
+<sc-for list="{{aRows}}" as="a" hint-placeholder-count="5">
+<tr>
+<td><button onClick="{{a.toggle}}" aria-label="{{a.tickLabel}}" aria-pressed="{{a.done}}" style="width: 24px; height: 24px; padding: 0; border-radius: 6px; border: 1px solid #5C584E; background: {{a.tickBg}}; color: {{a.tickInk}}; display: grid; place-items: center"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"></path></svg></button></td>
+<th scope="row"><div style="color: {{a.ink}}">{{a.t}}</div><div style="font-size: 12.5px; color: #5C584E">{{a.from}}</div></th>
+<td>
+<sc-if value="{{a.onList}}" hint-placeholder-val="{{true}}"><button class="lk" onClick="{{a.open}}">{{a.co}}</button></sc-if>
+<sc-if value="{{a.offList}}" hint-placeholder-val="{{false}}"><span>{{a.co}}</span><div style="font-size: 12.5px; color: #5C584E">Off the list</div></sc-if>
+</td>
+<td>{{a.whoShort}}</td>
+<td style="color: {{a.dueInk}}; font-weight: {{a.dueWeight}}">{{a.due}}</td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+</sc-if>
+<sc-if value="{{aNone}}" hint-placeholder-val="{{false}}">
+<div style="padding: 16px; border: 1px dashed #B9BDAA; border-radius: 10px; color: #5C584E">No action matches your search.</div>
+</sc-if>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; color: #5C584E">
+<span>Each one is a HubSpot task, so ticking it here also ticks it on Tasks. A project's name opens its panel.</span>
+<sc-if value="{{showNew}}" hint-placeholder-val="{{true}}"><span style="font-size: 11px; font-weight: 600; color: #1E3F9E; background: #E1E8FA; border-radius: 999px; padding: 1px 8px; line-height: 18px">New: names open the panel</span></sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{isOther}}" hint-placeholder-val="{{false}}">
+<header>
+<h1 style="margin: 0; font-size: 24px; font-weight: 600; line-height: 1.2">{{otherTitle}}</h1>
+<p style="margin: 2px 0 0; color: #5C584E">{{otherLine}}</p>
+</header>
+<div style="padding: 16px 18px; border: 1px solid #D5D8C9; border-radius: 12px; background: #FBFBF8; display: flex; flex-direction: column; gap: 10px; max-width: 720px">
+<div style="font-weight: 600">This page keeps its flow.</div>
+<div style="color: #5C584E">{{otherNote}}</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center"><span style="font-weight: 600">One thing is new: a project's name opens its panel.</span><sc-if value="{{showNew}}" hint-placeholder-val="{{true}}"><span style="font-size: 11px; font-weight: 600; color: #1E3F9E; background: #E1E8FA; border-radius: 999px; padding: 1px 8px; line-height: 18px">New</span></sc-if></div>
+<sc-for list="{{otherRows}}" as="o" hint-placeholder-count="4">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding-top: 10px; border-top: 1px solid #E5E8DB"><button class="lk" onClick="{{o.open}}">{{o.co}}</button><span style="color: #5C584E">{{o.line}}</span></div>
+</sc-for>
+</div>
+</sc-if>
+</main>
+
+<sc-if value="{{hasPanel}}" hint-placeholder-val="{{true}}">
+<aside aria-label="Project panel" style="flex: 1 1 420px; max-width: 440px; min-width: 0; box-sizing: border-box; position: sticky; top: 0; align-self: flex-start; height: 100vh; overflow-y: auto; background: #FBFBF8; border-left: 1px solid #D5D8C9; padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: center; gap: 8px">
+<button class="b" onClick="{{prev}}" aria-label="Previous project" style="padding: 0 11px"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"></path></svg></button>
+<button class="b" onClick="{{next}}" aria-label="Next project" style="padding: 0 11px"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"></path></svg></button>
+<span style="font-size: 13px; color: #5C584E">{{p.pos}}</span>
+<sc-if value="{{showNew}}" hint-placeholder-val="{{true}}"><span style="font-size: 11px; font-weight: 600; color: #1E3F9E; background: #E1E8FA; border-radius: 999px; padding: 1px 8px; line-height: 18px">New: step through</span></sc-if>
+<button class="g" onClick="{{close}}" aria-label="Close the panel" style="margin-left: auto; padding: 0 11px"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+</div>
+
+<div>
+<div style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #5C584E"><span aria-hidden="true" style="flex: none; width: 4px; height: 16px; border-radius: 2px; background: {{p.color}}"></span>{{p.secLine}}</div>
+<h2 style="margin: 6px 0 0; font-size: 20px; font-weight: 600; line-height: 1.25">{{p.co}}</h2>
+<div style="color: #5C584E">{{p.proj}}</div>
+</div>
+
+<sc-if value="{{p.hasTalk}}" hint-placeholder-val="{{true}}">
+<div style="border: 1px solid #E3C4BB; background: #FBF1EE; border-radius: 10px; padding: 10px 12px">
+<div style="font-size: 13px; font-weight: 600; color: #8F3222">Talk about it first</div>
+<div>{{p.talk}}</div>
+</div>
+</sc-if>
+
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+<div><div style="font-size: 12.5px; color: #5C584E">Value</div><div style="font-weight: 600">{{p.value}}</div></div>
+<div><div style="font-size: 12.5px; color: #5C584E">Rating</div><div style="font-weight: 600">{{p.rating}}</div></div>
+<div><div style="font-size: 12.5px; color: #5C584E">Strategy by</div><div style="font-weight: 600">{{p.strat}}</div></div>
+<div><div style="font-size: 12.5px; color: #5C584E">Contract by</div><div style="font-weight: 600">{{p.contract}}</div></div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+<button class="b" onClick="{{same}}" style="min-height: 36px">Edit</button>
+<button class="b" onClick="{{p.takeOff}}" style="min-height: 36px">Take it off the list</button>
+<sc-if value="{{showNew}}" hint-placeholder-val="{{true}}"><span style="font-size: 11px; font-weight: 600; color: #1E3F9E; background: #E1E8FA; border-radius: 999px; padding: 1px 8px; line-height: 18px">New: one click, with Undo</span></sc-if>
+</div>
+
+<div role="group" aria-label="Panel tabs" style="display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid #D5D8C9">
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="4">
+<button onClick="{{t.pick}}" aria-pressed="{{t.on}}" style="display: flex; align-items: center; gap: 5px; min-height: 40px; padding: 0 6px; border: 0; background: none; border-bottom: 2px solid {{t.line}}; color: {{t.ink}}; font-weight: 600"><span>{{t.label}}</span><span style="font-size: 12.5px; font-weight: 400">{{t.count}}</span><sc-if value="{{t.isNew}}" hint-placeholder-val="{{false}}"><span style="font-size: 11px; font-weight: 600; color: #1E3F9E; background: #E1E8FA; border-radius: 999px; padding: 1px 6px; line-height: 18px">New</span></sc-if></button>
+</sc-for>
+</div>
+
+<sc-if value="{{tabStatus}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 14px">
+<div><div style="font-size: 12.5px; font-weight: 600; color: #5C584E">Status update</div><div>{{p.status}}</div><div style="font-size: 12.5px; color: #5C584E">{{p.updated}}</div></div>
+<div><div style="font-size: 12.5px; font-weight: 600; color: #5C584E">Next action</div><div>{{p.next}}</div><div style="font-size: 12.5px; color: {{p.dueInk}}; font-weight: {{p.dueWeight}}">{{p.due}}</div></div>
+<div><div style="font-size: 12.5px; font-weight: 600; color: #5C584E">Changed since the last meeting</div><div>{{p.changed}}</div></div>
+</div>
+</sc-if>
+
+<sc-if value="{{tabActions}}" hint-placeholder-val="{{true}}">
+<div style="display: flex; flex-direction: column; gap: 12px">
+<sc-for list="{{p.acts}}" as="a" hint-placeholder-count="3">
+<div style="display: flex; gap: 10px; align-items: flex-start">
+<button onClick="{{a.toggle}}" aria-label="{{a.tickLabel}}" aria-pressed="{{a.done}}" style="flex: none; width: 24px; height: 24px; margin-top: 1px; padding: 0; border-radius: 6px; border: 1px solid #5C584E; background: {{a.tickBg}}; color: {{a.tickInk}}; display: grid; place-items: center"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"></path></svg></button>
+<div style="min-width: 0"><div style="color: {{a.ink}}">{{a.t}}</div><div style="font-size: 12.5px"><span style="color: {{a.dueInk}}; font-weight: {{a.dueWeight}}">{{a.due}}</span><span style="color: #5C584E"> · {{a.meta}}</span></div></div>
+</div>
+</sc-for>
+<sc-if value="{{p.noActs}}" hint-placeholder-val="{{false}}"><div style="color: #5C584E">No actions yet. They come from the meeting.</div></sc-if>
+<div style="font-size: 12.5px; color: #5C584E">Each one is a HubSpot task, so ticking it here also ticks it on Tasks.</div>
+<div><button class="lk" onClick="{{p.seeActions}}">Show these on Actions</button></div>
+</div>
+</sc-if>
+
+<sc-if value="{{tabMeetings}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 14px">
+<sc-for list="{{p.meets}}" as="m" hint-placeholder-count="2">
+<div style="display: flex; flex-direction: column; gap: 4px; padding-bottom: 12px; border-bottom: 1px solid #E5E8DB">
+<div style="font-weight: 600">{{m.date}}</div>
+<div>{{m.said}}</div>
+<sc-for list="{{m.lines}}" as="l" hint-placeholder-count="2">
+<div style="display: flex; gap: 8px; font-size: 13px; color: #5C584E"><span style="flex: none; font-weight: 600; width: 56px">{{l.k}}</span><span>{{l.t}}</span></div>
+</sc-for>
+</div>
+</sc-for>
+<sc-if value="{{p.noMeets}}" hint-placeholder-val="{{false}}"><div style="color: #5C584E">No meeting has talked about this project yet.</div></sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{tabWin}}" hint-placeholder-val="{{false}}">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 12.5px; font-weight: 600; color: #5C584E">How we win it</div>
+<sc-for list="{{p.win}}" as="w" hint-placeholder-count="2">
+<div style="display: flex; gap: 8px"><span aria-hidden="true" style="flex: none; width: 5px; height: 5px; margin-top: 8px; border-radius: 50%; background: #5C584E"></span><span>{{w.t}}</span></div>
+</sc-for>
+<sc-if value="{{p.noWin}}" hint-placeholder-val="{{false}}"><div style="color: #5C584E">No win plan yet.</div></sc-if>
+<div style="font-size: 12.5px; color: #5C584E">Written by AI from the research report and call notes.</div>
+</div>
+</sc-if>
+
+<div style="margin-top: auto; padding-top: 14px; border-top: 1px solid #E5E8DB; display: flex; flex-wrap: wrap; gap: 8px">
+<button class="b" onClick="{{same}}" style="min-height: 36px">Open the deal page</button>
+<button class="g" onClick="{{same}}" style="min-height: 36px">Open in HubSpot</button>
+</div>
+</aside>
+</sc-if>
+</div>
+
+<sc-if value="{{adding}}" hint-placeholder-val="{{false}}">
+<div style="position: absolute; inset: 0; background: rgba(38, 35, 27, 0.4); display: flex; justify-content: center; align-items: flex-start; box-sizing: border-box; padding: 88px 16px 16px">
+<div role="dialog" aria-modal="true" aria-label="Add to Key projects" style="width: 100%; max-width: 576px; box-sizing: border-box; background: #FBFBF8; border: 1px solid #D5D8C9; border-radius: 14px; box-shadow: 0 18px 50px rgba(38, 35, 27, 0.25); padding: 20px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px">
+<div>
+<h2 style="margin: 0; font-size: 18px; font-weight: 600">Add to Key projects</h2>
+<p style="margin: 4px 0 0; color: #5C584E">Open HubSpot deals that aren't on the list. Adding one changes nothing in HubSpot.</p>
+</div>
+<button class="g" onClick="{{closeAdd}}" aria-label="Close" style="padding: 0 11px"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+</div>
+<label style="display: flex; flex-direction: column; gap: 4px; font-weight: 600">Search open deals
+<input type="search" value="{{dq}}" onChange="{{setDq}}" placeholder="Deal or company name" style="font-weight: 400; min-height: 40px; box-sizing: border-box; padding: 0 12px; border: 1px solid #B9BDAA; border-radius: 10px; background: #FFFFFF">
+</label>
+<div style="display: flex; flex-direction: column; border: 1px solid #D5D8C9; border-radius: 10px">
+<sc-for list="{{deals}}" as="d" hint-placeholder-count="3">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border-bottom: 1px solid #E5E8DB">
+<div style="flex: 1 1 200px; min-width: 0"><div style="font-weight: 600">{{d.co}}</div><div style="font-size: 13px; color: #5C584E">{{d.sub}}</div></div>
+<sc-if value="{{d.notAdded}}" hint-placeholder-val="{{true}}">
+<select aria-label="{{d.selectLabel}}" value="{{d.g}}" onChange="{{d.setG}}" style="min-height: 36px; padding: 0 8px; border: 1px solid #B9BDAA; border-radius: 8px; background: #FBFBF8"><option value="bd">Business development</option><option value="cr">Client relations</option></select>
+<button class="b" onClick="{{d.add}}" style="min-height: 36px">Add</button>
+</sc-if>
+<sc-if value="{{d.added}}" hint-placeholder-val="{{false}}">
+<span style="font-weight: 600; color: #4C5530">Added</span>
+<button class="b" onClick="{{d.undo}}" style="min-height: 36px">Undo</button>
+<sc-if value="{{showNew}}" hint-placeholder-val="{{true}}"><span style="font-size: 11px; font-weight: 600; color: #1E3F9E; background: #E1E8FA; border-radius: 999px; padding: 1px 8px; line-height: 18px">New</span></sc-if>
+</sc-if>
+</div>
+</sc-for>
+<sc-if value="{{noDeals}}" hint-placeholder-val="{{false}}"><div style="padding: 14px 12px; color: #5C584E">No open deal matches your search.</div></sc-if>
+</div>
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px">
+<span style="font-size: 13px; color: #5C584E">It stays open, so you can add several in a row.</span>
+<button class="n" onClick="{{closeAdd}}">Done</button>
+</div>
+</div>
+</div>
+</sc-if>
+
+<div style="position: sticky; bottom: 20px; height: 0; display: flex; justify-content: center">
+<sc-if value="{{hasToast}}" hint-placeholder-val="{{false}}">
+<div role="status" style="position: absolute; bottom: 0; max-width: calc(100% - 32px); box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; background: #26231B; color: #F4F5EF; padding: 10px 14px 10px 16px; border-radius: 10px; box-shadow: 0 10px 30px rgba(38, 35, 27, 0.3)">
+<span>{{toastText}}</span>
+<sc-if value="{{hasUndo}}" hint-placeholder-val="{{false}}"><button onClick="{{undo}}" style="min-height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid #A8A498; background: transparent; color: #F4F5EF; font-weight: 600">Undo</button></sc-if>
+</div>
+</sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"showNew":{"editor":"boolean","default":true},"$preview":{"width":1360,"height":1300}}'>
+class Component extends DCLogic {
+  state = {
+    page: 'projects', group: 'bd', mine: false, q: '', aq: '', amine: false,
+    open: 'nw', tab: 'actions', adding: false, dq: '',
+    on: { nw: true, hb: true, ks: true, bg: true, ob: true },
+    grp: {}, fresh: {}, done: { a2: true, a8: true }, toast: null,
+    newDate: {}, nextAdded: {}, fix: null, fixDate: '2027-01-15', fixWhat: '', fixDue: '2027-01-08'
+  };
+
+  componentWillUnmount() { clearTimeout(this.timer); }
+
+  projects() {
+    return [
+      { id: 'nw', co: 'Northwind Logistics', proj: 'Sydney head office fit-out', v: 4.93, g: 'bd', sec: 'now', rep: 'Jo Sample', rating: '4 of 5', strat: '9 Dec 2026', contract: 'Mar 2027', date: 'Strategy by 9 Dec', mark: 'Date passed', passed: true, quiet: 40, act: 'a1', next: 'Call their CFO', ready: false, stage: 'Proposal',
+        status: 'Their CFO has not answered since November. The strategy date has passed, so it needs a new one.', updated: 'Updated 10 Dec', changed: 'Strategy by passed on 9 Dec.',
+        win: ['Their lease ends in August, so a March start is the last safe one.', 'Lead with the Sydney logistics fit-out we finished on time.'],
+        meets: [
+          { date: 'Tue 15 Dec', said: 'Their CFO has gone quiet. The strategy date will slip.', lines: [{ k: 'Agreed', t: 'Jo calls their CFO by Wed 23 Dec.' }, { k: 'Agreed', t: 'Jo asks a director to join the next call.' }] },
+          { date: 'Tue 8 Dec', said: 'The floor plan needed a fourth meeting room.', lines: [{ k: 'Agreed', t: 'Jo sends the revised floor plan. Done.' }] }
+        ] },
+      { id: 'hb', co: 'Harbourline Insurance', proj: 'Melbourne, levels 8 to 10', v: 6.2, g: 'bd', sec: 'now', rep: 'Priya Sample', rating: '5 of 5', strat: '23 Dec 2026', contract: 'Feb 2027', date: 'Strategy by 23 Dec', act: 'a3', next: 'Send the test fit', ready: true, stage: 'Proposal',
+        status: 'The test fit is ready to send. Two people may sign on their side, and we do not know which.', updated: 'Updated 18 Dec', changed: 'Value up from A$5.80M to A$6.20M.',
+        win: ['They want to move in before their July renewal.', 'Their COO liked the staged move, so keep it in the proposal.'],
+        meets: [{ date: 'Tue 15 Dec', said: 'The test fit is ready. We do not know who signs.', lines: [{ k: 'Agreed', t: 'Priya sends the test fit by Wed 23 Dec.' }, { k: 'Agreed', t: 'Sam confirms who signs by Tue 22 Dec.' }, { k: 'Changed', t: 'Value, A$5.80M to A$6.20M.' }] }] },
+      { id: 'ks', co: 'Kestrel Energy', proj: 'Perth office move', v: 3.1, g: 'bd', sec: 'next', rep: 'Jo Sample', rating: '3 of 5', strat: '12 Feb 2027', contract: 'May 2027', date: 'Strategy by 12 Feb', act: 'a5', next: 'Book the site walk', ready: true, stage: 'Discovery',
+        status: 'Their lease ends in August, so the move must start by March. A site walk is next.', updated: 'Updated 17 Dec', changed: 'Nothing changed since Tue 15 Dec.',
+        win: ['Show the Perth team who would run the site.'],
+        meets: [{ date: 'Tue 15 Dec', said: 'The lease ends in August, so the move must start by March.', lines: [{ k: 'Agreed', t: 'Jo books the site walk by Mon 11 Jan.' }] }] },
+      { id: 'bg', co: 'Bluegum Health', proj: 'Adelaide workplace strategy', v: 2.4, g: 'bd', sec: 'focus', rep: 'Sam Sample', rating: '3 of 5', strat: 'Not set', contract: 'Jun 2027', date: 'Contract by Jun 2027', act: 'a6', next: 'Check in after their board meets', ready: true, stage: 'Discovery',
+        status: 'Their board meets in January. Nothing moves before that.', updated: 'Updated 9 Dec', changed: 'Nothing changed since Tue 15 Dec.',
+        win: ['Keep in touch with their head of property until the board decides.'],
+        meets: [{ date: 'Tue 8 Dec', said: 'Their board meets in January. Nothing moves before that.', lines: [{ k: 'Agreed', t: 'Sam checks in by Thu 14 Jan.' }] }] },
+      { id: 'ob', co: 'Orchard Bank', proj: 'Brisbane fit-out, 3 floors', v: 8.75, g: 'cr', sec: 'now', rep: 'Dana Sample', rating: '5 of 5', strat: 'Done', contract: '30 Dec 2026', date: 'Contract by 30 Dec', act: 'a7', lateLine: 'An action is late: the contract draft was due Thu 17 Dec.', next: 'Send the contract draft to legal', ready: false, stage: 'Contract sent',
+        status: 'The contract draft is with us. Legal has not seen it yet.', updated: 'Updated 11 Dec', changed: 'Nothing changed since Tue 15 Dec.',
+        win: ['Sign before 30 Dec so the builder holds the January start.'],
+        meets: [
+          { date: 'Tue 15 Dec', said: 'The contract draft is with us. Legal has not seen it.', lines: [{ k: 'Agreed', t: 'Dana sends the draft to legal by Thu 17 Dec.' }] },
+          { date: 'Tue 8 Dec', said: 'Their landlord wants a start date.', lines: [{ k: 'Agreed', t: 'Priya agrees the start date. Done.' }] }
+        ] },
+      { id: 'tl', co: 'Tasman Legal', proj: 'Sydney relocation', v: 2.8, g: 'bd', sec: 'next', rep: 'Jo Sample', contract: 'Apr 2027', date: 'Contract by Apr 2027', stage: 'Proposal' },
+      { id: 'cg', co: 'Coralgate Mining', proj: 'Perth head office', v: 5.4, g: 'bd', sec: 'next', rep: 'Sam Sample', contract: 'Jul 2027', date: 'Contract by Jul 2027', stage: 'Discovery' },
+      { id: 'mf', co: 'Meridian Freight', proj: 'Melbourne fit-out', v: 2.15, g: 'cr', sec: 'next', rep: 'Priya Sample', contract: 'Mar 2027', date: 'Contract by Mar 2027', stage: 'Contract sent' }
+    ];
+  }
+
+  actions() {
+    return [
+      { id: 'a1', p: 'nw', t: 'Call their CFO about the new strategy date', who: 'Jo Sample', due: 'Due Wed 23 Dec', week: true, from: '15 Dec' },
+      { id: 'a9', p: 'nw', t: 'Ask a director to join the next call', who: 'Jo Sample', due: 'Due Wed 23 Dec', week: true, from: '15 Dec' },
+      { id: 'a2', p: 'nw', t: 'Send the revised floor plan', who: 'Jo Sample', due: 'Due Fri 11 Dec', from: '8 Dec' },
+      { id: 'a3', p: 'hb', t: 'Send the test fit to their COO', who: 'Priya Sample', due: 'Due Wed 23 Dec', week: true, from: '15 Dec' },
+      { id: 'a4', p: 'hb', t: 'Confirm who signs on their side', who: 'Sam Sample', due: 'Tomorrow', week: true, from: '15 Dec' },
+      { id: 'a5', p: 'ks', t: 'Book the site walk in Perth', who: 'Jo Sample', due: 'Due Mon 11 Jan', from: '15 Dec' },
+      { id: 'a6', p: 'bg', t: 'Check in after their board meets', who: 'Sam Sample', due: 'Due Thu 14 Jan', from: '8 Dec' },
+      { id: 'a7', p: 'ob', t: 'Send the contract draft to legal', who: 'Dana Sample', due: 'Late · due Thu 17 Dec', late: true, from: '15 Dec' },
+      { id: 'a8', p: 'ob', t: 'Agree the start date with their landlord', who: 'Priya Sample', due: 'Due Mon 14 Dec', from: '8 Dec' }
+    ];
+  }
+
+  renderVals() {
+    const s = this.state;
+    const set = (o) => this.setState(o);
+    const INK = '#26231B', QUIET = '#5C584E', ME = 'Jo Sample';
+    const money = (v) => 'A$' + v.toFixed(2) + 'M';
+    const sum = (list) => list.reduce((n, p) => n + p.v, 0);
+    const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+    const short = (name) => { const parts = name.split(' '); return parts[0] + ' ' + parts[1][0] + '.'; };
+    const SEC = {
+      bd: [['now', 'To handover/strategy this quarter', '#B4412D'], ['next', 'To handover/strategy next quarter', '#A8742A'], ['focus', 'Focus follow-up projects', '#4F7FAE']],
+      cr: [['now', 'To contract this quarter', '#B4412D'], ['next', 'To contract next quarter', '#A8742A']]
+    };
+    const GROUP = { bd: 'Business development', cr: 'Client relations' };
+
+    const TODAY = '2026-12-21';
+    const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const fmt = (iso, year) => { const x = iso.split('-'); return Number(x[2]) + ' ' + MON[Number(x[1]) - 1] + (year ? ' ' + x[0] : ''); };
+    const acts = this.actions().map((a) => ({ ...a, done: !!s.done[a.id] }));
+    const all = this.projects().map((p) => {
+      const q = { ...p, g: s.grp[p.id] || p.g, on: !!s.on[p.id] };
+      q.word = q.g === 'cr' ? 'Contract by' : 'Strategy by';
+      const nd = s.newDate[p.id];
+      const na = s.nextAdded[p.id];
+      const act = acts.find((a) => a.id === p.act);
+      if (nd) {
+        q.passed = nd < TODAY;
+        q.mark = q.passed ? 'Date passed' : '';
+        q.date = q.word + ' ' + fmt(nd);
+        if (p.sec !== 'focus') q.sec = nd <= '2026-12-31' ? 'now' : 'next';
+        if (q.g === 'cr') q.contract = fmt(nd, true); else q.strat = fmt(nd, true);
+        q.changed = q.word + ' moved to ' + fmt(nd, true) + '.';
+      }
+      if (na) { q.next = na.what; q.due = na.due ? 'Due ' + fmt(na.due) : ''; }
+      if (act) { q.late = !!act.late && !act.done; q.due = act.done ? 'Done · in HubSpot' : act.due; }
+      const why = [];
+      if (q.passed) why.push({ k: 'date', t: nd ? q.word + ' has passed.' : q.word + ' passed 12 days ago.' });
+      if (q.quiet) why.push({ k: 'quiet', t: 'No calls, emails or meetings for ' + q.quiet + ' days.' });
+      if (q.late) why.push({ k: 'late', t: p.lateLine || 'An action is late.' });
+      if (!q.next) why.push({ k: 'next', t: 'No next action yet.' });
+      q.why = why;
+      q.talk = why.map((r) => r.t).join(' ');
+      return q;
+    });
+    const secOf = (p) => (p.g === 'cr' && p.sec === 'focus' ? 'next' : p.sec);
+    const onList = all.filter((p) => p.on);
+
+    const say = (text, undo) => {
+      clearTimeout(this.timer);
+      set({ toast: { text: text, undo: undo || null } });
+      this.timer = setTimeout(() => this.setState({ toast: null }), 9000);
+    };
+    const same = () => say('No change here. It works as it does today.');
+    const takeOff = (p) => {
+      set({ on: { ...s.on, [p.id]: false }, open: null });
+      say(p.co + ' is off Key projects. Its history is kept.', () => {
+        clearTimeout(this.timer);
+        this.setState((st) => ({ on: { ...st.on, [p.id]: true }, open: p.id, toast: null }));
+      });
+    };
+    const unAdd = (p) => {
+      clearTimeout(this.timer);
+      this.setState((st) => ({ on: { ...st.on, [p.id]: false }, fresh: { ...st.fresh, [p.id]: false }, open: st.open === p.id ? null : st.open, toast: null }));
+    };
+    const add = (p) => {
+      set({ on: { ...s.on, [p.id]: true }, fresh: { ...s.fresh, [p.id]: true } });
+      say(p.co + ' is on Key projects.', () => unAdd(p));
+    };
+
+    // Talk about these first: one fix button a card, by its first reason
+    const BTN = { date: 'Set a new date', quiet: 'Prep a call', late: 'Open the action', next: 'Add a next action' };
+    const forget = (key, id) => () => {
+      clearTimeout(this.timer);
+      this.setState((st) => { const copy = { ...st[key] }; delete copy[id]; return { [key]: copy, toast: null }; });
+    };
+    const talk = onList.filter((x) => x.talk).slice(0, 4).map((x) => {
+      const kind = x.why[0].k;
+      const here = !!s.fix && s.fix.id === x.id;
+      const fix = () => {
+        if (kind === 'date') set({ fix: { id: x.id, kind: kind }, fixDate: '2027-01-15' });
+        else if (kind === 'next') set({ fix: { id: x.id, kind: kind }, fixWhat: '', fixDue: '2027-01-08' });
+        else if (kind === 'quiet') say('Call prep opens here for ' + x.co + ', as it does on Companies.');
+        else set({ page: 'actions', aq: x.co, amine: false });
+      };
+      const saveDate = () => {
+        if (!s.fixDate) return;
+        set({ newDate: { ...s.newDate, [x.id]: s.fixDate }, fix: null });
+        say(x.co + ': ' + x.word + ' is now ' + fmt(s.fixDate, true) + '. Saved to HubSpot.', forget('newDate', x.id));
+      };
+      const saveNext = () => {
+        const what = s.fixWhat.trim();
+        if (!what) return;
+        set({ nextAdded: { ...s.nextAdded, [x.id]: { what: what, due: s.fixDue } }, fix: null });
+        say('Next action added for ' + x.co + '.', forget('nextAdded', x.id));
+      };
+      return {
+        co: x.co, talk: x.talk, open: () => set({ open: x.id }), btn: BTN[kind], fix: fix, showBtn: !here,
+        isDate: here && s.fix.kind === 'date', isNext: here && s.fix.kind === 'next',
+        dateLabel: 'New ' + x.word.toLowerCase().replace(' by', '') + ' date', owner: 'Owner: ' + short(x.rep),
+        fixDate: s.fixDate, setFixDate: (e) => set({ fixDate: e.target.value }), saveDate: saveDate,
+        fixWhat: s.fixWhat, setFixWhat: (e) => set({ fixWhat: e.target.value }),
+        fixDue: s.fixDue, setFixDue: (e) => set({ fixDue: e.target.value }), saveNext: saveNext,
+        cancel: () => set({ fix: null })
+      };
+    });
+
+    const seg = (on) => ({ on: on, bg: on ? '#E1E8FA' : 'transparent', ink: on ? '#1E3F9E' : QUIET });
+
+    // Key projects
+    const ql = s.q.trim().toLowerCase();
+    const shown = onList.filter((p) => (!s.mine || p.rep === ME) && (!ql || (p.co + ' ' + p.proj + ' ' + p.rep).toLowerCase().includes(ql)));
+    const inGroup = shown.filter((p) => p.g === s.group);
+    const row = (p) => ({
+      co: p.co, proj: p.proj, money: money(p.v), date: p.date, mark: p.mark || '',
+      hasTalk: !!p.talk, isNew: !!s.fresh[p.id], next: p.next || 'No next action yet.', due: p.due || '',
+      dueInk: p.late ? '#B4412D' : QUIET, dueWeight: p.late ? 600 : 400, rep: short(p.rep),
+      bg: s.open === p.id ? '#E3E8EE' : 'transparent', open: () => set({ open: p.id })
+    });
+    const sections = SEC[s.group].map((x) => {
+      const rows = inGroup.filter((p) => secOf(p) === x[0]);
+      return { name: x[1], color: x[2], rows: rows.map(row), has: rows.length > 0, empty: rows.length === 0, count: plural(rows.length, 'project'), total: money(sum(rows)) };
+    });
+    const groups = ['bd', 'cr'].map((g) => {
+      const list = shown.filter((p) => p.g === g);
+      const on = s.group === g;
+      return { label: GROUP[g], sub: money(sum(list)) + ' · ' + plural(list.length, 'project'), on: on, line: on ? '#2F5BD8' : 'transparent', ink: on ? INK : QUIET, pick: () => set({ group: g }) };
+    });
+    const quarter = onList.filter((p) => secOf(p) === 'now');
+
+    // Actions
+    const coOf = (a) => all.find((p) => p.id === a.p);
+    const actRow = (a) => {
+      const pr = coOf(a);
+      return {
+        t: a.t, done: a.done, due: a.done ? 'Done · in HubSpot' : a.due,
+        dueInk: a.done ? '#4C5530' : (a.late ? '#B4412D' : QUIET), dueWeight: a.late && !a.done ? 600 : 400,
+        from: 'From the ' + a.from + ' meeting', meta: short(a.who) + ' · from the ' + a.from + ' meeting', whoShort: short(a.who),
+        co: pr.co, onList: pr.on, offList: !pr.on, open: () => set({ open: pr.id }),
+        toggle: () => set({ done: { ...s.done, [a.id]: !a.done } }),
+        tickBg: a.done ? '#233A56' : '#FBFBF8', tickInk: a.done ? '#FBFBF8' : 'transparent',
+        tickLabel: (a.done ? 'Mark not done: ' : 'Mark done: ') + a.t, ink: a.done ? QUIET : INK
+      };
+    };
+    const aql = s.aq.trim().toLowerCase();
+    const aBase = acts.filter((a) => !s.amine || a.who === ME);
+    const aShown = aBase.filter((a) => !aql || (a.t + ' ' + coOf(a).co + ' ' + a.who).toLowerCase().includes(aql));
+    const open = acts.filter((a) => !a.done);
+
+    // The panel
+    const cur = onList.find((p) => p.id === s.open);
+    const idx = cur ? onList.indexOf(cur) : -1;
+    const step = (d) => () => set({ open: onList[(idx + d + onList.length) % onList.length].id });
+    let p = {};
+    let pOpenActs = 0;
+    if (cur) {
+      const meta = SEC[cur.g].find((x) => x[0] === secOf(cur));
+      const pActs = acts.filter((a) => a.p === cur.id);
+      pOpenActs = pActs.filter((a) => !a.done).length;
+      p = {
+        co: cur.co, proj: cur.proj, pos: (idx + 1) + ' of ' + onList.length, color: meta[2], secLine: GROUP[cur.g] + ' · ' + meta[1],
+        hasTalk: !!cur.talk, talk: cur.talk || '', value: money(cur.v), rating: cur.rating || 'Not set', strat: cur.strat || 'Not set', contract: cur.contract || 'Not set',
+        status: cur.status || 'No update yet.', updated: cur.updated || '', next: cur.next || 'No next action yet.', due: cur.due || '',
+        dueInk: cur.late ? '#B4412D' : QUIET, dueWeight: cur.late ? 600 : 400, changed: cur.changed || 'Added to the list just now.',
+        acts: pActs.map(actRow), noActs: pActs.length === 0, meets: cur.meets || [], noMeets: !(cur.meets || []).length,
+        win: (cur.win || []).map((t) => ({ t: t })), noWin: !(cur.win || []).length,
+        takeOff: () => takeOff(cur), seeActions: () => set({ page: 'actions', aq: cur.co, amine: false })
+      };
+    }
+    const showNew = this.props.showNew ?? true;
+    const tabs = [['status', 'Status', ''], ['actions', 'Actions', pOpenActs ? String(pOpenActs) : ''], ['meetings', 'Meetings', cur && cur.meets ? String(cur.meets.length) : ''], ['win', 'Win plan', '']].map((x) => {
+      const on = s.tab === x[0];
+      return { label: x[1], count: x[2], on: on, isNew: showNew && (x[0] === 'actions' || x[0] === 'meetings'), line: on ? '#2F5BD8' : 'transparent', ink: on ? INK : QUIET, pick: () => set({ tab: x[0] }) };
+    });
+
+    // The Add pop-up
+    const dql = s.dq.trim().toLowerCase();
+    const deals = all.filter((d) => (!d.on || s.fresh[d.id]) && (!dql || (d.co + ' ' + d.proj).toLowerCase().includes(dql))).map((d) => ({
+      co: d.co, sub: d.proj + ' · ' + money(d.v) + ' · ' + d.stage, g: d.g, added: d.on, notAdded: !d.on, selectLabel: 'Group for ' + d.co,
+      setG: (e) => set({ grp: { ...s.grp, [d.id]: e.target.value } }), add: () => add(d), undo: () => unAdd(d)
+    }));
+
+    // The other two pages
+    const other = {
+      updates: ['Status updates', 'What must I do before the meeting, and is the team ready?', 'Every draft stays on one page, and one button saves them all to HubSpot.'],
+      minutes: ['Minutes', 'What did we agree, and what goes out?', 'You untick what is wrong, and one button sends the rest to HubSpot and the team.']
+    }[s.page] || ['', '', ''];
+    const otherRows = onList.map((x) => ({ co: x.co, open: () => set({ open: x.id }), line: s.page === 'updates' ? (x.ready ? 'Up to date' : "AI's draft is ready to check") : (x.meets ? 'Discussed on ' + x.meets[0].date : 'Not discussed yet') }));
+
+    const nav = [['projects', 'Key projects', String(onList.length)], ['updates', 'Status updates', ''], ['actions', 'Actions', String(open.filter((a) => a.who === ME).length)], ['minutes', 'Minutes', '']].map((x) => {
+      const on = s.page === x[0];
+      return { label: x[1], count: x[2], current: on ? 'page' : undefined, bg: on ? '#CBD3DD' : 'transparent', weight: on ? 600 : 400, go: () => set({ page: x[0] }) };
+    });
+
+    return {
+      showNew: showNew, nav: nav, same: same,
+      isProjects: s.page === 'projects', isActions: s.page === 'actions', isOther: s.page === 'updates' || s.page === 'minutes',
+      readyLine: onList.filter((x) => x.ready).length + ' of ' + onList.length + ' ready', goUpdates: () => set({ page: 'updates' }),
+      quarterTotal: money(sum(quarter)), quarterCount: plural(quarter.length, 'project'),
+      talk: talk, hasTalk: talk.length > 0,
+      groups: groups, sections: sections,
+      whose: [{ label: 'Everyone', ...seg(!s.mine), pick: () => set({ mine: false }) }, { label: 'Mine', ...seg(s.mine), pick: () => set({ mine: true }) }],
+      q: s.q, setQ: (e) => set({ q: e.target.value }), openAdd: () => set({ adding: true, dq: '', fresh: {} }),
+      filtered: s.mine || !!ql, filterLine: 'Showing ' + shown.length + ' of ' + plural(onList.length, 'project') + '. The totals count only these.', showAll: () => set({ q: '', mine: false }),
+      lateCount: String(open.filter((a) => a.late).length), weekCount: String(open.filter((a) => a.week).length), doneCount: String(acts.length - open.length),
+      aViews: [{ label: 'Mine · ' + open.filter((a) => a.who === ME).length, ...seg(s.amine), pick: () => set({ amine: true }) }, { label: 'Everyone · ' + open.length, ...seg(!s.amine), pick: () => set({ amine: false }) }],
+      aq: s.aq, setAq: (e) => set({ aq: e.target.value }), aFiltered: !!aql, aLine: 'Showing ' + aShown.length + ' of ' + plural(aBase.length, 'action') + '.', aShowAll: () => set({ aq: '' }),
+      aRows: aShown.map(actRow), aHas: aShown.length > 0, aNone: aShown.length === 0,
+      otherTitle: other[0], otherLine: other[1], otherNote: other[2], otherRows: otherRows,
+      hasPanel: !!cur, p: p, prev: step(-1), next: step(1), close: () => set({ open: null }), tabs: tabs,
+      tabStatus: s.tab === 'status', tabActions: s.tab === 'actions', tabMeetings: s.tab === 'meetings', tabWin: s.tab === 'win',
+      adding: s.adding, closeAdd: () => set({ adding: false }), dq: s.dq, setDq: (e) => set({ dq: e.target.value }), deals: deals, noDeals: deals.length === 0,
+      hasToast: !!s.toast, toastText: s.toast ? s.toast.text : '', hasUndo: !!(s.toast && s.toast.undo), undo: s.toast && s.toast.undo ? s.toast.undo : () => {}
+    };
+  }
+}
+</script>
+</body>
+</html>

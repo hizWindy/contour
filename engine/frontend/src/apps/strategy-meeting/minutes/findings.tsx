@@ -34,6 +34,7 @@ import { melbourneDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { ICONS } from '../kit/icons'
 import { dayWords } from '../kit/words'
+import { ProjectName } from '../projects/panel-host'
 import { WAITS } from '../kit/busy'
 import {
   useFindingMove,
@@ -183,7 +184,19 @@ export function FindingItem({
       >
         {finding.what}
       </span>
-      {facts ? <span className="text-caption text-muted-foreground">{facts}</span> : null}
+      {facts ? (
+        <span className="text-caption text-muted-foreground">
+          {/* Its project's name opens the project's panel in place (PLAN-V40 choice 43). */}
+          {finding.deal_name && facts.startsWith(finding.deal_name) ? (
+            <>
+              <ProjectName id={finding.project_id} name={finding.deal_name} />
+              {facts.slice(finding.deal_name.length)}
+            </>
+          ) : (
+            facts
+          )}
+        </span>
+      ) : null}
       {finding.why ? (
         <span className="text-ui text-pretty break-words text-foreground">{finding.why}</span>
       ) : null}

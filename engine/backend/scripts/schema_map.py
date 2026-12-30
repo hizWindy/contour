@@ -453,6 +453,9 @@ COLUMN_NOTES = {
     "core.hubspot_deals.custom_fields": (
         "Contour's own deal fields by our name, as HubSpot shows them. No email or phone number."
     ),
+    "core.hubspot_deals.field_changed_at": (
+        "When HubSpot last changed the next step, overview, amount and close date. Times only."
+    ),
     "finance.claims.amount_cents": "What was paid, GST included, in whole cents: A$84.50 is 8450.",
     "finance.claims.sent_at": "When it was last sent: the first time, or again after a fix.",
     "finance.claims.job_label": "The job's or company's name as it was when the claim was sent.",

@@ -718,7 +718,7 @@ describe('Status updates in each state', () => {
     ).toBeVisible()
   })
 
-  it('gives a Viewer no buttons: the drafts read only', async () => {
+  it("gives a Viewer no buttons but a project's name, which only reads: the drafts read only", async () => {
     onTheDayBefore()
     const page = updatesPage({
       can_save: false,
@@ -727,7 +727,10 @@ describe('Status updates in each state', () => {
     open({ page, signIn: sam('viewer', ['strategy_meeting.join']) })
     await screen.findByRole('heading', { level: 3, name: 'Northwind Traders' })
     for (const card of screen.getAllByRole('article')) {
-      expect(within(card).queryByRole('button')).toBeNull()
+      // The one button is the project's name, which opens its panel to read (PLAN-V40 choice 43).
+      const buttons = within(card).queryAllByRole('button')
+      expect(buttons).toHaveLength(1)
+      expect(buttons[0]).toHaveAttribute('data-project-name')
     }
     expect(screen.queryByRole('button', { name: /^Save/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /^Remind/ })).toBeNull()

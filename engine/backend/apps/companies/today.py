@@ -654,7 +654,11 @@ async def my_deal_steps(
 ) -> list[TodayDealStep]:
     """My active deals with a check to act on, each with its top check and one suggested action:
     the Deals tab's own list (its rule for active, choice 30, and its order, red first), without
-    the ones I said Not now to, at most 10. None without the Deals tick, or for a Viewer."""
+    the ones I said Not now to, at most 10. None without the Deals tick, or for a Viewer.
+
+    A deal counts when any check flags it. Since PLAN-V40 that includes a deal only the
+    engagement checks flag: they don't count toward the rating, so it is green, and its step,
+    like "Book a meeting with the decision maker", still reaches Today."""
     if not may_see_deal_steps(auth):
         return []
     listed = await deals_service.ordered(
@@ -664,7 +668,7 @@ async def my_deal_steps(
     steps: list[TodayDealStep] = []
     for item in listed.rows:
         row, top = item.row, item.row.top_flag
-        if top is None or row.rating == "green" or row.deal_id in hidden:
+        if top is None or row.deal_id in hidden:
             continue
         steps.append(
             TodayDealStep(

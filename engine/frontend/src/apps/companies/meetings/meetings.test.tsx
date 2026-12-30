@@ -626,6 +626,67 @@ describe('Upcoming', () => {
   })
 })
 
+describe('a row is clickable (Al-khair, 20 Dec 2026)', () => {
+  it('looks clickable only with a button: the pointer, the hover tint and a chevron', async () => {
+    mockServer()
+    renderMeetings()
+    await screen.findByRole('list', { name: 'Tomorrow' })
+    const freight = row('Sample Freight Pty Ltd')
+    // The row reads whether its button is there (`has-[]`), so the two never disagree.
+    expect(freight).toHaveClass(
+      'has-[[data-row-action]]:cursor-pointer',
+      'has-[[data-row-action]]:hover:bg-muted/60',
+    )
+    expect(freight.querySelector('[data-row-action]')).toHaveAccessibleName(
+      'Check and send: Sample Freight Pty Ltd, 11:00 am',
+    )
+    expect(freight.querySelector('[data-slot="row-chevron"]')).toHaveClass(
+      'group-has-[[data-row-action]]/meeting:block',
+    )
+    // A cancelled meeting has no button, so nothing about it says "click me".
+    expect(row('Sample Retail Pty Ltd').querySelector('[data-row-action]')).toBeNull()
+  })
+
+  it('a click anywhere on a row with a pre-read opens it, as Check and send does', async () => {
+    mockServer()
+    const { user, router } = renderMeetings()
+    await screen.findByRole('list', { name: 'Tomorrow' })
+    await user.click(within(row('Sample Freight Pty Ltd')).getByText('Fit-out budget'))
+    expect(await screen.findByRole('heading', { name: 'Pre-read f3' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/assistant/meetings/f3')
+  })
+
+  it('a click on a row with no pre-read starts the draft once, as Draft it does', async () => {
+    const server = mockServer()
+    const { user, router } = renderMeetings()
+    await screen.findByRole('list', { name: 'Today' })
+    await user.click(within(row('Sample Logistics Pty Ltd')).getByText('Office walk-through'))
+    expect(await screen.findByRole('heading', { name: 'Pre-read f-m1' })).toBeInTheDocument()
+    expect(server.sent.filter((one) => one.path === FORMS)).toHaveLength(1)
+    expect(router.state.location.pathname).toBe('/assistant/meetings/f-m1')
+  })
+
+  it('a click on the button itself does its work once, not twice', async () => {
+    const server = mockServer()
+    const { user } = renderMeetings()
+    await screen.findByRole('list', { name: 'Today' })
+    await user.click(
+      screen.getByRole('button', { name: 'Draft it: Sample Logistics Pty Ltd, 10:00 am' }),
+    )
+    expect(await screen.findByRole('heading', { name: 'Pre-read f-m1' })).toBeInTheDocument()
+    expect(server.sent.filter((one) => one.path === FORMS)).toHaveLength(1)
+  })
+
+  it('a click on a cancelled row does nothing', async () => {
+    const server = mockServer()
+    const { user, router } = renderMeetings()
+    await screen.findByRole('list', { name: 'Tomorrow' })
+    await user.click(within(row('Sample Retail Pty Ltd')).getByText('Sample Retail Pty Ltd'))
+    expect(router.state.location.pathname).toBe('/assistant/meetings')
+    expect(server.sent.filter((one) => one.path === FORMS)).toHaveLength(0)
+  })
+})
+
 describe('Past', () => {
   it('lists past meetings newest first, each saying whether its notes are logged', async () => {
     const server = mockServer()
@@ -711,6 +772,25 @@ describe('the search', () => {
 })
 
 describe('whose meetings', () => {
+  it('on a phone, Upcoming or Past and whose meetings each fill their row, as the Owner list and the search do (Al-khair, 20 Dec 2026)', async () => {
+    mockServer()
+    renderMeetings()
+    await screen.findByRole('list', { name: 'Today' })
+    for (const name of ['Upcoming or past meetings', 'Whose meetings']) {
+      // The row's whole width, its choices sharing it evenly (`scripts/meetings-page.js` measures).
+      expect(screen.getByRole('radiogroup', { name })).toHaveClass(
+        'max-sm:flex',
+        'max-sm:w-full',
+        'max-sm:*:flex-1',
+      )
+    }
+    expect(screen.getByRole('combobox', { name: 'Owner' })).toHaveClass('max-sm:w-full')
+    expect(
+      screen.getByRole('searchbox', { name: 'Find a meeting by company, title or date' })
+        .parentElement,
+    ).toHaveClass('max-sm:w-full')
+  })
+
   it("opens on All: everyone's meetings in time order, the rep's own marked You, the rest named", async () => {
     const server = mockServer({
       upcoming: upcoming().map((item) => ({
@@ -987,13 +1067,28 @@ describe('Sync', () => {
     return server.sent.filter((one) => one.path === `${MEETINGS}/sync`).length
   }
 
-  it('sits at the right end, and says when meetings were last read', async () => {
+  it('sits in the header after New pre-read, the page’s one Navy button, and says when meetings were last read', async () => {
     mockServer({ checkedAt: '2026-11-17T21:14:00Z' })
     renderMeetings()
     await screen.findByRole('list', { name: 'Today' })
-    const toolbar = document.querySelector('[data-slot=meetings-toolbar]')
+    const header = document.querySelector<HTMLElement>('[data-slot=page-header]')
+    if (!header) throw new Error('No header')
     const button = syncButton('Sync')
-    expect(toolbar?.lastElementChild).toBe(button.closest('[data-slot=meetings-sync]'))
+    // Side by side at the top (Al-khair's ask of 20 Dec 2026): New pre-read first, and Navy.
+    const newPreRead = within(header).getByRole('button', { name: 'New pre-read' })
+    expect(header).toContainElement(button)
+    expect(newPreRead.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+    expect(newPreRead).toHaveAttribute('data-variant', 'default')
+    expect(button).toHaveAttribute('data-variant', 'outline')
+    expect(document.querySelectorAll('button[data-variant=default]')).toHaveLength(1)
+    // On a phone the two share the header's width (`max-sm:`), one under the other if they must.
+    expect(newPreRead.parentElement).toHaveClass('max-sm:w-full', 'max-sm:*:flex-1')
+    // The toolbar keeps only the filters, and the line comes right under the header.
+    const toolbar = document.querySelector('[data-slot=meetings-toolbar]')
+    expect(toolbar?.querySelector('[data-slot=meetings-sync]')).toBeNull()
+    expect(header.nextElementSibling).toBe(syncLine())
     expect(button).toHaveAccessibleDescription("Reads HubSpot's meetings now.")
     expect(button.querySelector('[data-slot=spin-once] svg')).not.toBeNull()
     expect(syncLine()).toHaveTextContent('Checked 8:14 am')

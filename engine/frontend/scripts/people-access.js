@@ -8,14 +8,15 @@
  * a made-up Platform admin, with three made-up people), opens Admin, People in Chromium at 1440 by
  * 900, 1280 by 800 and 390 by 844 (a phone, with a finger), and checks:
  *
- * 1. the page never scrolls sideways, and the Access column names each person's projects (from
- *    768px, where the column shows);
+ * 1. the page never scrolls sideways, nor the table: each row's quick actions are in view (20 Dec
+ *    2026); Access is a short count, like "3 of 23 ticks", and "View access" lists the ticks that
+ *    are on;
  * 2. Edit person, opened with the keyboard: the groups in the menu's order, Finance's line, every
  *    tick's words whole (none cut off), no sideways scroll in the panel, and a tick turned on with
  *    Space sends that tick;
  * 3. Add a person with Calendar only, with the keyboard alone (Tab, Enter, Space, arrows and
  *    typing): the new person is sent with the one tick and an invite (the way the form starts on,
- *    PLAN-V37), "Invite sent to …" shows, and the list then says "Calendar";
+ *    PLAN-V37), "Invite sent to …" shows, and the list then counts 1 tick, Calendar's;
  * 4. on the phone, every tick's row is at least 44px tall;
  * 5. while a change saves (the server holds its answer here), the role list and Position's Save
  *    keep the keyboard's focus, marked as off, and the list stays shut until the answer is in (a
@@ -304,19 +305,47 @@ function panelOf(page) {
   })
 }
 
-/** The Access cell of `name`'s row, or null where the column is hidden. */
+/** The short Access in `name`'s row (20 Dec 2026: a count, like "3 of 23 ticks"). */
 function accessOf(page, name) {
   return page.evaluate((who) => {
     const table = document.querySelector('table[aria-label="People"]')
-    const heads = [...(table?.querySelectorAll('thead th') ?? [])]
-    const column = heads.findIndex((head) => (head.textContent ?? '').trim() === 'Access')
     const row = [...(table?.querySelectorAll('tbody tr') ?? [])].find((item) =>
       (item.textContent ?? '').includes(who),
     )
-    const cell = row?.children[column]
-    if (!cell || getComputedStyle(cell).display === 'none') return null
-    return (cell.textContent ?? '').trim()
+    const short = row?.querySelector('[data-slot="access-short"]')
+    return short ? (short.textContent ?? '').trim() : null
   }, name)
+}
+
+/** The ticks "View access" shows as on for `name`, opened and closed with a click and Esc. */
+async function onTicksOf(page, name) {
+  await page.getByRole('button', { name: `View ${name}'s access` }).click()
+  const view = page.getByRole('dialog', { name: `${name}'s access` })
+  await view.waitFor({ timeout: 10_000 })
+  await page.waitForTimeout(300)
+  const ticks = await view.evaluate((node) =>
+    [...node.querySelectorAll('[data-on="true"]')].map((item) =>
+      (item.textContent ?? '').replace(/, on$/, ''),
+    ),
+  )
+  const sideways = await view.evaluate((node) => node.scrollWidth > node.clientWidth + 1)
+  await page.keyboard.press('Escape')
+  await view.waitFor({ state: 'detached', timeout: 10_000 })
+  return { ticks, sideways }
+}
+
+/** Whether the table scrolls sideways, and whether every row's last quick action is in view. */
+function toolsInView(page) {
+  return page.evaluate(() => {
+    const table = document.querySelector('table[aria-label="People"]')
+    const box = table?.parentElement
+    if (!table || !box) return { sideways: true, cut: ['no table'] }
+    const right = box.getBoundingClientRect().right
+    const cut = [...table.querySelectorAll('[data-slot="row-tools"]')]
+      .filter((tools) => tools.getBoundingClientRect().right > right + 1)
+      .map((tools) => (tools.closest('tr')?.textContent ?? '').slice(0, 20))
+    return { sideways: box.scrollWidth > box.clientWidth + 1, cut }
+  })
 }
 
 async function checkPage(browser, size, kind, touch) {
@@ -327,25 +356,36 @@ async function checkPage(browser, size, kind, touch) {
   await open(page)
 
   check(!(await scrollsSideways(page)), `${kind}: the page doesn't scroll sideways`)
-  if (size.width >= 768) {
-    check(
-      (await accessOf(page, 'Aria Sample')) === 'Everything',
-      `${kind}: an Admin's access reads "Everything"`,
-    )
-    const jo = await accessOf(page, 'Jo Sample')
-    check(jo === 'Call logs, Finance', `${kind}: Jo's access reads "Call logs, Finance" (${jo})`)
-    const val = await accessOf(page, 'Val Sample')
-    check(
-      val === 'Ops in Reporting, Companies, Ops',
-      `${kind}: Val's access reads "Ops in Reporting, Companies, Ops" (${val})`,
-    )
-  } else {
-    check(
-      (await accessOf(page, 'Jo Sample')) === null,
-      `${kind}: the Access column is one tap away, in Edit person`,
-    )
-  }
+  const inView = await toolsInView(page)
+  check(
+    !inView.sideways && inView.cut.length === 0,
+    `${kind}: the table doesn't scroll sideways, and every row's quick actions are in view ${inView.cut.join(', ')}`,
+  )
+  const total = String(ALL_FEATURES.length)
+  check(
+    (await accessOf(page, 'Aria Sample')) === 'Everything',
+    `${kind}: an Admin's access reads "Everything"`,
+  )
+  const jo = await accessOf(page, 'Jo Sample')
+  check(jo === `3 of ${total} ticks`, `${kind}: Jo's access reads "3 of ${total} ticks" (${jo})`)
+  const val = await accessOf(page, 'Val Sample')
+  check(val === `3 of ${total} ticks`, `${kind}: Val's access reads "3 of ${total} ticks" (${val})`)
   await shot(page, `people-${kind}`)
+  const joTicks = await onTicksOf(page, 'Jo Sample')
+  check(
+    JSON.stringify(joTicks.ticks) ===
+      JSON.stringify([
+        'Call logs',
+        'Approve claims and mark them paid',
+        'Code the card statement',
+      ]) && !joTicks.sideways,
+    `${kind}: "View access" lists Jo's ticks, with no scroll to the side (${joTicks.ticks.join(', ')})`,
+  )
+  const valTicks = await onTicksOf(page, 'Val Sample')
+  check(
+    JSON.stringify(valTicks.ticks) === JSON.stringify(['Ops', 'Companies', 'See and update jobs']),
+    `${kind}: "View access" lists Val's ticks, Reporting's Ops in Reporting's row (${valTicks.ticks.join(', ')})`,
+  )
 
   // Edit person, with the keyboard.
   check(await tabTo(page, 'button', 'Edit Jo Sample'), `${kind}: Tab reaches "Edit Jo Sample"`)
@@ -472,10 +512,16 @@ async function checkPage(browser, size, kind, touch) {
   await page.keyboard.press('Enter')
   await page.getByRole('dialog').waitFor({ state: 'detached', timeout: 10_000 })
   await page.waitForTimeout(400)
-  if (size.width >= 768) {
-    const pat = await accessOf(page, 'Pat Sample')
-    check(pat === 'Calendar', `${kind}: the new person's access reads "Calendar" (${pat})`)
-  }
+  const pat = await accessOf(page, 'Pat Sample')
+  check(
+    pat === `1 of ${String(ALL_FEATURES.length)} ticks`,
+    `${kind}: the new person's access reads "1 of ${String(ALL_FEATURES.length)} ticks" (${pat})`,
+  )
+  const patTicks = await onTicksOf(page, 'Pat Sample')
+  check(
+    JSON.stringify(patTicks.ticks) === JSON.stringify(['Book meetings in Outlook']),
+    `${kind}: "View access" lists Calendar's tick for the new person (${patTicks.ticks.join(', ')})`,
+  )
   check(!(await scrollsSideways(page)), `${kind}: the page still doesn't scroll sideways`)
   await context.close()
 }

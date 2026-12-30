@@ -11,7 +11,8 @@
   with sign-in off too, and the people it offers;
 - HubSpot's meetings not read yet: an empty list that says so, and zero counts;
 - a rep whose account isn't linked to a HubSpot owner; sign-in off;
-- the counts for Home; one meeting with its pre-read; a company's next three and last three;
+- the counts for Home; one meeting with its pre-read; a company's next three and last 20, each
+  saying whether Meetings lists it, and whether it has older ones (PLAN-V40 T4-5);
 - Sync (PLAN-V18 T1-5): started, running and fresh, no HubSpot, and what the list says about the
   last read: when it was, whether one runs, and a failed or waiting one in plain words.
 
@@ -46,7 +47,7 @@ from core.api.deps import settings_dependency
 from core.auth.models import User
 from core.hubspot import meetings as core_meetings
 from core.hubspot.meetings import NOT_READ_YET, Meeting, MeetingsRefresher, MeetingsStatus
-from core.hubspot.models import HubSpotOwner, HubSpotOwnerTeam
+from core.hubspot.models import HubSpotCall, HubSpotOwner, HubSpotOwnerTeam
 from core.hubspot.owners import TeamsOf
 from tests.companies.helpers import API, add, signed_in_as
 from tests.companies.test_call_notes_api import a_company, log_call, notes_settings, set_note
@@ -590,13 +591,14 @@ async def test_one_meeting_comes_with_its_company_and_its_pre_read(
     assert no_form["form"] is None
 
 
-async def test_a_companys_record_lists_its_next_three_and_last_three_meetings(
+async def test_a_companys_record_lists_its_next_three_meetings_and_its_past_ones(
     world: World, settings: dict[str, Any], fake: FakeMeetings
 ) -> None:
     await a_company(world)
     await some_forms(world)
     async with signed_in_as(world, "mia", ["companies"]) as client:
-        logistics = (await client.get(f"{API}/201")).json()["meetings"]
+        record = (await client.get(f"{API}/201")).json()
+    logistics = record["meetings"]
     assert [(item["meeting"]["id"], item["group"]) for item in logistics] == [
         ("9001", "today"),
         ("9006", "tomorrow"),
@@ -604,8 +606,81 @@ async def test_a_companys_record_lists_its_next_three_and_last_three_meetings(
         ("8001", None),  # the past ones, newest first, with no group
         ("8003", None),
         ("8004", None),
+        ("8005", None),  # a fourth: the record carries its last 20 (PLAN-V40 T4-5)
     ]
     assert logistics[0]["form"]["status"] == "draft"
+    # Meetings lists the next 7 days and the last 30: the two visits from months ago aren't there.
+    assert [item["in_meetings"] for item in logistics] == [True] * 5 + [False] * 2
+    assert record["meetings_more"] is False
+
+
+async def test_a_companys_record_carries_its_last_20_meetings_and_says_there_are_more(
+    world: World, settings: dict[str, Any], fake: FakeMeetings
+) -> None:
+    """A busy company (PLAN-V40 T4-5): 22 past meetings, a day apart, and one booked 9 days out."""
+    await a_company(world)
+    days_ago = [
+        meeting(f"7{day:03}", "201", "o1", START - timedelta(days=day), title=f"Visit {day}")
+        for day in range(40, 62)
+    ]
+    far = meeting("9100", "201", "o1", START + timedelta(days=9), title="Board day")
+    fake.coming = [far, *days_ago]
+    async with signed_in_as(world, "mia", ["companies"]) as client:
+        record = (await client.get(f"{API}/201")).json()
+        listed = (await page(client, when="past"))["items"]
+    ahead = [item for item in record["meetings"] if item["group"] is not None]
+    behind = [item for item in record["meetings"] if item["group"] is None]
+    # 26 are behind (4 of them the usual ones): the newest 20 come, newest first. The last is
+    # from 57 days ago; the 4 from 58 to 61 days ago and the two oldest visits are left out.
+    assert len(behind) == 20
+    assert [item["meeting"]["id"] for item in behind[:4]] == ["8001", "8003", "7040", "7041"]
+    assert behind[-1]["meeting"]["id"] == "7057"
+    assert record["meetings_more"] is True
+    # Booked 9 days out: Upcoming lists the next 7 days, so the record's row gets no link there.
+    assert [(item["meeting"]["id"], item["group"], item["in_meetings"]) for item in ahead] == [
+        ("9100", "later", False)
+    ]
+    assert [item["in_meetings"] for item in behind[:3]] == [True, True, False]
+    # In Meetings' own lists every meeting is one it lists.
+    assert listed and all(item["in_meetings"] for item in listed)
+
+
+async def test_a_busy_record_asks_the_ai_for_no_more_in_call_prep(
+    world: World, settings: dict[str, Any], fake: FakeMeetings
+) -> None:
+    """The record's last 20 meetings and newest 20 calls are for the page only (PLAN-V40 T4-5).
+    Call prep's pack, which is what goes to the AI, keeps its 5 newest calls and no meeting, as
+    it did when the record carried 3 meetings."""
+    await a_company(world)
+    fake.coming = [
+        meeting(f"7{day:03}", "201", "o1", START - timedelta(days=day), title=f"Visit {day}")
+        for day in range(1, 23)
+    ]
+    await add(
+        world,
+        *(
+            HubSpotCall(
+                hubspot_id=f"k{day}",
+                hubspot_company_id="201",
+                called_at=START - timedelta(days=day, hours=2),
+                outcome="No answer",
+            )
+            for day in range(1, 23)
+        ),
+    )
+    async with signed_in_as(world, "mia", ["companies"]) as client:
+        record = (await client.get(f"{API}/201")).json()
+        pack = (await client.get(f"{API}/201/facts")).json()
+    # The page gets the most it may: 20 of each, and says there are more.
+    behind = [item for item in record["meetings"] if item["group"] is None]
+    assert (len(behind), record["meetings_more"]) == (20, True)
+    assert (len(record["calls"]), record["calls_more"]) == (20, True)
+    # The AI gets what it always got: the 5 newest calls (one line each; the relationship's "last
+    # talk" line is a call too), and no meeting at all.
+    calls = [fact for fact in pack["facts"] if fact["text"].startswith("Call on ")]
+    assert len(calls) == 5
+    assert not any("meeting" in fact["source"]["label"].lower() for fact in pack["facts"])
+    assert not any("Visit" in fact["text"] for fact in pack["facts"])
 
 
 # --- The joins at the PLAN-V17 merge (M5) ---------------------------------------------------------

@@ -1,10 +1,15 @@
 """PLAN-V31 T1-6: `engine ai-check`, the quality test. The free part builds the samples from the
 HubSpot copy and sends nothing; the paid part needs --yes and sends each sample to each of the
-four setups through the normal client, logged; the letters hide the setup; and the score adds up
-with no company or person name in it. Claude is always a fake here."""
+five setups through the normal client, logged; the letters hide the setup; and the score adds up
+with no company or person name in it. Claude is always a fake here.
+
+PLAN-V40 T2-4 (choice 14): the fifth setup, "Claude Opus 5.5, high", and `--task`, which runs
+one task alone, like the deal review. Done when: the free part lists the requests and the most
+they could cost, with the new setup."""
 
 import json
 import random
+import re
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -60,7 +65,13 @@ def sample(task: str, number: int, subject: str = "Northwind") -> Sample:
 
 
 # A word for each setup's answers, so a test can find them without the setup's name.
-WORDS = {"sonnet-low": "apple", "sonnet-medium": "pear", "opus-low": "plum", "opus-medium": "fig"}
+WORDS = {
+    "sonnet-low": "apple",
+    "sonnet-medium": "pear",
+    "opus-low": "plum",
+    "opus-medium": "fig",
+    "opus-high": "kiwi",
+}
 
 
 def result(
@@ -90,14 +101,17 @@ def result(
 # --- Fast ----------------------------------------------------------------------------------------
 
 
-def test_four_setups_sonnet_without_thinking_first_and_opus() -> None:
+def test_five_setups_sonnet_without_thinking_first_and_opus_up_to_high() -> None:
     assert [(s.model, s.effort, s.thinking) for s in SETUPS] == [
         ("claude-sonnet-5-5", "low", "between_tools"),
         ("claude-sonnet-5-5", "medium", "between_tools"),
         ("claude-opus-5-5", "low", None),
         ("claude-opus-5-5", "medium", None),
+        ("claude-opus-5-5", "high", None),  # PLAN-V40 choice 14
     ]
-    assert len(LABELS) == len(SETUPS)
+    assert (SETUPS[-1].key, SETUPS[-1].name) == ("opus-high", "Claude Opus 5.5, high")
+    assert len(LABELS) == len(SETUPS) == 5
+    assert len({setup.key for setup in SETUPS}) == 5
 
 
 def test_the_letters_hide_the_setup_and_change_from_sample_to_sample() -> None:
@@ -114,7 +128,8 @@ def test_the_letters_hide_the_setup_and_change_from_sample_to_sample() -> None:
     for setup in SETUPS:  # nothing on the page tells the setup
         for word in (setup.key, setup.name, setup.model):
             assert word not in page
-    assert page.count("### ") == 4 * len(samples)
+    assert page.count("### ") == 5 * len(samples)
+    assert "Each sample's answers are A to E." in page
     # Under each letter is the answer of the setup the key gives it.
     section = page.split("## Deal review, sample 1: Northwind")[1].split("\n## ")[0]
     for label, hidden in key[samples[0].id].items():
@@ -122,17 +137,48 @@ def test_the_letters_hide_the_setup_and_change_from_sample_to_sample() -> None:
         assert f"Answer 1: {WORDS[hidden]}" in answer
     rows = grades_sheet(samples).splitlines()
     assert rows[0] == "task,sample,label,grade"
-    assert rows[1:5] == [f"deal_review,1,{label}," for label in LABELS]
-    assert len(rows) == 1 + 4 * len(samples)
+    assert rows[1:6] == [f"deal_review,1,{label}," for label in LABELS]
+    assert len(rows) == 1 + 5 * len(samples)
 
 
 def test_the_most_it_could_cost_counts_every_request_at_its_whole_output_limit() -> None:
     one = Sample("deal_review", 1, "Northwind", "s" * 300, "p" * 2_700)  # 1,000 tokens at most
     # Sonnet low 0.0025 + 0.16, Sonnet medium 0.0025 + 0.32, Opus low 0.005 + 0.32, Opus medium
     # 0.005 + 0.64: input written to the cache (x1.25), output at the effort's whole limit.
-    assert most_cost([one]) == Decimal("1.455")
+    assert most_cost([one], SETUPS[:4]) == Decimal("1.455")
     plan = [replace(one, number=n) for n in range(1, 21)]  # 2 tasks x 10 samples
-    assert Decimal("29") < most_cost(plan) < Decimal("30")  # the plan's "about US$30 at most"
+    # PLAN-V31's "about US$30 at most", with its four setups.
+    assert Decimal("29") < most_cost(plan, SETUPS[:4]) < Decimal("30")
+    # PLAN-V40's fifth: Opus high 0.005 + 0.96 (its whole limit of 48,000 tokens of output).
+    assert most_cost([one], [SETUPS[4]]) == Decimal("0.965")
+    assert most_cost([one]) == Decimal("2.42")
+    assert most_cost(plan[:10]) == Decimal("24.2")  # the deal review alone, 10 samples
+
+
+def test_each_setup_has_its_own_line_with_its_requests_and_the_most_they_cost() -> None:
+    one = Sample("deal_review", 1, "Northwind", "s" * 300, "p" * 2_700)
+    lines = ai_check.setup_lines([replace(one, number=n) for n in range(1, 11)])
+    assert lines == [
+        "  Claude Sonnet 5.5, low, Think first off: 10 requests, at most US$1.62",
+        "  Claude Sonnet 5.5, medium, Think first off: 10 requests, at most US$3.22",
+        "  Claude Opus 5.5, low: 10 requests, at most US$3.25",
+        "  Claude Opus 5.5, medium: 10 requests, at most US$6.45",
+        "  Claude Opus 5.5, high: 10 requests, at most US$9.65",
+    ]
+    assert "Northwind" not in "".join(lines)  # no name: it can go in the Log
+
+
+def test_a_task_can_be_run_alone_and_an_unknown_one_is_refused_in_words() -> None:
+    review = AICheck("companies", "deal_review", "Deal review", Answer, 1, made_by([]))
+    prep = AICheck("companies", "prep_script", "Call prep (script)", Answer, 1, made_by([]))
+    spec = replace(load_apps(["companies"])[0], ai_checks=(review, prep))
+    assert ai_check.checks_of([spec]) == [review, prep]
+    assert ai_check.checks_of([spec], "deal_review") == [review]
+    with pytest.raises(ai_check.UnknownTask) as unknown:
+        ai_check.checks_of([spec], "deal_reveiw")
+    assert str(unknown.value) == (
+        "No AI task is called 'deal_reveiw'. Use one of: deal_review, prep_script."
+    )
 
 
 def test_the_score_adds_up_for_each_setup() -> None:
@@ -171,7 +217,10 @@ def test_a_grade_must_be_a_whole_number_from_1_to_5() -> None:
     with pytest.raises(GradesUnreadable, match="The first row must be"):
         read_grades("sample,grade\n1,4\n")
     with pytest.raises(GradesUnreadable, match="isn't one of ours"):
-        read_grades("task,sample,label,grade\ndeal_review,1,E,4\n")
+        read_grades("task,sample,label,grade\ndeal_review,1,F,4\n")
+    assert read_grades("task,sample,label,grade\ndeal_review,1,E,4\n") == {
+        ("deal_review", 1, "E"): 4  # the fifth setup's letter
+    }
 
 
 def test_the_score_says_to_send_the_answers_first(tmp_path: Path) -> None:
@@ -182,18 +231,26 @@ def test_the_score_says_to_send_the_answers_first(tmp_path: Path) -> None:
 def test_the_paid_part_runs_only_with_yes(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    asked: list[tuple[Path, int, bool]] = []
+    asked: list[tuple[Path, int, bool, str | None]] = []
 
     async def send(
-        folder: Path, count: int, *, paid: bool, specs: Sequence[AppSpec]
+        folder: Path,
+        count: int,
+        *,
+        paid: bool,
+        specs: Sequence[AppSpec],
+        task: str | None = None,
     ) -> tuple[str, bool]:
-        asked.append((folder, count, paid))
+        asked.append((folder, count, paid, task))
         return "done", True
 
     monkeypatch.setattr(cli, "_ai_check_send", send)
     assert cli.main(["ai-check", "--folder", str(tmp_path)]) == 0
     assert cli.main(["ai-check", "--yes", "--samples", "3", "--folder", str(tmp_path)]) == 0
-    assert asked == [(tmp_path, 10, False), (tmp_path, 3, True)]
+    assert asked == [(tmp_path, 10, False, None), (tmp_path, 3, True, None)]
+    # The deal review alone (PLAN-V40 T2-4): still free without --yes.
+    assert cli.main(["ai-check", "--task", "deal_review", "--folder", str(tmp_path)]) == 0
+    assert asked.pop() == (tmp_path, 10, False, "deal_review")
     with pytest.raises(SystemExit):
         cli.main(["ai-check", "--yes", "--score"])
     with pytest.raises(SystemExit):
@@ -269,17 +326,18 @@ async def test_the_paid_part_sends_each_sample_to_each_setup_logged_and_ready_to
         rng=random.Random(3),
     )
     assert ok, text
-    assert len(claude.asked) == 2 * 4
+    assert len(claude.asked) == 2 * 5
     sent = {(o["model"], o["effort"], o["thinking"], o["max_continues"]) for o in claude.asked}
     assert sent == {
         ("claude-sonnet-5-5", "low", "between_tools", 1),
         ("claude-sonnet-5-5", "medium", "between_tools", 1),
         ("claude-opus-5-5", "low", None, 1),
         ("claude-opus-5-5", "medium", None, 1),
+        ("claude-opus-5-5", "high", None, 1),
     }
-    assert text.startswith("Sent 8 requests: US$0.30, 2 cut off, 2 failed.")
+    assert text.startswith("Sent 10 requests: US$0.40, 2 cut off, 2 failed.")
     logged = list(await session.scalars(select(SearchLog).order_by(SearchLog.note)))
-    assert len(logged) == 6  # the two refusals were never answered, so never logged
+    assert len(logged) == 8  # the two refusals were never answered, so never logged
     assert {(row.app, row.step, row.subject) for row in logged} == {
         ("companies", "ai_check:deal_review", None)
     }
@@ -287,9 +345,10 @@ async def test_the_paid_part_sends_each_sample_to_each_setup_logged_and_ready_to
         "ai-check, sonnet-low",
         "ai-check, sonnet-medium",
         "ai-check, opus-low",
+        "ai-check, opus-high",
     }
     results = json.loads((tmp_path / "results.json").read_text(encoding="utf-8"))
-    assert len(results) == 8
+    assert len(results) == 10
     one = next(r for r in results if r["setup"] == "opus-low" and r["number"] == 1)
     assert (one["ms"], one["cost_usd"], one["cut_off"]) == (12_000, "0.05", False)
     assert one["answer"] == {"summary": "claude-opus-5-5 low"}
@@ -328,7 +387,7 @@ async def test_the_paid_part_stops_at_the_daily_limit_and_keeps_what_it_paid_for
     )
     assert not ok
     assert text.startswith(
-        "Stopped early: the daily limit for all Claude spending is reached.\nSent 4 requests"
+        "Stopped early: the daily limit for all Claude spending is reached.\nSent 5 requests"
     )
     assert "Not sent: the run stopped first." in (tmp_path / "answers.md").read_text("utf-8")
 
@@ -398,8 +457,14 @@ async def test_the_free_part_builds_samples_from_the_copy_and_sends_nothing(
     text, ok = await cli._ai_check_send(tmp_path, 10, paid=False, specs=load_apps(["companies"]))
     assert ok, text
     assert "2 for Deal review, 2 for Call prep (script)" in text
-    assert "The paid part sends 16 requests (2 tasks x 4 setups x up to 10 samples)" in text
-    assert "Nothing was sent." in text and "Northwind" not in text
+    assert "The paid part sends 20 requests (2 tasks x 5 setups x up to 10 samples)" in text
+    assert "Nothing was sent. To send them: engine ai-check --yes" in text
+    assert "Northwind" not in text
+    # Each setup's requests and the most they could cost, the new setup too (PLAN-V40 T2-4).
+    listed = [line for line in text.splitlines() if line.startswith("  Claude ")]
+    assert [line.split(":")[0].strip() for line in listed] == [setup.name for setup in SETUPS]
+    assert all(": 4 requests, at most US$" in line for line in listed)
+    assert listed[-1].startswith("  Claude Opus 5.5, high: 4 requests, at most US$")
     samples = json.loads((tmp_path / "samples.json").read_text(encoding="utf-8"))
     deals = [row for row in samples if row["task"] == "deal_review"]
     assert [(row["number"], row["subject"]) for row in deals] == [
@@ -413,3 +478,49 @@ async def test_the_free_part_builds_samples_from_the_copy_and_sends_nothing(
     for row in samples:
         assert "Northwind" not in row["prompt"] and "Jo Sample" not in row["prompt"]
     assert (await session.scalars(select(SearchLog))).all() == []
+
+
+@pytest.mark.integration
+async def test_the_free_part_for_the_deal_review_alone_lists_its_requests_and_their_cost(
+    session: AsyncSession, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """PLAN-V40 T2-4: `engine ai-check --task deal_review`. Done when: the free part lists the
+    requests and the most they could cost, with the new setup."""
+    await copy_of_hubspot(session)
+
+    def no_claude() -> Any:
+        raise AssertionError("the free part asked for Claude")
+
+    monkeypatch.setattr(claude_holder, "get", no_claude)
+    server = Settings(_env_file=None, hubspot_names_to_claude_ok=False)
+    monkeypatch.setattr(prefs, "get_settings", lambda: server)
+    specs = load_apps(["companies"])
+    text, ok = await cli._ai_check_send(tmp_path, 10, paid=False, specs=specs, task="deal_review")
+
+    assert ok, text
+    assert "Built the samples from the HubSpot copy: 2 for Deal review." in text
+    assert "Call prep" not in text
+    assert "The paid part sends 10 requests (1 task x 5 setups x up to 10 samples)" in text
+    assert "at most US$" in text and "Northwind" not in text
+    listed = [line for line in text.splitlines() if line.startswith("  Claude ")]
+    assert len(listed) == 5 and all(": 2 requests, at most US$" in line for line in listed)
+    assert listed[-1].startswith("  Claude Opus 5.5, high: 2 requests, at most US$")
+    # The total is the five lines added up.
+    amounts = [Decimal(found) for found in re.findall(r"at most US\$(\d+\.\d\d)", text)]
+    assert len(amounts) == 6  # the total first, then one for each setup
+    assert abs(amounts[0] - sum(amounts[1:])) <= Decimal("0.03")  # each is rounded to a cent
+    assert text.endswith("Nothing was sent. To send them: engine ai-check --task deal_review --yes")
+    samples = json.loads((tmp_path / "samples.json").read_text(encoding="utf-8"))
+    assert {row["task"] for row in samples} == {"deal_review"} and len(samples) == 2
+    # The samples are the review's new form (PLAN-V40 T2-1): the checks' rating goes in.
+    assert all("The checks rate this deal" in row["prompt"] for row in samples)
+    assert (await session.scalars(select(SearchLog))).all() == []
+
+    # A task there is none of: refused in words, and nothing is built.
+    other = tmp_path / "other"
+    text, ok = await cli._ai_check_send(other, 10, paid=False, specs=specs, task="deal_reveiw")
+    assert not ok and not other.exists()
+    assert text == (
+        "No AI task is called 'deal_reveiw'. Use one of: deal_review, prep_script. Nothing was "
+        "built or sent."
+    )

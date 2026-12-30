@@ -11,19 +11,45 @@ it, as the checks read them (`checks.deal_facts`). It reads our copy only, never
 - **Calls** (PLAN-V32 T2-3): each contact's newest logged call, for all of a deal's contacts in
   one query (`last_calls`), and whether a call with the company was logged on a day
   (`called_on`), for "Since your last contact · call on 2 Nov".
+- **Engagement** (PLAN-V40 T1-3, choice 7): the connected calls and the held meetings with each
+  deal's company (`company_touches`), for every company of a list in two queries, calls and
+  meetings, never one a deal. `scores.yaml` says which outcomes count. None while our copy holds
+  no calls and no meetings at all, so nothing is judged. Each company's offices' lease ends come
+  with the deals, in their own query's row.
+- **Calls and meetings each on their own** (PLAN-V40 T1-5): the two queries also say which of
+  the two tables holds any row at all (`Touches.calls_copied`, `meetings_copied`). Meetings have
+  their own HubSpot permission, so our copy can hold calls and no meetings: then no meeting in
+  the copy is no finding, and the checks and the score leave meetings out.
 """
 
 import re
 from collections import defaultdict
-from collections.abc import Collection, Sequence
-from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, time, timedelta
 
-from sqlalchemy import ColumnElement, Select, and_, func, or_, select
-from sqlalchemy.dialects.postgresql import distinct_on
+from sqlalchemy import (
+    ColumnElement,
+    Date,
+    DateTime,
+    Row,
+    Select,
+    String,
+    and_,
+    cast,
+    exists,
+    func,
+    null,
+    or_,
+    select,
+    true,
+    union_all,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.companies.deals.checks import MELBOURNE, DealFacts, deal_facts
+from apps.companies.deals.checks import MELBOURNE, DealFacts, Touch, deal_facts, engagement_facts
+from apps.companies.deals.scores import load_scores
 from core.hubspot.deals import same_stage
 from core.hubspot.models import (
     HubSpotCall,
@@ -32,6 +58,8 @@ from core.hubspot.models import (
     HubSpotDeal,
     HubSpotDealContact,
     HubSpotDealStage,
+    HubSpotMeeting,
+    HubSpotOffice,
     HubSpotOwner,
 )
 
@@ -39,16 +67,31 @@ from core.hubspot.models import (
 @dataclass(frozen=True)
 class DealRecord:
     """One deal as our copy has it: the deal, its company, the contacts on it (None while none
-    are copied), and whether it is active."""
+    are copied), and whether it is active. Since PLAN-V40 also its company's connected calls and
+    held meetings (`touches`, None while our copy holds no calls and no meetings at all) and its
+    offices' lease ends."""
 
     deal: HubSpotDeal
     company: HubSpotCompany | None
     contacts: tuple[HubSpotContact, ...] | None
     active: bool
+    touches: tuple[Touch, ...] | None = None
+    lease_ends: tuple[date, ...] = ()
+    # Which of the two our copy holds at all (PLAN-V40 T1-5): the other isn't judged.
+    calls_copied: bool = True
+    meetings_copied: bool = True
 
     @property
     def facts(self) -> DealFacts:
-        return deal_facts(self.deal, company=self.company, contacts=self.contacts)
+        return deal_facts(
+            self.deal,
+            company=self.company,
+            contacts=self.contacts,
+            engagement=engagement_facts(
+                self.touches, calls_known=self.calls_copied, meetings_known=self.meetings_copied
+            ),
+            lease_ends=self.lease_ends,
+        )
 
 
 async def contacts_copied(session: AsyncSession) -> bool:
@@ -125,6 +168,130 @@ async def called_on(session: AsyncSession, company_id: str, day: date) -> bool:
     return found is not None
 
 
+# A call's or a meeting's row: the company, the meeting, the contact, their title, and when.
+TouchRow = Row[str | None, str | None, str | None, str | None, datetime | None]
+
+
+def _copied(
+    table: type[HubSpotCall] | type[HubSpotMeeting],
+) -> Select[str, str, str, str, datetime]:
+    """One row of nothing, only when the table holds any row at all: it rides along with a
+    company's rows, so "our copy has none yet" costs no query of its own."""
+    return select(
+        cast(null(), String).label("company"),
+        cast(null(), String).label("meeting"),
+        cast(null(), String).label("contact"),
+        cast(null(), String).label("title"),
+        cast(null(), DateTime(timezone=True)).label("at"),
+    ).where(exists(select(table.hubspot_id)))
+
+
+@dataclass(frozen=True)
+class Touches:
+    """The connected calls and held meetings of some companies, by company id, and which of the
+    two tables our copy holds any row of. A company with neither isn't in `companies`."""
+
+    calls_copied: bool = True
+    meetings_copied: bool = True
+    companies: Mapping[str, tuple[Touch, ...]] = field(default_factory=dict)
+
+    def of(self, company_id: str) -> tuple[Touch, ...] | None:
+        """One company's, `()` for a quiet one. None while our copy holds no calls and no
+        meetings at all: then nothing can be judged."""
+        if not (self.calls_copied or self.meetings_copied):
+            return None
+        return self.companies.get(company_id, ())
+
+
+async def company_touches(
+    session: AsyncSession, company_ids: Collection[str], *, now: datetime | None = None
+) -> Touches:
+    """Each company's connected calls and held meetings up to `now` (PLAN-V40 choice 7), by
+    company id, in two queries however many companies: the calls, then the meetings. A company
+    with neither isn't in it. Each query also says whether its table holds any row at all
+    (`calls_copied`, `meetings_copied`): with neither, nothing can be judged, and with one, the
+    other isn't judged (T1-5).
+
+    - **A connected call** has one of `scores.yaml`'s `connected_outcomes`. Only each person's
+      newest one is read (and the newest with no person on it), which is all the facts need.
+    - **A held meeting** started before `now` and its outcome isn't one of `not_held_outcomes`.
+      One still marked "Scheduled", or with no outcome, counts (TBC). Each person on it is a row.
+
+    A contact's job title comes with them, for `senior_titles`. Never a name."""
+    ids = sorted({company_id for company_id in company_ids if company_id})
+    if not ids:
+        return Touches()
+    now = now or datetime.now(UTC)
+    counts = load_scores().engagement
+
+    calls = (
+        select(
+            HubSpotCall.hubspot_company_id.label("company"),
+            cast(null(), String).label("meeting"),
+            HubSpotCall.hubspot_contact_id.label("contact"),
+            func.max(HubSpotContact.job_title).label("title"),
+            func.max(HubSpotCall.called_at).label("at"),
+        )
+        .outerjoin(HubSpotContact, HubSpotContact.hubspot_id == HubSpotCall.hubspot_contact_id)
+        .where(
+            HubSpotCall.hubspot_company_id.in_(ids),
+            HubSpotCall.called_at.is_not(None),
+            HubSpotCall.called_at <= now,
+            func.lower(func.btrim(HubSpotCall.outcome)).in_(counts.connected_outcomes),
+        )
+        .group_by(HubSpotCall.hubspot_company_id, HubSpotCall.hubspot_contact_id)
+    )
+    person = (
+        func.unnest(HubSpotMeeting.contact_ids).table_valued("id").render_derived(name="person")
+    )
+    held = or_(
+        HubSpotMeeting.outcome.is_(None),
+        func.lower(func.btrim(HubSpotMeeting.outcome)).not_in(counts.not_held_outcomes),
+    )
+    meetings = (
+        select(
+            HubSpotMeeting.hubspot_company_id.label("company"),
+            HubSpotMeeting.hubspot_id.label("meeting"),
+            person.c.id.label("contact"),
+            HubSpotContact.job_title.label("title"),
+            HubSpotMeeting.starts_at.label("at"),
+        )
+        .select_from(HubSpotMeeting)
+        .outerjoin(person, true())  # a meeting with nobody on it is still one row
+        .outerjoin(HubSpotContact, HubSpotContact.hubspot_id == person.c.id)
+        .where(
+            HubSpotMeeting.hubspot_company_id.in_(ids),
+            HubSpotMeeting.starts_at <= now,
+            held,
+        )
+    )
+
+    found: dict[str, list[Touch]] = defaultdict(list)
+    copied: list[bool] = []
+    for query, table in ((calls, HubSpotCall), (meetings, HubSpotMeeting)):
+        rows: Sequence[TouchRow] = (await session.execute(union_all(_copied(table), query))).all()
+        copied.append(bool(rows))  # the row of nothing, or a real one
+        for company, meeting, contact, title, at in rows:
+            if company is not None and at is not None:
+                found[company].append(Touch(at=at, meeting=meeting, contact=contact, title=title))
+    return Touches(
+        calls_copied=copied[0],
+        meetings_copied=copied[1],
+        companies={company: tuple(touches) for company, touches in found.items()},
+    )
+
+
+async def lease_ends(session: AsyncSession, company_id: str) -> tuple[date, ...]:
+    """The lease end of each of one company's offices that has one."""
+    rows = await session.scalars(
+        select(HubSpotOffice.lease_expiry).where(
+            HubSpotOffice.hubspot_company_id == company_id,
+            HubSpotOffice.lease_expiry.is_not(None),
+        )
+    )
+    return tuple(sorted(day for day in rows if day is not None))
+
+
 async def is_active(session: AsyncSession, deal: HubSpotDeal) -> bool:
     """Whether HubSpot marks the deal's stage open. A stage our copy doesn't know isn't."""
     closed = await session.scalar(
@@ -136,17 +303,25 @@ async def is_active(session: AsyncSession, deal: HubSpotDeal) -> bool:
     return closed is False
 
 
-async def one_deal(session: AsyncSession, deal_id: str) -> DealRecord | None:
-    """One deal in our copy, active or not, or None when our copy hasn't it."""
+async def one_deal(
+    session: AsyncSession, deal_id: str, *, now: datetime | None = None
+) -> DealRecord | None:
+    """One deal in our copy, active or not, or None when our copy hasn't it. `now` is the moment
+    its company's calls and meetings are read up to (the real one when left out)."""
     deal = await session.get(HubSpotDeal, deal_id)
     if deal is None:
         return None
     company = await session.get(HubSpotCompany, deal.hubspot_company_id)
+    touches = await company_touches(session, [deal.hubspot_company_id], now=now)
     return DealRecord(
         deal=deal,
         company=company,
         contacts=await deal_contacts(session, deal_id),
         active=await is_active(session, deal),
+        touches=touches.of(deal.hubspot_company_id),
+        lease_ends=await lease_ends(session, deal.hubspot_company_id),
+        calls_copied=touches.calls_copied,
+        meetings_copied=touches.meetings_copied,
     )
 
 
@@ -177,21 +352,36 @@ async def active_records(
     owner_id: str | None,
     where: ColumnElement[bool] | None = None,
     limit: int | None = None,
+    now: datetime | None = None,
 ) -> list[DealRecord]:
-    """Every active deal of one owner (or everyone's, with `owner_id` None), with its company
-    and the contacts on it, in no order: the caller sorts by the checks. `where` keeps only the
-    deals it picks, at most `limit`."""
+    """Every active deal of one owner (or everyone's, with `owner_id` None), with its company,
+    the contacts on it, and its company's lease ends, connected calls and held meetings up to
+    `now` (the real one when left out), in no order: the caller sorts by the checks. `where`
+    keeps only the deals it picks, at most `limit`. The calls and the meetings are two queries
+    for the whole list (`company_touches`)."""
     ids = _active(owner_id)
     if where is not None:
         ids = ids.where(where)
     if limit is not None:
         ids = ids.order_by(HubSpotDeal.hubspot_deal_id).limit(limit)
+    leases = (
+        select(func.array_agg(HubSpotOffice.lease_expiry, type_=ARRAY(Date)))
+        .where(
+            HubSpotOffice.hubspot_company_id == HubSpotDeal.hubspot_company_id,
+            HubSpotOffice.lease_expiry.is_not(None),
+        )
+        .correlate(HubSpotDeal)
+        .scalar_subquery()
+    )
     rows = await session.execute(
-        select(HubSpotDeal, HubSpotCompany)
+        select(HubSpotDeal, HubSpotCompany, leases)
         .join(HubSpotCompany, HubSpotCompany.hubspot_id == HubSpotDeal.hubspot_company_id)
         .where(HubSpotDeal.hubspot_deal_id.in_(ids))
     )
     pairs = rows.all()
+    touches = await company_touches(
+        session, {deal.hubspot_company_id for deal, _, _ in pairs}, now=now
+    )
     contacts: dict[str, list[HubSpotContact]] | None = None
     if await contacts_copied(session):
         contacts = defaultdict(list)
@@ -204,8 +394,12 @@ async def active_records(
             company=company,
             contacts=None if contacts is None else tuple(contacts.get(deal.hubspot_deal_id, ())),
             active=True,
+            touches=touches.of(deal.hubspot_company_id),
+            lease_ends=tuple(sorted(ended or ())),
+            calls_copied=touches.calls_copied,
+            meetings_copied=touches.meetings_copied,
         )
-        for deal, company in pairs
+        for deal, company, ended in pairs
     ]
 
 
@@ -220,7 +414,7 @@ def _like(words: str) -> str:
 
 
 async def active_matching(
-    session: AsyncSession, *, company_keys: Sequence[str], words: str
+    session: AsyncSession, *, company_keys: Sequence[str], words: str, now: datetime | None = None
 ) -> list[DealRecord]:
     """The active deals of these companies, and those whose own name holds every word of 2 letters
     or more (the Assistant's `open_deal`, PLAN-V29 T5-6), at most `MATCH_MAX`, with their
@@ -235,7 +429,9 @@ async def active_matching(
         )
     if not wanted:
         return []
-    return await active_records(session, owner_id=None, where=or_(*wanted), limit=MATCH_MAX)
+    return await active_records(
+        session, owner_id=None, where=or_(*wanted), limit=MATCH_MAX, now=now
+    )
 
 
 async def active_counts(session: AsyncSession) -> dict[str | None, int]:
@@ -247,6 +443,21 @@ async def active_counts(session: AsyncSession) -> dict[str | None, int]:
         .group_by(HubSpotDeal.owner_id)
     )
     return {owner_id: count for owner_id, count in rows.all()}
+
+
+async def owner_state(session: AsyncSession, owner_id: str) -> tuple[str | None, bool]:
+    """One owner in our copy of HubSpot's owners: their name, and whether they are active (in
+    our copy and not archived). A task can go only to an active owner (PLAN-V40 T2-3)."""
+    row = (
+        await session.execute(
+            select(HubSpotOwner.name, HubSpotOwner.archived).where(
+                HubSpotOwner.owner_id == owner_id
+            )
+        )
+    ).first()
+    if row is None:
+        return None, False
+    return row[0], not row[1]
 
 
 async def owner_names(session: AsyncSession, ids: Sequence[str]) -> dict[str, str | None]:

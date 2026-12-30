@@ -128,7 +128,9 @@ async def open_deal_command(
     access = DealAccess.of(ctx.auth)
     records = [
         record
-        for record in await deals_store.active_matching(session, company_keys=keys, words=words)
+        for record in await deals_store.active_matching(
+            session, company_keys=keys, words=words, now=ctx.now
+        )
         if visibility.may_see_deal(access, record.deal.owner_id)
     ]
     if named is not None:  # the company's own deals, when it has any

@@ -17,6 +17,45 @@ export const SUGGESTED_LABEL = 'Suggested deals'
 export const MORE_QUALIFY =
   'More deals qualify than this list shows. Add the rest one by one with Add to Key projects.'
 export const PICK_ONE = 'Pick at least one deal.'
+
+/**
+ * The list in value bands (20 Dec 2026, Al-khair's ask, waiting for his look): the biggest band
+ * open, the rest folded, each with how many deals, their value and how many are ticked.
+ */
+export function bandAbove(cents: number): string {
+  return `${shortMoney(cents)} or more`
+}
+
+/** "A$5M to A$10M". */
+export function bandBetween(fromCents: number, toCents: number): string {
+  return `${shortMoney(fromCents)} to ${shortMoney(toCents)}`
+}
+
+/** "Under A$5M", when the list has no lower limit. */
+export function bandUnder(cents: number): string {
+  return `Under ${shortMoney(cents)}`
+}
+
+/** "4 deals · A$58M". */
+export function bandFacts(count: number, cents: number): string {
+  return `${pluralise(count, 'deal')} · ${shortMoney(cents)}`
+}
+
+/** "3 of 4 ticked". */
+export function tickedOf(ticked: number, count: number): string {
+  return `${String(ticked)} of ${String(count)} ticked`
+}
+
+/** The band's own box, for a screen reader: "Every deal of A$10M or more". */
+export function everyDealOf(band: string): string {
+  return `Every deal of ${band}`
+}
+
+/** Over the list: "26 of 28 deals ticked · A$142M". */
+export function pickedSummary(ticked: number, count: number, cents: number): string {
+  return `${String(ticked)} of ${pluralise(count, 'deal')} ticked · ${shortMoney(cents)}`
+}
+
 export const ADDING = 'Adding…'
 
 /** "Open deals of A$2M or more, the biggest first. Untick any that shouldn't be on the list." */
@@ -86,9 +125,16 @@ export const LOADING_DEALS = 'Loading open deals.'
 export const NO_DEALS =
   'No open deal matches. If it is new in HubSpot, sync with HubSpot, then search again.'
 
-/** "Northwind Traders is on Key projects." */
+/** "Northwind Traders is on Key projects." Its message has Undo (PLAN-V40 choice 38). */
 export function addedWords(company: string): string {
   return `${company} is on Key projects.`
+}
+
+export const UNDO = 'Undo'
+
+/** The row's Undo, for a screen reader: "Undo: take Northwind Traders off the list again". */
+export function undoAddLabel(company: string): string {
+  return `Undo: take ${company} off the list again`
 }
 
 /** Meeting settings (choice 6). */

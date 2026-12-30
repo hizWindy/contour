@@ -12,6 +12,7 @@ import type { StrategyUpdates } from '@/api/hooks/strategy-updates'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { ICONS, QuickTile, TileRow } from '../kit'
+import { ProjectName } from '../projects/panel-host'
 import { UPDATE_ICONS } from './icons'
 import { RemindButton } from './remind'
 import {
@@ -138,7 +139,11 @@ function UpToDateTile({ page, today }: { page: StrategyUpdates; today: string })
             />
             <span className="flex min-w-0 flex-col">
               <span className="font-semibold break-words text-foreground">
-                {item.company_name ?? item.deal_name}
+                <ProjectName
+                  id={item.project_id}
+                  name={item.company_name ?? item.deal_name}
+                  look="title"
+                />
               </span>
               <span className="text-pretty text-muted-foreground">
                 {upToDateWhy(item.reason, item.saved_at, today)}

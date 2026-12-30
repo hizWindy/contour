@@ -9,6 +9,9 @@ and the late ones), and sets an action's HubSpot task once the minutes send it.
 the minutes' send runs over many commits while people tick actions in other requests. So the
 reads here refresh what the session holds (`populate_existing`), and `set_task` saves the task and
 reads the action's status in one statement: a tick saved meanwhile is never missed.
+
+PLAN-V40 Part 6 reads what each meeting agreed for one project, for its panel
+(`of_project`, `changes_of_project`).
 """
 
 import uuid
@@ -37,6 +40,25 @@ async def of_meeting(session: AsyncSession, meeting_id: uuid.UUID) -> list[Actio
         .execution_options(populate_existing=True)
     )
     return list(rows)
+
+
+async def of_project(
+    session: AsyncSession, project_id: uuid.UUID, meeting_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, list[Action]]:
+    """The actions these meetings agreed for one project, by meeting, in the order they were
+    added."""
+    if not meeting_ids:
+        return {}
+    rows = await session.scalars(
+        select(Action)
+        .where(Action.project_id == project_id, Action.meeting_id.in_(list(meeting_ids)))
+        .order_by(Action.created_at, Action.id)
+        .execution_options(populate_existing=True)
+    )
+    found: defaultdict[uuid.UUID, list[Action]] = defaultdict(list)
+    for row in rows:
+        found[row.meeting_id].append(row)
+    return dict(found)
 
 
 async def get_action(
@@ -128,6 +150,27 @@ async def changes_of_many(
     rows = await session.scalars(
         select(AgreedChange)
         .where(AgreedChange.meeting_id.in_(list(meeting_ids)))
+        .order_by(AgreedChange.created_at, AgreedChange.id)
+    )
+    found: defaultdict[uuid.UUID, list[AgreedChange]] = defaultdict(list)
+    for row in rows:
+        found[row.meeting_id].append(row)
+    return dict(found)
+
+
+async def changes_of_project(
+    session: AsyncSession, project_id: uuid.UUID, meeting_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, list[AgreedChange]]:
+    """The changes these meetings agreed for one project (a deal's field, or one of its actions'
+    task), by meeting, in the order they were added."""
+    if not meeting_ids:
+        return {}
+    rows = await session.scalars(
+        select(AgreedChange)
+        .where(
+            AgreedChange.project_id == project_id,
+            AgreedChange.meeting_id.in_(list(meeting_ids)),
+        )
         .order_by(AgreedChange.created_at, AgreedChange.id)
     )
     found: defaultdict[uuid.UUID, list[AgreedChange]] = defaultdict(list)

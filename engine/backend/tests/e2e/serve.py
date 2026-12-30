@@ -29,6 +29,11 @@ made-up samples it adds at start live in `tests/e2e/samples.py`, whose `fill` ad
   amber with a ready review, and one green, for two made-up owners (`add_sample_deals`). The fake
   HubSpot has them too, and may write their fields, so "Update HubSpot" can be tried. Deal reviews
   stay off until the Settings page turns them on; then the FakeClaude writes them.
+  Since PLAN-V40 each has what the deal check reads, with dates counted back from today: when its
+  fields last changed, calls and meetings with made-up people (a name and a job title, never an
+  email or a phone), and a lease end for the amber one's company. Red has a field not updated for
+  a while and one person reached; amber's review is in PLAN-V40's form (a verdict, reasons, a
+  close date that doesn't match the calls, and questions for its owner); green is up to date.
 - Core Signal's Growth part (PLAN-V30 T1-1), with a fake Core Signal for these researches only:
   "Sample Scaling Pty Ltd" has full growth numbers (with its headcount in Australia and 36 months
   of headcount), "Sample Steady Pty Ltd" has none (Core Signal doesn't know it), and "Sample Unread

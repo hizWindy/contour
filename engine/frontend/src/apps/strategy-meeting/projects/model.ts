@@ -118,6 +118,37 @@ export function shownGroups(list: StrategyProjects, filters: Filters): ShownGrou
   })
 }
 
+/** Where a project is on the list as it shows, for its panel's Previous and Next. */
+export interface ProjectPlace {
+  /** Its place, from 1. */
+  at: number
+  /** How many the list shows. */
+  of: number
+  /** The project before it, or null at the first. */
+  previous: string | null
+  /** The project after it, or null at the last. */
+  next: string | null
+}
+
+/** Every project the list shows, in its order: each group's sections, the filters included. */
+export function shownIds(list: StrategyProjects, filters: Filters): string[] {
+  return shownGroups(list, filters).flatMap((group) =>
+    group.sections.flatMap((shown) => shown.projects.map((project) => project.id)),
+  )
+}
+
+/** Where a project is in a list of ids, and its neighbours. Null when it isn't in the list. */
+export function stepsIn(ids: readonly string[], open: string | null): ProjectPlace | null {
+  const index = open === null ? -1 : ids.indexOf(open)
+  if (index < 0) return null
+  return {
+    at: index + 1,
+    of: ids.length,
+    previous: ids[index - 1] ?? null,
+    next: ids[index + 1] ?? null,
+  }
+}
+
 /** Every project on the list, in its group's order. */
 export function allProjects(list: StrategyProjects): StrategyProject[] {
   return list.groups.flatMap((group) => group.sections.flatMap((section) => section.projects))

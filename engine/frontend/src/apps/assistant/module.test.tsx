@@ -430,8 +430,17 @@ describe('the People tab (choice 4)', () => {
     })
     const { user } = renderWithProviders(<AdminPeopleTab />)
     const table = await screen.findByRole('table', { name: 'People' })
-    // Both of the Assistant's ticks read as the one word.
-    expect(within(table).getByText('Assistant')).toBeInTheDocument()
+    // Both of the Assistant's ticks sit under the one word, in "View access" (20 Dec 2026: the row
+    // itself only counts the ticks).
+    await user.click(within(table).getByRole('button', { name: "View Pat Sample's access" }))
+    const view = await screen.findByRole('dialog', { name: "Pat Sample's access" })
+    expect(within(view).getByText('Assistant').closest('li')).toHaveTextContent(
+      'AssistantCall logs, onMeetings, on',
+    )
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
 
     await user.click(screen.getByRole('button', { name: 'Edit Pat Sample' }))
     const sheet = await screen.findByRole('dialog')

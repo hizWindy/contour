@@ -1,8 +1,9 @@
 /**
  * The Run tick's pop-ups on Key projects (PLAN-V38 T2-3, choices 6, 8 and 9): Set up Key projects
  * on the first visit (the suggested list, ticked, with each deal's group), Add to Key projects
- * (a search, then Add, several in a row), and Meeting settings (saved all at once). Each opens and
- * closes by keyboard, and gives the focus back. Made-up names only.
+ * (a search, then Add, several in a row, each with Undo: PLAN-V40 T6-1, choice 38), and Meeting
+ * settings (saved all at once). Each opens and closes by keyboard, and gives the focus back.
+ * Made-up names only.
  */
 import { screen, waitFor, within } from '@testing-library/react'
 import type { UserEvent } from '@testing-library/user-event'
@@ -14,7 +15,15 @@ import type { Call } from '@/test/mock-api'
 import { renderWithProviders } from '@/test/render'
 import { asWidth } from '@/test/screen'
 import { strategyPerson as person } from '../now-fixtures'
-import { ALEX, emptyList, KIM, keyProjects, meetingSettings, PAT } from './fixtures'
+import {
+  ALEX,
+  emptyList,
+  KIM,
+  keyProjects,
+  manySuggestedDeals,
+  meetingSettings,
+  PAT,
+} from './fixtures'
 import KeyProjectsPage from './index'
 import { API, changes, LIST_PATH, problem, serveProjects, type ServeOptions } from './test-server'
 
@@ -162,6 +171,131 @@ describe('Set up Key projects', () => {
   })
 })
 
+// Al-khair, 20 Dec 2026: "I don't want a long list". A long list comes in value bands, the first
+// open, and the buttons stay at the foot with how many are ticked and their value.
+describe('Set up Key projects, a long list', () => {
+  const SUGGESTED = `${LIST_PATH}/suggested`
+
+  async function openLong(width = 1440) {
+    const view = show({ width, list: emptyList(), more: { [SUGGESTED]: manySuggestedDeals() } })
+    await view.user.click(await screen.findByRole('button', { name: 'Set up Key projects' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Set up Key projects' })
+    await within(dialog).findByRole('list', { name: 'Suggested deals' })
+    return { ...view, dialog }
+  }
+
+  function bandOf(dialog: HTMLElement, label: string): HTMLElement {
+    return within(dialog).getByRole('button', {
+      name: new RegExp(`^${label.replaceAll('$', '\\$')}:`),
+    })
+  }
+
+  it('comes in value bands, the biggest open and the rest folded, each with its count, value and ticks', async () => {
+    const { user, dialog } = await openLong()
+    const top = bandOf(dialog, 'A$10M or more')
+    const middle = bandOf(dialog, 'A$5M to A$10M')
+    const rest = bandOf(dialog, 'A$2M to A$5M')
+    expect(top).toHaveAccessibleName('A$10M or more: 2 deals · A$30M, 2 of 2 ticked')
+    expect(middle).toHaveAccessibleName('A$5M to A$10M: 4 deals · A$27M, 4 of 4 ticked')
+    expect(rest).toHaveAccessibleName('A$2M to A$5M: 6 deals · A$18.2M, 5 of 6 ticked')
+    expect(top).toHaveAttribute('aria-expanded', 'true')
+    expect(middle).toHaveAttribute('aria-expanded', 'false')
+    expect(rest).toHaveAttribute('aria-expanded', 'false')
+
+    // The open band's deals, each in two lines, the company not said twice.
+    expect(tickOf(dialog, 'Fabrikam Health')).toHaveAccessibleName(
+      /^Fabrikam Health · New head office/,
+    )
+    expect(tickOf(dialog, 'Tailspin Toys')).toBeChecked()
+    expect(within(dialog).queryByRole('checkbox', { name: /^Woodgrove Bank/ })).toBeNull()
+    // A band's own tick: a dash while only some of its deals are ticked.
+    expect(
+      within(dialog).getByRole('checkbox', { name: 'Every deal of A$10M or more' }),
+    ).toBeChecked()
+    expect(
+      within(dialog).getByRole('checkbox', { name: 'Every deal of A$2M to A$5M' }),
+    ).toBePartiallyChecked()
+    // The foot: how many are ticked, and their value.
+    expect(within(dialog).getByText('11 of 12 deals ticked · A$73M')).toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('button', { name: 'Add 11 to Key projects' }),
+    ).toBeInTheDocument()
+
+    await user.click(rest)
+    expect(rest).toHaveAttribute('aria-expanded', 'true')
+    expect(tickOf(dialog, 'Acme Foods')).not.toBeChecked()
+    expect(tickOf(dialog, 'Acme Foods')).toHaveAccessibleDescription('Taken off 3 Nov')
+    expect(tickOf(dialog, 'Alpine Ski House')).toHaveAccessibleName(/^Alpine Ski House · Alpine/)
+    expect(
+      within(within(dialog).getByRole('list', { name: 'A$2M to A$5M' })).getAllByRole('checkbox'),
+    ).toHaveLength(6)
+    await user.click(top)
+    expect(within(dialog).queryByRole('checkbox', { name: /^Fabrikam Health/ })).toBeNull()
+  })
+
+  it("ticks or unticks a whole band with its own tick, folded or not, and adds what's ticked", async () => {
+    const { user, dialog, calls } = await openLong()
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Every deal of A$10M or more' }))
+    expect(tickOf(dialog, 'Fabrikam Health')).not.toBeChecked()
+    expect(tickOf(dialog, 'Tailspin Toys')).not.toBeChecked()
+    expect(within(dialog).getByText('9 of 12 deals ticked · A$43M')).toBeInTheDocument()
+
+    // Folded, its tick works the same, and it stays folded.
+    const rest = bandOf(dialog, 'A$2M to A$5M')
+    const restTick = within(dialog).getByRole('checkbox', { name: 'Every deal of A$2M to A$5M' })
+    await user.click(restTick)
+    expect(restTick).toBeChecked()
+    expect(rest).toHaveAttribute('aria-expanded', 'false')
+    expect(rest).toHaveAccessibleName(/6 of 6 ticked$/)
+    expect(within(dialog).getByText('10 of 12 deals ticked · A$45.2M')).toBeInTheDocument()
+    await user.click(restTick)
+    expect(restTick).not.toBeChecked()
+    expect(within(dialog).getByText('4 of 12 deals ticked · A$27M')).toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Add 4 to Key projects' }))
+    await waitFor(() => {
+      expect(changes(calls)).toEqual([
+        expect.objectContaining({
+          method: 'POST',
+          path: SET_UP,
+          body: {
+            deals: [
+              { hubspot_deal_id: '9203', group: 'bd', focus: false },
+              { hubspot_deal_id: '9204', group: 'bd', focus: false },
+              { hubspot_deal_id: '9205', group: 'cr', focus: false },
+              { hubspot_deal_id: '9206', group: 'bd', focus: false },
+            ],
+          },
+        }),
+      ])
+    })
+  })
+
+  it('keeps a short list as one plain list, with the same foot', async () => {
+    const { user } = show({ list: emptyList() })
+    await user.click(await screen.findByRole('button', { name: 'Set up Key projects' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Set up Key projects' })
+    await within(dialog).findByRole('list', { name: 'Suggested deals' })
+    expect(within(dialog).queryByRole('checkbox', { name: /^Every deal of/ })).toBeNull()
+    expect(within(dialog).queryByRole('button', { expanded: false })).toBeNull()
+    expect(within(dialog).getByText('3 of 4 deals ticked · A$9.2M')).toBeInTheDocument()
+  })
+
+  it('works the same in the sheet on a phone', async () => {
+    const { user, dialog, calls } = await openLong(390)
+    expect(dialog).toHaveAttribute('data-slot', 'bottom-sheet')
+    const middle = bandOf(dialog, 'A$5M to A$10M')
+    await user.click(middle)
+    expect(tickOf(dialog, 'Coho Winery')).toBeChecked()
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Every deal of A$10M or more' }))
+    expect(within(dialog).getByText('9 of 12 deals ticked · A$43M')).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Add 9 to Key projects' }))
+    await waitFor(() => {
+      expect(changes(calls)).toHaveLength(1)
+    })
+  })
+})
+
 describe('Add to Key projects', () => {
   it('searches the open deals, adds one with its group, and says when one is on the list already', async () => {
     const list = keyProjects()
@@ -191,8 +325,8 @@ describe('Add to Key projects', () => {
         },
       },
     })
-    const foot = await screen.findByRole('region', { name: 'Key projects by group' })
-    await user.click(within(foot).getByRole('button', { name: 'Add to Key projects' }))
+    const toolbar = await screen.findByRole('region', { name: 'Key projects by group' })
+    await user.click(within(toolbar).getByRole('button', { name: 'Add to Key projects' }))
     const dialog = await screen.findByRole('dialog', { name: 'Add to Key projects' })
     const search = within(dialog).getByRole('searchbox', { name: 'Search open deals' })
     await waitFor(() => {
@@ -230,6 +364,120 @@ describe('Add to Key projects', () => {
       expect(within(insurance).getByRole('status')).toHaveTextContent('On the list already')
     })
     expect(screen.getByRole('dialog', { name: 'Add to Key projects' })).toBeInTheDocument()
+  })
+})
+
+// PLAN-V40 T6-1 "Done when": an add's message with Undo, which takes that deal off.
+describe("an add's Undo", () => {
+  /** The project the fake server's add makes. */
+  const ADDED = 'b0000000-0000-4000-8000-000000000999'
+  const ADDED_PATH = `${LIST_PATH}/${ADDED}`
+
+  /** A server that takes the added deal off again, or refuses to. */
+  function undoServer(refuse = false): ServeOptions {
+    return {
+      more: {
+        [ADDED_PATH]: () =>
+          refuse
+            ? problem(409, 'project_changed', 'Someone changed this project', 'Open it again.')
+            : Response.json({
+                id: ADDED,
+                hubspot_deal_id: '9301',
+                deal_name: 'Two floors',
+                company_name: 'Sample Health',
+                group: 'bd',
+                focus: false,
+                rating: null,
+                strategy_on: null,
+                on_list: false,
+                version: 2,
+              }),
+      },
+    }
+  }
+
+  /** Add opened, and its first deal added. Gives its row and the message's Undo. */
+  async function addFirst(user: UserEvent) {
+    const toolbar = await screen.findByRole('region', { name: 'Key projects by group' })
+    await user.click(within(toolbar).getByRole('button', { name: 'Add to Key projects' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Add to Key projects' })
+    const results = await within(dialog).findByRole('list', { name: 'Search open deals' })
+    const row = within(results).getAllByRole('listitem')[0]
+    await user.click(within(row).getByRole('button', { name: 'Add' }))
+    const line = await screen.findByText('Northwind Traders is on Key projects.')
+    const message = line.closest('[data-sonner-toast]') as HTMLElement
+    return { dialog, row, message }
+  }
+
+  it("has Undo on the add's message, which takes that deal off again, once", async () => {
+    const { user, calls } = show(undoServer())
+    const { dialog, row, message } = await addFirst(user)
+    expect(within(row).getByRole('status')).toHaveTextContent('Added')
+
+    await user.click(within(message).getByRole('button', { name: 'Undo' }))
+
+    await waitFor(() => {
+      expect(changes(calls).at(-1)).toEqual(
+        // The version the add gave back.
+        expect.objectContaining({ method: 'DELETE', path: ADDED_PATH, search: '?version=1' }),
+      )
+    })
+    // The row offers Add again, and the message says where the deal is now.
+    expect(await within(row).findByRole('button', { name: 'Add' })).toBeInTheDocument()
+    expect(within(row).queryByRole('status')).toBeNull()
+    expect(await screen.findByText('Northwind Traders is off the list.')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.queryByText('Northwind Traders is on Key projects.')).toBeNull()
+    })
+    // It stays open, for the next one.
+    expect(dialog).toBeInTheDocument()
+    expect(changes(calls).filter((call) => call.method === 'DELETE')).toHaveLength(1)
+  })
+
+  it("has the same Undo on the deal's row, by keyboard, and the two act once between them", async () => {
+    const { user, calls } = show(undoServer())
+    const { row, message } = await addFirst(user)
+    const undo = within(row).getByRole('button', {
+      name: 'Undo: take Northwind Traders off the list again',
+    })
+    // The focus went on from Add to Undo: Add went as it was pressed.
+    await waitFor(() => {
+      expect(undo).toHaveFocus()
+    })
+
+    await user.keyboard('{Enter}')
+
+    const add = await within(row).findByRole('button', { name: 'Add' })
+    await waitFor(() => {
+      expect(add).toHaveFocus()
+    })
+    await waitFor(() => {
+      expect(changes(calls).filter((call) => call.method === 'DELETE')).toHaveLength(1)
+    })
+    // The message's Undo went with it: one take off in all.
+    await waitFor(() => {
+      expect(message).not.toBeInTheDocument()
+    })
+    expect(changes(calls).filter((call) => call.method === 'DELETE')).toHaveLength(1)
+  })
+
+  it('says why in plain words when the deal could not be taken off, and keeps "Added"', async () => {
+    const { user } = show(undoServer(true))
+    const { row, message } = await addFirst(user)
+
+    await user.click(within(message).getByRole('button', { name: 'Undo' }))
+
+    expect(
+      await screen.findByText('Someone changed this project', { exact: false }),
+    ).toBeInTheDocument()
+    await waitFor(() => {
+      expect(within(row).getByRole('status')).toHaveTextContent('Added')
+    })
+    // Its Undo is back, to try again.
+    expect(
+      within(row).getByRole('button', { name: 'Undo: take Northwind Traders off the list again' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Northwind Traders is off the list.')).toBeNull()
   })
 })
 

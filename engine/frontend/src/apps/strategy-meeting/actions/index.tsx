@@ -7,9 +7,15 @@
  * - **Mine or Everyone** (one switch, each with its count), then the four tiles (`tiles.tsx`),
  *   then the tabs: To do now (Late, then Due this week), Later and Done (what was ticked or
  *   closed since the older of the last two meetings). The view and the tab are in the address.
+ * - **The search** (PLAN-V40 choice 44): "Search actions, projects or people", over the tabs. The
+ *   server searches, 250ms after the last key, since the page reads a part of the rows at a time.
+ *   The page says what it hides ("Showing 3 of 41 actions.", with "Show all"), each tab says how
+ *   many it found, and the search is in the address (`?q=`), so Back, a reload and a link keep it.
+ *   The tiles and the Mine and Everyone counts keep counting every action.
  * - **Each row** (`row.tsx`): the tick, with Undo; the action, where it is from, its owner
  *   (Everyone) and its date mark; and its lines (a newer action replaces it, AI's proof that it
- *   looks done, its head start, its HubSpot task when it isn't made or was deleted).
+ *   looks done, its head start, its HubSpot task when it isn't made or was deleted). Its project's
+ *   name opens the project's panel in place (choice 43, `projects/panel-host.tsx`).
  * - **A head start** (T6-5, AI task 9) opens its pop-up (`head-start.tsx`): an email to copy, call
  *   prep, or free times whose "Send the invite" books the meeting and ticks the action, so its row
  *   leaves as a tick's does, and the focus moves on to the next row.
@@ -29,7 +35,8 @@
  * Strategy meeting.".
  */
 import { useQueryClient, useQuery } from '@tanstack/react-query'
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Search } from 'lucide-react'
+import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { useIsViewer } from '@/auth/can'
@@ -40,20 +47,24 @@ import { ListExit, ListExitItem, Segmented, TabIndicator } from '@/components/mo
 import { PageHeader } from '@/components/page-header'
 import { Pending } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useDebounced } from '@/hooks/useDebounced'
 import { cn } from '@/lib/utils'
 import { TileRow } from '../kit'
 import { ACTIONS, STRATEGY_MEETING, STRATEGY_TICKS, TAB_ICONS } from '../names'
+import { ProjectPanelHost } from '../projects/panel-host'
 import { putRow, takeOut } from './cache'
 import type { Invited } from './changes'
 import { ConfirmMany } from './confirm'
 import { rowGrid } from './grid'
 import { HeadStartPopUp } from './head-start'
-import { readTab, readView, writePlace } from './params'
+import { readSearch, readTab, readView, tidySearch, writePlace, writeSearch } from './params'
 import { ACTION_ICONS } from './icons'
 import {
   actionsQueryOptions,
+  SEARCH_MAX,
   TABS,
   warmOthers,
   type Action,
@@ -71,6 +82,8 @@ import {
   emptyWords,
   EVERYONE,
   firstOf,
+  foundElsewhere,
+  foundWords,
   HIDE_THIS,
   inviteSent,
   LATE,
@@ -80,11 +93,16 @@ import {
   MINE,
   NO_ACTIONS,
   NO_ACTIONS_LINE,
+  NO_MATCH,
   openWords,
   OWN_ONLY,
   PAGE_LINE,
+  SEARCH_LABEL,
+  SEARCH_PLACEHOLDER,
   shortTabWords,
+  SHOW_ALL,
   SHOW_EVERYONE,
+  showingWords,
   TAB_NAMES,
   TABS_LABEL,
   VIEW_ONLY,
@@ -181,7 +199,7 @@ function RowList({
             'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
           )}
         >
-          <ActionRowParts {...row} action={action} recent={recent.has(action.id)} />
+          <ActionRowParts {...row} action={action} recent={recent.has(action.id)} nameOpens />
         </ListExitItem>
       ))}
     </ListExit>
@@ -213,6 +231,57 @@ function Section({
       </div>
       <RowList {...list} labelledBy={headingId} rows={rows} />
     </section>
+  )
+}
+
+/**
+ * The search box. What is typed shows at once; the page hears of it 250ms after the last key, as
+ * the Key projects list's search does. When the page clears the search ("Show all"), the box
+ * shows it.
+ */
+function SearchBox({
+  value,
+  onSettle,
+  inputRef,
+}: {
+  value: string
+  onSettle: (value: string) => void
+  inputRef?: Ref<HTMLInputElement>
+}) {
+  const [text, setText] = useState(value)
+  const [outside, setOutside] = useState(value)
+  if (value !== outside) {
+    setOutside(value)
+    // The same search with other spaces is the person's own typing: it stays as typed.
+    if (tidySearch(text) !== value) setText(value)
+  }
+  const settled = useDebounced(text, 250)
+  const settle = useEffectEvent((next: string) => {
+    if (tidySearch(next) !== value) onSettle(next)
+  })
+  useEffect(() => {
+    settle(settled)
+  }, [settled])
+  return (
+    <div role="search" data-slot="actions-search" className="relative w-80 max-w-full min-w-0">
+      <Search
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+      />
+      <Input
+        ref={inputRef}
+        type="search"
+        aria-label={SEARCH_LABEL}
+        placeholder={SEARCH_PLACEHOLDER}
+        autoComplete="off"
+        className="pl-8 touch:h-11 touch:pl-9 touch:text-body max-sm:text-body"
+        value={text}
+        maxLength={SEARCH_MAX}
+        onChange={(event) => {
+          setText(event.target.value)
+        }}
+      />
+    </div>
   )
 }
 
@@ -281,10 +350,11 @@ function Actions() {
   const [params, setParams] = useSearchParams()
   const view = readView(params)
   const tab = readTab(params)
+  const q = readSearch(params)
   const viewer = useIsViewer()
   const client = useQueryClient()
   const query = useQuery({
-    ...actionsQueryOptions(view, tab),
+    ...actionsQueryOptions(view, tab, q),
     // Another tab of the same view holds the same tiles and counts: they stay while this one's
     // rows come. Another view's don't.
     placeholderData: (previous) => (previous?.view === view ? previous : undefined),
@@ -311,11 +381,19 @@ function Actions() {
   // Once this tab is in, the next likely clicks are asked for quietly.
   const ready = query.data !== undefined && !query.isPlaceholderData
   useEffect(() => {
-    if (ready) warmOthers(client, view, tab)
-  }, [ready, client, view, tab])
+    if (ready) warmOthers(client, view, tab, q)
+  }, [ready, client, view, tab, q])
 
   const go = (next: { view?: ActionView; tab?: ActionTab }): void => {
     setParams((current) => writePlace(current, next.view ?? view, next.tab ?? tab), {
+      replace: true,
+      preventScrollReset: true,
+    })
+  }
+
+  /** The search, in the address, in place: Back leaves the page, and coming back keeps it. */
+  const search = (words: string): void => {
+    setParams((current) => writeSearch(current, words), {
       replace: true,
       preventScrollReset: true,
     })
@@ -425,6 +503,8 @@ function Actions() {
         loaded={{ page: data, stale: query.isPlaceholderData }}
         view={view}
         tab={tab}
+        q={q}
+        onSearch={search}
         viewer={viewer}
         recent={recent}
         handlers={handlers}
@@ -518,6 +598,8 @@ function Content({
   loaded,
   view,
   tab,
+  q,
+  onSearch,
   viewer,
   recent,
   handlers,
@@ -528,6 +610,9 @@ function Content({
   loaded: Loaded
   view: ActionView
   tab: ActionTab
+  /** The search, from the address, or '' for none. */
+  q: string
+  onSearch: (words: string) => void
   viewer: boolean
   recent: ReadonlySet<string>
   handlers: RowHandlers
@@ -547,6 +632,14 @@ function Content({
   }
   const empty = emptyWords(tab, view, page.done_since, page.today)
   const rows = page.items
+  const box = useRef<HTMLInputElement>(null)
+  // "Show all" goes with the search: the focus moves to the box it cleared.
+  const showAll = (): void => {
+    box.current?.focus()
+    onSearch('')
+  }
+  // The answer on screen is this search's own: its numbers are about what is typed.
+  const searched = q !== '' && !stale && (page.q ?? '') !== ''
   const late = rows.filter((action) => action.group === 'late')
   const week = rows.filter((action) => action.group === 'this_week')
 
@@ -563,6 +656,18 @@ function Content({
           ))}
         </div>
       </Pending>
+    )
+  } else if (rows.length === 0 && searched) {
+    panel = (
+      <EmptyState
+        title={NO_MATCH}
+        description={foundElsewhere(page.tabs, tab) ?? undefined}
+        action={
+          <Button type="button" variant="outline" size="sm" onClick={showAll}>
+            {SHOW_ALL}
+          </Button>
+        }
+      />
     )
   } else if (rows.length === 0) {
     panel = (
@@ -594,54 +699,82 @@ function Content({
   return (
     <>
       <ActionTileRow tiles={page.tiles} readOnly={viewer} onAsk={onAsk} />
-      <Tabs
-        value={tab}
-        onValueChange={(next) => {
-          const picked = TABS.find((value) => value === next)
-          if (picked) onTab(picked)
-        }}
-        data-actions-tabs=""
-        className="gap-4"
-      >
-        <TabsList
-          aria-label={TABS_LABEL}
-          className="w-full justify-start group-data-horizontal/tabs:h-auto"
+      <div className="flex min-w-0 flex-col gap-3">
+        <SearchBox value={q} onSettle={onSearch} inputRef={box} />
+        <Tabs
+          value={tab}
+          onValueChange={(next) => {
+            const picked = TABS.find((value) => value === next)
+            if (picked) onTab(picked)
+          }}
+          data-actions-tabs=""
+          className="gap-4"
         >
-          {page.tabs.map((one) => (
-            <TabsTrigger
-              key={one.tab}
-              value={one.tab}
-              className="flex-none flex-col items-start gap-0 px-3 py-2 text-left touch:min-h-11 focus-visible:outline-offset-[-2px]"
-            >
-              <span className="font-semibold">{TAB_NAMES[one.tab]}</span>
-              {/* A phone's box says only how many; wider, the server's whole line. */}
-              <span className="text-caption text-muted-foreground tabular-nums @xl/actions:hidden">
-                {shortTabWords(one.tab, one.count)}
-              </span>
-              <span className="hidden text-caption text-muted-foreground @xl/actions:inline">
-                {one.words}
-              </span>
-              <TabIndicator group="actions-tabs" active={tab === one.tab} />
-            </TabsTrigger>
+          <TabsList
+            aria-label={TABS_LABEL}
+            className="w-full justify-start group-data-horizontal/tabs:h-auto"
+          >
+            {page.tabs.map((one) => (
+              <TabsTrigger
+                key={one.tab}
+                value={one.tab}
+                className="flex-none flex-col items-start gap-0 px-3 py-2 text-left touch:min-h-11 focus-visible:outline-offset-[-2px]"
+              >
+                <span className="font-semibold">{TAB_NAMES[one.tab]}</span>
+                {q !== '' && typeof one.found === 'number' ? (
+                  // While searching: how many the search found in this tab.
+                  <span
+                    data-slot="tab-found"
+                    className="text-caption text-muted-foreground tabular-nums"
+                  >
+                    {foundWords(one.found)}
+                  </span>
+                ) : (
+                  <>
+                    {/* A phone's box says only how many; wider, the server's whole line. */}
+                    <span className="text-caption text-muted-foreground tabular-nums @xl/actions:hidden">
+                      {shortTabWords(one.tab, one.count)}
+                    </span>
+                    <span className="hidden text-caption text-muted-foreground @xl/actions:inline">
+                      {one.words}
+                    </span>
+                  </>
+                )}
+                <TabIndicator group="actions-tabs" active={tab === one.tab} />
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          {/* Only the open tab's panel is drawn (Radix's own way): each has the same parts. */}
+          {TABS.map((value) => (
+            <TabsContent key={value} value={value} className="flex flex-col gap-4">
+              {view === 'everyone' && !page.can_run && !viewer && value !== 'done' ? (
+                <p data-slot="own-only" className="text-caption text-muted-foreground">
+                  {OWN_ONLY}
+                </p>
+              ) : null}
+              {searched && rows.length > 0 ? (
+                <div
+                  data-slot="search-line"
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1 text-ui text-muted-foreground"
+                >
+                  <p role="status" className="tabular-nums">
+                    {showingWords(page.total, page.tab_total ?? page.total)}
+                  </p>
+                  <Button type="button" variant="ghost" size="sm" onClick={showAll}>
+                    {SHOW_ALL}
+                  </Button>
+                </div>
+              ) : null}
+              {panel}
+              {!stale && page.total > rows.length ? (
+                <p className="text-caption text-muted-foreground">
+                  {firstOf(rows.length, page.total)}
+                </p>
+              ) : null}
+            </TabsContent>
           ))}
-        </TabsList>
-        {/* Only the open tab's panel is drawn (Radix's own way): each has the same parts. */}
-        {TABS.map((value) => (
-          <TabsContent key={value} value={value} className="flex flex-col gap-4">
-            {view === 'everyone' && !page.can_run && !viewer && value !== 'done' ? (
-              <p data-slot="own-only" className="text-caption text-muted-foreground">
-                {OWN_ONLY}
-              </p>
-            ) : null}
-            {panel}
-            {!stale && page.total > rows.length ? (
-              <p className="text-caption text-muted-foreground">
-                {firstOf(rows.length, page.total)}
-              </p>
-            ) : null}
-          </TabsContent>
-        ))}
-      </Tabs>
+        </Tabs>
+      </div>
     </>
   )
 }
@@ -649,7 +782,9 @@ function Content({
 export default function ActionsPage() {
   return (
     <FeatureGuard feature={STRATEGY_TICKS} page={STRATEGY_MEETING}>
-      <Actions />
+      <ProjectPanelHost>
+        <Actions />
+      </ProjectPanelHost>
     </FeatureGuard>
   )
 }

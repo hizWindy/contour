@@ -652,14 +652,28 @@ def check_answer(answer: DraftAnswer, request: Request) -> Checked:
 # --- Which updates a start writes ----------------------------------------------------------------
 
 
-def touched(row: Update, rows: Sequence[UpdateField]) -> bool:
-    """Whether the rep has done anything with this update: picked, edited or saved it."""
+def touched(row: Update, rows: Sequence[UpdateField], last: Update | None = None) -> bool:
+    """Whether the rep has done anything with this update: picked, edited or saved it. A next
+    action on it that is the one saved already (`last`: the project's last saved update, as
+    `update_store.latest_saved` reads it) isn't: nothing of it waits to be saved. So a next
+    action saved from a card on Key projects never stops AI's draft of the status words
+    (PLAN-V40 T6-7)."""
     return (
         row.state != "draft"
         or row.choice != "draft"
         or row.own_text is not None
-        or row.next_action is not None
+        or (row.next_action is not None and not _saved_already(row, last))
         or any(field.source == "rep" for field in rows)
+    )
+
+
+def _saved_already(row: Update, last: Update | None) -> bool:
+    """Whether the rep's next action on the update is the one that stands, saved."""
+    return (
+        last is not None
+        and bool(row.next_action)
+        and (row.next_action, row.next_action_on, row.next_action_owner_id)
+        == (last.saved_next_action, last.saved_next_action_on, last.saved_next_action_owner_id)
     )
 
 
@@ -812,7 +826,8 @@ class DraftWriter:
     async def _left_alone(self, session: AsyncSession, row: Update) -> bool:
         """The rep has touched it, or AI has drafted it or is drafting it now."""
         kept = (await update_store.fields_of(session, [row.id])).get(row.id, [])
-        return touched(row, kept) or drafted(row, datetime.now(UTC))
+        last = (await update_store.latest_saved(session, [row.project_id])).get(row.project_id)
+        return touched(row, kept, last) or drafted(row, datetime.now(UTC))
 
     async def _code_draft(
         self,
@@ -948,8 +963,9 @@ class DraftWriter:
             log.info("strategy_draft_dropped", extra={"update_id": str(claim.update_id)})
             return False
         kept = (await update_store.fields_of(session, [row.id])).get(row.id, [])
+        last = (await update_store.latest_saved(session, [row.project_id])).get(row.project_id)
         ours = row.ai_made_at == claim.at and row.ai_text is None
-        if not ours or row.version != claim.version or touched(row, kept):
+        if not ours or row.version != claim.version or touched(row, kept, last):
             if ours:
                 row.ai_made_at = None  # the claim is let go
             await session.commit()

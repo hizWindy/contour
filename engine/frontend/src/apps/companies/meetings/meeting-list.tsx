@@ -56,7 +56,10 @@ export function MeetingList({
         <ul
           aria-label={PAST_LIST}
           aria-busy={dimmed || undefined}
-          className={cn('flex flex-col divide-y rounded-lg border bg-card text-ui', dim)}
+          className={cn(
+            'flex flex-col divide-y overflow-hidden rounded-lg border bg-card text-ui',
+            dim,
+          )}
         >
           {page.items.map((item) => (
             <MeetingRow
@@ -93,7 +96,7 @@ export function MeetingList({
             </h2>
             <ul
               aria-labelledby={headingId}
-              className="flex flex-col divide-y rounded-lg border bg-card text-ui"
+              className="flex flex-col divide-y overflow-hidden rounded-lg border bg-card text-ui"
             >
               {items.map((item) => (
                 <MeetingRow

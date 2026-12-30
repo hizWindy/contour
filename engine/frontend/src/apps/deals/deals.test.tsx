@@ -117,6 +117,12 @@ function stepOf(list: HTMLElement, deal: string, name: string): HTMLElement {
 /** Every deal with its own next step: Call now, Set a next step, Open, Fix the close date, Add a contact. */
 const EVERY_STEP = [RED, AMBER, GREEN, OVERDUE, ONE_CONTACT]
 
+/** Picks one order from the Order menu (PLAN-V40 choice 19: a menu, with four orders). */
+async function pickOrder(user: ReturnType<typeof renderDeals>['user'], name: string) {
+  await user.click(screen.getByRole('combobox', { name: 'Order' }))
+  await user.click(await screen.findByRole('option', { name }))
+}
+
 /** The words on a switch's choices, in order. */
 function choices(name: string): string[] {
   return within(screen.getByRole('radiogroup', { name }))
@@ -534,14 +540,9 @@ describe.each([
       'Sample Foods refit',
       'Northwind fitout',
     ])
-    expect(choices('Order')).toEqual(['Newest first', 'By rating'])
-    const order = screen.getByRole('radiogroup', { name: 'Order' })
-    expect(within(order).getByRole('radio', { name: 'Newest first' })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    )
+    expect(screen.getByRole('combobox', { name: 'Order' })).toHaveTextContent('Newest first')
 
-    await user.click(within(order).getByRole('radio', { name: 'By rating' }))
+    await pickOrder(user, 'By rating')
     await waitFor(() => {
       expect(router.state.location.search).toBe('?owner=everyone&sort=rating')
     })
@@ -567,7 +568,7 @@ describe.each([
     ).toHaveAttribute('href', `/deals/${RED_ID}?owner=everyone&sort=rating`)
 
     // Back to newest first: the default leaves the address.
-    await user.click(within(order).getByRole('radio', { name: 'Newest first' }))
+    await pickOrder(user, 'Newest first')
     await waitFor(() => {
       expect(router.state.location.search).toBe('?owner=everyone')
     })
@@ -576,6 +577,103 @@ describe.each([
       'Sample Foods refit',
       'Northwind fitout',
     ])
+  })
+
+  it('each row shows both scores beside its rating mark, in the table and on the card (PLAN-V40 T3-4)', async () => {
+    size()
+    dealServer({ deals: [RED, AMBER, GREEN] })
+    const { unmount } = renderDeals('/deals?owner=everyone')
+    const list = await dealsList()
+    const scoresOf = (name: string) =>
+      part(rowNamed(list, name), 'status').querySelector('[data-slot=row-scores]')?.textContent
+    expect(scoresOf('Northwind fitout')).toBe('Admin 50 · Engagement 10')
+    expect(scoresOf('Sample Logistics new office')).toBe('Admin 30 · Engagement not known')
+    expect(scoresOf('Sample Foods refit')).toBe('Admin 90 · Engagement 60')
+    // Beside the mark, under it: on a card at the top right, in the table in the Status cell.
+    const red = rowNamed(list, 'Northwind fitout')
+    const rating = red.querySelector<HTMLElement>('[data-slot=row-rating]')
+    expect(rating?.firstElementChild).toHaveAttribute('data-rating', 'red')
+    expect(rating).toHaveClass('col-start-2', 'row-start-1', 'max-w-40', 'deals-table:max-w-full')
+    // Nothing scrolls sideways: the two scores break onto two lines, never inside one.
+    const parts = rating?.querySelectorAll('[data-slot=row-scores] > span.whitespace-nowrap')
+    expect(parts).toHaveLength(2)
+    unmount()
+
+    // A server from before PLAN-V40 sends no scores: the row shows the mark alone.
+    const { scores: _none, ...before } = RED
+    dealServer({ deals: [before] })
+    renderDeals('/deals?owner=everyone')
+    const old = await dealsList()
+    expect(within(old).getByText('Off track')).toHaveAttribute('data-rating', 'red')
+    expect(old.querySelector('[data-slot=row-scores]')).toBeNull()
+  })
+
+  it('Lowest admin first and Lowest engagement first: in the menu and the address, and J and K follow them (PLAN-V40 T3-4)', async () => {
+    size()
+    const server = dealServer({ deals: [RED, AMBER, GREEN] })
+    const { user, router } = renderDeals('/deals?owner=everyone')
+    expect(names(await dealsList())).toEqual([
+      'Northwind fitout',
+      'Sample Logistics new office',
+      'Sample Foods refit',
+    ])
+    const order = screen.getByRole('combobox', { name: 'Order' })
+    // 32px with a mouse, 44px where a finger taps.
+    expect(order).toHaveClass('touch:data-[size=sm]:h-11')
+    await user.click(order)
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Newest first',
+      'By rating',
+      'Lowest admin first',
+      'Lowest engagement first',
+    ])
+    await user.click(screen.getByRole('option', { name: 'Lowest admin first' }))
+    await waitFor(() => {
+      expect(router.state.location.search).toBe('?owner=everyone&sort=admin')
+    })
+    expect(order).toHaveTextContent('Lowest admin first')
+    await waitFor(() => {
+      expect(lists(server).at(-1)?.get('sort')).toBe('admin')
+    })
+    // The lowest Admin score first: 30, 50, then 90. One flat list.
+    await waitFor(() => {
+      expect(names(screen.getByRole('list', { name: 'Deals' }))).toEqual([
+        'Sample Logistics new office',
+        'Northwind fitout',
+        'Sample Foods refit',
+      ])
+    })
+    const list = screen.getByRole('list', { name: 'Deals' })
+    expect(within(list).getByRole('link', { name: 'Northwind fitout' })).toHaveAttribute(
+      'href',
+      `/deals/${RED_ID}?owner=everyone&sort=admin`,
+    )
+
+    // J and K follow the order on screen.
+    await user.click(screen.getByRole('heading', { level: 1, name: 'Deals' }))
+    const [first, second] = rowsOf(list)
+    await user.keyboard('j')
+    expect(first).toHaveAttribute('data-row-id', AMBER_ID)
+    expect(first).toHaveAttribute('aria-current', 'true')
+    await user.keyboard('j')
+    expect(second).toHaveAttribute('data-row-id', RED_ID)
+    expect(second).toHaveAttribute('aria-current', 'true')
+    await user.keyboard('k')
+    expect(first).toHaveAttribute('aria-current', 'true')
+
+    // The lowest Engagement first: 10, 60, and the one not known yet last.
+    await pickOrder(user, 'Lowest engagement first')
+    await waitFor(() => {
+      expect(router.state.location.search).toBe('?owner=everyone&sort=engagement')
+    })
+    await waitFor(() => {
+      expect(names(screen.getByRole('list', { name: 'Deals' }))).toEqual([
+        'Northwind fitout',
+        'Sample Foods refit',
+        'Sample Logistics new office',
+      ])
+    })
+    expect(lists(server).at(-1)?.get('sort')).toBe('engagement')
   })
 
   it('newest first still finds an old deal that is off track with the Off track filter', async () => {

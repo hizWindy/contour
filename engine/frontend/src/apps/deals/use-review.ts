@@ -40,6 +40,10 @@ export interface ReviewFlow {
   retry: () => void
   /** Review again: a new review, even when one is ready. */
   again: () => void
+  /** Review again found nothing new since the ready review, which came back free (PLAN-V40 choice 29). */
+  unchanged: boolean
+  /** Review anyway: a new review even when nothing has changed. */
+  anyway: () => void
 }
 
 /** A start's answer that won't change by asking again: not allowed, or refused for now. */
@@ -50,6 +54,7 @@ export function useReviewFlow(deal: DealOut, delayMs: number = REVIEW_DELAY_MS):
   const dealId = deal.deal.deal_id
   const start = useStartDealReview(dealId)
   const [asked, setAsked] = useState(false)
+  const [againAsked, setAgainAsked] = useState(false)
   const reviewId = start.data?.id ?? deal.review?.id ?? null
   const read = useDealReview(dealId, reviewId, deal.review ?? undefined)
   const waiting = deal.review === null && deal.review_can_start && !asked
@@ -85,11 +90,19 @@ export function useReviewFlow(deal: DealOut, delayMs: number = REVIEW_DELAY_MS):
     passing: problem !== null && !FIRM.has(problem.status),
     retry: () => {
       setAsked(true)
+      setAgainAsked(false)
       mutate({ again: false })
     },
     again: () => {
       setAsked(true)
+      setAgainAsked(true)
       mutate({ again: true })
+    },
+    unchanged: againAsked && !start.isPending && start.data?.unchanged === true,
+    anyway: () => {
+      setAsked(true)
+      setAgainAsked(false)
+      mutate({ again: true, anyway: true })
     },
   }
 }

@@ -20,12 +20,13 @@ from typing import Any
 
 import httpx
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from apps.companies import assistant
 from apps.companies.tables import CallNote, MeetingForm
 from apps.lead_finder.tables import Lead
-from core.hubspot.models import HubSpotCompany, HubSpotMeeting
+from core.auth.models import User
+from core.hubspot.models import HubSpotCall, HubSpotCompany, HubSpotMeeting
 from demo import claude, guard
 from tests.core.auth_world import GOOD
 from tests.demo.conftest import ADMIN_EMAIL, API, Site, open_browser, sign_in
@@ -209,6 +210,12 @@ async def test_a_rep_drafts_the_weekly_report_and_it_never_fails(demo_site: Site
     monday = today - timedelta(days=today.weekday())
 
     async with invited_rep(demo_site) as rep:
+        # The samples give this rep's HubSpot user calls and meetings (PLAN-V40). They go, so
+        # the rep starts with nothing logged.
+        async with demo_site.sessions.begin() as db:
+            theirs = select(User.hubspot_owner_id).where(User.email == REP).scalar_subquery()
+            await db.execute(delete(HubSpotCall).where(HubSpotCall.owner_id == theirs))
+            await db.execute(delete(HubSpotMeeting).where(HubSpotMeeting.owner_id == theirs))
         # With nothing logged, the report is the week's numbers: ready, and no red error.
         last = await ok(
             rep,
@@ -260,7 +267,9 @@ async def test_a_deal_review_is_written_for_every_deal_on_the_list(demo_site: Si
     for deal, review in started.items():
         read = await demo_site.get(f"/companies/deals/{deal}/reviews/{review['id']}")
         assert (read["status"], read["error"]) == ("ready", None), read
-        assert read["review"]["this_week"] and read["review"]["where_it_stands"]
+        # PLAN-V40's form: the verdict and its reasons take the place of where it stands.
+        made = read["review"]
+        assert made["this_week"] and made["verdict"]["text"] and made["reasons"], made
 
 
 async def test_reportings_helpers_answer(demo_site: Site) -> None:

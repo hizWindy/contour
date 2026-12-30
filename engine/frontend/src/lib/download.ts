@@ -1,6 +1,6 @@
 /**
- * Hands a file the page already holds (a CSV from the backend) to the browser to save. A short-lived
- * object URL on a link that is clicked once, then let go.
+ * Hands a file the page already holds (a CSV or an Excel file from the backend) to the browser to
+ * save. A short-lived object URL on a link that is clicked once, then let go.
  */
 export function saveFile(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob)

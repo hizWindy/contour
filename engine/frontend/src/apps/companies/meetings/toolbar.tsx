@@ -1,8 +1,12 @@
 /**
  * Meetings' controls (PLAN-V17 "The screens", part 5, and PLAN-V18 T2-3): Upcoming or Past, whose
- * meetings (All, My meetings, My team), the search, and Sync at the right end. The two choices are
- * `Segmented`: the highlight slides under the new pick. Each one changes the address, so Back and a
- * link keep the view.
+ * meetings (All, My meetings, My team), the Owner list and the search. Sync is in the page's header,
+ * beside New pre-read, since 20 Dec 2026. The two choices are `Segmented`: the highlight slides
+ * under the new pick. Each one changes the address, so Back and a link keep the view.
+ *
+ * - **On a phone** (Al-khair's ask of 20 Dec 2026, waiting for his look): every control fills its
+ *   row. The two choices share their row's width evenly, as the Owner list and the search already
+ *   did, so none leaves an empty space beside it.
  *
  * - **Whose meetings:** All is the default, so nobody opens an empty page. "My team" is left out
  *   when HubSpot has no teams (unless the address asks for it, so the choice in use always shows),
@@ -30,8 +34,6 @@ import {
 } from '@/components/ui/select'
 import { useDebounced } from '@/hooks/useDebounced'
 import type { MeetingsView } from './params'
-import { SyncButton } from './sync'
-import type { MeetingsSync } from './use-sync'
 import {
   ANYONE,
   OWNER_LABEL,
@@ -46,6 +48,9 @@ import {
 
 /** Typed searches wait this long after the last key (DESIGN.md "Speed"). */
 export const SEARCH_SETTLE_MS = 250
+
+/** A choice on a phone: the row's whole width, its segments shared evenly. */
+const FILL_ON_PHONE = 'max-sm:flex max-sm:w-full max-sm:*:flex-1'
 
 const WHEN_OPTIONS: readonly SegmentedOption<MeetingWhen>[] = [
   { value: 'upcoming', label: UPCOMING },
@@ -138,16 +143,15 @@ export interface MeetingsToolbarProps {
   who: readonly SegmentedOption<MeetingWho>[] | null
   /** The people who own a meeting here, for the Owner filter. None: it is left out (until chosen). */
   owners?: readonly MeetingOwner[]
-  /** Sync, at the right end. Left out of a toolbar that has none. */
-  sync?: MeetingsSync
 }
 
-export function MeetingsToolbar({ view, onChange, who, owners = [], sync }: MeetingsToolbarProps) {
+export function MeetingsToolbar({ view, onChange, who, owners = [] }: MeetingsToolbarProps) {
   return (
     <div data-slot="meetings-toolbar" className="flex flex-wrap items-center gap-3">
       <Segmented
         aria-label={WHEN_LABEL}
         options={WHEN_OPTIONS}
+        className={FILL_ON_PHONE}
         value={view.when}
         onChange={(when) => {
           onChange({ when })
@@ -157,6 +161,7 @@ export function MeetingsToolbar({ view, onChange, who, owners = [], sync }: Meet
         <Segmented
           aria-label={WHO_LABEL}
           options={who}
+          className={FILL_ON_PHONE}
           value={view.who}
           onChange={(next) => {
             onChange({ who: next })
@@ -178,7 +183,6 @@ export function MeetingsToolbar({ view, onChange, who, owners = [], sync }: Meet
           onChange({ q })
         }}
       />
-      {sync ? <SyncButton sync={sync} className="max-sm:w-full sm:ml-auto" /> : null}
     </div>
   )
 }

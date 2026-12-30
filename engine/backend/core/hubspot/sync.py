@@ -18,12 +18,19 @@ How one sync goes:
    records the row's `companies_read` and `deals_read` are updated, so the website's "Sync with
    HubSpot" shows the sync moving (PLAN-V10 F2). Reading the deals' contacts needs access to
    contacts: without it, or when HubSpot fails there, the sync goes on with a warning and our
-   copy keeps the links it had.
+   copy keeps the links it had. Last, for the active deals read (the changed ones, or all of
+   them in a full sync), when the next step, the overview, the amount and the close date last
+   changed, from HubSpot's field history (PLAN-V40 T1-1, `HISTORY_BATCH_SIZE` deals a request).
+   The first request that fails ends that read with a warning: the deals it had read take their
+   new dates, the rest keep the dates our copy has, and the sync goes on. Those others are
+   marked as owed (PLAN-V40 T1-5), and the next sync asks for them again, even a changes sync
+   in which HubSpot no longer lists them as changed.
 4. **Save** (`save_snapshot`) everything in ONE transaction: owners and their HubSpot teams (the
    teams replaced in full, PLAN-V18), every pipeline's stages with HubSpot's closed flag
    (replaced in full, PLAN-V29 T5-1), companies (an export row with the same id is replaced;
-   `last_activity` never moves back), their offices, the deals whose company is in our copy, and
-   those deals' contacts (replaced for the deals read). A full sync then removes the companies
+   `last_activity` never moves back), their offices, the deals whose company is in our copy,
+   those deals' contacts (replaced for the deals read), and the field dates of the deals whose
+   history was read (`field_changed_at`). A full sync then removes the companies
    and deals HubSpot no longer has, and a removed deal's contacts go with it. If anything fails,
    nothing is saved. Then, in the "people" phase, contacts and calls are copied (`people.py`),
    each account is matched to its HubSpot owner by email, in memory (`owners.py`, PLAN-V17
@@ -47,7 +54,7 @@ import asyncio
 import contextlib
 import functools
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, cast
@@ -62,6 +69,7 @@ from sqlalchemy.types import String
 
 from core.config import Settings
 from core.hubspot.client import (
+    HISTORY_BATCH_SIZE,
     SEARCH_RESULTS_CAP,
     Filter,
     HubSpot,
@@ -76,12 +84,14 @@ from core.hubspot.importer import DealRow
 from core.hubspot.mapping import (
     CompanyRows,
     Converter,
+    DealAge,
     FieldMap,
     Lookups,
     Problems,
     company_rows,
     deal_contact_rows,
     deal_row,
+    field_ages,
     labelled_fields,
     load_field_map,
     stage_rows,
@@ -93,12 +103,15 @@ from core.hubspot.people import WAITING as PEOPLE_WAITING
 from core.hubspot.people import read_people, save_people
 from core.hubspot.profiles import rebuild_profiles
 from core.hubspot.service import (
+    deals_owed_field_ages,
+    mark_deal_field_ages_owed,
     replace_deal_contacts,
     replace_deal_stages,
     replace_offices,
     replace_owner_teams,
+    save_deal_field_ages,
     upsert_company_rows,
-    upsert_deals,
+    upsert_deal_rows,
     upsert_owners,
 )
 from core.logs import scrub
@@ -130,6 +143,15 @@ DEAL_CONTACTS_WAITING = (
 DEAL_CONTACTS_FAILED = (
     "The contacts on deals weren't copied this time. The deals were, and the contacts on them "
     "from before stay."
+)
+# When each deal field last changed (PLAN-V40 T1-1). The deals are saved either way.
+DEAL_AGES_WAITING = (
+    "When each deal field last changed wasn't read: the HubSpot key is missing a permission. "
+    "The deals were copied, and the dates from before stay."
+)
+DEAL_AGES_FAILED = (
+    "When each deal field last changed wasn't read for every deal this time. The deals were "
+    "copied, and the dates from before stay. The next sync asks again for the deals it missed."
 )
 
 PROGRESS_EVERY = 500  # records read between two saves of how far a sync has got
@@ -227,6 +249,9 @@ class SyncPlan:
     # When the sync began (the database's clock). Its save leaves alone what our copy saved at
     # or after this moment: a lead sent to HubSpot meanwhile (PLAN-V15 T1-5).
     started_at: datetime | None = None
+    # The active deals an earlier sync still owes a read of their field history (PLAN-V40 T1-5).
+    # A changes sync asks for them too, though HubSpot doesn't list them as changed.
+    owed_ages: tuple[str, ...] = ()
 
 
 @dataclass
@@ -244,6 +269,14 @@ class Snapshot:
     # deal id -> its contacts' ids, for the deals read. None when they couldn't be read: our
     # copy then keeps the links it has.
     deal_contacts: dict[str, tuple[str, ...]] | None = None
+    # deal id -> our field name -> when HubSpot last changed it (PLAN-V40 T1-1), for the deals
+    # whose field history was read. A deal that isn't here keeps the dates our copy has.
+    deal_field_ages: dict[str, dict[str, str]] = field(default_factory=dict)
+    # PLAN-V40 T1-5. `deal_ages_again`: the deals an earlier sync owed, asked for again this time
+    # though they aren't among `deals`. `deal_ages_owed`: the deals asked for this time and not
+    # read, because a request failed. They are marked, and the next sync asks again.
+    deal_ages_again: list[str] = field(default_factory=list)
+    deal_ages_owed: list[str] = field(default_factory=list)
 
 
 class TooManyChanges(Exception):
@@ -304,6 +337,8 @@ async def begin(
         await mark_stale(session)
         await session.commit()
         chosen, since = await _choose(session, mode, settings)
+        # A full sync reads every active deal's history anyway.
+        owed = await deals_owed_field_ages(session) if chosen == "changes" else []
         row = HubSpotSync(mode=chosen, trigger=trigger, status="running", changed_since=since)
         session.add(row)
         try:
@@ -315,7 +350,7 @@ async def begin(
         started_at = await session.scalar(
             select(HubSpotSync.started_at).where(HubSpotSync.id == row.id)
         )
-        return SyncPlan(row.id, chosen, since, started_at)
+        return SyncPlan(row.id, chosen, since, started_at, tuple(owed))
 
 
 async def _choose(
@@ -365,9 +400,12 @@ async def read_hubspot(
     mode: Mode,
     since: datetime | None,
     progress: Progress | None = None,
+    owed_ages: Sequence[str] = (),
 ) -> Snapshot:
     """Reads what the sync saves. Raises `TooManyChanges` for a changes sync that is too big.
-    `progress`, if given, hears how far it has read every `PROGRESS_EVERY` records."""
+    `progress`, if given, hears how far it has read every `PROGRESS_EVERY` records. `owed_ages`
+    are the deals an earlier sync owes a read of their field history: a changes sync asks for
+    them too (PLAN-V40 T1-5)."""
     snapshot = Snapshot()
     counter = _Counter(snapshot, progress)
     account = await hubspot.account()
@@ -427,7 +465,20 @@ async def read_hubspot(
     snapshot.deal_contacts, contact_warnings = await read_deal_contacts(
         hubspot, [deal.hubspot_deal_id for deal in snapshot.deals]
     )
-    snapshot.warnings += problems.lines() + contact_warnings
+    # Only fields HubSpot has: a name it doesn't know is already in the warnings above.
+    have = {item.name for item in deal_fields}
+    aged = {ours: name for ours, name in fields.deal_age_properties().items() if name in have}
+    # A deal read this time is asked for by its stage now. An owed one HubSpot doesn't list as
+    # changed was active when the sync began, and only a changes sync leaves any deal unread.
+    read = {deal.hubspot_deal_id for deal in snapshot.deals}
+    if mode == "changes":
+        snapshot.deal_ages_again = [
+            deal_id for deal_id in dict.fromkeys(owed_ages) if deal_id not in read
+        ]
+    snapshot.deal_field_ages, age_warnings, snapshot.deal_ages_owed = await read_deal_field_ages(
+        hubspot, aged, [*active_deal_ids(snapshot.deals, pipelines), *snapshot.deal_ages_again]
+    )
+    snapshot.warnings += problems.lines() + contact_warnings + age_warnings
     return snapshot
 
 
@@ -452,6 +503,59 @@ async def read_deal_contacts(
         log.exception("hubspot_deal_contacts_failed")
         return None, [DEAL_CONTACTS_FAILED]
     return {deal_id: tuple(link.id for link in found) for deal_id, found in links.items()}, []
+
+
+def active_deal_ids(deals: Sequence[DealRow], pipelines: Sequence[Pipeline]) -> list[str]:
+    """The ids of the deals in a stage HubSpot doesn't mark closed, by the pipelines this sync
+    read: the rule `core.hubspot.deals` uses. A deal whose stage isn't listed isn't active."""
+    open_stages = {
+        (pipe.id, stage.id) for pipe in pipelines for stage in pipe.stages if not stage.closed
+    }
+    return [
+        deal.hubspot_deal_id for deal in deals if (deal.pipeline_id, deal.stage_id) in open_stages
+    ]
+
+
+async def read_deal_field_ages(
+    hubspot: HubSpot, names: Mapping[DealAge, str], deal_ids: Sequence[str]
+) -> tuple[dict[str, dict[str, str]], list[str], list[str]]:
+    """When the fields in `names` (our name -> HubSpot's field) last changed on each of these
+    deals (PLAN-V40 T1-1, choice 5), the sync's warnings, and the deals still owed a read.
+    `HISTORY_BATCH_SIZE` deals a request.
+
+    A deal HubSpot answered for is in the answer, with `{}` when none of the fields was ever set.
+    The first request that fails ends the read with one warning: the deals read so far are kept,
+    and every other deal is left out, so our copy keeps the dates it has. Those others, from the
+    failed request on, are the owed ones (PLAN-V40 T1-5): the sync marks them, and the next sync
+    asks again. A deal HubSpot answered without (it has no such deal) isn't owed. It never
+    raises, so it never stops the sync. No date, id or name goes to the log."""
+    found: dict[str, dict[str, str]] = {}
+    wanted = list(dict.fromkeys(deal_ids))
+    if not wanted or not names:
+        return found, [], []
+    fields = list(dict.fromkeys(names.values()))
+    start = 0
+    try:
+        for start in range(0, len(wanted), HISTORY_BATCH_SIZE):
+            chunk = wanted[start : start + HISTORY_BATCH_SIZE]
+            history = await hubspot.field_history("deals", chunk, fields)
+            for deal_id in chunk:
+                if deal_id in history:
+                    found[deal_id] = field_ages(history[deal_id], names)
+    except HubSpotMissingScope:
+        return found, [DEAL_AGES_WAITING], wanted[start:]
+    except HubSpotError as error:
+        log.warning(
+            "hubspot_deal_field_ages_failed",
+            extra={"reason": error.title, "read": len(found), "asked": len(wanted)},
+        )
+        return found, [DEAL_AGES_FAILED], wanted[start:]
+    except Exception:
+        log.exception(
+            "hubspot_deal_field_ages_failed", extra={"read": len(found), "asked": len(wanted)}
+        )
+        return found, [DEAL_AGES_FAILED], wanted[start:]
+    return found, [], []
 
 
 async def _every(
@@ -537,6 +641,7 @@ class Saved:
     changed_company_ids: set[str] = field(default_factory=set)
     deal_stages: int = 0  # PLAN-V29 T5-1
     deal_contacts: int | None = None  # None: not read this time, so our copy kept its links
+    deal_field_ages: int = 0  # PLAN-V40 T1-1: the deals whose field dates were saved
 
 
 async def save_snapshot(
@@ -595,13 +700,39 @@ async def save_snapshot(
     known = set(company_ids) | await _companies_we_have(session, others)
     deals = [deal for deal in snapshot.deals if deal.hubspot_company_id in known]
     saved.deals_skipped = snapshot.deals_read - len(deals)
-    saved.deals = await upsert_deals(session, deals, source=SOURCE, saved_before=started_at)
+    written_deals = set(
+        await upsert_deal_rows(session, deals, source=SOURCE, saved_before=started_at)
+    )
+    saved.deals = len(written_deals)
     # The contacts on the deals just saved (PLAN-V29 T5-1), replaced for those deals only. Only
     # the sync writes them, so a deal another save kept (PLAN-V15 T1-5) takes them too.
     if snapshot.deal_contacts is not None:
         deal_ids = [deal.hubspot_deal_id for deal in deals]
         saved.deal_contacts = await replace_deal_contacts(
             session, deal_ids, deal_contact_rows(snapshot.deal_contacts, deal_ids)
+        )
+    # When each field last changed (PLAN-V40 T1-1), for the saved deals whose history was read,
+    # and for the deals an earlier sync owed that were read now (PLAN-V40 T1-5). Every other
+    # deal keeps the dates it has. Only the sync and a write through Contour set them. A deal
+    # this sync wrote is locked by its transaction, so its dates go as read. Any other deal
+    # saved since the sync began keeps its own (T2-5, finding 7): a field filled through Contour
+    # meanwhile was stamped "now", and the dates read before it are older.
+    if snapshot.deal_field_ages:
+        kept = {deal.hubspot_deal_id for deal in deals} | set(snapshot.deal_ages_again)
+        written_ages: dict[str, dict[str, str]] = {}
+        other_ages: dict[str, dict[str, str]] = {}
+        for deal_id, found in snapshot.deal_field_ages.items():
+            if deal_id in kept:
+                (written_ages if deal_id in written_deals else other_ages)[deal_id] = found
+        saved.deal_field_ages = await save_deal_field_ages(session, written_ages)
+        saved.deal_field_ages += await save_deal_field_ages(
+            session, other_ages, saved_before=started_at
+        )
+    # The deals asked for and not read are marked, so the next sync asks again even when
+    # HubSpot no longer lists them as changed. Their dates stay as they are.
+    if snapshot.deal_ages_owed:
+        await mark_deal_field_ages_owed(
+            session, snapshot.deal_ages_owed, started_at or datetime.now(UTC)
         )
 
     # Removing what HubSpot no longer has needs a full read, and never runs on an empty one: an
@@ -714,7 +845,12 @@ async def run(
         await _note(sessions, plan.id, phase="reading")
         try:
             snapshot = await read_hubspot(
-                hubspot, fields, mode=mode, since=plan.since, progress=progress
+                hubspot,
+                fields,
+                mode=mode,
+                since=plan.since,
+                progress=progress,
+                owed_ages=plan.owed_ages,
             )
         except TooManyChanges:
             mode = "full"

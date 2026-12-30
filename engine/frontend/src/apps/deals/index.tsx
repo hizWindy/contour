@@ -33,6 +33,13 @@ import { Segmented } from '@/components/motion'
 import { PageHeader } from '@/components/page-header'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { useDebounced } from '@/hooks/useDebounced'
 import { sparing } from '@/shell/preload'
 import { DealList } from './list'
@@ -205,15 +212,30 @@ function DealsContent() {
               go({ ...state, q, page: 0 })
             }}
           />
-          <Segmented
-            size="sm"
-            aria-label={ORDER}
+          {/* A menu, not a switch (PLAN-V40 choice 19, TBC at the look): four orders don't fit a
+              phone's width side by side. 44px where a finger taps, as Ops' Order. */}
+          <Select
             value={state.sort}
-            options={SORTS.map((sort) => ({ value: sort, label: SORT_WORDS[sort] }))}
-            onChange={(sort) => {
-              go({ ...state, sort, page: 0 })
+            onValueChange={(next) => {
+              const sort = SORTS.find((one) => one === next)
+              if (sort) go({ ...state, sort, page: 0 })
             }}
-          />
+          >
+            <SelectTrigger
+              size="sm"
+              aria-label={ORDER}
+              className="max-sm:w-full touch:data-[size=sm]:h-11"
+            >
+              <SelectValue>{SORT_WORDS[state.sort]}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {SORTS.map((sort) => (
+                <SelectItem key={sort} value={sort}>
+                  {SORT_WORDS[sort]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <Segmented
             size="sm"
             aria-label="Rating"

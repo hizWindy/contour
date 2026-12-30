@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { PrepScript } from '@/api/types'
 import { mockApi } from '@/test/mock-api'
@@ -8,6 +8,7 @@ import { guideText } from './playbook'
 import { useGuide, type UseGuideInput } from './use-guide'
 
 const EDITS = '/api/v1/companies/script-edits'
+const STYLE = '/api/v1/companies/script-style'
 const LABELS: ReadonlyMap<string, string> = new Map([['F7', 'HubSpot: Perth office']])
 const COMPANY = detail()
 
@@ -23,6 +24,7 @@ function Copied(props: Partial<UseGuideInput>) {
     today: TODAY,
     companyKey: '101',
     contactId: '201',
+    canPrep: true,
     ...props,
   })
   return <pre data-testid="copied">{guide ? guideText(guide, 'Jason Reeds') : 'no guide'}</pre>
@@ -70,6 +72,25 @@ describe('the guide the card shows and copies', () => {
     renderWithProviders(<Copied picking />)
     expect(copied()).toBe('no guide')
     expect(calls).toHaveLength(0)
+  })
+
+  it('asks for nothing of a person who may not prep a call: both would answer 403 (PLAN-V40 T4-5)', async () => {
+    const calls = mockApi({ [EDITS]: [], [STYLE]: {} })
+    renderWithProviders(<Copied canPrep={false} />)
+    // The free script still shows, in the Friendly tone.
+    expect(copied()).toContain('I wanted to follow up on Perth fit-out.')
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(calls).toHaveLength(0)
+  })
+
+  it('asks for the style and the edits of a person who may prep a call', async () => {
+    const calls = mockApi({ [EDITS]: [] })
+    renderWithProviders(<Copied />)
+    await waitFor(() => {
+      expect(calls.map((call) => call.path).sort()).toEqual([EDITS, STYLE])
+    })
   })
 
   it("lays the edits over Claude's script too, and gives it the free script's tone", async () => {

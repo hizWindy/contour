@@ -4,7 +4,11 @@ reads the database. The setups and the grading are in core/ai_check.py.
 
 - **Deal review:** the open deals changed last in HubSpot, newest first, each with its facts pack
   and prompt as a review of it sends them. Research reports are in, as for a person with the
-  Research tick: the Platform admin, who runs the check, may see them.
+  Research tick: the Platform admin, who runs the check, may see them. Since PLAN-V40 that is
+  the review's new form (the verdict, its reasons, what doesn't match, and questions for the
+  owner), with both scores and the field ages among the facts. `engine ai-check --task
+  deal_review` runs it alone, with the setup "Claude Opus 5.5, high" among the five (PLAN-V40
+  choice 14, T2-4).
 - **Call prep:** the companies called last, each with the person on its last call (the
   switchboard when that call names nobody), as call prep's request without the web: the script
   from what we know, with the team's style notes and tone. Its row in Admin's AI tasks is "Call

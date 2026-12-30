@@ -28,6 +28,10 @@ export interface PageHeaderProps {
  * The title of a page: 24px semibold, with an optional line under it and actions at the end. It
  * sits on a band of faint glass (PLAN-V26 T5-1) that reaches 12px past the content on each side,
  * so the title stays in line with the page under it.
+ *
+ * A word longer than the line breaks (PLAN-V40 T4-5): a company named like a web address,
+ * "sampleworkplacestrategygroup.com.au", made a phone's page scroll sideways. `break-words` only
+ * acts on a word that can't fit a line by itself, so a title of normal words wraps as before.
  */
 export function PageHeader({
   title,
@@ -60,9 +64,13 @@ export function PageHeader({
           </span>
         ) : null}
         <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="text-title font-semibold text-balance text-foreground">{title}</h1>
+          <h1 className="text-title font-semibold text-balance break-words text-foreground">
+            {title}
+          </h1>
           {description ? (
-            <p className="max-w-prose text-ui text-pretty text-muted-foreground">{description}</p>
+            <p className="max-w-prose text-ui text-pretty break-words text-muted-foreground">
+              {description}
+            </p>
           ) : null}
           {meta ? (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">{meta}</div>
