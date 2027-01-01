@@ -24,3 +24,9 @@ design/*
 !design/prototypes/
 design/principles/**/source.*
 design/principles/**/frames/
+
+# Backups of old branches and screenshots. They can show real client names.
+/backup/
+
+# Extra folders for a second session, made only on Al-khair's word.
+/.claude/worktrees/

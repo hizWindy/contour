@@ -10,7 +10,7 @@ Every table change goes through an Alembic migration. Nobody edits tables by han
 ## Steps
 
 1. **Change the model** in the table's module. A project's tables live in its own schema (`lead_finder`, `companies`). The shared ones live in `core`.
-2. **Start the database:** `docker compose up -d` in `engine/`, or the plan's own database in a worktree.
+2. **Start the database:** `docker compose up -d` in `engine/`. Use the branch's own database, not `leadfinder` (`git-workflow`, "One folder").
 3. **Generate:** from `engine/backend/`, run `uv run alembic revision --autogenerate -m "what changed"`. Name it like the others: `00NN_short_name`.
 4. **Read the file and fix it.** Autogenerate often gets these wrong: renames (it drops and adds), server defaults, enum changes, partial indexes, pgvector columns, and moving data.
 5. **Make it safe on a live table:**

@@ -19,6 +19,17 @@ If I say "not that simple", add detail back: numbers, names, steps. If I say "to
 
 For files, emails and rewrites, use the `plain` skill (`/plain`).
 
+## One folder, one branch
+
+On this laptop, all work happens in this folder, on a branch (my decision, 2 Jan 2027). This wins over any older plan that says to work in `../contour-vNN`.
+
+- **A new job gets a branch here:** `git switch -c plan-v41 master`. Don't make another folder: no `git worktree add`, no `git clone`, no copy of the repo.
+- **A second session at the same time** goes to the cloud. If it must be on this laptop, ask me first. Its folder then goes in `.claude/worktrees/`, and is removed at the merge.
+- **A branch that changes the database** uses its own local database, so `master` still starts.
+- **A merge is finished** when its branch is deleted, here and on GitHub.
+
+The steps are in the `git-workflow` skill.
+
 ## Files
 
 - Use one-word file names, like `CONTOUR.md`.

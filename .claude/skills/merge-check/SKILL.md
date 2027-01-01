@@ -15,7 +15,7 @@ The result is a verdict: **Ready**, **Ready with notes** or **Not ready**. This 
 
 ## 2. The branches (the `git-workflow` skill)
 
-- Each track's worktree has no uncommitted work: `git -C ../contour-vNN-tN status --short`.
+- No track has uncommitted work: `git status --short`, here and in any folder that `git worktree list` shows.
 - Each track changed only its own files. Compare `git diff --name-only plan-vNN...plan-vNN-trackN` with the plan's owner table. A file outside it is a Blocker unless the Log records the hand-off.
 - No new packages unless the plan allows them: `package-lock.json` and `uv.lock` unchanged.
 - No secrets, `COMPANIES.xlsx`, `plan/shots/` or `plan/PLAN-V1.md` in any commit.

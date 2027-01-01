@@ -42,7 +42,7 @@ The usual flow is local: the `merge-check` skill, then `master` fast-forwards on
    - at the end, the attribution lines your session gives.
 3. **Review it:** run the `review-agent` on the branch. Post its verdict with `gh pr review <number> --comment --body-file <file>`, on Al-khair's word.
 4. **Merge it the local way,** so `master` keeps the same commits: `git merge --ff-only <branch>` in the main folder, then push `master` with the deploy. GitHub marks the pull request merged by itself. Don't use GitHub's merge buttons: each one makes a new commit (a merge, a squash or rebased copies), so `master` would no longer match the commits that were checked.
-5. **Tidy up** on his word: `git push origin --delete <branch>`, then the local cleanup in `git-workflow`.
+5. **Tidy up** once the deploy is checked live: `git push origin --delete <branch>`, then the rest of "Cleaning up" in `git-workflow`.
 
 ## Tags and releases
 
