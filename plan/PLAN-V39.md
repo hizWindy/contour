@@ -13,8 +13,8 @@ One session builds it, in four parts, on `plan-v39`, in one lane, to keep Claude
 
 - **Status:** written on 18 Dec 2026 in a Claude Code session on the web, from Al-khair's chat of 18 Dec. Checked against the code on `master` (`5e387b4`). Parts 1 to 4 were built on 18 and 19 Dec at the laptop, on `plan-v39`. On 30 Dec it took PLAN-V40's code, was joined into `master` and pushed, on Al-khair's word.
 - **Built by:** Al-khair's Claude Code at the laptop, when he says `implement v39` there ("for me to run through locally"), or a cloud session. **Signed off by:** Al-khair, for the code, the screens and every DigitalOcean step.
-- **Last updated:** 30 Dec 2026.
-- **Progress:** Before the build: 1 of 2 (S0). Parts 1 to 4: 11 of 11. M1 to M4: 2 of 4 (M1 and M2). On DigitalOcean: the demo's database and app are made, the address is live since 21 Dec, and the first account since 30 Dec. Next: M3 (Al-khair's look and the invites) and M4 (the AI Brain's note). At the next push to `master`, check that both sites deploy by themselves (see the Log).
+- **Last updated:** 2 Jan 2027.
+- **Progress:** Before the build: 1 of 2 (S0). Parts 1 to 4: 11 of 11. M1 to M4: 2 of 4 (M1 and M2). On DigitalOcean: the demo's database and app are made, the address is live since 21 Dec, and the first account since 30 Dec. Next: M3 (Al-khair's look and the invites) and M4 (the AI Brain's note). The push of 1 Jan 2027 started both sites' deploys by itself (see the Log).
 - **Sources:**
   - Al-khair's chat of 18 Dec, in the cloud session that joined PLAN-V38 (his words are below).
   - The code on `master` (`5e387b4`), read on 18 Dec (see "What exists already").
@@ -534,3 +534,6 @@ The build doesn't wait for these. Each step uses the answer that's there when it
   - **Both sites run `3b495a4e`,** in all three parts (30 Dec, UTC). `master` was pushed at 06:40. The demo (`5b8d28ad`) was active at 06:47, and live (`f9a84bae`) at 06:50. Both answer 200 with no error in their logs. Live says `demo: false`. Both sign-in pages open at laptop and phone size, with the Demo band on the demo only. The demo's first account stayed.
   - **The push didn't start live's deploy.** Nothing had started 3 minutes after it, although live has deploy on push for all three parts, and neither GitHub nor DigitalOcean showed an incident. So it was started by hand (`doctl apps create-deployment`). Why is **TBC**. At the next push to `master`, both deploy lists should say "commit … pushed".
   - **Not looked at:** a signed-in page on live. That is Al-khair's.
+- 2 Jan 2027, at the laptop:
+  - **The open check is done.** The push of `7b3af98d` (1 Jan) started both deploys by itself: live `910cbe60` and the demo `2d0ad7b3`. Both say "commit 7b3af98 pushed", were created at 15:30 UTC and were active by 15:37 UTC. Why the push of 30 Dec started nothing in 3 minutes is still **TBC**.
+  - **`plan-v39` is in `master`,** and its folder `../contour-v39` is removed with the other old folders (Al-khair's word). Its screenshots are in `backup/shots/contour-v39/`, on this laptop only.
