@@ -14,7 +14,7 @@ One session builds it, in four parts, on `plan-v39`, in one lane, to keep Claude
 - **Status:** written on 18 Dec 2026 in a Claude Code session on the web, from Al-khair's chat of 18 Dec. Checked against the code on `master` (`5e387b4`). Parts 1 to 4 were built on 18 and 19 Dec at the laptop, on `plan-v39`. On 30 Dec it took PLAN-V40's code, was joined into `master` and pushed, on Al-khair's word.
 - **Built by:** Al-khair's Claude Code at the laptop, when he says `implement v39` there ("for me to run through locally"), or a cloud session. **Signed off by:** Al-khair, for the code, the screens and every DigitalOcean step.
 - **Last updated:** 30 Dec 2026.
-- **Progress:** Before the build: 1 of 2 (S0). Parts 1 to 4: 11 of 11. M1 to M4: 1 of 4 (M1), and M2 is pushed. On DigitalOcean: the demo's database and app are made, the address is live since 21 Dec, and the first account since 30 Dec. Next: M2's check of both sites, M3 (Al-khair's look and the invites) and M4 (the AI Brain's note).
+- **Progress:** Before the build: 1 of 2 (S0). Parts 1 to 4: 11 of 11. M1 to M4: 2 of 4 (M1 and M2). On DigitalOcean: the demo's database and app are made, the address is live since 21 Dec, and the first account since 30 Dec. Next: M3 (Al-khair's look and the invites) and M4 (the AI Brain's note). At the next push to `master`, check that both sites deploy by themselves (see the Log).
 - **Sources:**
   - Al-khair's chat of 18 Dec, in the cloud session that joined PLAN-V38 (his words are below).
   - The code on `master` (`5e387b4`), read on 18 Dec (see "What exists already").
@@ -259,9 +259,9 @@ One session builds every step in order, in one lane. It does small steps itself 
   - Run `npm ci` in `engine/frontend`, then the full suite with the memory model, and `npm run build`.
   - Run the demo locally (T1-3) on an empty local database. Click through each project, switch each one off and on, and Reset.
   - Run the `merge-check` skill. Then `master` moves to `plan-v39`. **No push.**
-- [ ] **M2. Deploy** (`deploy v39`, at the laptop, each step on Al-khair's word).
+- [x] **M2. Deploy** (`deploy v39`, at the laptop, each step on Al-khair's word). Done 30 Dec (see the Log).
   - **Done early, on 18 and 19 Dec** (see the Log): the database, the app (it builds from `plan-v39`), the domain on the app, and trusted sources.
-  - **Still open:** live's push, the first account, and the demo app's branch to `master`, with deploy on push (decided 29 Dec: see the Log).
+  - **Done on 30 Dec:** the first account, live's push, and the demo app's branch to `master`, with deploy on push.
   - **Live:** push `master`, which deploys with the demo off. Check live is as before: the health check, sign-in and one tab.
   - **The database** (about US$15 a month, TBC). Always give `--region syd1`, or it goes to New York:
     - `doctl databases create contour-demo-db --region syd1 --size db-s-1vcpu-1gb --version 18 --context contour`
@@ -531,3 +531,6 @@ The build doesn't wait for these. Each step uses the answer that's there when it
   - **The first account.** Al-khair set it in the dashboard. The first try failed (deploy `58f69b0f`, 05:41 UTC): the password was under 14 characters, so the migrate job refused it, and DigitalOcean put the last deploy back by itself. The second (`159c833a`, 05:48 UTC) made the Platform admin, and that start reset the samples, so PLAN-V40's show now.
   - **Deploy on push:** `.do/demo.yaml` says so for all three parts, `test_demo_files.py` checks it, and the skills and `engine/AGENTS.md` say that one push deploys both sites.
   - **What `master` gets, with the demo off:** no migration, no new package, no change to live's spec file, no key and no private file. Live's image leaves `demo/` out. Each new check in the projects asks `core/demo.py`, which answers "show everything" on live.
+  - **Both sites run `3b495a4e`,** in all three parts (30 Dec, UTC). `master` was pushed at 06:40. The demo (`5b8d28ad`) was active at 06:47, and live (`f9a84bae`) at 06:50. Both answer 200 with no error in their logs. Live says `demo: false`. Both sign-in pages open at laptop and phone size, with the Demo band on the demo only. The demo's first account stayed.
+  - **The push didn't start live's deploy.** Nothing had started 3 minutes after it, although live has deploy on push for all three parts, and neither GitHub nor DigitalOcean showed an incident. So it was started by hand (`doctl apps create-deployment`). Why is **TBC**. At the next push to `master`, both deploy lists should say "commit … pushed".
+  - **Not looked at:** a signed-in page on live. That is Al-khair's.
