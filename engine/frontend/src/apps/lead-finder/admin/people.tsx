@@ -37,6 +37,10 @@
  * (`people-tools.tsx`), Role and Access share a column, and Access is a short count with "View
  * access", a pop-up of the ticks (`people-access-view.tsx`). "Last signed in" and the HubSpot user
  * show once the box has room (`PeopleTable`).
+ *
+ * 1 Jan 2027 (Al-khair's ask, waiting for his look): Department, a list under Role in Add person and
+ * Edit person (`people-department.tsx`). Picking one sets the person's ticks, with Undo in Edit
+ * person, and the People list shows it beside the role.
  */
 import {
   Eye,
@@ -72,6 +76,7 @@ import {
   contractFeatures,
   type Feature,
 } from '@/auth/can'
+import { departmentFeatures, departmentLabel, type Department } from '@/auth/departments'
 import { ErrorState } from '@/components/error-state'
 import { OptionCards } from '@/components/motion/option-cards'
 import { PendingCards } from '@/components/skeletons'
@@ -143,6 +148,7 @@ import {
   SignInLines,
 } from './people-extras'
 import { AccessCell } from './people-access-view'
+import { DepartmentField } from './people-department'
 import { DeletePerson, DeletedPeople } from './people-delete'
 import { RESTORING, canDelete, isDeleted, restoreInstead } from './people-delete-words'
 import { editMark, useDeletes, type Deletes } from './people-deletes'
@@ -333,9 +339,18 @@ function changedWords(name: string, self: boolean, signOut: boolean): string {
     : `${name}'s password is changed. Their open browsers stay signed in.`
 }
 
-/** The ticks a new person starts with: the role's, or Call logs only with no HubSpot user. */
-function startingTicks(role: AssignableRole, noHubSpotUser: boolean): readonly Feature[] {
+/**
+ * The ticks a person starts with, as the server has them: an Admin's every one, else their
+ * department's. With no department, the role's, or Call logs only with no HubSpot user.
+ */
+function startingTicks(
+  role: AssignableRole,
+  noHubSpotUser: boolean,
+  department: Department | null,
+): readonly Feature[] {
   if (role === 'admin') return ALL_FEATURES
+  const theirs = departmentFeatures(department)
+  if (theirs) return theirs
   // PLAN-V23 choice 13: "No HubSpot user" starts on the Call logs tick only.
   return noHubSpotUser ? ['companies.call_logs'] : DEFAULT_FEATURES_BY_ROLE[role]
 }
@@ -450,8 +465,8 @@ function UsernameField({ id, person }: { id: string; person: Person }) {
 }
 
 /**
- * Edits to one person, applied at once: role, username, position, ticks, HubSpot user, sign-in and
- * password reset. `taken`: the HubSpot users linked to someone, and to whom.
+ * Edits to one person, applied at once: role, department, username, position, ticks, HubSpot user,
+ * sign-in and password reset. `taken`: the HubSpot users linked to someone, and to whom.
  */
 function EditPerson({
   person,
@@ -573,6 +588,45 @@ function EditPerson({
     )
   }
 
+  /**
+   * A new department, saved at once. The server gives its ticks (an Admin keeps every one), and
+   * clearing it changes none. Undo brings back the department and the ticks they had.
+   */
+  const pickDepartment = (next: Department | null): void => {
+    const before = { department: person.department ?? null, features: currentFeatures }
+    const label = departmentLabel(next)
+    change.mutate(
+      { userId: person.id, patch: { department: next } },
+      {
+        onSuccess: () => {
+          toast(
+            label
+              ? `${person.name} is in ${label} now.`
+              : `${person.name} has no department now. Their ticks stay.`,
+            {
+              action: {
+                label: 'Undo',
+                onClick: () => {
+                  change.mutate(
+                    {
+                      userId: person.id,
+                      patch: {
+                        department: before.department,
+                        features: contractFeatures(before.features),
+                      },
+                    },
+                    { onError: toastProblem },
+                  )
+                },
+              },
+            },
+          )
+        },
+        onError: toastProblem,
+      },
+    )
+  }
+
   /** "Fill in from HubSpot": a newly linked HubSpot user's name becomes theirs, with Undo. */
   const nameFromHubSpot = (ownerName: string): void => {
     const next = ownerName.trim()
@@ -615,7 +669,14 @@ function EditPerson({
           </Button>
         </SheetTrigger>
       </RowTip>
-      <SheetContent className="flex flex-col gap-6 overflow-y-auto pb-6">
+      <SheetContent
+        className="flex flex-col gap-6 overflow-y-auto pb-6"
+        onInteractOutside={(event) => {
+          // A press on a toast, like Undo after a wrong department, leaves the panel open.
+          const target = event.target instanceof Element ? event.target : null
+          if (target?.closest('[data-sonner-toaster]')) event.preventDefault()
+        }}
+      >
         <SheetHeader>
           <SheetTitle>{person.name}</SheetTitle>
           <SheetDescription>{person.email}</SheetDescription>
@@ -648,7 +709,7 @@ function EditPerson({
                   onValueChange={(value) => {
                     if (change.isPending) return
                     const nextRole = value as AssignableRole
-                    const features = [...DEFAULT_FEATURES_BY_ROLE[nextRole]]
+                    const features = [...startingTicks(nextRole, false, person.department ?? null)]
                     patch(
                       { role: nextRole, features },
                       `${person.name} is ${roleName(nextRole)} now.`,
@@ -676,6 +737,14 @@ function EditPerson({
               </>
             )}
           </Field>
+
+          <DepartmentField
+            id={`${id}-department`}
+            role={person.role}
+            value={person.department ?? null}
+            busy={change.isPending}
+            onPick={pickDepartment}
+          />
 
           <UsernameField id={`${id}-username`} person={person} />
 
@@ -879,11 +948,13 @@ function EditPerson({
   )
 }
 
-/** A person's role, and whether they can sign in and until when. */
+/** A person's role and department, and whether they can sign in and until when. */
 function RoleBadges({ person }: { person: Person }) {
+  const department = departmentLabel(person.department)
   return (
-    <span className="flex max-w-44 flex-wrap items-center gap-1">
+    <span className="flex max-w-52 flex-wrap items-center gap-1">
       <RoleBadge role={person.role} />
+      {department ? <Badge variant="outline">{department}</Badge> : null}
       {!person.active ? <Badge variant="outline">Can&apos;t sign in</Badge> : null}
       {person.expires_at ? (
         <Badge variant={hasEnded(person) ? 'drop' : 'outline'}>
@@ -1112,6 +1183,7 @@ function AddPerson({
   const emailAsk = useRef(0)
   const [position, setPosition] = useState('')
   const [role, setRole] = useState<AssignableRole>('staff')
+  const [department, setDepartment] = useState<Department | null>(null)
   // PLAN-V23 choice 12: a new person needs their HubSpot user, or "No HubSpot user".
   const [hubspot, setHubspot] = useState<HubSpotChoice | null>(null)
   const [picked, setPicked] = useState<ReadonlySet<Feature>>(
@@ -1157,6 +1229,7 @@ function AddPerson({
     setEmailNote(null)
     setPosition('')
     setRole('staff')
+    setDepartment(null)
     setHubspot(null)
     setPicked(new Set(DEFAULT_FEATURES_BY_ROLE.staff))
     setDaysChoice('none')
@@ -1205,8 +1278,11 @@ function AddPerson({
     const isNone = choice.kind === 'none'
     setHubspot(choice)
     clearError('hubspot')
-    // Into or out of "No HubSpot user", the ticks start again, as a role change does.
-    if (wasNone !== isNone) setPicked(new Set(startingTicks(role, isNone)))
+    // Into or out of "No HubSpot user", the ticks start again, as a role change does. A
+    // department's ticks are the same either way, so a tick changed by hand stays.
+    if (wasNone !== isNone && department === null) {
+      setPicked(new Set(startingTicks(role, isNone, null)))
+    }
     if (choice.kind === 'user' && fill) {
       fillName(choice.owner.name, false)
       fillEmail(choice.owner.id, false)
@@ -1243,6 +1319,7 @@ function AddPerson({
         name: name.trim(),
         email: email.trim(),
         role,
+        ...(department ? { department } : {}),
         ...(trimmedPosition ? { position: trimmedPosition } : {}),
         ...(hubspot.kind === 'none'
           ? { no_hubspot_user: true }
@@ -1475,7 +1552,7 @@ function AddPerson({
                 onValueChange={(value) => {
                   const nextRole = value as AssignableRole
                   setRole(nextRole)
-                  setPicked(new Set(startingTicks(nextRole, hubspot?.kind === 'none')))
+                  setPicked(new Set(startingTicks(nextRole, hubspot?.kind === 'none', department)))
                 }}
               >
                 <SelectTrigger id={`${id}-role`} className="w-full">
@@ -1490,6 +1567,15 @@ function AddPerson({
                 </SelectContent>
               </Select>
             </Field>
+            <DepartmentField
+              id={`${id}-department`}
+              role={role}
+              value={department}
+              onPick={(next) => {
+                setDepartment(next)
+                setPicked(new Set(startingTicks(role, hubspot?.kind === 'none', next)))
+              }}
+            />
             <NewDaysField
               id={`${id}-days`}
               choice={daysChoice}

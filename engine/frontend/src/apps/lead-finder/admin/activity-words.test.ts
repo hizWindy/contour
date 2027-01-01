@@ -25,6 +25,10 @@ describe("the Activity page's words for a changed account", () => {
     )
   })
 
+  it("names a new department, which sets the person's ticks", () => {
+    expect(eventWords(changed({ fields: ['department'] }))).toBe('Changed: department')
+  })
+
   it('names it with the other fields, in the order the log keeps', () => {
     expect(eventWords(changed({ fields: ['live_voice', 'position'] }))).toBe(
       'Changed: live voice, position',

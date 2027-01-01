@@ -31,6 +31,7 @@ const EVENTS: Record<string, string> = {
 const FIELDS: Record<string, string> = {
   username: 'username',
   position: 'position',
+  department: 'department',
   role: 'role',
   features: 'access',
   active: 'can sign in',

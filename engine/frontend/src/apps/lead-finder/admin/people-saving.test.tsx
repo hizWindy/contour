@@ -157,6 +157,37 @@ describe.each([
     expect(toggle()).toHaveFocus()
   })
 
+  it('the department list keeps the focus while it saves, and stays shut until it is in', async () => {
+    width()
+    const { calls, release } = serveSlowly()
+    const { user } = renderWithProviders(<AdminPeopleTab />)
+    await user.click(await screen.findByRole('button', { name: 'Edit Jo Sample' }))
+    const sheet = await screen.findByRole('dialog')
+    const list = (): HTMLElement => within(sheet).getByRole('combobox', { name: 'Department' })
+
+    await user.click(list())
+    await user.click(await screen.findByRole('option', { name: 'Ops' }))
+    await waitFor(() => {
+      expect(patches(calls)).toEqual([{ department: 'ops' }])
+    })
+    expect(list()).toHaveAttribute('aria-disabled', 'true')
+    expect(list()).toBeEnabled()
+    expect(list()).toHaveFocus()
+    // Meanwhile the list doesn't open, and a typed first letter (Finance's) picks nothing.
+    await user.keyboard('{ArrowDown}')
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    await user.keyboard('f')
+    expect(patches(calls)).toHaveLength(1)
+
+    release()
+    expect(await screen.findByText('Jo Sample is in Ops now.')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(list()).toHaveTextContent('Ops')
+    })
+    expect(list()).not.toHaveAttribute('aria-disabled')
+    expect(list()).toHaveFocus()
+  })
+
   it('the role list keeps the focus while it saves, and stays shut until it is in', async () => {
     width()
     const { calls, release } = serveSlowly()
