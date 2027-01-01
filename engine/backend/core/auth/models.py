@@ -29,6 +29,8 @@ of every sign-in (core.audit_log). PLAN-V6 B1.
   `invite_send_failed` says the last email with the link didn't go.
 - **Deleted** (PLAN-V37 Part 2, choice 9): `deleted_at` and `deleted_by` hide a person and keep
   the record, like a run's recycle bin. Restore clears both.
+- **The department** (1 Jan 2027): where the person works, by its name in `core.auth.departments`.
+  It gives no access by itself: picking one on the People tab sets the ticks (`features`).
 """
 
 import uuid
@@ -123,6 +125,8 @@ class User(Base):
     username: Mapped[str | None] = mapped_column(String(64), unique=True)  # lower case, or none
     name: Mapped[str] = mapped_column(String(120))  # what the top bar shows
     position: Mapped[str | None] = mapped_column(String(80))  # optional job title (PLAN-V19 T1-5)
+    # A name from `core.auth.departments`, or none. No check on it: the list isn't final.
+    department: Mapped[str | None] = mapped_column(String(32))
     role: Mapped[str] = mapped_column(String(16), server_default="admin")
     password_hash: Mapped[str] = mapped_column(Text)  # argon2id, with its settings in the text
     password_changed_at: Mapped[datetime] = mapped_column(

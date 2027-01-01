@@ -4586,7 +4586,7 @@ export interface paths {
         put?: never;
         /**
          * Add a person
-         * @description A new account with a starting password in this answer: the one typed in `password`, or a made one. Show password gives it again later. With `invite: true` (PLAN-V37) no password is shown: the account gets a random one nobody sees, an email goes to its address with a link to set their own, and `invite_sent` has the link, when it ends and whether the email went (a failed email never stops the account). `invite` with `password` is a field error. `days`: how long the account lasts. It needs one HubSpot choice: `hubspot_owner_id` (their HubSpot user, an active owner from GET /hubspot/owners) or `no_hubspot_user: true` (PLAN-V23 T3-1). 422 `hubspot_choice_missing` for neither, and a field error for both or an owner that isn't active. A No HubSpot user person starts with the Call logs tick only, unless `features` are sent. Platform admin only.
+         * @description A new account with a starting password in this answer: the one typed in `password`, or a made one. Show password gives it again later. With `invite: true` (PLAN-V37) no password is shown: the account gets a random one nobody sees, an email goes to its address with a link to set their own, and `invite_sent` has the link, when it ends and whether the email went (a failed email never stops the account). `invite` with `password` is a field error. `days`: how long the account lasts. It needs one HubSpot choice: `hubspot_owner_id` (their HubSpot user, an active owner from GET /hubspot/owners) or `no_hubspot_user: true` (PLAN-V23 T3-1). 422 `hubspot_choice_missing` for neither, and a field error for both or an owner that isn't active. A person with a `department` starts with its ticks. With none, a No HubSpot user person starts with the Call logs tick only. `features`, when sent, are kept as they are. Platform admin only.
          */
         post: operations["add_person"];
         delete?: never;
@@ -4653,8 +4653,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Change a person's name, username, ticks, position, role, days or sign-in
-         * @description A merge patch: only the fields sent change. `days` sets how long the account lasts from now, and null takes the end away (not for your own account or the Platform admin's). `live_voice` (PLAN-V28) turns the paid live voice on or off for this person; the sign-in log keeps who changed it. `weekly_report` (PLAN-V35) switches 'Gets a weekly report' on or off. Platform admin only (403 `platform_admin_only`).
+         * Change a person's name, username, ticks, position, department, role, days or sign-in
+         * @description A merge patch: only the fields sent change. `days` sets how long the account lasts from now, and null takes the end away (not for your own account or the Platform admin's). A new `department` gives a Staff user or a Viewer its ticks, unless `features` are sent. `live_voice` (PLAN-V28) turns the paid live voice on or off for this person; the sign-in log keeps who changed it. `weekly_report` (PLAN-V35) switches 'Gets a weekly report' on or off. Platform admin only (403 `platform_admin_only`).
          */
         patch: operations["change_person"];
         trace?: never;
@@ -19747,6 +19747,11 @@ export interface components {
              * @description The name of who deleted them, for 'Deleted 9 Dec by Al-khair'. null: not deleted, or that account is gone
              */
             deleted_by_name?: string | null;
+            /**
+             * Department
+             * @description Where they work at Contour (1 Jan 2027). It gives no access by itself: picking one sets their ticks. null: none picked
+             */
+            department?: ("management" | "bd_sales" | "finance" | "ops" | "design" | "pre_construction" | "other") | null;
             /** Email */
             email: string;
             /**
@@ -19836,13 +19841,19 @@ export interface components {
              */
             days?: number | null;
             /**
+             * Department
+             * @description Where they work at Contour (1 Jan 2027). It gives no access by itself: picking one sets their ticks, when `features` are left out
+             * @example finance
+             */
+            department?: ("management" | "bd_sales" | "finance" | "ops" | "design" | "pre_construction" | "other") | null;
+            /**
              * Email
              * @example marcus@contourinteriors.com.au
              */
             email: string;
             /**
              * Features
-             * @description Ticks for this account. Left out: the role's starting ticks, or the Call logs tick only for No HubSpot user.
+             * @description Ticks for this account. Left out: the department's ticks. With no department: the role's starting ticks, or the Call logs tick only for No HubSpot user.
              */
             features?: ("lead_finder.start_run" | "lead_finder.results" | "lead_finder.rules" | "lead_finder.send_to_hubspot" | "companies.companies" | "companies.call_logs" | "companies.meetings" | "companies.call_prep" | "companies.research" | "companies.deals" | "strategy_meeting.join" | "strategy_meeting.run" | "dashboards.overview" | "dashboards.bd" | "dashboards.sales" | "dashboards.claims" | "dashboards.card_coding" | "dashboards.ops" | "dashboards.strategy" | "finance.approve" | "finance.card_coding" | "ops.jobs" | "calendar.book")[] | null;
             /**
@@ -19910,6 +19921,11 @@ export interface components {
              * @description The name of who deleted them, for 'Deleted 9 Dec by Al-khair'. null: not deleted, or that account is gone
              */
             deleted_by_name?: string | null;
+            /**
+             * Department
+             * @description Where they work at Contour (1 Jan 2027). It gives no access by itself: picking one sets their ticks. null: none picked
+             */
+            department?: ("management" | "bd_sales" | "finance" | "ops" | "design" | "pre_construction" | "other") | null;
             /** Email */
             email: string;
             /**
@@ -19983,6 +19999,11 @@ export interface components {
              * @description How many days the account lasts, from now. From then it can't sign in, as if switched off. null: no end. Not for your own account or the Platform admin's
              */
             days?: number | null;
+            /**
+             * Department
+             * @description Where they work at Contour (1 Jan 2027). It gives no access by itself: picking one sets their ticks to the department's own, unless `features` are sent too. null takes it away. That, and sending the one they have, changes no tick
+             */
+            department?: ("management" | "bd_sales" | "finance" | "ops" | "design" | "pre_construction" | "other") | null;
             /** Features */
             features?: ("lead_finder.start_run" | "lead_finder.results" | "lead_finder.rules" | "lead_finder.send_to_hubspot" | "companies.companies" | "companies.call_logs" | "companies.meetings" | "companies.call_prep" | "companies.research" | "companies.deals" | "strategy_meeting.join" | "strategy_meeting.run" | "dashboards.overview" | "dashboards.bd" | "dashboards.sales" | "dashboards.claims" | "dashboards.card_coding" | "dashboards.ops" | "dashboards.strategy" | "finance.approve" | "finance.card_coding" | "ops.jobs" | "calendar.book")[] | null;
             /**

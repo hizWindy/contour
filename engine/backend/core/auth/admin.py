@@ -15,11 +15,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.auth import audit, clean, sessions, users
+from core.auth.departments import starting_features
 from core.auth.features import (
     APPS_ORDER,
     FEATURES,
     apps_from_features,
-    default_features,
     features_from_apps,
     is_admin,
     normalize_features,
@@ -79,6 +79,7 @@ async def create_person(
     password: str,
     now: datetime,
     position: str | None = None,
+    department: str | None = None,
     apps: Sequence[str] | None = None,
     features: Sequence[str] | None = None,
     hasher: Hasher | None = None,
@@ -89,7 +90,8 @@ async def create_person(
     expires_at: datetime | None = None,
     shown_password: str | None = None,
 ) -> User:
-    """Makes an account with a role, optional position, and ticks (`PLAN-V19 T1-4, T1-5`). It may
+    """Makes an account with a role, optional position, and ticks (`PLAN-V19 T1-4, T1-5`): with a
+    `department` (`core.auth.departments`) and no ticks given, the department's. It may
     start linked to a HubSpot owner the caller has checked (set by hand), or marked "No HubSpot
     user" (PLAN-V23 T3-1), in the same transaction. `made_by` is the admin who did it, for the
     log (`audit.made_by`). `expires_at`: when its days end (none: no end). `shown_password`: the
@@ -105,7 +107,7 @@ async def create_person(
     elif apps is not None:
         resolved_features = features_from_apps(apps)
     else:
-        resolved_features = default_features(role)
+        resolved_features = starting_features(role, department)
     resolved_apps = apps_from_features(resolved_features)
     require_good_password(password, email=email, username=username)
     password_hash = await (hasher or get_hasher()).ahash(password)
@@ -115,6 +117,7 @@ async def create_person(
         username=username,
         name=(name or "").strip()[:120] or default_name(email),
         position=cleaned_position,
+        department=department,
         role=role,
         apps=resolved_apps,
         features=resolved_features,
@@ -129,6 +132,8 @@ async def create_person(
     user.expires_at = expires_at
     user.shown_password = shown_password
     details: dict[str, object] = {"by": by, "role": user.role, **(made_by or {})}
+    if department is not None:
+        details["department"] = department
     if expires_at is not None:
         details["expires_at"] = expires_at.isoformat()
     if hubspot_owner_id is not None or no_hubspot_user:

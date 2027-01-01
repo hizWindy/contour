@@ -40,6 +40,11 @@ their invite stops and their Outlook keys go. `POST /people/{id}/restore` brings
 list gives each person's `deleted_at` and who deleted them. A deleted person's email and username
 stay theirs: Add person with one gets 409 `restore_instead`, naming them. A deleted person can't be
 changed until they are restored (409 `person_deleted`).
+
+1 Jan 2027 (Al-khair's ask): each person's `department` (`core.auth.departments`). Picking one gives
+a Staff user or a Viewer that department's ticks, unless `features` are sent with it. An Admin has
+every tick, so for them it is only a label. Clearing it, or sending the one they have, changes no
+tick, and nobody has one until it is picked.
 """
 
 import uuid
@@ -59,6 +64,7 @@ from core.api.models import OutModel, SafeText, no_default_in_types, optional_in
 from core.api.signin import AuthSettingsDep, HasherDep, NowDep, PlatformAdminDep, client_ip
 from core.auth import audit, clean, deletion, invites, sessions, shown, users
 from core.auth.admin import BY_COMMAND, clean_name, create_person, reset_password
+from core.auth.departments import Department, known_department, starting_features
 from core.auth.features import (
     APPS_ORDER,
     FEATURES,
@@ -66,7 +72,6 @@ from core.auth.features import (
     Feature,
     Role,
     apps_from_features,
-    default_features,
     effective_features,
     is_admin,
     is_platform_admin,
@@ -92,6 +97,10 @@ BY_ADMIN = "admin"  # what the sign-in log says made an account from the People 
 # can be added, for someone who writes pre-reads.
 NO_HUBSPOT_USER_TICKS: tuple[Feature, ...] = ("companies.call_logs",)
 BOTH_CHOICES = "Pick one: their HubSpot user, or No HubSpot user."
+DEPARTMENT_HELP = (
+    "Where they work at Contour (1 Jan 2027). It gives no access by itself: picking one sets their "
+    "ticks"
+)
 DAYS_MAX = 3650  # the longest an account can be given: ten years
 DAYS_HELP = (
     "How many days the account lasts, from now. From then it can't sign in, as if switched off. "
@@ -158,6 +167,7 @@ class LockOut(OutModel):
 # the API always sends them, and the website's types leave them optional, so older test data
 # still type-checks.
 PERSON_OPTIONAL = (
+    "department",
     "hubspot",
     "lock",
     "live_voice",
@@ -178,6 +188,11 @@ class PersonOut(OutModel):
     email: str
     username: str | None
     position: str | None = Field(None, description="Optional job title, like Sales Director")
+    department: Department | None = Field(
+        None,
+        description=DEPARTMENT_HELP + ". null: none picked",
+        json_schema_extra=no_default_in_types,
+    )
     role: Role
     apps: list[str] = Field(description="The projects this person may use, filled from features")
     features: list[str] = Field(description="The feature ticks enabled on this account")
@@ -337,13 +352,19 @@ class PersonIn(BaseModel):
     email: SafeText = Field(max_length=254, examples=["marcus@contourinteriors.com.au"])
     username: SafeText | None = Field(None, max_length=64)
     position: SafeText | None = Field(None, max_length=clean.POSITION_MAX)
+    department: Department | None = Field(
+        None,
+        description=DEPARTMENT_HELP + ", when `features` are left out",
+        json_schema_extra=no_default_in_types,
+        examples=["finance"],
+    )
     role: AssignableRole = "staff"
     features: list[Feature] | None = Field(
         None,
         max_length=FEATURES_MAX,
         description=(
-            "Ticks for this account. Left out: the role's starting ticks, or the Call logs tick "
-            "only for No HubSpot user."
+            "Ticks for this account. Left out: the department's ticks. With no department: the "
+            "role's starting ticks, or the Call logs tick only for No HubSpot user."
         ),
     )
     hubspot_owner_id: SafeText | None = Field(
@@ -422,6 +443,13 @@ class PersonPatch(BaseModel):
         ),
     )
     position: SafeText | None = Field(None, max_length=clean.POSITION_MAX)
+    department: Department | None = Field(
+        None,
+        description=(
+            DEPARTMENT_HELP + " to the department's own, unless `features` are sent too. null "
+            "takes it away. That, and sending the one they have, changes no tick"
+        ),
+    )
     role: AssignableRole | None = None
     active: bool | None = None
     live_voice: bool | None = Field(
@@ -512,6 +540,7 @@ def _out_fields(
         "email": user.email,
         "username": user.username,
         "position": user.position,
+        "department": known_department(user.department),
         "role": user.role,
         "apps": resolved_apps,
         "features": resolved_features,
@@ -774,8 +803,9 @@ async def list_people(
         "one HubSpot choice: `hubspot_owner_id` (their HubSpot user, an active owner from GET "
         "/hubspot/owners) or `no_hubspot_user: true` (PLAN-V23 T3-1). 422 "
         "`hubspot_choice_missing` for neither, and a field error for both or an owner that isn't "
-        "active. A No HubSpot user person starts with the Call logs tick only, unless `features` "
-        "are sent. Platform admin only."
+        "active. A person with a `department` starts with its ticks. With none, a No HubSpot user "
+        "person starts with the Call logs tick only. `features`, when sent, are kept as they are. "
+        "Platform admin only."
     ),
 )
 async def add_person(
@@ -826,10 +856,10 @@ async def add_person(
         kept = shown.seal(starting, settings)
     if body.features is not None:
         chosen_features = [str(feature) for feature in body.features]
-    elif body.no_hubspot_user:
+    elif body.no_hubspot_user and body.department is None:
         chosen_features = list(NO_HUBSPOT_USER_TICKS)
     else:
-        chosen_features = default_features(body.role)
+        chosen_features = starting_features(body.role, body.department)
     try:
         user = await create_person(
             session,
@@ -837,6 +867,7 @@ async def add_person(
             username=cleaned_username,
             name=body.name,
             position=cleaned_position,
+            department=body.department,
             role=body.role,
             features=chosen_features,
             password=starting,
@@ -957,10 +988,11 @@ async def email_domains(admin: PlatformAdminDep, settings: AuthSettingsDep) -> E
 @router.patch(
     "/{user_id}",
     response_model=PersonOut,
-    summary="Change a person's name, username, ticks, position, role, days or sign-in",
+    summary="Change a person's name, username, ticks, position, department, role, days or sign-in",
     description=(
         "A merge patch: only the fields sent change. `days` sets how long the account lasts from "
         "now, and null takes the end away (not for your own account or the Platform admin's). "
+        "A new `department` gives a Staff user or a Viewer its ticks, unless `features` are sent. "
         "`live_voice` (PLAN-V28) turns the paid live "
         "voice on or off for this person; the sign-in log keeps who changed it. "
         "`weekly_report` (PLAN-V35) switches 'Gets a weekly report' on or off. Platform admin "
@@ -1016,6 +1048,10 @@ async def change_person(
             user.position = clean.position(body.position)
         except ValueError as error:
             raise _invalid("position", str(error)) from None
+    # Only a new department brings its ticks: the one they have, or none, changes no tick.
+    new_department = "department" in sent and body.department not in (None, user.department)
+    if "department" in sent:
+        user.department = body.department
     was_admin = is_admin(user.role)
     if "role" in sent and body.role is not None:
         user.role = body.role
@@ -1025,10 +1061,11 @@ async def change_person(
     elif "features" in sent and body.features is not None:
         user.features = normalize_features(body.features)
         user.apps = apps_from_features(user.features)
-    elif was_admin:
+    elif was_admin or new_department:
         # An Admin holds every tick by role. Leaving that role with no ticks sent must not keep
-        # them all (the opt-in ones too, like approving claims): the new role's own start.
-        user.features = default_features(user.role)
+        # them all (the opt-in ones too, like approving claims): the department's or the new
+        # role's own start.
+        user.features = starting_features(user.role, user.department)
         user.apps = apps_from_features(user.features)
     if "active" in sent and body.active is not None:
         user.active = body.active
@@ -1045,6 +1082,7 @@ async def change_person(
         details={
             "fields": sorted(sent),
             "role": user.role,
+            "department": user.department,
             "features": list(user.features or []),
             "apps": list(user.apps or []),
             "live_voice": bool(user.live_voice),

@@ -21,6 +21,7 @@ CORE_TABLES: Final = (
             C("email", "Email", "email"),
             C("username", "Username"),
             C("position", "Position"),
+            C("department", "Department"),
             C("role", "Role"),
             C("active", "Can sign in"),
             C("created_at", "Added"),
