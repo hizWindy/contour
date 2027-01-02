@@ -1197,8 +1197,9 @@ async def test_the_demo_admins_past_meeting_has_its_thank_you_email(
     sign-in off it is nobody's, so everybody sees it."""
     from apps.companies.helper_models import ThankYou
     from apps.companies.named_companies import read_company_names
+    from apps.companies.not_for_clients import not_for_them
     from apps.companies.promises_store import Note
-    from apps.companies.thank_you import BODY_MAX, build_request, not_for_them
+    from apps.companies.thank_you import BODY_MAX, build_request
     from core.auth.models import User
     from tests.e2e.samples import DEMO_OWNER, add_sample_dashboards, add_sample_helpers
     from tests.e2e.serve import make_demo_admin
@@ -1229,7 +1230,7 @@ async def test_the_demo_admins_past_meeting_has_its_thank_you_email(
     )
     asked = build_request([note], names_ok=True, named=await read_company_names(session))
     for line in lines:
-        assert not_for_them(line["text"], asked) is None and line["text"] in email.body
+        assert not_for_them(line["text"], asked.client) is None and line["text"] in email.body
 
 
 @pytest.mark.integration

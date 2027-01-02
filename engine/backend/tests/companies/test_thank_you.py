@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from apps.companies.named_companies import CompanyNames
+from apps.companies.not_for_clients import not_for_them
 from apps.companies.promises_store import Note, NoteKind
 from apps.companies.thank_you import (
     BODY_MAX,
@@ -24,7 +25,6 @@ from apps.companies.thank_you import (
     build_request,
     check_answer,
     check_line,
-    not_for_them,
     prompt,
     too_late,
     write_email,
@@ -93,6 +93,12 @@ PRICE = (
     "You'll get quotes from other companies",
     "We'll get the pricing down",
     "You asked what the joinery costs",
+    "We'll price it to win",
+    "We'll price it lower next time",
+    "We'll check your credit rating",
+    "You can't pay before March",
+    "You'll pay 500 a metre",
+    "You can spend up to 1.5m",
 )
 OTHER_CLIENT = (
     "We'll show you what we did for Sample Logistics",
@@ -110,6 +116,7 @@ COMPETITOR = (
     "You'll meet two other fit-out companies",
     "You're talking to other companies too",
     "You like our design more than theirs",
+    "You didn't like the last builder",
 )
 OUR_VIEW = (
     "You seem keen on level 3",
@@ -141,6 +148,9 @@ OUR_VIEW = (
     "We'll close this by June",
     "Sam is slow to reply",
     "Your team is difficult",
+    "We'll find out who signs",
+    "You liked our pitch",
+    "This is a big deal for us",
 )
 FINE = (
     "You'd like to see two options for the front desk",
@@ -149,6 +159,10 @@ FINE = (
     "We'll send you a cost plan",
     "We'll send you the pricing for the joinery",
     "We'll finish the cost estimate",
+    "We'll draft a quote for level 3",
+    "We'll price the joinery",
+    "We'll cost both options",
+    "You'd like a cost plan before the move",
     "We'll get three quotes for the joinery",
     "We'll close this door for good",
     "We'll show you the other design option",
@@ -159,6 +173,11 @@ FINE = (
     "You share the floor with two other companies",
     "The lifts are slow, so you'd like a stair",
     "Access on level 3 is difficult",
+    "It's difficult to reach the loading dock",
+    "We'll slow down the first stage",
+    "You'll discuss it internally and come back to us",
+    "You'd like a room for confidential calls",
+    "We'll pay attention to the noise",
     "We'll chase the landlord for the plans",
     "We'll spend a morning on site with your team",
     "You have 120 people on level 3",
@@ -201,7 +220,7 @@ def test_a_line_the_client_must_not_read_is_taken_out(text: str, why: Why) -> No
 
 @pytest.mark.parametrize("text", FINE)
 def test_a_line_about_the_work_stays(text: str) -> None:
-    assert not_for_them(text, asked(text)) is None
+    assert not_for_them(text, asked(text).client) is None
     assert checked(text) == Line(f"{text}.", text)
 
 
@@ -211,6 +230,74 @@ def test_another_client_is_out_behind_its_label_too() -> None:
     assert "Sample Logistics" not in request.text
     text = "We did the same desk for {company2} in May"
     assert check_line(line(text), request) == "other_client"
+
+
+LIFT = "the lift comes in May"
+QUIET = (  # the line says nothing of it, and the note around its words does
+    f"Don't mention that {LIFT}.",
+    f"They want two desks. Please don\u2019t tell them that {LIFT}!",
+    f"They don't know that {LIFT}.",
+    f"We haven't told them {LIFT}.",
+    f"Off the record, {LIFT}.",
+    f"Between us: {LIFT}.",
+    f"So {LIFT} (confidential).",
+    f"So {LIFT}, but keep it between us.",
+    f"So {LIFT}. Don't tell them yet.",
+    f"So {LIFT}\nWe haven't told them yet",
+    f"So {LIFT}. That's off the record. They want two desks.",
+    f"So {LIFT}. Please keep this quiet for now.",
+    f"So {LIFT}. She asked us not to mention it.",
+    f"So {LIFT}. Don't pass it on until they've signed.",
+    f"So {LIFT}. They haven't told staff.",
+    f"So {LIFT}. Nobody knows yet.",
+    f"So {LIFT}. It's not public yet.",
+    f"So {LIFT}. This is sensitive.",
+    f"Internal - {LIFT}.",
+    f"[Internal] {LIFT}.",
+    f"Internal: {LIFT}.",
+    f"Internal: a good talk. So {LIFT}.",
+    f"They want two desks. Internal only: {LIFT}.",
+    f"INTERNAL NOTES:\n- a good talk\n- {LIFT}",
+    f"Not for the client:\nThey said: {LIFT}",
+)
+NOT_QUIET = (
+    f"Don't mention the delay on level 4. So {LIFT}.",
+    f"So {LIFT}. Don't mention the delay on level 4.",
+    f"So {LIFT}. Don't tell the landlord yet.",
+    f"They don't know when they move, but {LIFT}.",
+    f"They'll discuss it internally, and {LIFT}.",
+    f"They want a room for confidential calls, and {LIFT}.",
+    f"Private offices: {LIFT}.",
+    f"Internal stairs stay, and {LIFT}.",
+    f"Two desks, not to mention {LIFT}.",
+    f"They won't say why, but {LIFT}.",
+    f"Internal notes:\n- a good talk\n\nSo {LIFT}.",
+    f"Internal:\nA good talk\nFor the client:\nSo {LIFT}.",
+    f"Internal: a good talk\nTo do: see that {LIFT}",
+    f"We met at 10:30 and {LIFT}.",
+)
+
+
+@pytest.mark.parametrize("said", QUIET)
+def test_what_the_note_keeps_quiet_is_taken_out(said: str) -> None:
+    assert check_line(line("The lift comes in May", LIFT), asked(said)) == "private"
+
+
+@pytest.mark.parametrize("said", NOT_QUIET)
+def test_what_stands_beside_it_stays(said: str) -> None:
+    found = check_line(line("The lift comes in May", LIFT), asked(said))
+    assert found == Line("The lift comes in May.", LIFT)
+
+
+def test_a_transcript_with_no_full_stops_keeps_its_lines() -> None:
+    """One "don't tell them" far away says nothing of these words, and a long one isn't slow."""
+    far = " and so on" * 40
+    said = f"don't tell them yet{far} {LIFT}{far} don't tell them yet"
+    assert check_line(line("The lift comes in May", LIFT), asked(said)) == Line(
+        "The lift comes in May.", LIFT
+    )
+    slow = f"So {LIFT}. Don't tell them" + " until it it it" * 3_000 + " 9"
+    assert isinstance(check_line(line("The lift comes in May", LIFT), asked(slow)), Line)
 
 
 # --- Each line comes from the notes --------------------------------------------------------------
