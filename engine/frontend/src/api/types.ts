@@ -376,6 +376,8 @@ export type TodayMove = Schemas['TodayMove']
 export type TodayContext = Schemas['TodayContext']
 export type TodaySince = Schemas['TodaySince']
 export type TodayWeek = Schemas['TodayWeek']
+/** PLAN-V41 T1-4: my next client meeting after today, or why there is none to show. */
+export type TodayNextMeeting = Schemas['TodayNextMeeting']
 /** PLAN-V35 T1-4: what another project adds to Today, and the same list for anyone signed in. */
 export type TodayItem = Schemas['TodayItemOut']
 export type TodayItems = Schemas['TodayItemsOut']

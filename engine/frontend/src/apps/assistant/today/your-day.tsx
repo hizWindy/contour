@@ -1,6 +1,6 @@
 /**
- * Your day (PLAN-V33 T4-3, choice 21): today's meetings on a short timeline, tall beside Next up on
- * a laptop.
+ * Your day (PLAN-V33 T4-3, choice 21; PLAN-V41 T1-4, choice 8): today's meetings on a short
+ * timeline, beside Next up on a laptop.
  *
  * - **Each meeting** shows its time, its company and title, who is coming, the deal's value and
  *   stage, and the pre-read's state, its dot always with its words ("● Pre-read ready", "○
@@ -9,26 +9,34 @@
  *   no colour, which choice 28 keeps for what is overdue or Off track. It moves on each minute.
  * - **One quiet button** a meeting: Open the pre-read, or Draft the pre-read for a meeting with none.
  *   Next up's is the page's one Navy button.
- * - **Tomorrow is folded:** "Tomorrow: 2 more". Its meetings are rows for J and K only while open.
- * - **No meeting today:** one quiet line, "No meetings today.", with tomorrow's still folded under.
+ * - **Tomorrow's meetings** show under one or two of today's with no click, so a short day's tile
+ *   holds something useful. Under three or more they are folded: "Tomorrow: 2 more"
+ *   (`showsTomorrow`). They are rows for J and K only while they show.
+ * - **No meeting today:** "No meetings today. Next: Tue 12 Jan, 10:00 am, Northwind."
+ *   (`noMeetingsLine`), with "Book a meeting" for whoever may book one. One line across the page on
+ *   a laptop and a tablet (`wide`), 72px tall at most; a short tile on a phone. Tomorrow's meetings
+ *   stay one click away, under it ("Tomorrow: 2 meetings", TBC).
  */
 import { ChevronRight, Users } from 'lucide-react'
 import { Fragment, useId } from 'react'
-import type { TodayMeeting } from '@/api/types'
+import type { TodayMeeting, TodayNextMeeting } from '@/api/types'
+import { BookMeetingAction } from '@/apps/calendar/book-action'
+import { useCanWrite } from '@/auth/can'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { formatTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { dealLineOf } from './context'
+import { dealLineOf, noMeetingsLine } from './context'
 import { ActButton, RowShell, type RowBase } from './row-shell'
-import { meetingRowId, nowLineAt, preReadStateOf, type TodayRow } from './rows'
-import { Tile, TileLine } from './tile'
+import { meetingRowId, nowLineAt, preReadStateOf, showsTomorrow, type TodayRow } from './rows'
+import { Tile, TileLine, TileStrip } from './tile'
 import {
   attendeesWords,
-  NO_MEETINGS_TODAY,
   NOW,
   PRE_READ_DOTS,
   PRE_READ_STATES,
+  TOMORROW_LABEL,
+  tomorrowMeetingsWords,
   tomorrowMoreWords,
   WHO_IS_COMING,
   YOUR_DAY,
@@ -101,11 +109,40 @@ function NowLine({ now }: { now: Date }) {
   )
 }
 
+/** The fold over tomorrow's meetings: "Tomorrow: 2 more", with the arrow that turns. */
+function TomorrowFold({
+  words,
+  open,
+  className,
+}: {
+  words: string
+  open: boolean
+  className?: string
+}) {
+  return (
+    <CollapsibleTrigger asChild>
+      <Button type="button" variant="ghost" size="sm" data-slot="tomorrow" className={className}>
+        <ChevronRight
+          aria-hidden="true"
+          className={cn('transition-transform duration-150', open && 'rotate-90')}
+        />
+        {words}
+      </Button>
+    </CollapsibleTrigger>
+  )
+}
+
 export interface YourDayTileProps {
   meetings: readonly TodayMeeting[]
   tomorrow: readonly TodayMeeting[]
   tomorrowOpen: boolean
   onTomorrowOpen: (open: boolean) => void
+  /** My next client meeting after today: what a day with none says. */
+  next: TodayNextMeeting | null | undefined
+  /** On a laptop and a tablet, a day with no meeting is one line across the page. */
+  wide: boolean
+  /** Today in Melbourne ("2026-11-19"). */
+  day: string
   now: Date
   /** The id of the meeting whose pre-read is being started now. */
   draftingId: string | null
@@ -118,12 +155,17 @@ export function YourDayTile({
   tomorrow,
   tomorrowOpen,
   onTomorrowOpen,
+  next,
+  wide,
+  day,
   now,
   draftingId,
   rowProps,
   className,
 }: YourDayTileProps) {
-  const at = nowLineAt(meetings, now)
+  const tomorrowId = useId()
+  // Booking is Calendar's: its tick, and never a Viewer.
+  const canBook = useCanWrite('calendar.book')
   const row = (meeting: TodayMeeting) => {
     const one: TodayRow = { kind: 'meeting', id: meetingRowId(meeting), meeting }
     return (
@@ -134,47 +176,92 @@ export function YourDayTile({
       />
     )
   }
+  const tomorrowsFolded = (
+    <CollapsibleContent>
+      <ol className="flex flex-col divide-y border-t">
+        {tomorrow.map((meeting) => (
+          <li key={meetingRowId(meeting)}>{row(meeting)}</li>
+        ))}
+      </ol>
+    </CollapsibleContent>
+  )
+
+  if (meetings.length === 0) {
+    const line = noMeetingsLine(next, day)
+    const fold =
+      tomorrow.length > 0 ? (
+        <TomorrowFold words={tomorrowMeetingsWords(tomorrow.length)} open={tomorrowOpen} />
+      ) : null
+    const book = canBook ? <BookMeetingAction /> : null
+    const buttons =
+      fold || book ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {fold}
+          {book}
+        </div>
+      ) : null
+    return (
+      <Collapsible open={tomorrowOpen} onOpenChange={onTomorrowOpen}>
+        {wide ? (
+          <TileStrip
+            name="your-day"
+            title={YOUR_DAY}
+            className="flex-wrap items-center"
+            under={tomorrowsFolded}
+          >
+            {/* The words give way first: with under 20rem left for them, the buttons go below. */}
+            <p className="min-w-0 flex-1 basis-80 font-serif text-ui text-pretty break-words text-muted-foreground">
+              {line}
+            </p>
+            {buttons}
+          </TileStrip>
+        ) : (
+          <Tile name="your-day" title={YOUR_DAY} className={className}>
+            <TileLine serif>{line}</TileLine>
+            {buttons ? <div className="px-4 pb-4 sm:px-6">{buttons}</div> : null}
+            {tomorrowsFolded}
+          </Tile>
+        )}
+      </Collapsible>
+    )
+  }
+
+  const at = nowLineAt(meetings, now)
   return (
     <Tile name="your-day" title={YOUR_DAY} className={className}>
-      {meetings.length === 0 ? (
-        <TileLine serif>{NO_MEETINGS_TODAY}</TileLine>
+      <ol className="flex flex-col border-t py-1">
+        {meetings.map((meeting, index) => (
+          <Fragment key={meetingRowId(meeting)}>
+            {index === at ? <NowLine now={now} /> : null}
+            <li>{row(meeting)}</li>
+          </Fragment>
+        ))}
+        {at === meetings.length ? <NowLine now={now} /> : null}
+      </ol>
+      {tomorrow.length === 0 ? null : showsTomorrow(meetings.length) ? (
+        <div data-slot="tomorrow-shown" className="border-t pt-3 pb-1">
+          <h3
+            id={tomorrowId}
+            className="px-4 text-caption font-semibold text-muted-foreground sm:px-6"
+          >
+            {TOMORROW_LABEL}
+          </h3>
+          <ol aria-labelledby={tomorrowId} className="flex flex-col">
+            {tomorrow.map((meeting) => (
+              <li key={meetingRowId(meeting)}>{row(meeting)}</li>
+            ))}
+          </ol>
+        </div>
       ) : (
-        <ol className="flex flex-col border-t py-1">
-          {meetings.map((meeting, index) => (
-            <Fragment key={meetingRowId(meeting)}>
-              {index === at ? <NowLine now={now} /> : null}
-              <li>{row(meeting)}</li>
-            </Fragment>
-          ))}
-          {at === meetings.length ? <NowLine now={now} /> : null}
-        </ol>
-      )}
-      {tomorrow.length > 0 ? (
-        <Collapsible open={tomorrowOpen} onOpenChange={onTomorrowOpen} className="mt-auto border-t">
-          <CollapsibleTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              data-slot="tomorrow"
-              className="mx-2 my-2 touch:h-11 sm:mx-4"
-            >
-              <ChevronRight
-                aria-hidden="true"
-                className={cn('transition-transform duration-150', tomorrowOpen && 'rotate-90')}
-              />
-              {tomorrowMoreWords(tomorrow.length)}
-            </Button>
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <ol className="flex flex-col divide-y border-t">
-              {tomorrow.map((meeting) => (
-                <li key={meetingRowId(meeting)}>{row(meeting)}</li>
-              ))}
-            </ol>
-          </CollapsibleContent>
+        <Collapsible open={tomorrowOpen} onOpenChange={onTomorrowOpen} className="border-t">
+          <TomorrowFold
+            words={tomorrowMoreWords(tomorrow.length)}
+            open={tomorrowOpen}
+            className="mx-2 my-2 touch:h-11 sm:mx-4"
+          />
+          {tomorrowsFolded}
         </Collapsible>
-      ) : null}
+      )}
     </Tile>
   )
 }

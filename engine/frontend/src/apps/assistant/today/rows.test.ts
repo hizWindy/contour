@@ -35,6 +35,7 @@ import {
   quietWordsOf,
   rowsOf,
   seesWaiting,
+  showsTomorrow,
   tasksForToday,
   waitingRows,
   worthRows,
@@ -66,6 +67,8 @@ describe('the rows J and K move through (choice 21)', () => {
     expect(rowsAt()).toEqual([
       'next-up',
       'meeting:m1',
+      // Tomorrow's, under the day's one meeting (PLAN-V41 choice 8).
+      'meeting:m2',
       'task:t1',
       'task:t2',
       'calls:to_confirm',
@@ -76,13 +79,28 @@ describe('the rows J and K move through (choice 21)', () => {
     ])
   })
 
-  it('take tomorrow’s meetings only while they are unfolded', () => {
-    expect(rowsAt(bentoDay(), { tomorrowOpen: true }).slice(0, 3)).toEqual([
-      'next-up',
-      'meeting:m1',
-      'meeting:m2',
-    ])
-  })
+  it.each([
+    // No meeting today is one line, and three or more are a full tile: tomorrow's stay folded.
+    [0, false],
+    [1, true],
+    [2, true],
+    [3, false],
+    [5, false],
+  ])(
+    'with %i meetings today, tomorrow’s show with no click: %s (PLAN-V41 choice 8)',
+    (count, shown) => {
+      expect(showsTomorrow(count)).toBe(shown)
+      const day = bentoDay({
+        meetings: [
+          ...Array.from({ length: count }, (_, index) => meeting({ id: `now-${String(index)}` })),
+          ...today().meetings.slice(1),
+        ],
+      })
+      expect(rowsAt(day).includes('meeting:m2')).toBe(shown)
+      // Unfolded, they are rows too.
+      expect(rowsAt(day, { tomorrowOpen: true })).toContain('meeting:m2')
+    },
+  )
 
   it('on a phone: the Tasks tile is a number, and Your day comes after the small tiles', () => {
     expect(rowsAt(bentoDay(), { phone: true, tasksShown: 0 })).toEqual([
@@ -92,6 +110,7 @@ describe('the rows J and K move through (choice 21)', () => {
       'count:deal_steps',
       'count:pre_reads',
       'meeting:m1',
+      'meeting:m2',
       'move:41:new_leader',
     ])
   })
