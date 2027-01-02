@@ -14,10 +14,10 @@ This plan makes the pages people open every day faster and clearer, then adds a 
 
 **TBC** means to be confirmed.
 
-- **Status:** planned on 2 Jan 2027, at the laptop. Al-khair said to implement it the same day, and a cloud session is building Stage A. Nothing is merged.
+- **Status:** Stage A (Parts 1 to 3) is built, on 2 Jan 2027, in one cloud session, and pushed on `plan-v41`. News has its clickable mockup (T4-1), on `plan-v41-news`, and waits for Al-khair's picks. Nothing is merged: `merge v41` waits for Al-khair's word.
 - **Built by:** one Claude Code session, one stage at a time. Best in a cloud session (claude.ai/code), as PLAN-V31 to PLAN-V38 and PLAN-V40 were, with the laptop for the merge, the paid checks and the deploy. It can also be built at the laptop, in the one folder. **Signed off by:** Al-khair, for the code and every screen.
-- **Last updated:** 2 Jan 2027.
-- **Progress:** Stage A: before the build 1 of 2, Parts 1 to 3 26 of 26, M1 to M4 0 of 4. Stage B: Parts 4 to 7 1 of 24, M5 to M8 0 of 4. The build is going on.
+- **Last updated:** 2 Jan 2027, at the end of Stage A's build.
+- **Progress:** Stage A: before the build 1 of 2, Parts 1 to 3 26 of 26, M1 to M4 0 of 4. Stage B: Parts 4 to 7 1 of 24, M5 to M8 0 of 4.
 - **Sources:**
   - Al-khair's list of 1 Jan 2027. Its first screenshot shows a real company and staff, so the file stays off GitHub. Its asks are copied below.
   - The chat of 2 Jan 2027 (see "Decided in chat"). The AI Brain holds the same decisions, with the links to the pages read for ideas. This plan holds all that a build needs, so a cloud session doesn't need the AI Brain.
@@ -1539,3 +1539,41 @@ The build doesn't wait for these. Each step uses the answer that's there when it
     - The week's one line has no source, so it can speak of a done promise until it's written again.
     - On the demo, from Friday at noon to Sunday, the team's line doesn't match its rows. The rows are made-up numbers and the line is counted. On live, both are counted.
     - After Undo, a few older messages still send the focus to the top of the page (Remove on a call, a logged meeting, "Take it off the list"). That is older than this plan.
+- 2 Jan 2027, the same cloud session: **Stage A is built, and it is on `plan-v41`.** Stage A's last commit with app code is `fa7e34f`, and it is Part 2's last one too. Part 1's is `903d6e8`. After `fa7e34f` come only this plan, the docs and two fixes of a browser check.
+  - **Nothing went to `master`.** A push there deploys both sites, and that is `deploy v41`. `plan-v41` holds all of `master`, so `merge v41` is a fast-forward.
+  - **Part 1 can't go live alone.** The three parts were built at the same time, so their commits are mixed. I recommend one go-live for Stage A, because each AI helper is off until you switch it on.
+  - **Speed, on the built site** in headless Chromium at 1440 by 900, on a quiet computer. In seconds, the middle of 7 presses, three times over. The last row is the server alone, on the made-up speed database:
+
+    | What | On 2 Jan | Stage A | Limit |
+    |---|---|---|---|
+    | From "Book it" until the card starts to leave | not measured | 0.01 | 0.05 |
+    | From "Book it" until the card is gone | 6.0, 7.6 | 0.18 to 0.20 | 0.25 |
+    | From "Book a meeting" until "Book it" can be pressed | 0.24, 0.26 | 0.05 | no slower |
+    | "Book it" locked after a new time or place | 0.35 to 0.7 | 0 | never |
+    | A switch between Calendar, Table and Board | new | 0.03 to 0.05 | 0.1 |
+    | 42 days of everyone's client meetings | new | 0.15 | 0.3 |
+
+  - **The full checks:**
+    - **The website:** types and lint pass. All 10,197 tests pass. The first visit loads 278 kB of JavaScript (282 before).
+    - **The server:** Ruff and mypy pass. 13,992 tests pass, and 16 fail. None of the 16 comes from this plan: 10 need `COMPANIES.xlsx`, which isn't in the cloud, 2 need the real memory model, 2 trip over this computer's proxy and database address, and 2 in the Lead Finder fail on `master` too. After the last fixes, the 1,316 tests near them passed again.
+    - **The database:** `0058` goes up, down and up again. The schema map matches.
+    - **The screens:** eleven browser checks pass, on a laptop, a tablet and a phone, in light and dark: booking, Calendar's three looks, the week, Today, Tasks, the menu, a phone's Home, the weekly report, Call logs, Meetings, and the pages that must fit one screen. Fifteen checks of the other tabs ran too. Twelve pass, and three fail the same way on `master` itself:
+      - In the Strategy meeting's updates and minutes, a company's name is too small to tap on a phone (18px tall, and 44 is the rule).
+      - On a run's page, something still moves once the page has settled. I didn't look for the cause.
+  - **Not checked here:** real Outlook, real HubSpot, the real AI, the real memory model, Safari and a screen reader. M1 to M3 do most of that. Nobody has planned Safari and a screen reader yet.
+  - **M4's docs are written,** but for the AI Brain's note and the real costs. Those come at the laptop.
+  - **For Al-khair, to decide:**
+    - Five of the seven helpers send call notes to Claude: the week's summary, What we promised, Thank-you email, Fills itself in and Call tips. Each has only its own switch. "Claude sorts call notes" says it needs Levi's OK first. I recommend asking Levi once for all of them, before the first goes on.
+    - Free times read only Outlook. So a client meeting that is only in HubSpot takes a time off the card, and no other time takes its place. Should such a meeting count as busy from the start? I recommend yes, in a later plan.
+    - Should a name in the team summary open that person's report?
+    - Is a phone's Board too tall?
+    - "What it's about" goes to AI with each pre-read draft, also while "Claude may read call notes" is off. I'd keep it, because it is written for the meeting.
+    - Is the line at the top of Calendar right, in the description's place? I'd keep it.
+  - **For Al-khair, to know:**
+    - Three things change even while Fills itself in is off: the weekly report opens on last week's until it's sent, Send asks first when the week isn't over, and Reporting says "Not due yet".
+    - I fixed one thing you didn't ask for (`dedfcaa`): a move that Outlook did without answering isn't forgotten.
+    - The call-note sorter's prompt gained one line, and Plan my day's gained two sentences. So the paid check in M1 covers them too.
+    - The demo site has no "Speak it".
+    - An older fault, left alone: in Ops on a phone, if you close a job with its close button and then press Back, the job opens again. The fix is small, and it's written as a suggested task in the app.
+    - All new words are first drafts, and the three platforms' colours are from memory (**TBC**).
+  - **Known only after the first real booking (M3):** when the Teams link comes, the words for the place, its limit of 255 letters, an account without Teams, and how Outlook marks a repeat.
