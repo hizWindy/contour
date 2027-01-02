@@ -37,7 +37,7 @@ import { BookingDialog, BriefPanel, CancelDialog, FollowUpPanel } from './bookin
 import { openAgain, wayOf } from './booking/on-its-way'
 import { guardPresses } from './booking/press-guard'
 import type { BookingStart } from './booking/start'
-import { isUnderway, offWords, type OnItsWay } from './booking/way'
+import { isUnderway, offWords, waitsForOpen, type OnItsWay } from './booking/way'
 import { LogMeetingSheet, MeetingPanel, NoNextMeetingPanel, WeekSummaryPanel } from './late'
 import type { MeetingActions } from './meeting-actions'
 import { summaryFrom } from './params'
@@ -137,10 +137,9 @@ export function useOverlays({
 
   const openMove = useCallback((bookingId: string, eventId: string | null): void => {
     lastEvent.current = eventId
-    // Its new time waits to be fixed: that card opens, with what was typed and its key.
-    const waits = wayOf((way) => way.bookingId === bookingId && way.phase === 'fix')
-    if (waits) openAgain(waits.key)
-    else setMoving({ bookingId })
+    // Its new time's card waits: that one opens, with what was typed and its key.
+    const waits = wayOf((way) => way.bookingId === bookingId && waitsForOpen(way))
+    if (!openAgain(waits)) setMoving({ bookingId })
   }, [])
   const offFor = useCallback(
     (bookingId: string): string | null =>

@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { BOOKING_ID, bookingOut, WED_LABEL } from './fixtures'
 import { keepTimes, labelOf, messageOf, type Message } from './message-words'
+import { meetingOf } from './same-meeting'
 import { fieldsFrom, type BookingStart } from './start'
 import type { OnItsWay } from './way'
 
@@ -12,6 +13,7 @@ function way(changes: Partial<OnItsWay> = {}): OnItsWay {
     start,
     fields: fieldsFrom(start),
     moving: false,
+    meeting: meetingOf(start, fieldsFrom(start)),
     phase: 'holding',
     name: 'Sample Logistics',
     when: 'Tue 5 Jan, 10:00 am',
@@ -104,6 +106,19 @@ describe('messageOf', () => {
       },
     ],
     [
+      'booked from another card: the server says which meeting stands, and there is no Try again',
+      { phase: 'already', why: 'You have a meeting with Jo Sample at that time already: then.' },
+      {
+        tone: 'warning',
+        title: 'Already booked.',
+        lines: ['You have a meeting with Jo Sample at that time already: then.'],
+        act: 'calendar',
+        stays: false,
+        lastsMs: 10_000,
+        letsGo: true,
+      },
+    ],
+    [
       'moved',
       { phase: 'booked', moving: true, booking: bookingOut() },
       { title: 'Moved. Outlook told the guest.' },
@@ -138,6 +153,7 @@ describe('messageOf', () => {
         title: 'Not confirmed yet.',
         lines: [WHO, REFUSED, 'It waits in Calendar.'],
         act: 'again',
+        also: 'look',
         letsGo: true,
       },
     ],
@@ -148,6 +164,7 @@ describe('messageOf', () => {
         title: 'Not confirmed yet.',
         lines: [WHO, "Contour didn't hear back."],
         act: 'again',
+        also: 'look',
         letsGo: false,
       },
     ],
@@ -192,9 +209,11 @@ describe('messageOf', () => {
   })
 
   it('names each button as the plan does', () => {
-    expect((['undo', 'again', 'finish', 'open', 'calendar'] as const).map(labelOf)).toEqual([
+    const acts = ['undo', 'again', 'look', 'finish', 'open', 'calendar'] as const
+    expect(acts.map(labelOf)).toEqual([
       'Undo',
       'Try again',
+      'Check Calendar',
       'Finish',
       'Open',
       'Open Calendar',

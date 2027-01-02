@@ -12,7 +12,7 @@ import { signedInAs } from '@/apps/research/test-reports'
 import { mockApi } from '@/test/mock-api'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
-import { bentoDay, meeting, TEST_NOW, today } from './fixtures'
+import { bentoDay, meeting, TEST_NOW, today, waitingItem } from './fixtures'
 import TodayPage from './index'
 import { lastShapeOf, parseShape, usualShape, visitorOf } from './last-shape'
 
@@ -28,6 +28,7 @@ const KEPT = {
   who: JO_ID,
   phone: false,
   day: 'line',
+  wide: false,
   tiles: { 'my-week': 47, 'next-up': 436, 'your-day': 62, tasks: 387.5, waiting: 256, worth: 352 },
   since: { width: 566, height: 40 },
   sync: true,
@@ -80,6 +81,7 @@ describe('what the browser kept, checked', () => {
     expect(parseShape(JSON.stringify(KEPT), JO_ID, false)).toEqual({
       phone: false,
       day: 'line',
+      wide: false,
       tiles: KEPT.tiles,
       since: KEPT.since,
       sync: true,
@@ -139,6 +141,7 @@ describe('a visit keeps its layout', () => {
       who: JO_ID,
       phone: false,
       day: 'medium',
+      wide: false,
       sync: true,
       tiles: {
         'my-week': 120,
@@ -251,6 +254,30 @@ describe('the next visit, while Today loads', () => {
     ])
     // One small tile takes both columns, as on the page.
     expect(document.querySelector('[data-tile="tasks"]')).toHaveClass('col-span-2')
+  })
+
+  it('on a phone: the two small tiles side by side, or each the whole width as they were', () => {
+    asPhone()
+    const tiles = { 'next-up': 482, tasks: 120, waiting: 410 }
+    for (const wide of [false, true]) {
+      keep({ phone: true, day: 'line', wide, tiles })
+      const { unmount } = openToday(null)
+      for (const name of ['tasks', 'waiting']) {
+        const tile = document.querySelector(`[data-tile="${name}"]`)
+        expect(tile?.classList.contains('col-span-2'), `${name}, wide: ${String(wide)}`).toBe(wide)
+      }
+      unmount()
+    }
+  })
+
+  it('on a phone, a visit with another project’s item waiting is kept as wide', async () => {
+    asPhone()
+    drawn(120)
+    openToday(today({ items: [waitingItem()] }))
+    await screen.findByRole('region', { name: 'Waiting on you' })
+    await waitFor(() => {
+      expect(lastShapeOf(JO_ID, true)?.wide).toBe(true)
+    })
   })
 
   it.each<[string, () => void]>([

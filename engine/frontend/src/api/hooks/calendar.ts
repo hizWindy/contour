@@ -124,7 +124,8 @@ export function useCalendarWeek(
 /**
  * Sync: asks Outlook for these days again, whatever is kept of them. Throws what went wrong. The
  * days on the screen stay until the answer. It is one read of the same query, so what the page asks
- * for after it (a minute later, or after a booking) is a plain read again.
+ * for after it (a minute later, or after a booking) is a plain read again. Days that aren't on any
+ * screen yet are read for the page that is about to show them (`booking/check-calendar.ts`).
  */
 export async function syncWeek(
   client: QueryClient,
@@ -132,12 +133,14 @@ export async function syncWeek(
   days: number = WEEK_DAYS,
 ): Promise<void> {
   const key = readKey(start, days)
+  const queryKey = calendarKeys.week(start, days)
   syncing.add(key)
   try {
-    await client.refetchQueries(
-      { queryKey: calendarKeys.week(start, days), exact: true },
-      { throwOnError: true },
-    )
+    if (client.getQueryData(queryKey) === undefined) {
+      await client.fetchQuery(weekQueryOptions(start, days))
+    } else {
+      await client.refetchQueries({ queryKey, exact: true }, { throwOnError: true })
+    }
   } finally {
     syncing.delete(key)
   }

@@ -393,6 +393,19 @@ export function waitingRows(
   ]
 }
 
+/** How many of Waiting on you's rows show before "Show all" (PLAN-V41 T1-6), as elsewhere. */
+export const WAITING_SHOWN = 5
+
+/**
+ * The rows Waiting on you shows: all of them, or the first 5 under "Show all 8" until it is opened,
+ * so a long list doesn't leave a tall gap beside the tile next to it (PLAN-V41 choice 8). It never
+ * hides just one. My own numbers (calls, deal steps, pre-reads) come first and are 4 at most, so
+ * what folds away is always another project's item, never the first of them.
+ */
+export function waitingShown(rows: readonly TodayRow[], open: boolean): readonly TodayRow[] {
+  return open || rows.length <= WAITING_SHOWN + 1 ? rows : rows.slice(0, WAITING_SHOWN)
+}
+
 /**
  * True when this person sees any part Waiting on you counts, or another project has something
  * waiting on them, or an item for Next up that its tile doesn't show (`onTile`, as in
@@ -463,6 +476,8 @@ export interface RowsOptions {
   then?: readonly NextUpItem[]
   /** Tomorrow's meetings are unfolded under Your day. They show on their own under one or two. */
   tomorrowOpen: boolean
+  /** All of Waiting on you shows, not only its first rows (`waitingShown`). Left out: all. */
+  waitingOpen?: boolean
   /** My companies worth a call this month, best first. */
   picks?: readonly AccountPick[]
   /** How many of the Tasks tile's tasks are rows: none on a phone, where it is a number. */
@@ -476,7 +491,7 @@ export interface RowsOptions {
 /**
  * Every row on screen, in the tiles' order (choice 21): what J and K move through. Next up's item
  * first, Your day's meetings (tomorrow's while they show), the Tasks tile's, Waiting on you's
- * numbers, this morning's first calls (PLAN-V35 T5-3), then Worth a call this month's companies.
+ * rows (the first 5 until "Show all"), this morning's first calls (PLAN-V35 T5-3), then Worth a call this month's companies.
  * On a phone, Your day comes after the small tiles, as it shows there.
  */
 export function rowsOf(
@@ -485,6 +500,7 @@ export function rowsOf(
     next,
     then = [],
     tomorrowOpen,
+    waitingOpen = true,
     picks = [],
     tasksShown = TASKS_SHOWN,
     phone = false,
@@ -499,7 +515,7 @@ export function rowsOf(
   const tasks: TodayRow[] = tasksForToday(today)
     .slice(0, tasksShown)
     .map((task) => ({ kind: 'task', id: taskRowId(task), task }))
-  const small = [...tasks, ...waitingRows(today, onTileOf(next, then))]
+  const small = [...tasks, ...waitingShown(waitingRows(today, onTileOf(next, then)), waitingOpen)]
   return [
     ...(next ? [{ ...next.row, id: NEXT_UP_ROW }] : []),
     ...(phone ? [...small, ...day] : [...day, ...small]),

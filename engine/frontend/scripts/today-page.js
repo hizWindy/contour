@@ -33,13 +33,15 @@
  *    Prep a call opens call prep with "Today's first line" in it, on a laptop and on a phone; and
  *    nothing is sideways, cut off or under 44px. Every other step runs with no first calls, so
  *    the bento's shape without them is checked there;
- * 6. that a tile is as tall as what it holds (PLAN-V41 T1-4), on six made-up days (a busy one, one
- *    meeting with one tomorrow, one meeting and none tomorrow, five meetings, no meetings, and
- *    nothing at all), at 1440 by 900, 1280 by 800, on a tablet (768 by 1024) and on a phone: no
- *    tile has more than 80px of blank space in one piece. With no meetings, on a laptop and a
- *    tablet, Your day is one line across the page, 72px tall at most, with the next meeting and
- *    "Book a meeting", and Next up takes the width; tomorrow's meetings open under the line. On a
- *    phone the tiles keep their order;
+ * 6. that a tile is as tall as what it holds (PLAN-V41 T1-4), on seven made-up days (a busy one, one
+ *    meeting with one tomorrow, one meeting and none tomorrow, five meetings, no meetings, no
+ *    meetings with many things waiting, and nothing at all), at 1440 by 900, 1280 by 800, on a
+ *    tablet (768 by 1024) and on a phone: no tile has more than 80px of blank space in one piece.
+ *    With no meetings, on a laptop and a tablet, Your day is one line across the page, 72px tall
+ *    at most, with the next meeting and "Book a meeting", and Next up takes the width; tomorrow's
+ *    meetings open under the line. On a phone the tiles keep their order. With many things waiting,
+ *    the first 5 show, then "Show all 14": on a laptop the gap under the shorter of Tasks and
+ *    Waiting on you is 240px at most, and on a phone each of the two takes the whole width;
  * 7. that the page doesn't jump as it loads (PLAN-V41 T1-4): on a second visit, on a laptop and on
  *    a phone, every tile and every button of the header is where its loading shape was, also when
  *    Next up went on to another thing on the last visit. Another person signing in on the same
@@ -78,6 +80,8 @@ const TAP = 44
 const MAX_BLANK = 80
 /** Your day with no meetings is one line across the page, at most this tall (PLAN-V41 T1-4). */
 const MAX_LINE = 72
+/** The most empty page under the shorter of two tiles side by side (PLAN-V41 T1-6). */
+const MAX_BESIDE = 240
 const NOW = new Date('2026-11-19T09:00:00+11:00')
 /** A rep's browser, in Melbourne: the greeting reads the browser's own hour, as Home's does. */
 const MELBOURNE = { timezoneId: 'Australia/Melbourne', locale: 'en-AU' }
@@ -343,6 +347,9 @@ function fullDay() {
  * Waiting on you, in the server's order, each with its one button.
  */
 async function everyItemShows(page, at, day) {
+  // A long list shows its first 5 rows, and the rest after one press (PLAN-V41 T1-6).
+  const all = page.locator('[data-tile=waiting]').getByRole('button', { name: /^Show all \d+/ })
+  if ((await all.count()) === 1) await all.click()
   const seen = await page.evaluate(() => ({
     tile: document.querySelector('[data-tile=next-up]')?.textContent ?? '',
     rows: [...document.querySelectorAll('[data-tile=waiting] [data-row^="item:"]')].map((row) => ({
@@ -782,6 +789,13 @@ const DAYS = [
     line: 'No meetings today. Next: Tue 1 Dec, 10:00 am, Northwind Pty Ltd.',
   },
   {
+    name: 'no meetings and many things waiting',
+    shot: 'many-waiting',
+    day: () => ({ ...fullDay(), ...dayWith([]), items: fullDay().items }),
+    line: 'No meetings today. Next: Tue 1 Dec, 10:00 am, Northwind Pty Ltd.',
+    many: true,
+  },
+  {
     name: 'nothing at all',
     shot: 'nothing',
     day: emptyDay,
@@ -834,7 +848,7 @@ function tileFits(page) {
 async function fitsAt(browser, size, mobile = false) {
   const sized = `${size.width.toString()}x${size.height.toString()}`
   const phone = size.width < 640
-  for (const { name, shot: shotName, day, line = null, quiet = false } of DAYS) {
+  for (const { name, shot: shotName, day, line = null, quiet = false, many = false } of DAYS) {
     const at = `at ${sized}, ${name}`
     const page = await browser.newPage({
       ...MELBOURNE,
@@ -867,6 +881,10 @@ async function fitsAt(browser, size, mobile = false) {
     if (line !== null) await lineShows(page, at, fits, line, phone)
     report(at, await measure(page, '#page', mobile), mobile)
     await shot(page, `fits-${sized}-${shotName}`)
+    if (many) {
+      await manyWaiting(page, at, phone)
+      await shot(page, `fits-${sized}-${shotName}-open`)
+    }
     await page.close()
   }
 }
@@ -893,6 +911,71 @@ async function lineShows(page, at, fits, words, phone) {
     day !== undefined && next !== undefined && day.width === next.width,
     `${at}: Your day runs across the page, and Next up takes the width (${day ? `${day.width.toString()}px` : 'none'} and ${next ? `${next.width.toString()}px` : 'none'})`,
   )
+}
+
+/**
+ * Many things waiting (PLAN-V41 T1-6): the first 5 show, then "Show all 14". On a laptop that
+ * keeps Waiting on you about as tall as Tasks beside it. On a phone each of the two takes the
+ * whole width, in the same order, so neither has an empty column under it. "Show all" puts the
+ * focus on the first new row, and "Show less" folds them again.
+ */
+async function manyWaiting(page, at, phone) {
+  const seen = () =>
+    page.evaluate(() => {
+      const box = (name) => {
+        const rect = document.querySelector(`[data-tile=${name}]`)?.getBoundingClientRect()
+        return rect ? { top: rect.top, bottom: rect.bottom, width: rect.width } : null
+      }
+      const rows = [...document.querySelectorAll('[data-tile=waiting] [data-row]')]
+      return {
+        tasks: box('tasks'),
+        waiting: box('waiting'),
+        week: box('my-week'),
+        rows: rows.length,
+        // The first new row has the focus once all of them show.
+        onNew: rows[5] !== undefined && document.activeElement === rows[5],
+      }
+    })
+  const button = page.locator('[data-tile=waiting]').getByRole('button', { name: /^Show / })
+  const shut = await seen()
+  const said = (await button.count()) === 1 ? (await button.innerText()).trim() : 'no button'
+  check(
+    shut.rows === 5 && /^Show all \d+ things waiting on you$/.test(said.replace(/\s+/g, ' ')),
+    `${at}: Waiting on you shows its first 5 rows, then "Show all" with how many (${shut.rows.toString()} rows, "${said.replace(/\s+/g, ' ')}")`,
+  )
+  const { tasks, waiting, week } = shut
+  if (!tasks || !waiting || !week) {
+    check(false, `${at}: My week, Tasks and Waiting on you are on the page`)
+    return
+  }
+  const beside = Math.abs(tasks.top - waiting.top) < 1
+  const gap = Math.round(Math.abs(tasks.bottom - waiting.bottom))
+  if (phone) {
+    check(
+      !beside &&
+        tasks.bottom < waiting.top &&
+        tasks.width === week.width &&
+        waiting.width === week.width,
+      `${at}: Tasks, then Waiting on you, each take the whole width (${Math.round(tasks.width).toString()}px and ${Math.round(waiting.width).toString()}px of ${Math.round(week.width).toString()}px)`,
+    )
+  } else {
+    check(
+      beside && gap <= MAX_BESIDE,
+      `${at}: the gap under the shorter of Tasks and Waiting on you is at most ${MAX_BESIDE.toString()}px (${gap.toString()}px)`,
+    )
+  }
+  await button.click()
+  const open = await seen()
+  const less = (await button.innerText()).trim()
+  check(
+    open.rows > 6 && open.onNew && less === 'Show less',
+    `${at}: "Show all" shows the rest, with the focus on the first of them (${open.rows.toString()} rows, "${less}")`,
+  )
+  report(`${at}, all of Waiting on you`, await measure(page, '#page', phone), phone)
+  await button.click()
+  const again = await seen()
+  check(again.rows === 5, `${at}: "Show less" folds them again (${again.rows.toString()} rows)`)
+  await button.click()
 }
 
 /** With no meeting today, tomorrow's are one click away, under the line. */

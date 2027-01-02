@@ -57,7 +57,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.calendar import booking_store
 from apps.calendar.ai_tasks import FOLLOW_UP_STEP, MEETING_FOLLOW_UP
-from apps.calendar.booking import APP, BookingProblem, Context, not_changeable, place_text
+from apps.calendar.booking import (
+    APP,
+    BookingProblem,
+    Context,
+    not_changeable,
+    not_taken,
+    place_text,
+)
 from apps.calendar.booking_schemas import (
     FOLLOW_UP_MAX_CHARS,
     FOLLOW_UP_TASKS_MAX,
@@ -90,7 +97,7 @@ from core.hubspot.activities import (
 from core.hubspot.client import HubSpotError, HubSpotWritesOff
 from core.hubspot.models import HubSpotMeeting, HubSpotWrite
 from core.hubspot.owners import hubspot_user
-from core.hubspot.writer import WriteInProgress, WriteOut
+from core.hubspot.writer import WriteInProgress
 from core.said_when import DATE_FORMS, Unreadable, next_working_day, read_when, task_day
 from core.scrub import scrub
 from core.searches.service import log_reply
@@ -601,13 +608,6 @@ async def _no_hubspot_user(session: AsyncSession, user_id: uuid.UUID | None) -> 
     return user is not None and hubspot_user(user) == "none"
 
 
-def _detail(out: WriteOut) -> str:
-    for step in out.steps:
-        if step.status not in ("done", "skipped") and step.detail:
-            return step.detail
-    return out.error or SEND_FAILED
-
-
 async def send(ctx: Context, row: Booking, body: BookingFollowUpSend) -> Sent:
     """Sends the confirmed card to HubSpot, once. It never raises for HubSpot's sake: what went
     wrong comes back in plain words, and sending again writes only what is missing. Raises
@@ -652,7 +652,7 @@ async def send(ctx: Context, row: Booking, body: BookingFollowUpSend) -> Sent:
             tell_went(ctx.app, ctx.specs, went_of(row, body, request.company_id))
         return Sent(row, "done")
     status: Literal["partial", "failed"] = "failed" if out.status == "failed" else "partial"
-    return Sent(row, status, _detail(out))
+    return Sent(row, status, not_taken(out, SEND_FAILED))
 
 
 def went_of(row: Booking, body: BookingFollowUpSend, company_id: str) -> MeetingWent:

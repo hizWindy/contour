@@ -11,7 +11,8 @@
  * - **When the tasks can't show,** the server's sentence says why, with Try again where one more
  *   try may help, as before.
  * - **On a phone** (`compact`) it is a small number tile beside Waiting on you: the number, the
- *   overdue, and "See all tasks". The tasks themselves are on the Tasks tab.
+ *   overdue, and "See all tasks". The tasks themselves are on the Tasks tab. When it has the whole
+ *   width (PLAN-V41 T1-6), "See all tasks" sits beside the number.
  */
 import {
   ArrowRight,
@@ -167,24 +168,45 @@ export function TasksTile({
   // The tasks can be counted only once they were read (no sentence about them).
   const known = today.tasks_state === 'ok' && !today.tasks_sentence?.trim()
   const counted = known || tasks.length > 0
+  const count = counted ? (
+    <div className={cn('flex flex-col gap-1 px-4 sm:px-6', compact ? 'pb-3' : 'pb-4')}>
+      <p data-slot="tasks-count" className="text-ui text-muted-foreground">
+        <span className="text-title font-semibold text-foreground tabular-nums">
+          {String(tasks.length)}
+        </span>{' '}
+        {TODAY_TAIL}
+      </p>
+      {overdue > 0 ? (
+        <p className="flex items-center gap-1 text-caption text-review-ink">
+          <Clock aria-hidden="true" className="size-3.5 shrink-0" />
+          {overdueWords(overdue)}
+        </p>
+      ) : null}
+    </div>
+  ) : null
+  const seeAll = (
+    <Link
+      to={TASKS_PATH}
+      className="inline-flex items-center gap-1 rounded-sm text-ui text-link underline-offset-4 hover:underline touch:min-h-11"
+    >
+      {SEE_ALL_TASKS}
+      <ArrowRight aria-hidden="true" className="size-4" />
+    </Link>
+  )
+  if (compact && known) {
+    return (
+      <Tile name="tasks" title={TASKS} className={className}>
+        {/* Half a phone: the link under the number. The whole width: beside it. */}
+        <div className="flex flex-1 flex-col @xs:flex-row @xs:items-center @xs:justify-between">
+          {count}
+          <TileFoot className="@xs:mt-0 @xs:border-t-0 @xs:pt-0">{seeAll}</TileFoot>
+        </div>
+      </Tile>
+    )
+  }
   return (
     <Tile name="tasks" title={TASKS} className={className}>
-      {counted ? (
-        <div className={cn('flex flex-col gap-1 px-4 sm:px-6', compact ? 'pb-3' : 'pb-4')}>
-          <p data-slot="tasks-count" className="text-ui text-muted-foreground">
-            <span className="text-title font-semibold text-foreground tabular-nums">
-              {String(tasks.length)}
-            </span>{' '}
-            {TODAY_TAIL}
-          </p>
-          {overdue > 0 ? (
-            <p className="flex items-center gap-1 text-caption text-review-ink">
-              <Clock aria-hidden="true" className="size-3.5 shrink-0" />
-              {overdueWords(overdue)}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
+      {count}
       <TasksSentence today={today} onRetry={onRetry} />
       {compact ? null : (
         <>
@@ -216,15 +238,7 @@ export function TasksTile({
           {known && tasks.length === 0 ? <TileLine serif>{NO_TASKS_TODAY}</TileLine> : null}
         </>
       )}
-      <TileFoot>
-        <Link
-          to={TASKS_PATH}
-          className="inline-flex items-center gap-1 rounded-sm text-ui text-link underline-offset-4 hover:underline touch:min-h-11"
-        >
-          {SEE_ALL_TASKS}
-          <ArrowRight aria-hidden="true" className="size-4" />
-        </Link>
-      </TileFoot>
+      <TileFoot>{seeAll}</TileFoot>
     </Tile>
   )
 }

@@ -406,7 +406,7 @@ describe('an item for Next up that its tile has no room for (PLAN-V35 T1-5)', ()
           link: `/sample/wait-${letter}`,
         }),
       )
-      openToday(
+      const { user } = openToday(
         today({
           parts: ['tasks'],
           tasks: [],
@@ -425,13 +425,20 @@ describe('an item for Next up that its tile has no room for (PLAN-V35 T1-5)', ()
           .getAllByRole('listitem')
           .map((line) => line.textContent),
       ).toEqual([expect.stringContaining('To do b'), expect.stringContaining('To do c')])
-      // The other 2 lead Waiting on you, then the 5 that wait.
+      // The other 2 lead Waiting on you, then the 5 that wait: the first 5, and the rest after one
+      // press (PLAN-V41 T1-6).
       const waiting = await tile('Waiting on you')
-      expect(waiting.getAllByRole('article').map((row) => row.getAttribute('data-row'))).toEqual([
+      const rows = () => waiting.getAllByRole('article').map((row) => row.getAttribute('data-row'))
+      const order = [
         'item:sample:todo-d',
         'item:sample:todo-e',
         ...['v', 'w', 'x', 'y', 'z'].map((letter) => `item:sample:wait-${letter}`),
-      ])
+      ]
+      expect(rows()).toEqual(order.slice(0, 5))
+      await user.click(
+        waiting.getByRole('button', { name: 'Show all 7 things waiting on you', expanded: false }),
+      )
+      expect(rows()).toEqual(order)
       // All 10 are on the page, each once.
       for (const one of [...todo, ...waits]) {
         expect(timesOnPage(one.title), one.title).toBe(1)
@@ -476,6 +483,61 @@ describe('an item for Next up that its tile has no room for (PLAN-V35 T1-5)', ()
       expect(nextItem()).toHaveAccessibleName(/^Fix the claim sent back/)
     })
     expect(screen.queryByRole('region', { name: 'Waiting on you' })).toBeNull()
+  })
+
+  it('J and K go through the 5 rows that show, then on from the first new one', async () => {
+    asLaptop()
+    const waits = [1, 2, 3, 4, 5, 6, 7].map((number) =>
+      waitingItem({
+        id: `sample:wait-${String(number)}`,
+        title: `Waits ${String(number)}`,
+        count: null,
+        link: `/sample/wait-${String(number)}`,
+      }),
+    )
+    const { user } = openToday(
+      today({
+        parts: ['tasks'],
+        tasks: [],
+        deal_steps: [],
+        calls: { to_confirm: 0, needs_look: 0 },
+        items: waits,
+      }),
+    )
+    const waiting = await tile('Waiting on you')
+    const at = () => document.activeElement?.getAttribute('data-row')
+    await user.keyboard('jjjjj')
+    expect(at()).toBe('item:sample:wait-5')
+    // The sixth is folded away: J has nowhere further to go.
+    await user.keyboard('j')
+    expect(at()).toBe('item:sample:wait-5')
+    await user.click(waiting.getByRole('button', { name: /^Show all 7/ }))
+    expect(at()).toBe('item:sample:wait-6')
+    await user.keyboard('j')
+    expect(at()).toBe('item:sample:wait-7')
+    await user.click(waiting.getByRole('button', { name: 'Show less', expanded: true }))
+    expect(waiting.getAllByRole('article')).toHaveLength(5)
+    await user.keyboard('{Enter}')
+    // Enter on the button opened the list again, and no folded row's page.
+    expect(where()).toBe('/assistant')
+  })
+
+  it('on a phone, takes the whole width with Tasks over it, in the same order', async () => {
+    asPhone()
+    openToday(day({ items: [waitingItem()] }))
+    await tile('Waiting on you')
+    for (const title of ['Tasks', 'Waiting on you']) {
+      expect(screen.getByRole('region', { name: title }), title).toHaveClass('col-span-2')
+    }
+  })
+
+  it('on a phone, shares a row with Tasks while it holds only numbers', async () => {
+    asPhone()
+    openToday(day())
+    await tile('Waiting on you')
+    for (const title of ['Tasks', 'Waiting on you']) {
+      expect(screen.getByRole('region', { name: title }), title).not.toHaveClass('col-span-2')
+    }
   })
 
   it('is reached by J after the tile’s own rows, and Enter opens its page', async () => {

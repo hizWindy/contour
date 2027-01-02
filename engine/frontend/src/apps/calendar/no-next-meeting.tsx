@@ -8,7 +8,7 @@
  *   deal and the time. The list stays under it, for the next one.
  * - **A deal that is being booked** is off and says "Booking…", and so is another deal of the same
  *   company: one meeting takes them all off the list (`SourceButton`, so a second press can't book
- *   twice). One that waits to be fixed opens its own card again.
+ *   twice). A card of this deal's that waits, to be fixed or because its tab was closed, opens again.
  * - **It leaves the list once its meeting is booked:** the list is asked for again by itself
  *   (`no-next-meeting.ts`), and the focus goes to the next deal.
  * - **Without free times** the deals still come, with why in one line over them. Not connected, that
@@ -40,7 +40,7 @@ import { PanelShell } from './booking/panel-shell'
 import { SourceButton } from './booking/source-button'
 import { hubspotIdOf, type BookingStart } from './booking/start'
 import { warmBooking } from './booking/warm'
-import { offWords, type OnItsWay } from './booking/way'
+import { isUnderway, offWords, waitsForOpen, type OnItsWay } from './booking/way'
 import { NOTE_BOOKED, TRY_AGAIN } from './booking/words'
 import { ConnectButton } from './connect'
 import {
@@ -60,17 +60,18 @@ import { BOOK, CONNECT_OUTLOOK } from './view-words'
 /** The deal a "Book" is for, so the focus can find it again. */
 const DEAL = 'data-book-deal'
 
-/** A meeting with this deal's company that is on its way, from this list or from anywhere. */
-function wayWith(ways: readonly OnItsWay[], deal: DealToMeet): OnItsWay | null {
-  return (
-    ways.find(
-      ({ moving, phase, start, fields, check }) =>
-        !moving &&
-        phase !== 'unsent' &&
-        (start.dealId === deal.deal_id ||
-          (fields.companyId ?? check?.company?.id) === deal.company_key),
-    ) ?? null
-  )
+/** A new meeting with this deal's company, as its card has it now, whatever page it came from. */
+function isWith({ moving, fields, check }: OnItsWay, deal: DealToMeet): boolean {
+  return !moving && (fields.companyId ?? check?.company?.id) === deal.company_key
+}
+
+/** What a deal's "Book" says while it is off. Null: it is on. */
+function offFor(ways: readonly OnItsWay[], deal: DealToMeet): string | null {
+  const here = ways.filter((way) => isWith(way, deal))
+  const going = here.find(isUnderway)
+  if (going) return offWords(going)
+  // Booked, and still in the list until the list is read again.
+  return here.some(({ phase }) => phase === 'booked' || phase === 'finish') ? NOTE_BOOKED : null
 }
 
 /** Where the focus goes from a deal that leaves the list: the next one's "Book", else the panel. */
@@ -85,16 +86,14 @@ function nextBook(gone: HTMLElement): HTMLElement | null {
 
 function BookButton({
   deal,
-  way,
+  off,
   onPress,
 }: {
   deal: DealToMeet
-  way: OnItsWay | null
+  off: string | null
   onPress: () => void
 }) {
   const ref = useHandFocus<HTMLButtonElement>(nextBook)
-  // Booked, and still in the list until the list is read again.
-  const off = way?.phase === 'booked' || way?.phase === 'finish' ? NOTE_BOOKED : offWords(way)
   return (
     <SourceButton
       ref={ref}
@@ -226,12 +225,11 @@ export default function NoNextMeetingPanel({
   const offers = mayBook && (times?.state === 'connected' || times?.state === 'failed')
 
   const book = (deal: DealToMeet): void => {
-    // Its booking waits to be fixed: that card opens, with what was typed and its key.
-    const way = wayWith(ways, deal)
-    if (way?.phase === 'fix') {
-      openAgain(way.key)
-      return
-    }
+    // This deal's own card waits: that one opens, with what was typed and its key.
+    const waits = ways.findLast(
+      (way) => waitsForOpen(way) && way.start.dealId === deal.deal_id && isWith(way, deal),
+    )
+    if (openAgain(waits ?? null)) return
     pressed.current = deal.deal_id
     setOpened(true)
     setStart({
@@ -289,7 +287,7 @@ export default function NoNextMeetingPanel({
                 offers ? (
                   <BookButton
                     deal={deal}
-                    way={wayWith(ways, deal)}
+                    off={offFor(ways, deal)}
                     onPress={() => {
                       book(deal)
                     }}

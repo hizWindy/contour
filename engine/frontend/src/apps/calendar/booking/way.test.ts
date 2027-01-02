@@ -28,7 +28,9 @@ import {
   offWords,
   reasonOf,
   refusalOf,
+  saysNo,
   sendOf,
+  waitsForOpen,
   whyNotReady,
   whyUnsure,
   type Phase,
@@ -57,19 +59,21 @@ const REFUSED: Partial<ApiProblem> = { status: 503, code: 'outlook_unavailable' 
 const RECONNECT: Partial<ApiProblem> = { status: 409, code: 'outlook_reconnect' }
 
 describe('where a booking is', () => {
-  it.each<[Phase, boolean, boolean]>([
-    // phase, its button stays off, Undo still works
-    ['holding', true, true],
-    ['checking', true, true],
-    ['sending', true, false],
-    ['unsure', true, false],
-    ['finish', false, false],
-    ['fix', false, false],
-    ['unsent', false, false],
-    ['booked', false, false],
-  ])('%s', (phase, underway, waiting) => {
+  it.each<[Phase, boolean, boolean, boolean]>([
+    // phase, its button stays off, Undo still works, its card waits to be opened
+    ['holding', true, true, false],
+    ['checking', true, true, false],
+    ['sending', true, false, false],
+    ['unsure', true, false, false],
+    ['finish', false, false, false],
+    ['fix', false, false, true],
+    ['unsent', false, false, true],
+    ['booked', false, false, false],
+    ['already', false, false, false],
+  ])('%s', (phase, underway, waiting, waits) => {
     expect(isUnderway({ phase })).toBe(underway)
     expect(isWaiting({ phase })).toBe(waiting)
+    expect(waitsForOpen({ phase })).toBe(waits)
   })
 
   it.each<[Phase, boolean, string | null]>([
@@ -390,6 +394,7 @@ describe('how a refusal ends it', () => {
     ['something the server can’t read', { status: 422 }, 'fix'],
     ['not allowed', { status: 403 }, 'fix'],
     ['signed out', { status: 401 }, 'signed_out'],
+    ['booked from another card', { status: 409, code: 'already_booked' }, 'already'],
     [
       'Outlook refused, and the server kept it',
       { status: 503, booking_id: NEW_BOOKING_ID },
@@ -397,7 +402,9 @@ describe('how a refusal ends it', () => {
     ],
     // Whatever its number says, a booking the server kept is never sent afresh.
     ['a 409 that names a kept booking', { status: 409, booking_id: NEW_BOOKING_ID }, 'unsure'],
-    ['Outlook didn’t answer, nothing kept', { status: 503, code: 'outlook_unavailable' }, 'unsure'],
+    // It changed nothing in Outlook and keeps nothing, so nobody has to wonder (T1-6).
+    ['Outlook said no, nothing kept', REFUSED, 'fix'],
+    ['a server that is being updated', { status: 503, code: 'updating' }, 'unsure'],
     ['the server broke', { status: 500 }, 'unsure'],
     ['a proxy gave up waiting', { status: 408 }, 'unsure'],
     ['a gateway gave up waiting', { status: 504 }, 'unsure'],
@@ -417,6 +424,8 @@ describe('how a refusal ends it', () => {
     ['a server that broke after it kept it', { status: 500 }, true, true],
     ['a deploy after it kept it', { status: 503, code: 'updating' }, true, true],
     ['a proxy that gave up after it kept it', { status: 408 }, true, true],
+    ['another no after it kept it', { status: 409, code: 'guest_no_email' }, true, true],
+    ['another no, and nothing known', { status: 409, code: 'guest_no_email' }, false, false],
   ])('kept after: %s', (_name, changes, before, expected) => {
     expect(keptAfter(problem(changes), before)).toBe(expected)
   })
@@ -439,11 +448,47 @@ describe('how a refusal ends it', () => {
     expect(whyUnsure(problem(changes))).toBe(expected)
   })
 
-  it.each([
-    ['That time has passed', 'Pick a later time.', 'That time has passed. Pick a later time.'],
-    ['That time has passed.', null, 'That time has passed.'],
-    ['', 'Pick a later time.', 'Pick a later time.'],
-  ])('says "%s" and "%s" as one reason', (title, detail, expected) => {
-    expect(reasonOf(problem({ title, detail }))).toBe(expected)
+  it.each<[number, string | null, boolean]>([
+    [404, null, true],
+    [409, 'guest_no_email', true],
+    [408, null, false],
+    // Outlook's no is a 503: a check that got it is asked again while there is time.
+    [503, 'outlook_unavailable', false],
+    [500, null, false],
+    [0, 'offline', false],
+  ])('the same again changes nothing after a %i %s: %s', (status, code, expected) => {
+    expect(saysNo(problem({ status, code }))).toBe(expected)
+  })
+
+  it.each<[string, string | null, string | null, string]>([
+    [
+      'That time has passed',
+      'Pick a later time.',
+      'in_past',
+      'That time has passed. Pick a later time.',
+    ],
+    ['That time has passed.', null, 'in_past', 'That time has passed.'],
+    ['', 'Pick a later time.', null, 'Pick a later time.'],
+    // Outlook's own: the detail says it all.
+    [
+      "Outlook didn't accept it",
+      "Outlook didn't accept the request.",
+      'outlook_unavailable',
+      "Outlook didn't accept the request.",
+    ],
+    [
+      "Outlook can't be reached",
+      'Try again in a minute.',
+      'outlook_unavailable',
+      "Outlook can't be reached. Try again in a minute.",
+    ],
+    [
+      'Outlook needs reconnecting',
+      'Connect your Outlook calendar again.',
+      'outlook_reconnect',
+      'Connect your Outlook calendar again.',
+    ],
+  ])('says "%s" and "%s" (%s) as one reason', (title, detail, code, expected) => {
+    expect(reasonOf(problem({ title, detail, code }))).toBe(expected)
   })
 })

@@ -28,7 +28,9 @@ import {
   seesWaiting,
   topOfToday,
   waitingRows,
+  waitingShown,
   type NextUpItem,
+  type TodayRow,
 } from './rows'
 
 const OPTIONS = { now: TEST_NOW, picks: THREE_PICKS }
@@ -328,6 +330,22 @@ describe('an item for Next up that its tile has no room for', () => {
     expect(waiting).toEqual([first, ...TODO.slice(4), ...WAITS])
     expectEachOnce(quiet, [first])
     expectEachOnce(fullTile(), ['item:sample:claim_sent_back:7f3a'])
+  })
+
+  it('shows the first 5 until they are opened, and never folds away just one', () => {
+    const day = (items: number): TodayRow[] =>
+      waitingRows(today({ parts: [], items: tenItems().slice(0, items) }))
+    expect(waitingShown(day(6), false)).toHaveLength(6)
+    expect(waitingShown(day(7), false)).toHaveLength(5)
+    const full = waitingRows(busy({ items: tenItems() }))
+    expect(waitingShown(full, false).map((row) => row.id)).toEqual(
+      ['calls:to_confirm', 'count:deal_steps', ...TODO].slice(0, 5),
+    )
+    expect(waitingShown(full, true)).toBe(full)
+    // J and K go through what shows.
+    const rowsWhen = (waitingOpen: boolean) =>
+      rowsOf(busy({ items: tenItems() }), { next: null, tomorrowOpen: false, waitingOpen })
+    expect(rowsWhen(true).length - rowsWhen(false).length).toBe(full.length - 5)
   })
 
   it('is told by what the tile shows: only items, by their own ids', () => {
