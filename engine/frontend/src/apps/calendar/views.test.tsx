@@ -118,6 +118,30 @@ describe('the view in the address', () => {
     })
   })
 
+  it('a second press goes on from the first, before the page is drawn again', async () => {
+    const { search } = open()
+    await settled('week-grid')
+    // In one step, as two fast presses on a slow phone are.
+    act(() => {
+      screen.getByRole('radio', { name: 'Table' }).click()
+      time('Month').click()
+    })
+    expect(search()).toBe('?look=table&time=month')
+    act(() => {
+      press('Next month').click()
+      press('Next month').click()
+      press('Next month').click()
+    })
+    expect(search()).toBe('?look=table&time=month&month=2027-03')
+    // The same by key, and back to now.
+    act(() => {
+      fireEvent.keyDown(document.body, { key: 't' })
+      fireEvent.keyDown(document.body, { key: 'd' })
+      fireEvent.keyDown(document.body, { key: 'w' })
+    })
+    expect(search()).toBe('?look=table&time=week')
+  })
+
   it('a look this person can’t have opens as Calendar', async () => {
     open('/calendar?look=table&time=week', { features: ['calendar.book'] })
     expect(await settled('week-grid')).toBeInTheDocument()
