@@ -65,6 +65,10 @@ TICKS: dict[str, set[str]] = {
     "Call logs: calls not sent yet": CALL_LOGS,
     "First calls: who to call today": CALL_LOGS,
     "Call tips: what your best calls share": CALL_LOGS,  # PLAN-V41 T3-8
+    "Plan my day: each person's tasks for the day": {  # PLAN-V41 T3-5: either one opens Tasks
+        "companies.call_logs",
+        "companies.meetings",
+    },
     "Call prep: search ahead": {"companies.call_prep"},
     "Meetings: morning pre-reads": {"companies.meetings"},
     "Deals: morning reviews": {"companies.deals"},
@@ -123,6 +127,7 @@ OPENS: dict[str, set[str]] = {
     "/deals": {"companies.deals"},
     "/assistant": {"companies.call_logs", "companies.meetings"},
     "/assistant/meetings": {"companies.meetings"},
+    "/assistant/tasks": {"companies.call_logs", "companies.meetings"},  # PLAN-V41 T3-5
     "/assistant/call-logs": CALL_LOGS,
     "/assistant/weekly-report": CALL_LOGS,
     "/research": {"companies.research"},

@@ -985,17 +985,20 @@ async def test_the_ai_helpers_have_a_report_to_check_two_past_ones_and_first_cal
     session: AsyncSession,
 ) -> None:
     """With --auth, the demo Admin has a weekly report ready to check, two sent ones, today's
-    three first calls and their call tips, and Jo Sample's three sent reports fill everyone's
-    weeks. All made up."""
+    three first calls, their call tips and a plan for the day, and Jo Sample's three sent reports
+    fill everyone's weeks. All made up."""
     from apps.companies.call_tips import my_tips
+    from apps.companies.day_plan_store import of_day
     from apps.companies.first_calls import picks_today
     from apps.companies.helper_models import CallPicks, WeeklyReport
     from apps.companies.weekly_jobs import draft_week
     from apps.companies.weekly_service import team_weeks, weekly_today_items
+    from apps.dashboards.words import melbourne_day
     from core.auth.models import User
     from core.config import Settings
     from core.today_items import TodayAsk
     from tests.e2e.samples import (
+        DAY_TASKS,
         HELPER_CALLS,
         add_sample_dashboards,
         add_sample_helpers,
@@ -1051,6 +1054,15 @@ async def test_the_ai_helpers_have_a_report_to_check_two_past_ones_and_first_cal
     for tip in tips.tips:
         assert len(tip.calls) == tip.times and all(call.note for call in tip.calls)
         assert all((call.company_name or "").startswith("Sample") for call in tip.calls)
+    # Their plan for today (PLAN-V41 T3-5): every made-up task, around the morning catch-up.
+    plan = await of_day(session, demo.id, melbourne_day(DASH_NOW))
+    assert plan is not None and plan.ai_written and plan.did_not_fit == []
+    planned = [item["task"] for item in plan.items if item["kind"] == "task"]
+    assert [task["id"] for task in planned] == [task_id for task_id, *_ in DAY_TASKS]
+    assert all(task["company_name"].startswith("Sample") and task["reason"] for task in planned)
+    assert sum(item["kind"] == "busy" for item in plan.items) == 1
+    fake = fake_hubspot(export=False, today=melbourne_day(DASH_NOW))
+    assert {task_id for task_id, *_ in DAY_TASKS} <= set(fake.tasks)  # Tasks lists them too
 
 
 # --- Reporting's AI helpers' made-up rows (PLAN-V35 T5-7) ----------------------------------------

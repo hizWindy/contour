@@ -307,6 +307,9 @@ ROUTES = [
     ("POST", f"{API}/companies/try-again/stops"),
     ("DELETE", f"{API}/companies/try-again/stops/{{stop_id}}"),
     ("GET", f"{API}/companies/call-tips"),  # PLAN-V41 T3-8: only the person's own
+    # Plan my day (PLAN-V41 T3-5): the person's own, and "Plan the rest of my day".
+    ("GET", f"{API}/companies/day-plan"),
+    ("POST", f"{API}/companies/day-plan"),
     ("GET", f"{API}/dashboards/bd/weekly-reports"),
     # PLAN-V35 T5-5 and T5-6: Ask your numbers, and Leads that worked under BD pipeline
     ("GET", f"{API}/dashboards/ask"),
