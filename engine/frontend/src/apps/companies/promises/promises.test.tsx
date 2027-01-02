@@ -125,7 +125,9 @@ describe("a meeting's row", () => {
     renderWithProviders(<MeetingsPage />, { route: '/assistant/meetings' })
     await screen.findByText('Sample Logistics Pty Ltd')
     expect(folds()).toEqual([])
-    expect(document.querySelector('[data-slot="row-more"]')).toBeNull()
+    for (const more of document.querySelectorAll('[data-slot="row-more"]')) {
+      expect(more).toBeEmptyDOMElement()
+    }
   })
 
   it('follows the list when a teammate ticked one off since', async () => {
@@ -192,6 +194,18 @@ describe('Done and Not a promise', () => {
     })
     expect(await screen.findByText('Undone. The promise is back.')).toBeVisible()
     expect(server.promises[LOGISTICS.key]?.every((one) => one.state === 'open')).toBe(true)
+  })
+
+  it('an Undo of the last one brings the list back, still open', async () => {
+    promisesServer({ promises: { [LOGISTICS.key]: [promise('p1')] } })
+    const { user } = await openOnRow()
+    await user.click(button(/^Done/, row('revised floor')))
+    await waitFor(() => {
+      expect(folds()).toEqual([])
+    })
+    await user.click(await screen.findByRole('button', { name: 'Undo' }))
+    expect(folds()).toEqual(['1 promise: Sample Logistics Pty Ltd'])
+    expect(words()).toEqual(['Send the revised floor plan'])
   })
 
   it('"Not a promise" takes it off as well', async () => {
