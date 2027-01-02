@@ -191,7 +191,7 @@ def build_request(
         short = f"r{number}"
         sources[short] = Source(
             id=report.id,
-            facts=Facts.of(*goes.values(), days=days, names=names.written() if names_ok else ()),
+            facts=Facts.of(*goes.values(), days=days, names=names.ways() if names_ok else ()),
             names=labels_in("\n".join(hidden.values())),
         )
         if parts:  # an empty report was sent too: there is nothing of it to read
@@ -531,10 +531,10 @@ def late_reports(app: FastAPI) -> LateReports:
     return own
 
 
-def report_sent(app: FastAPI, week: Week, now: datetime) -> None:
+def report_sent(app: FastAPI, settings: Settings, week: Week, now: datetime) -> None:
     """A weekly report was sent just now. Monday's job reads one sent before the week is over. A
-    later one may be late for it."""
-    if week.over(now):
+    later one may be late for it. While the helper is off this starts nothing."""
+    if settings.ai_team_summary_enabled and week.over(now):
         late_reports(app).sent(week, now)
 
 

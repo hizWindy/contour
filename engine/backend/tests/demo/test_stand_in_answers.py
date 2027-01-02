@@ -23,7 +23,8 @@ from apps.companies.deals.review import DealReviewAnswer
 from apps.companies.known_names import NameCandidates
 from apps.companies.meeting_form import FormAnswer
 from apps.companies.prep import PrepAnswer
-from apps.companies.team_summary import SentReport, SummaryAnswer, build_request, check_summary
+from apps.companies.team_summary import SentReport, SummaryAnswer, check_summary
+from apps.companies.team_summary import build_request as build_summary
 from apps.companies.weekly_fill import FillAnswer, build_fill, check_fill
 from apps.companies.weekly_report import WeeklyAnswer
 from apps.companies.weekly_week import Week, WeekNote
@@ -277,7 +278,7 @@ def test_the_stand_ins_daily_lines_name_their_day_and_pass_the_checks() -> None:
 
 def test_the_stand_ins_team_summary_names_the_reports_it_was_given_and_is_kept() -> None:
     """PLAN-V41 T3-7: a line that names no report is thrown out, so each names them all."""
-    request = build_request(
+    request = build_summary(
         week=Week(date(2026, 11, 2)),
         reports=[
             SentReport(f"report-{n}", {"wins": ("What were your wins?", "A lead rang back.")})

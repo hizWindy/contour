@@ -7,8 +7,9 @@ report that was sent is only words.
   `core.hidden_names.company_forms`). All those ways are one company, with one label.
 - **A person** is known by their whole name of two words or more, as HubSpot has it. A first name
   on its own goes as typed, and so does a name typed in lower case (the plan's two limits).
-- **The name that comes back** is the one that was written: the shortest, when a company was
-  written in two ways.
+- **The name that comes back** is the one that was written: the fullest, when a company was
+  written in two ways ("Sample Group" and "Sample"). A shorter way may be a plain word as well.
+- **A way nobody wrote** has the company's label too: Claude may shorten a name.
 - **The labels are made also while names may go to Claude:** they say which names each report
   holds, so a line can be checked against the reports it names.
 
@@ -21,6 +22,8 @@ from dataclasses import dataclass, field
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
+from sqlalchemy.sql.functions import Function
 
 from core.hidden_names import (
     LABEL,
@@ -42,31 +45,32 @@ class NameCandidates:
     people: tuple[str, ...] = ()
 
 
+def _one_space(name: InstrumentedAttribute[str]) -> Function[str]:
+    """The name with one space between its words: HubSpot's may have two, or a hard one."""
+    return func.btrim(func.regexp_replace(name, "[\\s\u00a0]+", " ", "g"))
+
+
 async def candidates_for(session: AsyncSession, text: str) -> NameCandidates:
     """The names whose first word (a company's) or whole self (a person's) is in `text`. It only
     reads our copy."""
     text = " ".join(text.split())
-    company, person = func.btrim(HubSpotCompany.name), func.btrim(HubSpotContact.name)
+    company, person = _one_space(HubSpotCompany.name), _one_space(HubSpotContact.name)
     companies = await session.scalars(
-        select(company)
-        .where(company != "", func.strpos(text, func.split_part(company, " ", 1)) > 0)
-        .distinct()
-        .order_by(company)
+        select(company).where(
+            company != "", func.strpos(text, func.split_part(company, " ", 1)) > 0
+        )
     )
     people = await session.scalars(
-        select(person)
-        .where(func.strpos(person, " ") > 0, func.strpos(text, person) > 0)
-        .distinct()
-        .order_by(person)
+        select(person).where(func.strpos(person, " ") > 0, func.strpos(text, person) > 0)
     )
-    return NameCandidates(tuple(companies), tuple(people))
+    return NameCandidates(tuple(sorted(set(companies))), tuple(sorted(set(people))))
 
 
 @dataclass(frozen=True)
 class KnownNames:
     """The companies and people that some words name, each with its label."""
 
-    pairs: tuple[tuple[str, str], ...] = ()  # (a name as it was written, its label)
+    pairs: tuple[tuple[str, str], ...] = ()  # (a way a name is written, its label)
     back: Mapping[str, str] = field(default_factory=dict)  # each label and the name it stands for
 
     def hide(self, text: str) -> str:
@@ -78,7 +82,8 @@ class KnownNames:
         never made."""
         return put_names_back(text, self.back)
 
-    def written(self) -> tuple[str, ...]:
+    def ways(self) -> tuple[str, ...]:
+        """Every way the names are written."""
         return tuple(name for name, _ in self.pairs)
 
 
@@ -94,22 +99,23 @@ def names_in(texts: Sequence[str], candidates: NameCandidates) -> KnownNames:
     for name in candidates.companies:
         company = store_clean_name(name).casefold() or name.casefold()
         for form in company_forms(name):
-            if form in words:
-                companies.setdefault(form, company)
-    people = {
-        " ".join(name.split()): name.casefold()
-        for name in candidates.people
-        if " ".join(name.split()) in words
-    }
+            companies.setdefault(form, company)
+    people = {" ".join(name.split()): name.casefold() for name in candidates.people}
     pairs: list[tuple[str, str]] = []
     back: dict[str, str] = {}
     for word, known in (("company", companies), ("person", people)):
         labels: dict[str, str] = {}
-        for form in _in_order(names_found(words, known), words):
+        said = names_found(words, [form for form in known if form in words])
+        for form in _in_order(said, words):
             label = labels.setdefault(known[form], f"{{{word}{len(labels) + 1}}}")
             pairs.append((form, label))
-            if label not in back or len(form) < len(back[label]):
+            if len(form) > len(back.get(label, "")):
                 back[label] = form
+        pairs += [
+            (form, labels[name])
+            for form, name in sorted(known.items())
+            if name in labels and form not in said
+        ]
     return KnownNames(tuple(pairs), back)
 
 

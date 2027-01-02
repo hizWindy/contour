@@ -94,6 +94,7 @@ from tests.core.auth_world import World
 
 __all__ = ["emails", "settings"]  # fixtures these tests ask for
 
+SWITCHED_ON = {"ai_team_summary_enabled": True}  # for the routes' `settings`
 ON = helper_settings(ai_team_summary_enabled=True)
 OFF = helper_settings()
 AT_1055 = melbourne(9, 10, 55)  # the Monday after the week of the reports
@@ -535,23 +536,41 @@ async def test_the_names_are_found_in_our_copy_by_how_they_are_written(world: Wo
         HubSpotCompany(hubspot_id="4", name="Unnamed Firm", source="api"),
         HubSpotContact(hubspot_id="k1", name="Sam Example", hubspot_company_id="1"),
         HubSpotContact(hubspot_id="k2", name="Sam", hubspot_company_id="1"),
+        HubSpotContact(hubspot_id="k3", name="Priya  Ann\u00a0Example", hubspot_company_id="1"),
     )
     text = "Northwind rang. Northwind Group\nsigned. sample health didn't. 100% Sample_Labs will."
     async with world.factory() as db:
-        found = await candidates_for(db, f"{text} Sam Example and Sam too.")
+        found = await candidates_for(db, f"{text} Sam Example and Sam too. Priya Ann Example.")
         none = await candidates_for(db, "")
     assert none == NameCandidates()
     # By its first word: "Sample" is in the words, and its whole name isn't
     assert found.companies == ("100% Sample_Labs", "Northwind Group Pty Ltd", "Sample Health")
-    assert found.people == ("Sam Example",)
+    assert found.people == ("Priya Ann Example", "Sam Example")  # however it is spaced in HubSpot
     known = names_in([text, "Sam Example and Sam too."], found)
-    # Both ways it was written are one company, and the shorter one comes back
+    # Both ways it was written are one company, and the fuller one comes back
     assert known.hide(text) == (
         "{company1} rang. {company1}\nsigned. sample health didn't. {company2} will."
     )
-    assert known.show("{company1} and {person1}") == "Northwind and Sam Example"
+    assert known.show("{company1} and {person1}") == "Northwind Group and Sam Example"
     assert known.show("{company3}") is None
     assert labels_in(known.hide("Sam Example {company2}")) == {"{person1}"}  # typed: not a label
+
+
+def test_a_name_that_claude_shortens_is_the_same_company() -> None:
+    """While names may go, Claude sees "Sample Labs Pty Ltd" and may write "Sample Labs"."""
+    known = NameCandidates(("Sample Labs Pty Ltd",))
+    asked = request_of("A lead rang.", "Sample Labs Pty Ltd rang.", known=known, names_ok=True)
+    for name in ("Sample Labs Pty Ltd", "Sample Labs Pty", "Sample Labs"):
+        for report, kept in (("r2", True), ("r1", False)):
+            lines = check_summary(says(wins=[line(f"{name} rang.", report)]), asked).lines["wins"]
+            assert bool(lines) is kept, (name, report)
+
+
+def test_a_name_that_one_report_ends_with_is_hidden_whatever_the_next_one_starts_with() -> None:
+    """All the reports are read for names at once: "Sample" and "Group" aren't one name there."""
+    known = NameCandidates(("Sample Group",))
+    asked = request_of("I rang Sample", "Group work went well.", known=known)
+    assert "Sample" not in asked.text and "Group work went well." in asked.text
 
 
 def test_a_report_is_data_and_never_an_instruction() -> None:
@@ -661,6 +680,7 @@ async def test_a_late_report_updates_it_an_hour_later_at_the_soonest(
     chosen: dict[str, Settings],
     team: Team,
 ) -> None:
+    settings.update(SWITCHED_ON)
     lee = await rep(world, "lee", owner="o4")
     lees = await wrote(world, lee, status="ready", focus="Call back.")
     await write_summary(world.app, ON, WEEK, AT_1055)
@@ -704,6 +724,7 @@ async def test_the_second_report_writes_the_first_summary_at_once(
     world: World, claude: TeamClaude, settings: dict[str, Any], chosen: dict[str, Settings]
 ) -> None:
     """Only one was sent by Monday 10:55, so there is no summary to wait an hour from."""
+    settings.update(SWITCHED_ON)
     jo = await rep(world, "jo")
     pat = await rep(world, "pat", owner="o2")
     await wrote(world, jo, wins="A test fit is agreed.")
@@ -734,7 +755,7 @@ async def test_one_sent_while_it_is_being_written_comes_in_later(
         async with world.factory() as db:
             await store.mark_sent(db, team.sams.id, AT_1055)
             await db.commit()
-        team_summary.report_sent(world.app, WEEK, AT_1055)
+        team_summary.report_sent(world.app, ON, WEEK, AT_1055)
         await asyncio.sleep(0.2)  # the late one looks, and sees it is being written
 
     claude.during = sam_sends
@@ -749,9 +770,21 @@ async def test_one_sent_while_it_is_being_written_comes_in_later(
 
 
 @KEPT
+async def test_while_it_is_off_a_late_report_starts_nothing(
+    world: World, claude: TeamClaude, settings: dict[str, Any], team: Team
+) -> None:
+    await write_summary(world.app, ON, WEEK, AT_1055)
+    world.clock.now = melbourne(9, 15)
+    await send(world, "sam", team.sams)
+    assert not hasattr(world.app.state, "late_reports")
+    assert len(claude.asked) == 1
+
+
+@KEPT
 async def test_a_report_sent_in_time_starts_nothing(
     world: World, claude: TeamClaude, settings: dict[str, Any], chosen: dict[str, Settings]
 ) -> None:
+    settings.update(SWITCHED_ON)
     jo = await rep(world, "jo")
     jos = await wrote(world, jo, status="ready", wins="A test fit is agreed.")
     world.clock.now = melbourne(6, 15)  # Friday: Monday's job will read it
@@ -767,7 +800,7 @@ async def test_a_report_sent_in_time_starts_nothing(
 
 
 @KEPT
-@pytest.mark.parametrize("what", ["off", "fault", "claude"])
+@pytest.mark.parametrize("what", ["switched off meanwhile", "fault", "claude"])
 async def test_the_send_never_waits_for_it_and_never_fails_with_it(
     world: World,
     claude: TeamClaude,
@@ -777,10 +810,11 @@ async def test_the_send_never_waits_for_it_and_never_fails_with_it(
     monkeypatch: pytest.MonkeyPatch,
     what: str,
 ) -> None:
+    settings.update(SWITCHED_ON)
     await write_summary(world.app, ON, WEEK, AT_1055)
     before = await summary(world)
     waits = late(world)
-    if what == "off":
+    if what == "switched off meanwhile":
         chosen["settings"] = OFF
     elif what == "fault":
 
@@ -957,7 +991,7 @@ async def test_when_the_backend_stops_the_lines_stay(
 
     # One that waits for its hour just stops
     world.app.state.late_reports = LateReports(world.app)
-    team_summary.report_sent(world.app, WEEK, AT_1055)
+    team_summary.report_sent(world.app, ON, WEEK, AT_1055)
     await asyncio.sleep(0.1)
     await asyncio.wait_for(team_summary.stop_late_reports(world.app), timeout=5)
     assert len(claude.asked) == 2
