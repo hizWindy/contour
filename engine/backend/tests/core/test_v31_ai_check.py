@@ -646,6 +646,7 @@ async def test_the_free_part_for_the_deal_review_alone_lists_its_requests_and_th
     text, ok = await cli._ai_check_send(other, 10, paid=False, specs=specs, task="deal_reveiw")
     assert not ok and not other.exists()
     assert text == (
-        "No AI task is called 'deal_reveiw'. Use one of: deal_review, prep_script. Nothing was "
-        "built or sent."
+        "No AI task is called 'deal_reveiw'. Use one of: deal_review, prep_script, week_summary, "
+        "promises, thank_you, day_plan, weekly_fill, team_summary, call_tips. Nothing was built or "
+        "sent."
     )
