@@ -13,6 +13,10 @@
  *   the API's own words say. Nothing polls otherwise.
  * - **A week in numbers** (`useWeekNumbers`, PLAN-V41 T3-2): code's numbers for the week on screen,
  *   also with no report yet, and how three of them stand against the week before.
+ * - **AI may write in a report while its page is open** (PLAN-V41 T3-6: a few lines each weekday).
+ *   So a save and a send say what the page showed. A line AI added since waits beside its box
+ *   instead of being lost under the save, and a report is never sent with a line nobody has seen:
+ *   the server refuses, and the page reads the report again.
  * - **After Send,** Today's item goes: Today and Home ask again (`todayItemsChanged`), and
  *   Reporting's past weeks do too.
  */
@@ -171,15 +175,22 @@ export function useDraftWeeklyReport() {
   })
 }
 
-/** Saves the answers given; one left out stays as it is. */
+/** One answer to save: its new words, and the ones the page showed before the person changed them. */
+export interface WeeklyEdit {
+  key: WeeklyAnswerKey
+  text: string
+  basedOn: string
+}
+
+/** Saves the answer given; one left out stays as it is. */
 export function useEditWeeklyReport(reportId: string) {
   const client = useQueryClient()
-  return useMutation<WeeklyReport, ApiProblem, { key: WeeklyAnswerKey; text: string }>({
-    mutationFn: async ({ key, text }) =>
+  return useMutation<WeeklyReport, ApiProblem, WeeklyEdit>({
+    mutationFn: async ({ key, text, basedOn }) =>
       unwrap(
         await api.PATCH('/companies/weekly-reports/{report_id}', {
           params: { path: { report_id: reportId } },
-          body: { answers: [{ key, text }] },
+          body: { answers: [{ key, text, based_on: basedOn }] },
         }),
       ),
     onSuccess: (report) => {
@@ -192,14 +203,18 @@ export function useEditWeeklyReport(reportId: string) {
   })
 }
 
-/** "Send my report". Sent once: a second answer is the same sent report. */
+/**
+ * "Send my report". Sent once: a second answer is the same sent report. `aiAt` is when AI had last
+ * written in the report the person was looking at (its `ai_at`, null and all).
+ */
 export function useSendWeeklyReport() {
   const client = useQueryClient()
-  return useMutation<WeeklyReport, ApiProblem, { reportId: string }>({
-    mutationFn: async ({ reportId }) =>
+  return useMutation<WeeklyReport, ApiProblem, { reportId: string; aiAt: string | null }>({
+    mutationFn: async ({ reportId, aiAt }) =>
       unwrap(
         await api.POST('/companies/weekly-reports/{report_id}/send', {
           params: { path: { report_id: reportId } },
+          body: { ai_at: aiAt },
         }),
       ),
     onSuccess: (report) => {

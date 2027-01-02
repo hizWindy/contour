@@ -32,11 +32,20 @@ export const AI_LINES: Readonly<Record<WeeklyAnswerKey, string[]>> = {
 
 const KEYS: readonly WeeklyAnswerKey[] = ['wins', 'help', 'focus']
 
-/** The Sunday of a week, by its Monday. */
-function sundayOf(monday: string): string {
+/** A day of a week, by its Monday: 6 is its Sunday. */
+function dayOf(monday: string, days: number): string {
   const at = new Date(`${monday}T00:00:00Z`)
-  at.setUTCDate(at.getUTCDate() + 6)
+  at.setUTCDate(at.getUTCDate() + days)
   return at.toISOString().slice(0, 10)
+}
+
+function sundayOf(monday: string): string {
+  return dayOf(monday, 6)
+}
+
+/** When a week's reports are due: its Friday at noon, in Melbourne's summer time. */
+export function dueAt(monday: string): string {
+  return `${dayOf(monday, 4)}T01:00:00Z`
 }
 
 /** A stable made-up id for a week's report. */
@@ -58,6 +67,7 @@ export function answers(
     question: QUESTIONS[key],
     text: texts[key] ?? '',
     ai_lines: ai.includes(key) ? AI_LINES[key] : [],
+    waiting: [],
   }))
 }
 
@@ -68,6 +78,7 @@ export function aiAnswers(): WeeklyAnswer[] {
     question: QUESTIONS[key],
     text: AI_LINES[key].join('\n'),
     ai_lines: AI_LINES[key],
+    waiting: [],
   }))
 }
 
@@ -78,6 +89,7 @@ export function report(over: Partial<WeeklyReport> = {}): WeeklyReport {
     id: reportId(weekStart),
     week_start: weekStart,
     week_end: sundayOf(weekStart),
+    due_at: dueAt(weekStart),
     status: 'ready',
     stage: 2,
     steps: 2,
@@ -85,6 +97,9 @@ export function report(over: Partial<WeeklyReport> = {}): WeeklyReport {
     counted_at: '2026-12-10T22:02:00Z',
     answers: aiAnswers(),
     ai_written: true,
+    daily_only: false,
+    added_today: 0,
+    ai_at: '2026-12-10T22:02:30Z',
     note: null,
     can_edit: true,
     can_send: true,
@@ -104,6 +119,7 @@ export function draftingReport(over: Partial<WeeklyReport> = {}): WeeklyReport {
     stage: 1,
     answers: answers(),
     ai_written: false,
+    ai_at: null,
     can_edit: false,
     can_send: false,
     can_draft: false,
@@ -117,8 +133,8 @@ export function aiOffReport(over: Partial<WeeklyReport> = {}): WeeklyReport {
   return report({
     answers: answers(),
     ai_written: false,
+    ai_at: null,
     note: 'AI drafting is switched off, so write the three answers yourself.',
-    drafted_at: null,
     ...over,
   })
 }
@@ -130,8 +146,54 @@ export function failedReport(over: Partial<WeeklyReport> = {}): WeeklyReport {
     stage: 1,
     answers: answers(),
     ai_written: false,
+    ai_at: null,
     note: "AI couldn't write the draft. Draft it again, or write the answers yourself.",
+    ...over,
+  })
+}
+
+/** AI's two lines for Wednesday: one in a box it may write in, one beside a box it may not. */
+export const LATER_LINES = {
+  wins: 'Sample Labs asked for a floor plan.',
+  help: 'Ask Priya for the Sample Health drawings.',
+} as const
+
+/**
+ * A report AI fills in during the week (PLAN-V41 T3-6), on a Wednesday evening: two of its boxes
+ * hold AI's own lines. In the third the person wrote their own, so AI's line waits beside it.
+ */
+export function dailyReport(over: Partial<WeeklyReport> = {}): WeeklyReport {
+  const wins = ['Northwind agreed to a first meeting.', LATER_LINES.wins]
+  return report({
+    answers: [
+      {
+        key: 'wins',
+        question: QUESTIONS.wins,
+        text: wins.join('\n'),
+        ai_lines: wins,
+        waiting: [],
+      },
+      {
+        key: 'help',
+        question: QUESTIONS.help,
+        text: 'A price for the Perth floor.',
+        ai_lines: [],
+        waiting: [LATER_LINES.help],
+      },
+      {
+        key: 'focus',
+        question: QUESTIONS.focus,
+        text: AI_LINES.focus.join('\n'),
+        ai_lines: AI_LINES.focus,
+        waiting: [],
+      },
+    ],
+    daily_only: true,
+    added_today: 2,
+    ai_at: '2026-12-09T06:00:20Z',
+    counted_at: '2026-12-09T06:00:05Z',
     drafted_at: null,
+    edited_at: '2026-12-08T03:00:00Z',
     ...over,
   })
 }
@@ -149,12 +211,19 @@ export function sentReport(over: Partial<WeeklyReport> = {}): WeeklyReport {
   })
 }
 
+/** The week the page opens on, as the server picks it: last week's while it isn't sent. */
+export function opensOn(reports: readonly WeeklyReport[]): string {
+  const last = reports.find((one) => one.week_start === LAST_WEEK)
+  return last && last.status !== 'sent' ? LAST_WEEK : THIS_WEEK
+}
+
 /** My weeks: this week's report by default. */
 export function weeks(over: Partial<WeeklyReports> = {}): WeeklyReports {
   const reports = over.reports ?? [report()]
   return {
     week_start: THIS_WEEK,
     week_end: sundayOf(THIS_WEEK),
+    opens_on: opensOn(reports),
     gets_report: true,
     why_not: null,
     can_draft: true,
@@ -224,6 +293,7 @@ export function teamWeek(over: Partial<TeamWeek> = {}): TeamWeek {
   return {
     week_start: weekStart,
     week_end: sundayOf(weekStart),
+    due_at: dueAt(weekStart),
     people: reports.length,
     sent: reports.filter((one) => one.sent).length,
     change: null,

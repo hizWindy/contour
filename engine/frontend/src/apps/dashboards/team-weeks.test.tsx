@@ -1,9 +1,10 @@
 /**
  * Everyone's past weekly reports under Reporting's BD pipeline (PLAN-V35 T5-2) against the fake
  * server: by week with how many are sent, each person's numbers, a sent report that opens to its
- * answers, one that isn't sent shown as "Not sent" (never as empty answers), paging, and where it
- * sits (a tab asked for only when opened on one screen; a card under the charts otherwise). Then
- * none yet, and a read that fails. Made-up names only: Jo Sample and Pat Sample.
+ * answers, one that isn't sent shown as "Not sent" (never as empty answers), or as "Not due yet"
+ * until the week's Friday at noon (PLAN-V41 T3-6), paging, and where it sits (a tab asked for only
+ * when opened on one screen; a card under the charts otherwise). Then none yet, and a read that
+ * fails. Made-up names only: Jo Sample and Pat Sample.
  */
 import { screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -142,6 +143,31 @@ describe("the BD pipeline's past weekly reports", () => {
     // Nothing to open, and no answer text of any kind.
     expect(within(row as HTMLElement).queryByRole('button')).toBeNull()
     expect(card.queryByText('No answer.')).toBeNull()
+  })
+
+  it.each([
+    ['on Wednesday', '2026-12-09T07:00:00Z', 'Not due yet'],
+    ['a minute before noon on Friday', '2026-12-11T00:59:00Z', 'Not due yet'],
+    ['at noon on Friday', '2026-12-11T01:00:00Z', 'Not sent'],
+  ])(
+    'says "Not due yet" until Friday at noon, and "Not sent" after it: %s',
+    async (_, now, words) => {
+      vi.setSystemTime(new Date(now))
+      const { box } = await openNarrow()
+      await waitFor(() => {
+        expect(box.querySelectorAll('[data-sent="false"]')).toHaveLength(2)
+      })
+      const [thisWeek, lastWeek] = [...box.querySelectorAll('[data-sent="false"]')]
+      expect(thisWeek).toHaveTextContent(`Pat Sample${words}4 calls`)
+      // The week before is over: that one is late.
+      expect(lastWeek).toHaveTextContent('Pat SampleNot sent4 calls')
+    },
+  )
+
+  it('says "Not sent" when the server gives no time a week is due', async () => {
+    const { due_at: _, ...week } = teamWeek()
+    const { card } = await openNarrow({ weeks: teamWeeks({ weeks: [week] }) })
+    expect(await card.findByText('Not sent')).toBeInTheDocument()
   })
 
   it('says "No answer." for an answer a sent report left empty', async () => {

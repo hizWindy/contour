@@ -6,6 +6,8 @@
  *   left empty says "No answer.".
  * - **A report that isn't sent** says "Not sent", with an icon and words, never a colour alone,
  *   and never as empty answers: the server sends none until it is sent, and the row can't open.
+ *   Until the week's Friday at noon it says "Not due yet" (PLAN-V41 T3-6): AI fills a report in
+ *   from Monday on, so it is on this list before it is due, and nobody is late.
  * - **The team's total** has one line a week, against the week before (PLAN-V41 T3-2): the calls,
  *   first meetings and pre-reads sent of the people on that week's list. Nobody is ranked.
  * - **Paged:** four weeks at first, "Show earlier weeks" for four more, up to half a year.
@@ -30,6 +32,7 @@ import {
   NO_ANSWER,
   NO_TEAM_WEEKS,
   NO_TEAM_WEEKS_NEXT,
+  NOT_DUE,
   NOT_SENT,
   numbersLine,
   QUESTION_FALLBACKS,
@@ -65,7 +68,7 @@ function questionOf(answer: TeamReport['answers'][number]): string {
  * Who, whether their report is sent, and under both their week in code's four numbers: the
  * numbers take the row's whole width, so they stay on one line or two on a phone.
  */
-function Person({ report }: { report: TeamReport }) {
+function Person({ report, due }: { report: TeamReport; due: boolean }) {
   return (
     <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
       <span className="truncate text-ui font-semibold text-foreground">{report.person}</span>
@@ -75,7 +78,7 @@ function Person({ report }: { report: TeamReport }) {
         ) : (
           <CircleDashed aria-hidden="true" className="size-4" />
         )}
-        {report.sent ? sentDayWords(report.sent_at) : NOT_SENT}
+        {report.sent ? sentDayWords(report.sent_at) : due ? NOT_SENT : NOT_DUE}
       </span>
       <span className="col-span-full text-caption text-pretty text-muted-foreground">
         {numbersLine(report.numbers)}
@@ -84,14 +87,15 @@ function Person({ report }: { report: TeamReport }) {
   )
 }
 
-function PersonRow({ report }: { report: TeamReport }) {
+/** `due`: the week's Friday at noon has passed. */
+function PersonRow({ report, due }: { report: TeamReport; due: boolean }) {
   const [open, setOpen] = useState(false)
   if (!report.sent) {
     return (
       <li data-slot="team-report" data-sent="false" className={ROW}>
         {/* The chevron's room, so the names line up with the reports that open. */}
         <span aria-hidden="true" className="size-4 shrink-0" />
-        <Person report={report} />
+        <Person report={report} due={due} />
       </li>
     )
   }
@@ -111,7 +115,7 @@ function PersonRow({ report }: { report: TeamReport }) {
               open && 'rotate-90',
             )}
           />
-          <Person report={report} />
+          <Person report={report} due={due} />
         </CollapsibleTrigger>
         <CollapsibleContent>
           <dl className="flex flex-col gap-3 pt-1 pr-3 pb-4 pl-10">
@@ -135,8 +139,14 @@ function PersonRow({ report }: { report: TeamReport }) {
   )
 }
 
+/** True once the week's reports are due, Friday at noon. True as well when the server doesn't say. */
+function isDue(week: TeamWeek, now: number = Date.now()): boolean {
+  return !week.due_at || now >= Date.parse(week.due_at)
+}
+
 function Week({ week }: { week: TeamWeek }) {
   const titleId = useId()
+  const due = isDue(week)
   return (
     <section aria-labelledby={titleId} data-slot="team-week" className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -157,7 +167,7 @@ function Week({ week }: { week: TeamWeek }) {
         className="flex flex-col divide-y overflow-hidden rounded-lg border"
       >
         {week.reports.map((report) => (
-          <PersonRow key={report.id} report={report} />
+          <PersonRow key={report.id} report={report} due={due} />
         ))}
       </ul>
     </section>

@@ -162,6 +162,18 @@ export const QUESTION_FALLBACKS = {
   focus: "Next week's focus",
 } as const
 
+// AI fills the report in, a few lines each weekday (PLAN-V41 T3-6, choice 38).
+
+/** "AI added 2 lines today.", or nothing on a day it added none. The plan's words. */
+export function addedTodayWords(lines: number | undefined): string | null {
+  return lines ? `AI added ${pluralise(lines, 'line')} today.` : null
+}
+
+/** Over the lines that wait beside a box the person changed or cleared, beside "Written by AI". */
+export const WAITING_NOTE = 'Not in your answer yet.'
+/** Puts one of those lines under the person's own words. The plan's word. */
+export const ADD = 'Add'
+
 /** The question as the report has it, else the answer's plain name (an old report). */
 export function questionOf(answer: Pick<WeeklyAnswer, 'key' | 'question'>): string {
   return answer.question.trim() || QUESTION_FALLBACKS[answer.key]
@@ -207,6 +219,10 @@ export const DRAFT_NOTE_AI =
 export const DRAFT_NOTE_NO_AI =
   "AI drafting is switched off. Contour counts your week's numbers, and you write the three answers."
 
+/** On a report that holds only AI's daily lines: what its draft of the whole week changes. */
+export const DRAFT_NOTE_DAILY =
+  'AI reads your whole week and writes its lines again. What you wrote stays.'
+
 /** What "Draft it now" does, by the server's word on AI drafting (`ai_enabled`). */
 export function draftNote(aiEnabled: boolean | null | undefined): string {
   if (aiEnabled === true) return DRAFT_NOTE_AI
@@ -237,6 +253,11 @@ export function sendTitle(start: string, end: string, today?: string): string {
 /** What sending does, and that it can't be undone. */
 export const SEND_DETAIL =
   "It shows under Reporting's BD pipeline, and Monday's email lists it as sent. A sent report can't be changed."
+
+/** The title before the report's Friday at noon, in place of the one above. The plan's words. */
+export const SEND_EARLY_TITLE = "The week isn't over. Send it now?"
+/** What sending it early means, before `SEND_DETAIL`. */
+export const SEND_EARLY_DETAIL = "The rest of your week won't be in it."
 
 /** Why Send can't be pressed. */
 export const SEND_BLOCKS: Readonly<Record<SendBlock, string>> = {
@@ -319,6 +340,8 @@ export function sentOfWords(sent: number, people: number): string {
 
 /** A person's report that isn't sent: said in words, and never shown as empty answers. */
 export const NOT_SENT = 'Not sent'
+/** The same before the week's Friday at noon: nobody is late yet. The plan's words (T3-6). */
+export const NOT_DUE = 'Not due yet'
 
 /** "Sent 11 Dec": when a person sent theirs. */
 export function sentDayWords(at: string | null, today?: string): string {
