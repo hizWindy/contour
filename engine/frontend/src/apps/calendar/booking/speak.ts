@@ -193,7 +193,8 @@ export function hear(
   const said = words(booking.about)
   const rest = words(booking.unplaced)
   const { about, cut } = aboutWith(now.about, said, rest)
-  const unshared = rest !== null && now.aboutInInvite
+  // Nobody has read the new words yet, so they don't go to the client by themselves.
+  const unshared = (said !== null || rest !== null) && about !== now.about && now.aboutInInvite
   const changes: Partial<BookingFields> = {
     ...who.changes,
     ...when.changes,
