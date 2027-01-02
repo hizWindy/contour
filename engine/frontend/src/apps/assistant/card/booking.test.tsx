@@ -36,6 +36,8 @@ import {
   COMPANY,
   draftFor,
   draftOut,
+  FRI_1030,
+  FRI_930,
   JO,
   NORTHWIND_BOOKING,
   PAST_BOOKING_ID,
@@ -99,6 +101,8 @@ const SAMPLE_HIT: Hit = {
 const SAMPLE_BOOKING = bookingOut({
   id: PAST_BOOKING_ID,
   title: SAMPLE_HIT.title,
+  starts_at: FRI_930,
+  ends_at: FRI_1030,
   when_label: 'Fri 11 Dec, 9:30 am to 10:30 am',
 })
 
@@ -490,21 +494,43 @@ describe('book a meeting in the Assistant', () => {
     expect(server.booked()).toEqual([])
   })
 
-  it('says so when Outlook refuses or does not confirm, and never books twice', async () => {
+  it('says so when Outlook does not confirm, and never books twice', async () => {
     const { server } = serverWith()
-    server.set({
-      book: () => refused(503, 'outlook_unavailable', "Outlook didn't answer", 'Try again soon.'),
-    })
+    // No answer at all: nobody knows whether Outlook has it.
+    server.set({ book: () => Promise.reject(new TypeError('Failed to fetch')) })
     const { user } = show(bookCommand())
     const found = await card()
     await user.click(await ready(found))
     await wait(HOLD_MS)
     // The card has closed: the message says it, with Try again under the same key.
     const title = await screen.findByText('Not confirmed yet.')
-    expect(title.closest('[data-sonner-toast]')).toHaveTextContent('Try again soon.')
+    expect(title.closest('[data-sonner-toast]')).toHaveTextContent("Contour didn't hear back.")
     await gone()
     server.set({ book: undefined })
     await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('Booked. The invite is on its way.')).toBeVisible()
+    const keys = server.booked().map((sent) => sent.send_key)
+    expect(keys).toHaveLength(2)
+    expect(new Set(keys).size).toBe(1)
+  })
+
+  it('brings the card back with the reason when Outlook says no, and books once', async () => {
+    const { server } = serverWith()
+    server.set({
+      book: () =>
+        refused(503, 'outlook_unavailable', "Outlook can't be reached", 'Try again soon.'),
+    })
+    const { user } = show(bookCommand())
+    await user.click(await ready(await card()))
+    await wait(HOLD_MS)
+    const back = await cameBack()
+    expect(within(back).getByRole('alert')).toHaveTextContent(
+      "Not booked yet. Outlook can't be reached. Try again soon.",
+    )
+    server.set({ book: undefined })
+    await wait(UNDO_GUARD_MS)
+    await user.click(await ready(back))
+    await wait(HOLD_MS)
     expect(await screen.findByText('Booked. The invite is on its way.')).toBeVisible()
     const keys = server.booked().map((sent) => sent.send_key)
     expect(keys).toHaveLength(2)

@@ -8,11 +8,13 @@
  */
 import type { OnItsWay } from './way'
 import {
+  ALREADY_BOOKED,
   alreadyBooked,
   BOOKED_ALONE,
   BOOKED_AND_INVITED,
   BOOKED_NO_TEAMS_LINK,
   bookingWhat,
+  CHECK_CALENDAR,
   CHECKING_TIME,
   FINISH,
   HUBSPOT_MOVED_TITLE,
@@ -36,12 +38,13 @@ import {
   wasNotSent,
 } from './words'
 
-/** Its one button. */
-export type Act = 'undo' | 'again' | 'finish' | 'open' | 'calendar' | 'outlook'
+/** What its button does. */
+export type Act = 'undo' | 'again' | 'look' | 'finish' | 'open' | 'calendar' | 'outlook'
 
 const ACT_WORDS: Readonly<Record<Act, string>> = {
   undo: UNDO,
   again: TRY_AGAIN,
+  look: CHECK_CALENDAR,
   finish: FINISH,
   open: OPEN,
   calendar: OPEN_CALENDAR,
@@ -60,10 +63,14 @@ export interface Message {
   lines: string[]
   /** Null: it has no button. */
   act: Act | null
+  /** A second button, quieter: the way out when the first one may never work (T1-6). */
+  also?: Act
   /** Where "Open in Outlook" leads, in a new tab: the meeting's own page there. */
   href?: string
   /** It stays until it is used, or until the booking moves on. False: it goes by itself. */
   stays: boolean
+  /** How long it is there when it goes by itself (ms). Left out: as long as any good news. */
+  lastsMs?: number
   /** A swipe may take it away: nothing is lost with it. */
   letsGo: boolean
 }
@@ -78,6 +85,9 @@ export function keepTimes(words: string): string {
     .replace(/\b([A-Z][a-z]{2}) (\d{1,2}) ([A-Z][a-z]{2})\b/g, '$1\u00a0$2\u00a0$3')
     .replace(/(\d) (am|pm)\b/g, '$1\u00a0$2')
 }
+
+/** A sentence to read, with a button: as long as the "done" notice of a task (DESIGN.md). */
+const TO_READ_MS = 10_000
 
 /** "Northwind, Tue 5 Jan, 10:00 am". */
 function whoAndWhen(way: OnItsWay): string | null {
@@ -131,6 +141,7 @@ export function messageOf(way: OnItsWay, onCalendar: boolean): Message {
         title: NOT_CONFIRMED_YET,
         lines: lines(whoAndWhen(way), way.why, way.kept ? WAITS_IN_CALENDAR : null),
         act: 'again',
+        also: 'look',
         letsGo: way.kept,
       }
     case 'finish':
@@ -155,6 +166,17 @@ export function messageOf(way: OnItsWay, onCalendar: boolean): Message {
         title: moving ? moveWasNotSent(way.name) : wasNotSent(way.name),
         lines: [],
         act: 'open',
+        letsGo: true,
+      }
+    case 'already':
+      return {
+        ...notDone,
+        title: ALREADY_BOOKED,
+        // The server's sentence names the meeting that stands, and its time.
+        lines: lines(way.why),
+        act: onCalendar ? null : 'calendar',
+        stays: false,
+        lastsMs: TO_READ_MS,
         letsGo: true,
       }
     case 'booked': {

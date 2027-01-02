@@ -3,7 +3,8 @@
  * (`../fake-server.ts`). It answers as the routes do (`apps/calendar/api_bookings.py`), keeps what
  * changes between requests (a booking made, moved, cancelled, finished or followed up), and
  * records every request with what it carried. One `send_key` books once: the same key again
- * answers 200 with the first booking, as the server does. Made-up names only (`fixtures.ts`).
+ * answers 200 with the first booking, as the server does. And one meeting is booked once, whatever
+ * the key: 409 `already_booked` (PLAN-V41 T1-6). Made-up names only (`fixtures.ts`).
  *
  *     const server = bookingServer({ bookings: [NORTHWIND_BOOKING] })
  *     ... server.booked() lists what each "Book it" sent.
@@ -76,6 +77,8 @@ export interface BookingServerOptions extends CalendarServerOptions {
 export interface BookingServer extends CalendarServer {
   /** Change what the server answers from now on. */
   set: (changes: Partial<BookingServerOptions>) => void
+  /** A meeting booked somewhere else meanwhile, like on another computer. */
+  add: (booking: Booking) => void
   /** What each `POST /bookings` carried, in order. */
   booked: () => BookingIn[]
   /** What each draft was asked, in order. */
@@ -113,6 +116,37 @@ export function forgetBookings(): void {
   forgetUnsent()
   forgetNoteBookings()
   endGuard()
+}
+
+/** The booking that stands for the same meeting, as the server finds it (`booking_store.py`). */
+function sameMeeting(bookings: Iterable<Booking>, body: BookingIn): Booking | undefined {
+  const note = body.source === 'call_note' ? (body.source_ref ?? null) : null
+  const isOfNote = ({ source, source_ref, ends_at }: Booking): boolean =>
+    note !== null &&
+    source === 'call_note' &&
+    source_ref === note &&
+    Date.parse(ends_at) > Date.now()
+  const isWithGuest = ({ contact, starts_at }: Booking): boolean =>
+    Boolean(body.contact_id) &&
+    contact?.id === body.contact_id &&
+    Date.parse(starts_at) === Date.parse(body.starts_at)
+  // One that Outlook refused makes room, and a cancelled one is no meeting any more.
+  return [...bookings].find(
+    (one) =>
+      one.status !== 'cancelled' && one.status !== 'failed' && (isOfNote(one) || isWithGuest(one)),
+  )
+}
+
+/** In the server's own words (`already_booked` in `booking.py`). */
+export function alreadyBooked(stands: Booking, note: string | null = null): Response {
+  const { status, source_ref, contact, when_label: when } = stands
+  const words =
+    status === 'sending'
+      ? `The first booking, for ${when}, isn't confirmed yet. Finish it in Calendar.`
+      : note !== null && source_ref === note
+        ? `This call note's meeting is booked for ${when}. Move it in Calendar.`
+        : `You have a meeting with ${contact?.name ?? 'this person'} at that time already: ${when}.`
+  return refused(409, 'already_booked', 'Already booked', words)
 }
 
 const notFound = (): Response =>
@@ -164,6 +198,10 @@ export function bookingServer(options: BookingServerOptions = {}): BookingServer
       const first = before ? bookings.get(before) : undefined
       // The same key again: the first booking, and nothing new is sent.
       if (first) return Response.json(first, { status: 200 })
+      const stands = sameMeeting(bookings.values(), body)
+      if (stands) {
+        return alreadyBooked(stands, body.source === 'call_note' ? (body.source_ref ?? null) : null)
+      }
       const { response, value } = await answer(
         state.book,
         body,
@@ -266,6 +304,9 @@ export function bookingServer(options: BookingServerOptions = {}): BookingServer
     set: (changes) => {
       Object.assign(state, changes)
       server.set(changes)
+    },
+    add: (booking) => {
+      bookings.set(booking.id, booking)
     },
     booked: () => sentTo(server, 'POST', BOOKINGS_PATH).map((call) => call.body as BookingIn),
     drafts: () => sentTo(server, 'POST', DRAFT_PATH).map((call) => call.body as BookingDraftIn),

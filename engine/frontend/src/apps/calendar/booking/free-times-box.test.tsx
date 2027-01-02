@@ -2,10 +2,11 @@
  * "Free times" in call prep (PLAN-V35 T6-5, choice 41), against the fake backend
  * (`fake-server.ts`): 3 slots for a connected person, "Connect Outlook calendar" for one who
  * isn't, and one press that opens the booking card filled with the contact being called. While
- * that time is being booked its button is off (PLAN-V41 T1-2), so it is never booked twice. Then
- * every other state: no tick, Calendar off, a Viewer, no free time, and Outlook not answering.
+ * that time is being booked its button is off (PLAN-V41 T1-2), so it is never booked twice. A card
+ * that waits to be fixed opens again only on its own client's call (T1-6). Then every other state:
+ * no tick, Calendar off, a Viewer, no free time, and Outlook not answering.
  *
- * Made-up names only: Northwind, Sample Logistics Pty Ltd, Jo Sample and Pat Sample.
+ * Made-up names only: Northwind, Sample Logistics Pty Ltd, Jo Sample, Sam Sample and Pat Sample.
  */
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { toast } from 'sonner'
@@ -17,10 +18,13 @@ import { MICROSOFT_ADDRESS, NOW } from '../fixtures'
 import { connectingDone, outside } from '../use-connect'
 import { bookingServer, forgetBookings, FREE_TIMES_PATH } from './fake-server'
 import {
+  BOOKING_WORDS,
   COMPANY,
+  draftFor,
   freeTimesOut,
   JO,
   noFreeTimes,
+  SAM,
   UNDER_WHEN,
   WED_10,
   WED_11,
@@ -196,6 +200,105 @@ describe('Free times in call prep', () => {
     expect(thursday).toHaveFocus()
     await pass(6000)
     expect(server.booked()).toEqual([])
+  })
+
+  describe('with a card that waits to be fixed', () => {
+    const SAMPLE = { id: '9002', name: 'Sample Logistics Pty Ltd' }
+    type Call = Parameters<typeof FreeTimesBox>[0]
+    const WITH_JO: Call = { companyKey: COMPANY.id, companyName: COMPANY.name, person: JO }
+
+    function page(call: Call) {
+      return (
+        <InFrame>
+          <label>
+            Notes <textarea />
+          </label>
+          <FreeTimesBox {...call} />
+        </InFrame>
+      )
+    }
+
+    /** Wednesday with Jo was refused while the rep typed notes, so a message keeps its card. */
+    async function refusedWithJo(call: Call) {
+      const server = bookingServer({
+        draft: (body) =>
+          draftFor(body, {
+            company: body.company_id === SAMPLE.id ? SAMPLE : COMPANY,
+            // A cold call: the card asks who it is with.
+            ...(body.contact_id
+              ? {}
+              : {
+                  ready: false,
+                  contact: null,
+                  contact_choices: [JO, SAM],
+                  problems: [{ code: 'contact_unclear', words: BOOKING_WORDS.whichOne }],
+                }),
+          }),
+        book: () => refused(409, 'guest_no_email', 'No email for the guest', BOOKING_WORDS.noEmail),
+      })
+      const app = renderWithProviders(page(call))
+      await app.user.click(within(await shown()).getByRole('button', { name: /^Book Wed/ }))
+      const dialog = await screen.findByRole('dialog', {}, { timeout: LAZY })
+      if (call.person === null) {
+        await app.user.click(await within(dialog).findByRole('button', { name: /^Jo Sample/ }))
+      }
+      fireEvent.change(within(dialog).getByLabelText('Title'), { target: { value: 'With Jo' } })
+      await pass(500)
+      await app.user.click(within(dialog).getByRole('button', { name: 'Book it' }))
+      await pass(UNDO_GUARD_MS)
+      await app.user.type(screen.getByLabelText(/^Notes/), 'They like Wednesday')
+      await pass(5000)
+      await screen.findByText('Not booked yet.')
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      server.set({ book: undefined })
+      return { ...app, server }
+    }
+
+    async function pressWednesday(user: ReturnType<typeof renderWithProviders>['user']) {
+      await user.click(within(await shown()).getByRole('button', { name: /^Book Wed/ }))
+      const dialog = await screen.findByRole('dialog', {}, { timeout: LAZY })
+      await pass(UNDO_GUARD_MS)
+      return dialog
+    }
+
+    it.each<[string, Call, { company_id: string; contact_id: string }]>([
+      [
+        'another client',
+        { companyKey: SAMPLE.id, companyName: SAMPLE.name, person: SAM },
+        { company_id: SAMPLE.id, contact_id: SAM.id },
+      ],
+      [
+        'somebody else at the same client',
+        { ...WITH_JO, person: SAM },
+        { company_id: COMPANY.id, contact_id: SAM.id },
+      ],
+    ])('opens a new card on a call with %s', async (_name, call, invited) => {
+      const { user, rerender, server } = await refusedWithJo(WITH_JO)
+      rerender(page(call))
+      const dialog = await pressWednesday(user)
+      expect(dialog).toHaveAccessibleName(`Book a meeting: ${call.companyName}`)
+      expect(within(dialog).getByLabelText('Title')).not.toHaveValue('With Jo')
+      await user.click(within(dialog).getByRole('button', { name: 'Book it' }))
+      await pass(5000)
+      await screen.findByText('Booked. The invite is on its way.')
+      expect(server.booked().at(-1)).toMatchObject(invited)
+      // Jo's own card still waits, in its message.
+      expect(screen.getByText('Not booked yet.')).toBeInTheDocument()
+    })
+
+    it.each<[string, Call['person']]>([
+      ['with the same person', JO],
+      ['with nobody known, as it was', null],
+    ])('opens that card on a call %s', async (_name, person) => {
+      const { user } = await refusedWithJo({ ...WITH_JO, person })
+      const dialog = await pressWednesday(user)
+      expect(within(dialog).getByLabelText('Title')).toHaveValue('With Jo')
+      expect(within(dialog).getByRole('alert')).toHaveTextContent(BOOKING_WORDS.noEmail)
+      // It is on the screen, so its message is gone.
+      await waitFor(() => {
+        expect(document.querySelector('[data-sonner-toast]:not([data-removed="true"])')).toBeNull()
+      })
+    })
   })
 
   it('starts the card with the company only on a cold call, and with no company for a lead not in HubSpot', async () => {

@@ -35,6 +35,7 @@ import {
 import { InFrame, Opener } from './in-frame'
 import { labelOf, messageOf, type Message } from './message-words'
 import { pass } from './pass'
+import { meetingOf } from './same-meeting'
 import { fieldsFrom, type BookingStart } from './start'
 import type { OnItsWay } from './way'
 
@@ -177,6 +178,7 @@ describe('its words', () => {
     start: START,
     fields: fieldsFrom(START),
     moving: false,
+    meeting: meetingOf(START, fieldsFrom(START)),
     phase: 'booked',
     name: 'Northwind',
     when: 'Wed 9 Dec, 10:00 am',

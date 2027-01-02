@@ -6,6 +6,7 @@
 import type { ApiProblem } from '@/api/client'
 import type { Booking, BookingDraft, BookingIn, BookingSend } from '@/api/hooks/bookings'
 import { BOOKING_MARK, MOVING_MARK, UNSURE_MARK } from './mark-words'
+import type { Meeting } from './same-meeting'
 import type { BookingFields, BookingStart } from './start'
 
 /** Where a booking is. */
@@ -16,7 +17,7 @@ export type Phase =
   | 'checking'
   /** It went, and nobody has answered yet. */
   | 'sending'
-  /** Outlook refused it, or nobody knows: "Try again" sends the same booking. */
+  /** Nobody knows, or the server keeps it for Outlook: "Try again" sends the same booking. */
   | 'unsure'
   /** In Outlook, but HubSpot's half is missing: Finish. */
   | 'finish'
@@ -26,6 +27,8 @@ export type Phase =
   | 'unsent'
   /** Booked. It stays a moment, until the week itself has it. */
   | 'booked'
+  /** Its meeting was booked from another card, so the server took nothing (T1-6). */
+  | 'already'
 
 export interface OnItsWay {
   /** Its send key: one card, one key, one booking. */
@@ -35,6 +38,8 @@ export interface OnItsWay {
   fields: BookingFields
   /** A move of a meeting booked here, not a new one. */
   moving: boolean
+  /** Which meeting it is, as far as anyone knows by now: one meeting is booked once. */
+  meeting: Meeting
   phase: Phase
   /** Who the meeting is with and when, for the words. Null: not known yet. */
   name: string | null
@@ -68,6 +73,11 @@ export function offWords(way: Pick<OnItsWay, 'phase' | 'moving'> | null): string
   if (way === null || !isUnderway(way)) return null
   if (way.phase === 'unsure') return UNSURE_MARK
   return way.moving ? MOVING_MARK : BOOKING_MARK
+}
+
+/** Nothing of it was sent, and its card waits to be opened: to be fixed, or after a closed tab. */
+export function waitsForOpen(way: Pick<OnItsWay, 'phase'>): boolean {
+  return way.phase === 'fix' || way.phase === 'unsent'
 }
 
 /** Nothing was sent yet, and Undo still works. */
@@ -198,50 +208,68 @@ export function endingOf(
   return booking.needs_finish ? 'finish' : 'booked'
 }
 
-/**
- * How a refusal ends it. A 4xx means the server took nothing, so the card comes back to fix it.
- * Anything else may have reached Outlook: nobody knows, or the server kept it (`booking_id`).
- */
-export function refusalOf(
-  problem: Pick<ApiProblem, 'status' | 'booking_id'>,
-): 'fix' | 'unsure' | 'signed_out' {
-  if (problem.booking_id) return 'unsure'
-  if (problem.status === 401) return 'signed_out'
-  // A 408 is a proxy giving up on the answer, not the server's no.
-  return problem.status >= 400 && problem.status < 500 && problem.status !== 408 ? 'fix' : 'unsure'
+/** The server's no: the same again changes nothing. A 408 is a proxy giving up on the answer. */
+export function saysNo({ status }: Pick<ApiProblem, 'status'>): boolean {
+  return status >= 400 && status < 500 && status !== 408
 }
 
 /** The server itself said what became of this booking: not a lost answer, and not one that broke. */
-function isAnswer({ code, status }: Pick<ApiProblem, 'code' | 'status'>): boolean {
-  return code === 'outlook_unavailable' || (status >= 400 && status < 500 && status !== 408)
+function isAnswer(problem: Pick<ApiProblem, 'code' | 'status'>): boolean {
+  return problem.code === 'outlook_unavailable' || saysNo(problem)
 }
 
 /**
- * Whether the server keeps the booking after a send that wasn't confirmed. A lost answer changes
- * nothing of what the server said before.
+ * How a refusal ends it. The server took nothing, and nothing changed in Outlook, so the card comes
+ * back: for a 4xx, and for Outlook's own no with no `booking_id` (T1-6). One has nothing to fix: the
+ * meeting is booked already, from another card. Anything else may have reached Outlook: the server
+ * kept it (`booking_id`), or nobody knows.
+ */
+export function refusalOf(
+  problem: Pick<ApiProblem, 'status' | 'code' | 'booking_id'>,
+): 'fix' | 'unsure' | 'already' | 'signed_out' {
+  if (problem.code === 'already_booked') return 'already'
+  if (problem.booking_id) return 'unsure'
+  if (problem.status === 401) return 'signed_out'
+  return isAnswer(problem) ? 'fix' : 'unsure'
+}
+
+/** What the server says of Outlook: the title says the same again, or less. */
+const OF_OUTLOOK: readonly (string | null | undefined)[] = [
+  'calendar_off',
+  'outlook_not_connected',
+  'outlook_reconnect',
+  'outlook_unavailable',
+]
+
+/**
+ * Whether the server keeps the booking after a send that wasn't confirmed. Outlook's own no names
+ * the one that it keeps. Anything else, a lost answer too, changes nothing of what it said before.
  */
 export function keptAfter(
-  problem: Pick<ApiProblem, 'code' | 'status' | 'booking_id'>,
+  problem: Pick<ApiProblem, 'code' | 'booking_id'>,
   before: boolean,
 ): boolean {
-  return problem.booking_id !== null || (before && !isAnswer(problem))
-}
-
-/** A refusal in words: "That time has passed. Pick a later time." */
-export function reasonOf(problem: Pick<ApiProblem, 'title' | 'detail'>): string {
-  const title = problem.title.trim().replace(/\.$/, '')
-  return [title ? `${title}.` : null, text(problem.detail)].filter(Boolean).join(' ')
+  return Boolean(problem.booking_id) || (before && !OF_OUTLOOK.includes(problem.code))
 }
 
 /**
- * Why a send isn't confirmed, in the server's words. Its detail says it all, but for one that only
- * says to try again: "Outlook can't be reached. Try again in a minute." Null: nobody answered, so
- * there are no words of the server's.
+ * A refusal in words: "That time has passed. Pick a later time." One of Outlook's says it all in its
+ * detail, but for one that only says to try again: "Outlook can't be reached. Try again in a minute."
  */
+export function reasonOf({
+  code,
+  title,
+  detail,
+}: Pick<ApiProblem, 'code' | 'title' | 'detail'>): string {
+  const words = text(detail)
+  if (words !== null && OF_OUTLOOK.includes(code) && !/^try again/i.test(words)) return words
+  const start = title.trim().replace(/\.$/, '')
+  return [start ? `${start}.` : null, words].filter(Boolean).join(' ')
+}
+
+/** Why a send isn't confirmed, in the server's words. Null: nobody answered, so there are none. */
 export function whyUnsure(
   problem: Pick<ApiProblem, 'code' | 'status' | 'title' | 'detail'>,
 ): string | null {
-  if (!isAnswer(problem)) return null
-  const detail = text(problem.detail)
-  return detail === null || /^try again/i.test(detail) ? reasonOf(problem) : detail
+  return isAnswer(problem) ? reasonOf(problem) : null
 }

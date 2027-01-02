@@ -16,6 +16,7 @@ import {
   WED_11,
 } from './fixtures'
 import { withOnItsWay } from './on-the-week'
+import { meetingOf } from './same-meeting'
 import { fieldsFrom, type BookingStart } from './start'
 import type { OnItsWay } from './way'
 
@@ -32,6 +33,7 @@ function way(changes: Partial<OnItsWay> = {}): OnItsWay {
     start,
     fields: fieldsFrom(start),
     moving: false,
+    meeting: meetingOf(start, fieldsFrom(start)),
     phase: 'holding',
     name: 'Northwind',
     when: 'Wed 9 Dec, 10:00 am',

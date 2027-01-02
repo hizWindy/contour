@@ -19,13 +19,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { preReadHref } from '@/apps/companies/meetings/params'
 import { renderWithProviders } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
-import { outlookDown, refused } from '../fake-server'
+import { outlookDown, refused, sentTo, WEEK_PATH } from '../fake-server'
 import { event, NORTHWIND, NOW, weekOut } from '../fixtures'
 import CalendarPage from '../index'
 import { connectingDone } from '../use-connect'
-import { bookingServer, forgetBookings, type BookingServer } from './fake-server'
+import {
+  bookingServer,
+  forgetBookings,
+  type BookingServer,
+  type BookingServerOptions,
+} from './fake-server'
 import { UNDO_GUARD_MS } from './hold-undo'
 import { InFrame } from './in-frame'
+import { forgetOnItsWay } from './on-its-way'
 import {
   BOOKING_ID,
   BOOKING_WORDS,
@@ -34,6 +40,8 @@ import {
   draftOut,
   followUpCard,
   FORM_ID,
+  FRI_1030,
+  FRI_930,
   NO_TEAMS_LINK,
   NORTHWIND_BOOKING,
   ON_TEAMS,
@@ -209,6 +217,97 @@ describe('Move and Cancel on a booked event', () => {
     await screen.findByText('Moved. Outlook told the guest.')
     expect(server.wrote('move')).toHaveLength(1)
     expect(server.wrote('cancel')).toEqual([])
+  })
+
+  describe('when nobody knows whether it moved (T1-6)', () => {
+    /** Moved to Friday, and the connection drops as it goes. */
+    async function dropped(onMove: BookingServerOptions['move'] | 'lost') {
+      server.set(
+        onMove === 'lost' ? { lost: ({ path }) => path.endsWith('/move') } : { move: onMove },
+      )
+      const app = renderCalendar()
+      await app.user.click(within(await eventCard(app.user)).getByRole('button', { name: /^Move/ }))
+      const dialog = await screen.findByRole('dialog', {}, { timeout: LAZY })
+      await app.user.click(
+        await within(dialog).findByRole('button', { name: 'Fri 11 Dec, 9:30 am' }),
+      )
+      await app.user.click(within(dialog).getByRole('button', { name: 'Move it' }))
+      await pass(5000)
+      await screen.findByText('Not confirmed yet.')
+      return app
+    }
+
+    it('Check Calendar reads the days again, and the meeting can be moved or cancelled', async () => {
+      const { user } = await dropped(() => Promise.reject(new TypeError('Failed to fetch')))
+      const held = await eventCard(user)
+      for (const name of [/^Not confirmed yet: Northwind/, /^Cancel meeting: Northwind/]) {
+        expect(within(held).getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true')
+      }
+      await user.keyboard('{Escape}')
+      await user.click(screen.getByRole('button', { name: 'Check Calendar' }))
+      await waitFor(() => {
+        expect(screen.queryByText('Not confirmed yet.')).not.toBeInTheDocument()
+      })
+      expect(sentTo(server, 'GET', WEEK_PATH).at(-1)?.search.get('fresh')).toBe('true')
+      // It never moved, so it is where it was: once, and with both its buttons on.
+      const event = await screen.findByRole('button', { name: NORTHWIND_NAME })
+      expect(event).toHaveAccessibleName(/Thursday 10 December/)
+      const actions = await eventCard(user)
+      for (const name of [/^Move: Northwind/, /^Cancel meeting: Northwind/]) {
+        expect(within(actions).getByRole('button', { name })).not.toHaveAttribute('aria-disabled')
+      }
+      await user.click(within(actions).getByRole('button', { name: /^Cancel meeting/ }))
+      expect(await screen.findByRole('alertdialog')).toBeVisible()
+    })
+
+    it('shows the new time when Outlook has it', async () => {
+      const { user } = await dropped('lost')
+      server.set({
+        week: weekOut([{ ...AHEAD, starts_at: FRI_930, ends_at: FRI_1030 }]),
+      })
+      await user.click(screen.getByRole('button', { name: 'Check Calendar' }))
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: NORTHWIND_NAME })).toHaveAccessibleName(
+          /Friday 11 December/,
+        )
+      })
+      expect(server.wrote('move')).toHaveLength(1)
+    })
+  })
+
+  it('opens the new time that a closed tab didn’t send: one card, one change (T1-6)', async () => {
+    const app = renderCalendar()
+    await app.user.click(within(await eventCard(app.user)).getByRole('button', { name: /^Move/ }))
+    const dialog = await screen.findByRole('dialog', {}, { timeout: LAZY })
+    fireEvent.change(await within(dialog).findByLabelText('Day'), {
+      target: { value: '2026-12-11' },
+    })
+    fireEvent.change(within(dialog).getByLabelText('Time'), { target: { value: '15:30' } })
+    await pass(500)
+    await app.user.click(within(dialog).getByRole('button', { name: 'Move it' }))
+    await pass(2000)
+    act(() => {
+      window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }))
+    })
+    app.unmount()
+    forgetOnItsWay()
+    await pass(20_000)
+    expect(server.wrote('move')).toEqual([])
+
+    const { user } = renderCalendar()
+    const offer = await screen.findByText("Your new time with Northwind wasn't sent.")
+    await user.click(within(await eventCard(user)).getByRole('button', { name: /^Move/ }))
+    const back = await screen.findByRole('dialog', {}, { timeout: LAZY })
+    expect(await within(back).findByLabelText('Day')).toHaveValue('2026-12-11')
+    expect(within(back).getByLabelText('Time')).toHaveValue('15:30')
+    await waitFor(() => {
+      expect(offer).not.toBeInTheDocument()
+    })
+    await pass(500)
+    await user.click(within(back).getByRole('button', { name: 'Move it' }))
+    await pass(5000)
+    await screen.findByText('Moved. Outlook told the guest.')
+    expect(server.wrote('move')).toHaveLength(1)
   })
 
   it('cancels after asking once, and "Keep it" changes nothing', async () => {

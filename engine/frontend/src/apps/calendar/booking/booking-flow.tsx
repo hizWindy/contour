@@ -12,7 +12,8 @@
  * - **Nothing waits for Outlook** (PLAN-V41 T1-3). Three reads, each on its own: the draft (our own
  *   tables, so at once), whether the time is free (`clash.ts`), and my free times, from the moment
  *   the card opens.
- * - **Why it came back** is said at the top until something is changed.
+ * - **Why it came back** is said at the top until something is changed. So is why it can't be
+ *   pressed: another card books its meeting, in another tab or in this one (`takenBy`, T1-6).
  * - **A clash never blocks.** The card says what else is on then, and the button stays on. One that
  *   arrives after the press is said beside Undo.
  * - **A move** changes the time and, when asked, the place and the platform (PLAN-V41 T2-8). Its
@@ -50,10 +51,10 @@ import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { safeZone, wallTime } from '../time'
 import { BookingCard } from './booking-card'
-import { canBook, type Checked } from './can-book'
+import { canBook, isAnswerTo, type Checked } from './can-book'
 import { calendarLook, clashAsk, clashWords, connectProblem } from './clash'
 import { UNDO_GUARD_MS } from './hold-undo'
-import { sendOff, takenBy, type BookingOutcome } from './on-its-way'
+import { keepTyped, sendOff, takenBy, type BookingOutcome } from './on-its-way'
 import { noteBooking } from './note-bookings'
 import { guardPresses } from './press-guard'
 import {
@@ -164,7 +165,10 @@ export function BookingFlow({
   const [fields, setFields] = useState<BookingFields>(() => fieldsFrom(start))
   const [sendKey] = useState(() => start.sendKey ?? newBookingKey())
   // Why the card came back, or why it can't be pressed now: until something is changed.
-  const [reason, setReason] = useState(start.reason ?? null)
+  const notYet = moving ? NOT_MOVED_YET : NOT_BOOKED_YET
+  const [reason, setReason] = useState<{ title: string | null; words: string } | null>(() =>
+    start.reason ? { title: notYet, words: start.reason } : null,
+  )
   const reasonBox = useRef<HTMLDivElement>(null)
   // The call note's booking as the card opened: another tab may make one meanwhile.
   const [noteBefore] = useState(() => (start.sourceRef ? noteBooking(start.sourceRef) : null))
@@ -216,6 +220,10 @@ export function BookingFlow({
     }
   }, [])
   useEffect(() => {
+    // A card that came back stays kept as it is now: "Connect Outlook calendar" leaves the page.
+    keepTyped(sendKey, fields)
+  }, [sendKey, fields])
+  useEffect(() => {
     // It is said at the top, and the button is at the foot of a card that scrolls.
     if (reason !== null) reasonBox.current?.scrollIntoView({ block: 'nearest' })
   }, [reason])
@@ -228,9 +236,10 @@ export function BookingFlow({
   const press = (): Promise<BookingOutcome> | null => {
     if (pressed.current) return pressed.current
     if (!bookable) return null
-    const taken = takenBy(client, start, sendKey, noteBefore)
+    const check = last !== null && isAnswerTo(last, body) ? last.draft : null
+    const taken = takenBy(client, { start, fields, check }, sendKey, noteBefore)
     if (taken !== null) {
-      setReason(taken)
+      setReason({ title: taken.booked ? null : notYet, words: taken.words })
       return null
     }
     guardPresses()
@@ -310,8 +319,8 @@ export function BookingFlow({
         >
           <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
           <span className="min-w-0 break-words">
-            <span className="font-semibold">{moving ? NOT_MOVED_YET : NOT_BOOKED_YET}</span>{' '}
-            {reason}
+            {reason.title === null ? null : <span className="font-semibold">{reason.title} </span>}
+            {reason.words}
           </span>
         </div>
       ) : null}
@@ -338,7 +347,7 @@ export function BookingFlow({
           body={body}
           calendar={calendar}
           connect={connect}
-          said={reason}
+          said={reason?.words ?? null}
           fields={fields}
           onChange={change}
           freeTimes={

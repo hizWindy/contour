@@ -2,7 +2,7 @@
  * The one place that can bring a booking card back (PLAN-V41 T1-2): Calendar's part of the frame,
  * which is on every page. It draws the cards that an Undo, an Open or something to fix brought
  * back, each with everything typed, its own send key and why it came back. And it offers, once,
- * what a closed tab didn't send.
+ * what a closed tab didn't send. As the page opens, what this browser kept for over a week goes.
  *
  * - **Several can be back at once,** one over the other, so nothing typed is ever replaced.
  * - **Only for someone who may book:** a Viewer has no card to bring back.
@@ -17,6 +17,7 @@ import { useMe } from '@/api/hooks/auth'
 import { useCanWrite } from '@/auth/can'
 import { BookingDialog } from './late'
 import { closeReturned, setHere, useReturnedCards, watchUnsent } from './on-its-way'
+import { sweepUnsent } from './unsent'
 
 export function ReturnedBookings() {
   const client = useQueryClient()
@@ -38,6 +39,8 @@ export function ReturnedBookings() {
       setHere(null)
     }
   }, [path, navigate])
+  // Anyone's, also for a Viewer: whoever opens the page.
+  useEffect(sweepUnsent, [])
   // Another person in the same tab has bookings of their own to look for.
   useEffect(() => (canBook ? watchUnsent(client) : undefined), [client, canBook, person])
 

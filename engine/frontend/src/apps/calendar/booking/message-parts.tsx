@@ -1,12 +1,13 @@
 /**
  * What is inside a booking's message (PLAN-V41 T1-2, `message.tsx`): its words with the bar that
- * empties, and its one button with the seconds beside it.
+ * empties, and its button with the seconds beside it. Two buttons (T1-6) go under the words.
  */
 import { ExternalLink, TriangleAlert } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { CountdownBar } from '@/components/countdown'
 import { Button } from '@/components/ui/button'
 import { useCountdownSeconds } from '@/hooks/useCountdownSeconds'
+import { cn } from '@/lib/utils'
 import { useHandFocus } from './hand-focus'
 import { HoldUndo } from './hold-undo'
 import type { Phase } from './way'
@@ -21,13 +22,19 @@ function Seconds({ ms }: { ms: number }) {
   )
 }
 
-/** The button's place in the message, which takes the focus when the button goes with it. */
-function Acts({ children }: { children: ReactNode }) {
+/** The buttons' place in the message, which takes the focus when a button goes with it. */
+function Acts({
+  className = 'ml-auto shrink-0 items-center gap-3 pl-2',
+  children,
+}: {
+  className?: string
+  children: ReactNode
+}) {
   const ref = useHandFocus<HTMLSpanElement>((gone) =>
     gone.closest<HTMLElement>('[data-sonner-toast]'),
   )
   return (
-    <span ref={ref} className="ml-auto flex shrink-0 items-center gap-3 pl-2">
+    <span ref={ref} className={cn('flex', className)}>
       {children}
     </span>
   )
@@ -44,7 +51,7 @@ export function UndoAct({ holdMs, onUndo }: { holdMs: number | null; onUndo: () 
 }
 
 /**
- * Any other button: Try again, Finish, Open, Open Calendar and Open in Outlook. The last one leaves
+ * Any other button on its own: Finish, Open, Open Calendar and Open in Outlook. The last one leaves
  * Contour (`href`), so it is a link that opens in a new tab.
  */
 export function OneAct({
@@ -71,6 +78,28 @@ export function OneAct({
           </a>
         </Button>
       )}
+    </Acts>
+  )
+}
+
+/**
+ * Two buttons, the main one first: Try again and Check Calendar. They have a row of their own under
+ * the words, since beside them there is no room for the words on a phone.
+ */
+export function TwoActs({ acts }: { acts: readonly { label: string; onPress: () => void }[] }) {
+  return (
+    <Acts className="mt-1 flex-wrap gap-2">
+      {acts.map(({ label, onPress }, index) => (
+        <Button
+          key={label}
+          type="button"
+          size="sm"
+          variant={index === 0 ? 'default' : 'outline'}
+          onClick={onPress}
+        >
+          {label}
+        </Button>
+      ))}
     </Acts>
   )
 }
