@@ -5,7 +5,7 @@ What we promised (`promises.py`) and the thank-you email (`thank_you.py`) let Cl
 note, and check every line against the note with these.
 
 - **Quoted words** (`find_words`) must be in the note one after the other. Case, marks and line
-  breaks are forgiven, and nothing else.
+  breaks are forgiven, and nothing else. After "we won't", they say the opposite (`turned_around`).
 - **A day** (`due_day`) comes only from words in the note, and the app's own date reader works it
   out (`core/said_when.py`). Words that name no one day give none: "next week", "the 12th", "Friday
   or Monday", "after Friday", "Tuesday week", "in three months".
@@ -75,6 +75,31 @@ def beside(text: str, words: Sequence[Word], first: int, last: int) -> str:
     if last < len(words) and not _STOP.search(text[end : words[last].start]):
         end = words[last].end
     return text[start:end]
+
+
+# Words that turn around what comes after them: "we won't be able to".
+_NOT: Final = re.compile(
+    r"(?:\b(?:not|never|no|nor|cannot|without|(?:do|does|did|is|are|was|were|wo|ca|could|should"
+    r"|would)nt)\b|n't\b)(?:\s+\S+){0,3}\s*$"
+)
+# They don't here: "don't forget to", "no rush to", "no later than Friday". And what we "don't tell
+# them" is so, and only kept quiet (`quiet_words.py`).
+_NO_NOT: Final = re.compile(
+    r"\b(?:forget|wait|why|problem|worries|dramas?|rush|doubt|later|long|tell(?:ing)?|told"
+    r"|mention(?:ed|ing)?|know(?!\s+(?:if|whether|how|wh\w+)\b))\b"
+)
+_PART_END: Final = re.compile(
+    r"[.!?;:,()\[\]\n\u2013\u2014]|\s-\s|\b(?:but|and|so|then|because|just|only|instead)\b"
+)
+_BEFORE: Final = 200  # letters before the words, at most
+
+
+def turned_around(text: str, start: int) -> bool:
+    """Whether the words right before this place say "not": with "we won't" before it, "send the
+    plan" says the opposite of the note."""
+    before = text[max(0, start - _BEFORE) : start].casefold().replace(CURLY, "'")
+    before = _PART_END.split(before)[-1]
+    return _NOT.search(before) is not None and _NO_NOT.search(before) is None
 
 
 def same_words(one: str, other: str) -> bool:

@@ -7,8 +7,9 @@ notes, and both ask for the note's words behind each line. This is what they sha
 - **What goes** (`asked_about`): the note with every email address and phone number blanked. While
   HubSpot's names may not go to Claude, the note's company is `{company1}`, its people are
   `{person1}` and on, and any other HubSpot company the note names is `{company2}` and on.
-- **The quoted words** (`AskedNote.find`) must be in the note one after the other, two at least, and
-  never in a part that talks to the AI.
+- **The quoted words** (`AskedNote.find`) must be in the note one after the other, two at least,
+  never in a part that talks to the AI, and never cut out after a "not": "send the plan" isn't what
+  "we won't send the plan" says.
 - **The line** (`AskedNote.checked`) is about the same thing as the quoted words, and holds no
   number, day, time or label that they don't have.
 """
@@ -28,6 +29,7 @@ from apps.companies.note_words import (
     find_words,
     orders_in,
     same_thing,
+    turned_around,
     words_in,
 )
 from core.ai_notes import Facts, check_lines
@@ -36,7 +38,8 @@ from core.hidden_names import hide_each
 QUOTE_WORDS: Final = 2  # one word on its own shows nothing
 NOTE_CHARS: Final = 60_000  # as long as a note can be in HubSpot
 
-# Why words aren't a quote: nobody wrote them, or they are in a part that talks to the AI.
+# Why words aren't a quote: nobody wrote them, or wrote that it is not so, or they are in a part
+# that talks to the AI.
 NotQuoted = Literal["not_said", "orders"]
 
 
@@ -74,6 +77,8 @@ class AskedNote:
         start, end = quoted[0].start, quoted[-1].end
         if any(start < last and end > first for first, last in self.orders):
             return "orders"
+        if turned_around(self.said, start):
+            return "not_said"
         return Quoted(quoted, start, end)
 
     def own_words(self, start: int, end: int) -> str:
