@@ -1,46 +1,61 @@
 /**
- * PLAN-V35 T6-4 to T6-8's browser check: the booking card, Move and Cancel, the brief before a
- * meeting and "How did it go?" after it, on a laptop by keyboard and on a phone by touch.
+ * The booking card's browser check (PLAN-V35 T6-4 to T6-8, PLAN-V41 T1-2 and T1-3): "Book it" and
+ * the message that follows a booking to its end, Move and Cancel, the brief before a meeting and
+ * "How did it go?" after it, on a laptop by keyboard and on a phone by touch. And how fast it is.
  *
  *   node scripts/calendar-booking.js                      # from engine/frontend
  *   SHOTS=/some/folder node scripts/calendar-booking.js   # and a screenshot of each step there
+ *   DIST=/some/folder node scripts/calendar-booking.js    # the site built there, as people get it
+ *   ONLY=speed node scripts/calendar-booking.js           # only the parts named, like ONLY=speed,phone
  *
  * It starts the website with Vite on a free port (no backend: every API call is answered here,
- * from the tests' own answers, `src/apps/calendar/booking/fixtures.ts`), on the tests' day and
- * time (Tuesday 8 December 2026, 10:15 am Melbourne time), opens /calendar in Chromium, and
- * checks:
+ * from the tests' own answers, `src/apps/calendar/booking/fixtures.ts`), from the tests' day and
+ * time on (Tuesday 8 December 2026, 10:15 am Melbourne time), opens it in Chromium, and checks:
  *
- * 1. at 1440 by 900, by keyboard only: Tab reaches "Book a meeting" and Enter opens the card with
- *    the focus on it; nothing in it is cut off; Enter starts the 5-second hold with the focus on
- *    Undo; a second Enter at once (a double press) changes nothing and the meeting is booked once;
- *    the focus goes back to the page's button; Undo after a moment sends nothing; Esc closes;
- *    a clash shows and the button stays on; a time that has passed turns the button off;
- * 2. Move and Cancel on a booked event by keyboard: one move and one cancel, "Keep it" focused
- *    first, and the focus back on the event after each;
- * 3. the brief (`?booking=`) and "How did it go?" (`?follow_up=`): each opens from its address,
- *    fits, and the follow-up sends once after its hold;
- * 4. in dark: the card's words are readable against what is behind them (4.5 to 1);
- * 5. with reduced motion: the hold has no moving bar, and counts in words;
- * 6. on a phone (390 by 844), by touch: the card, the brief and the follow-up are sheets from the
- *    bottom, nothing sideways or cut off, every control at least 44px each way; a tap on Undo
- *    after a moment sends nothing; "Book it" books once; and a toast takes a tap while a sheet is
- *    open, without closing the sheet;
- * 7. the Assistant's meeting card, from a command typed into the voice bar (V, then "Type
- *    instead"): at 1440 by keyboard, a booking with the focus on the card, the hold, a double
- *    Enter and one booking sent as the Assistant's; a move that named no single meeting, which
- *    lists the choices and sends nothing until one is picked; a cancel with the focus on "Keep
- *    it"; Outlook not connected, with the server's words and no Send; and at 390 by touch, the
- *    card inside the screen with every control at least 44px each way, and the four places two
- *    by two with nothing to swipe to.
+ * - **keyboard** (1440 by 900): Tab reaches "Book a meeting" and Enter opens the card with the
+ *   focus on it. Enter closes the card at once, and a message counts 5 seconds with Undo. A second
+ *   Enter at once (a double press) changes nothing, and the meeting is booked once. The week shows
+ *   it, marked "Booking…". The focus goes back to the page's button. Esc, and the message's own
+ *   Undo, bring the card back with everything typed, and nothing is sent. Move sends one move, with
+ *   the focus back on the event. Cancel asks once, with the focus on "Keep it".
+ * - **ends**: how a booking can end. Something to fix brings the card back with its reason. On
+ *   another page the message says it, with "Open". A page change in the 5 seconds doesn't stop a
+ *   booking. A lost answer says "Not confirmed yet.", and "Try again" books once.
+ * - **tabs**: a tab closed in the 5 seconds sends nothing. Another open tab leaves the booking alone
+ *   until its moment, then offers it once, with what was typed.
+ * - **outlook**: what my calendar says under When. A clash that comes after the press is next to
+ *   Undo. A time that has passed, and Outlook that must be connected again, turn the button off.
+ * - **prep**: a free time in call prep opens the card with the person, the company and the time. The
+ *   time is off, as "Booking…", until the booking ends.
+ * - **moves**: with slow answers, no part of the card moves as they arrive, on a laptop and a phone.
+ * - **panels**: the brief (`?booking=`) and "How did it go?" (`?follow_up=`) open from their
+ *   address, fit, and the follow-up sends once after its hold.
+ * - **dark**: the words on the card, in the message and on the week are readable (4.5 to 1).
+ * - **still**: with reduced motion, the message has no moving bar, and counts in numbers.
+ * - **phone** (390 by 844, by touch): the card, the brief and the follow-up are sheets from the
+ *   bottom, every control is at least 44px each way, and the message is above the menu. A tap on
+ *   Undo sends nothing, a double tap books once, and a toast takes a tap while a sheet is open.
+ * - **sizes**: the card and the message at 1280, 768, 375 and 360 wide, in light and dark: nothing
+ *   scrolls sideways and nothing is cut off.
+ * - **assistant**: the Assistant's meeting card, from a command typed into the voice bar (V, then
+ *   "Type instead"): the same press, message and Undo. A move that named no single meeting lists
+ *   the choices. A cancel has its own hold in the card. Outlook not connected has no Send.
+ * - **speed** (1440 by 900): with a server that answers at once, one that takes 0.3 seconds to
+ *   check and 2 seconds to book (both of 2 Jan 2027), and one where Outlook takes 2 seconds: from
+ *   the press until the card starts to leave (0.05 at most) and is gone (0.25 at most), from
+ *   opening until "Book it" can be pressed and the card is ready (0.3 at most), and how long "Book
+ *   it" is off after a new time or place (never). It prints the numbers. They need a computer with
+ *   nothing else to do: another job on it makes every one of them slower.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. Nothing is sent
- * anywhere: an API call it doesn't know gets a 404 here, and the dev server's own `/api` proxy
- * points at a closed port while it runs. Made-up names only.
+ * anywhere: an API call it doesn't know gets a 404 here, and the server's own `/api` proxy points
+ * at a closed port while it runs. Made-up names only.
  */
 import { mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { cpus, loadavg } from 'node:os'
 import { join, resolve } from 'node:path'
-import { createServer } from 'vite'
+import { createServer, preview } from 'vite'
 
 // Playwright is installed for the whole machine, not in this project: Node's own lookup finds it.
 const require = createRequire(import.meta.url)
@@ -48,6 +63,8 @@ const { chromium } = require('playwright')
 
 const ROOT = resolve(import.meta.dirname, '..')
 const SHOTS = process.env.SHOTS ?? null
+const BUILT = process.env.DIST ? resolve(process.env.DIST) : null
+const ONLY = process.env.ONLY?.split(',').map((one) => one.trim()) ?? null
 const LAPTOP = { width: 1440, height: 900 }
 const PHONE = { width: 390, height: 844 }
 /** A fingertip's room, each way (DESIGN.md "Touch"). */
@@ -57,8 +74,20 @@ const CONTRAST = 4.5
 const NOW = new Date('2026-12-08T10:15:00+11:00')
 const MELBOURNE = { timezoneId: 'Australia/Melbourne', locale: 'en-AU' }
 const NORTHWIND = /^Northwind fit-out meeting/
-/** The hold, and a little more. */
-const HOLD = 8000
+/** The 5 seconds with Undo, and how long until they are surely over. */
+const HOLD_MS = 5000
+const PAST_HOLD = 5500
+/** The hold and the answer, with room for a slow computer. */
+const ENDED = { timeout: 12_000 }
+const LONG = { timeout: 30_000 }
+/** A press this soon after the last is a double press: nothing takes it (`hold-undo.tsx`). */
+const GUARD_MS = 400
+/** A closed tab's booking is offered this long after its moment (`on-its-way.ts`). */
+const GRACE_MS = 2000
+
+const BOOKED = 'Booked. The invite is on its way.'
+const MOVED = 'Moved. Outlook told the guest.'
+const FREE = "You're free then."
 
 // Any call that slips past the page's routes fails at once, and never reaches a backend.
 process.env.API_PROXY_TARGET = 'http://127.0.0.1:9'
@@ -69,17 +98,30 @@ function check(ok, words) {
   if (!ok) failures.push(words)
 }
 
-const server = await createServer({
+const wait = (ms) =>
+  new Promise((done) => {
+    setTimeout(done, ms)
+  })
+
+// PORT picks another port, for a machine where several checks run side by side.
+const where = { host: '127.0.0.1', port: Number(process.env.PORT ?? 5261), strictPort: false }
+// The made-up answers are read from the source. With DIST this one serves no page.
+const source = await createServer({
   root: ROOT,
   logLevel: 'error',
-  // PORT picks another port, for a machine where several checks run side by side.
-  server: { host: '127.0.0.1', port: Number(process.env.PORT ?? 5261), strictPort: false },
+  ...(BUILT
+    ? { appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false } }
+    : { server: where }),
 })
-await server.listen()
-const base = server.resolvedUrls?.local[0] ?? 'http://127.0.0.1:5261/'
-const fx = await server.ssrLoadModule('/src/apps/calendar/fixtures.ts')
-const bx = await server.ssrLoadModule('/src/apps/calendar/booking/fixtures.ts')
-const cardFx = await server.ssrLoadModule('/src/apps/assistant/card/fixtures.ts')
+const site = BUILT
+  ? await preview({ root: ROOT, logLevel: 'error', build: { outDir: BUILT }, preview: where })
+  : await source.listen()
+const base = site.resolvedUrls?.local[0] ?? 'http://127.0.0.1:5261/'
+const fx = await source.ssrLoadModule('/src/apps/calendar/fixtures.ts')
+const bx = await source.ssrLoadModule('/src/apps/calendar/booking/fixtures.ts')
+const cardFx = await source.ssrLoadModule('/src/apps/assistant/card/fixtures.ts')
+const companyFx = await source.ssrLoadModule('/src/apps/companies/guide-fixtures.ts')
+const { ALL_FEATURES } = await source.ssrLoadModule('/src/auth/can.ts')
 
 const ME = {
   auth_required: true,
@@ -106,6 +148,9 @@ const ME_WITH_ASSISTANT = {
     features: ['calendar.book', 'companies.meetings', 'companies.call_logs', 'companies.companies'],
   },
 }
+
+/** Someone with every tick, for call prep. */
+const ME_WITH_ALL = { ...ME, user: { ...ME.user, role: 'admin', features: ALL_FEATURES } }
 
 /** What the command step answers: only the parts the meeting card reads. */
 function commandOut(action, readBack, booking = {}, more = {}) {
@@ -143,21 +188,23 @@ function commandOut(action, readBack, booking = {}, more = {}) {
   }
 }
 
-const CLASH = [
-  {
-    title: 'Design review',
-    starts_at: '2026-12-08T23:30:00Z',
-    ends_at: '2026-12-09T00:30:00Z',
-    label: '10:30 to 11:30 am',
-    travel: false,
-  },
-]
+/** The company whose page opens call prep, with Jo to call. */
+const COMPANY = companyFx.detail({
+  key: bx.COMPANY.id,
+  name: bx.COMPANY.name,
+  domain: 'northwind.example',
+  owner: 'Jo Sample',
+  people: [{ id: bx.JO.id, name: bx.JO.name, title: bx.JO.job_title, phone: null }],
+})
+
+// --- The fake backend ---------------------------------------------------------------------------
 
 /**
- * The fake backend. `state` keeps what changes between requests (the bookings) and every write
- * (`state.wrote`), and `state.draft` can change what the draft answers.
+ * `state` keeps what changes between requests (the bookings) and every write (`state.wrote`). A
+ * check sets the rest: what the draft, the clash and the command answer, how long each answer takes
+ * (`state.takes`, in ms), and how many bookings' answers are lost on their way back (`state.lose`).
  */
-function newState() {
+function newState(changes = {}) {
   return {
     bookings: new Map([
       [bx.BOOKING_ID, bx.NORTHWIND_BOOKING],
@@ -166,11 +213,63 @@ function newState() {
     byKey: new Map(),
     wrote: [],
     draft: null,
+    clash: null,
+    lose: 0,
     /** For the Assistant's checks: who is signed in, the call notes' switches, the command. */
     me: null,
     options: cardFx.options(),
     command: null,
+    ...changes,
+    takes: { check: 0, clash: 0, times: 0, book: 0, ...changes.takes },
   }
+}
+
+/** The draft says back what it was asked. A move starts from its meeting's own time. */
+function draftOf(state, body) {
+  if (state.draft) return state.draft(body)
+  const moved = state.bookings.get(body.booking_id)
+  if (!moved) return bx.draftFor(body)
+  const timed = body.starts_at || body.day || body.time
+  return bx.draftFor(timed ? body : { ...body, starts_at: moved.starts_at }, {
+    company: moved.company,
+    title: moved.title,
+  })
+}
+
+/** The week as Outlook has it by now: what was booked, moved and cancelled here is in it. */
+function weekOf(state) {
+  const known = fx.EVENTS.flatMap((event) => {
+    const booking = state.bookings.get(event.booking_id)
+    if (!booking) return [event]
+    if (booking.status === 'cancelled') return []
+    return [{ ...event, starts_at: booking.starts_at, ends_at: booking.ends_at }]
+  })
+  const made = [...state.byKey.values()].map((id) => state.bookings.get(id))
+  return fx.weekOut([
+    ...known,
+    ...made
+      .filter((booking) => booking.status !== 'cancelled')
+      .map((booking) =>
+        fx.event({
+          id: `e-${booking.id}`,
+          title: booking.title,
+          starts_at: booking.starts_at,
+          ends_at: booking.ends_at,
+          place: booking.place,
+          booked_here: true,
+          booking_id: booking.id,
+          company_name: booking.company?.name ?? null,
+        }),
+      ),
+  ])
+}
+
+const OUTLOOK_DOWN = {
+  title: "Outlook can't be reached",
+  status: 503,
+  detail: 'Try again in a minute.',
+  code: 'outlook_unavailable',
+  request_id: 'T1',
 }
 
 function answerWith(state) {
@@ -179,8 +278,10 @@ function answerWith(state) {
     const url = new URL(request.url())
     const path = url.pathname.replace(/^\/api\/v1/, '')
     const method = request.method()
+    // A page that closed meanwhile wants no answer.
+    const answer = (what) => route.fulfill(what).catch(() => undefined)
     const json = (body, status = 200) =>
-      route.fulfill({
+      answer({
         status,
         contentType: status >= 400 ? 'application/problem+json' : 'application/json',
         body: JSON.stringify(body),
@@ -192,7 +293,7 @@ function answerWith(state) {
           status: 404,
           detail: 'Not in this check.',
           code: null,
-          request_id: 'T6',
+          request_id: 'T1',
         },
         404,
       )
@@ -210,45 +311,64 @@ function answerWith(state) {
       state.wrote.push({ what: 'command', body })
       return state.command ? json(state.command) : missing()
     }
+    if (path === `/companies/${COMPANY.key}`) return json(COMPANY)
+    if (path === '/companies/preps/today') return json([])
+    if (path === '/companies/preps' && method === 'POST')
+      return json(
+        {
+          title: 'Call prep is off',
+          status: 409,
+          detail: 'Call scripts are off in this check.',
+          code: 'prep_off',
+          request_id: 'T1',
+        },
+        409,
+      )
     if (path === '/calendar/connection') return json(fx.connectionOut())
     if (path === '/calendar/week') {
       const start = url.searchParams.get('start')
       if (start !== null && start !== fx.THIS_MONDAY) return json(fx.weekOut([], {}, start))
-      return json(fx.weekOut())
+      return json(weekOf(state))
     }
-    if (path === '/calendar/free-times') return json(bx.freeTimesOut())
+    if (path === '/calendar/free-times') {
+      await wait(state.takes.times)
+      return json(bx.freeTimesOut())
+    }
+    if (path === '/calendar/clash' && method === 'POST') {
+      await wait(state.takes.clash)
+      const found = state.clash ? state.clash(body) : bx.clashOut()
+      return found === null ? json(OUTLOOK_DOWN, 503) : json(found)
+    }
     if (path === '/calendar/bookings/draft' && method === 'POST') {
-      if (state.draft) return json(state.draft(body ?? {}))
-      if (body?.starts_at) {
-        const minutes = body.minutes ?? 60
-        return json(
-          bx.draftOut({
-            starts_at: body.starts_at,
-            ends_at: new Date(Date.parse(body.starts_at) + minutes * 60_000).toISOString(),
-            minutes,
-          }),
-        )
-      }
-      return json(bx.draftOut())
+      await wait(state.takes.check)
+      return json(draftOf(state, body ?? {}))
     }
     if (path === '/calendar/bookings' && method === 'GET') {
       const items = [...state.bookings.values()]
       return json({ items, total: items.length, limit: 100, offset: 0 })
     }
     if (path === '/calendar/bookings' && method === 'POST') {
-      state.wrote.push({ what: 'book', body })
+      state.wrote.push({ what: 'book', body, at: performance.now() })
+      await wait(state.takes.book)
       const before = state.byKey.get(body.send_key)
       if (before) return json(state.bookings.get(before))
       const made = bx.bookingOut({
+        id: `0b0b0b0b-1111-2222-3333-${String(state.byKey.size + 1).padStart(12, '0')}`,
         title: body.title,
         starts_at: body.starts_at,
         ends_at: body.ends_at,
+        when_label: bx.whenLabel(body.starts_at),
         place_kind: body.place_kind,
         place: body.place ?? null,
         source: body.source,
       })
       state.bookings.set(made.id, made)
       state.byKey.set(body.send_key, made.id)
+      if (state.lose > 0) {
+        // The server booked it, and its answer never arrives.
+        state.lose -= 1
+        return route.abort('connectionreset')
+      }
       return json(made, 201)
     }
     const one = /^\/calendar\/bookings\/([^/]+)(?:\/(.+))?$/.exec(path)
@@ -267,7 +387,7 @@ function answerWith(state) {
         status: 'moved',
         starts_at: body.starts_at,
         ends_at: body.ends_at,
-        when_label: 'Fri 11 Dec, 9:30 am to 10:30 am',
+        when_label: bx.whenLabel(body.starts_at),
       }
       state.bookings.set(id, moved)
       return json(moved)
@@ -287,12 +407,30 @@ function answerWith(state) {
   }
 }
 
-async function newPage(
+// --- A browser of its own -----------------------------------------------------------------------
+
+/** In the page: the clock says the tests' time, and it runs, since a closed tab's booking waits. */
+function shiftClock(shift) {
+  const Real = Date
+  window.Date = class extends Real {
+    constructor(...given) {
+      if (given.length === 0) super(Real.now() + shift)
+      else super(...given)
+    }
+
+    static now() {
+      return Real.now() + shift
+    }
+  }
+}
+
+/** One browser: its tabs share what is kept in it, and one fake backend. */
+async function newBrowser(
   browser,
   size,
   { dark = false, phone = false, still = false, mic = false, state } = {},
 ) {
-  const page = await browser.newPage({
+  const context = await browser.newContext({
     permissions: mic ? ['microphone'] : [],
     ...MELBOURNE,
     viewport: size,
@@ -300,16 +438,28 @@ async function newPage(
     reducedMotion: still ? 'reduce' : 'no-preference',
     isMobile: phone,
     hasTouch: phone,
+    // The built site has a service worker. The answers here must be the only ones.
+    serviceWorkers: 'block',
   })
   if (dark) {
-    await page.addInitScript(() => {
+    await context.addInitScript(() => {
       window.localStorage.setItem('lead-finder-theme', 'dark')
     })
   }
-  await page.route('**/api/v1/**', answerWith(state))
-  await page.clock.setFixedTime(NOW)
-  return page
+  await context.addInitScript(shiftClock, NOW.getTime() - Date.now())
+  await context.route('**/api/v1/**', answerWith(state))
+  return context
 }
+
+/** A page in a browser of its own. `closeAll` closes both. */
+async function newPage(browser, size, options) {
+  const context = await newBrowser(browser, size, options)
+  return context.newPage()
+}
+
+const closeAll = (page) => page.context().close()
+
+// --- What a page is checked with ----------------------------------------------------------------
 
 /** What scrolls sideways or is cut off inside `root`, and every control under 44px (a phone). */
 function measure(page, root, taps) {
@@ -426,19 +576,26 @@ function contrastOf(page, selectors) {
   }, selectors)
 }
 
+/** Waits until the website is the person's: its opening screen has lifted, and the fonts are in. */
+async function settled(page) {
+  await page.locator('#splash').waitFor({ state: 'detached', ...LONG })
+  await page.evaluate(() => document.fonts.ready)
+}
+
 /** Opens the Calendar tab. With a card's own address, the card is over the page as it loads. */
 async function openCalendar(page, path = 'calendar') {
   await page.goto(`${base}${path}`)
+  await settled(page)
   if (path !== 'calendar') return
-  await page.getByRole('heading', { level: 1, name: 'Calendar' }).waitFor({ timeout: 30_000 })
-  await page.getByRole('button', { name: NORTHWIND }).waitFor({ timeout: 30_000 })
+  await page.getByRole('heading', { level: 1, name: 'Calendar' }).waitFor(LONG)
+  await page.getByText('Northwind fit-out meeting').first().waitFor(LONG)
 }
 
 /** What has the focus, in a few words. */
 function focused(page) {
   return page.evaluate(() => {
     const element = document.activeElement
-    if (!element) return ''
+    if (!element || element === document.body) return ''
     return (
       element.getAttribute('data-slot') === 'booking-flow'
         ? 'the card'
@@ -451,23 +608,79 @@ function focused(page) {
 }
 
 const count = (state, what) => state.wrote.filter((one) => one.what === what).length
+const sentOf = (state, what) => state.wrote.filter((one) => one.what === what)
+const opener = (page) => page.getByRole('button', { name: 'Book a meeting' })
 const bookCard = (page) => page.getByRole('dialog', { name: /^Book a meeting/ })
+const bookIt = (card) => card.getByRole('button', { name: /^Book it/ })
 const toastOf = (page, words) => page.locator('[data-sonner-toast]').filter({ hasText: words })
+const undoOf = (page) => page.locator('[data-sonner-toast]').getByRole('button', { name: 'Undo' })
+const said = async (locator) => ((await locator.textContent()) ?? '').replace(/\s+/g, ' ').trim()
 
-/** The card is open, and its draft has answered. */
+/** The card is open, and "Book it" can be pressed: the card's first 0.4 seconds are over too. */
 async function cardReady(page, name = /^Book a meeting/, button = /^Book it/) {
   const card = page.getByRole('dialog', { name })
-  await card.waitFor({ timeout: 30_000 })
-  await card.getByRole('button', { name: button }).waitFor({ timeout: 30_000 })
+  await card.waitFor(LONG)
+  await card.getByRole('button', { name: button }).waitFor(LONG)
   await page.waitForFunction(
     () => !document.querySelector('[role=dialog] [data-slot=booking-actions] button:disabled'),
     undefined,
-    { timeout: 30_000 },
+    LONG,
   )
+  await page.waitForTimeout(GUARD_MS + 50)
   return card
 }
 
-/** The laptop, by keyboard only. */
+/** Whether the box's own title is in view: a card taller than its box opens at its top. */
+function titleInView(page) {
+  return page.evaluate(() => {
+    const box = document.querySelector('[role=dialog]:has([data-slot=booking-flow])')
+    const title = document.getElementById(box?.getAttribute('aria-labelledby') ?? '')
+    if (!title) return false
+    const rect = title.getBoundingClientRect()
+    const hit = document.elementFromPoint(rect.x + 4, rect.y + rect.height / 2)
+    return hit !== null && title.contains(hit)
+  })
+}
+
+/** The room under the card's buttons, in pixels: they never touch the edge of their box. */
+function roomUnderButtons(page) {
+  return page.evaluate(() => {
+    const row = document.querySelector('[role=dialog] [data-slot=booking-actions]')
+    const box = row?.closest('[role=dialog], [data-slot=mic-sheet]')
+    if (!row || !box) return 0
+    const ends = [...row.querySelectorAll('button')].map(
+      (one) => one.getBoundingClientRect().bottom,
+    )
+    return Math.round(box.getBoundingClientRect().bottom - Math.max(...ends))
+  })
+}
+
+/** What the card says of my calendar, once it has answered. */
+async function calendarSays(page) {
+  const line = page.locator('[data-slot=booking-calendar]')
+  await page.waitForFunction(
+    () =>
+      !['none', 'checking'].includes(
+        document.querySelector('[data-slot=booking-calendar]')?.dataset.look ?? 'none',
+      ),
+    undefined,
+    LONG,
+  )
+  return said(line)
+}
+
+/** Whether `what` keeps being true until `ms` have passed. */
+async function stays(page, ms, what) {
+  const until = performance.now() + ms
+  while (performance.now() < until) {
+    if (!(await what())) return false
+    await page.waitForTimeout(100)
+  }
+  return true
+}
+
+// --- The laptop, by keyboard only ---------------------------------------------------------------
+
 async function byKeyboard(browser) {
   const at = 'by keyboard at 1440'
   const state = newState()
@@ -488,58 +701,107 @@ async function byKeyboard(browser) {
     (await focused(page)) === 'the card',
     `${at}: the card opens with the focus on it (${await focused(page)})`,
   )
+  check(await titleInView(page), `${at}: it opens at its top, with its title in view`)
   check(
     (await card.getByText('Jo Sample').first().isVisible()) &&
       (await card.getByLabel('Day').inputValue()) === '2026-12-09' &&
       (await card.getByLabel('Time').inputValue()) === '10:00',
     `${at}: the card says who and when`,
   )
+  check((await calendarSays(page)) === FREE, `${at}: under When it says that I'm free then`)
   report(`${at}, the booking card`, await measure(page, '[data-slot=booking-dialog]', false), false)
-  await shot(page, 'booking-card-1440')
+  await shot(page, 'book-1440-1-card')
 
   await page.keyboard.press('Enter')
-  await card.getByRole('button', { name: 'Undo' }).waitFor()
-  check((await focused(page)) === 'Undo', `${at}: Enter starts the hold, with the focus on Undo`)
-  // A double press: the second Enter lands on Undo, and must change nothing.
+  // A double press: the focus is on "Book a meeting" again, and its second Enter lands there.
   await page.keyboard.press('Enter')
-  check(
-    await card.getByRole('button', { name: 'Undo' }).isVisible(),
-    `${at}: a second Enter at once changes nothing: the hold goes on`,
-  )
-  await shot(page, 'booking-card-1440-hold')
-  await toastOf(page, 'Meeting booked.').waitFor({ timeout: HOLD })
   await card.waitFor({ state: 'hidden' })
+  const message = toastOf(page, 'Booking Northwind, Wed 9 Dec, 10:00 am')
+  await message.waitFor()
+  check(
+    (await focused(page)) === 'Book a meeting',
+    `${at}: Enter closes the card, and the focus is back on "Book a meeting" (${await focused(page)})`,
+  )
+  await page.waitForTimeout(GUARD_MS + 200)
+  check(
+    (await bookCard(page).count()) === 0 && (await undoOf(page).isVisible()),
+    `${at}: a second Enter at once opens no card and undoes nothing`,
+  )
+  report(`${at}, the message`, await measure(page, '[data-sonner-toast]', false), false)
+  const onItsWay = page.locator('[data-on-its-way=booking]')
+  check(
+    (await onItsWay.count()) === 1 && (await said(onItsWay)).includes('Booking…'),
+    `${at}: the week shows the meeting, marked "Booking…"`,
+  )
+  check(count(state, 'book') === 0, `${at}: nothing is sent while Undo is there`)
+  await shot(page, 'book-1440-2-message')
+  await toastOf(page, BOOKED).waitFor(ENDED)
+  const [first] = sentOf(state, 'book')
   check(
     count(state, 'book') === 1,
-    `${at}: the meeting is booked once (${count(state, 'book').toString()})`,
+    `${at}: the meeting is booked once (${String(count(state, 'book'))})`,
   )
   check(
-    state.wrote[0]?.body?.source === 'calendar' && !JSON.stringify(state.wrote).includes('@'),
+    first?.body?.source === 'calendar' && !JSON.stringify(first.body).includes('@'),
     `${at}: what was sent says where it was booked, and carries no email`,
   )
-  await page.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Book a meeting')
-  check(true, `${at}: the focus is back on "Book a meeting"`)
+  const booked = page.getByRole('button', { name: /^Contour and Northwind.*Booked here/ })
+  await booked.waitFor(ENDED)
+  check(
+    (await booked.count()) === 1 && (await page.locator('[data-on-its-way]').count()) === 0,
+    `${at}: the week then has it once, as booked here`,
+  )
+  await shot(page, 'book-1440-3-booked')
 
-  // --- Undo after a moment, then Esc ------------------------------------------------------------
+  // --- Undo by Esc, with everything typed -------------------------------------------------------
+  check((await focused(page)) === 'Book a meeting', `${at}: the focus hasn't moved meanwhile`)
   await page.keyboard.press('Enter')
   const again = await cardReady(page)
+  await again.getByLabel('Title', { exact: true }).fill('Test fit walk-through')
+  await again.getByLabel('Time').fill('14:30')
+  await bookIt(again).focus()
   await page.keyboard.press('Enter')
-  await again.getByRole('button', { name: 'Undo' }).waitFor()
-  await page.waitForTimeout(600)
-  await page.keyboard.press('Enter')
-  await again.getByRole('button', { name: /^Book it/ }).waitFor()
-  await page.waitForTimeout(5500)
-  check(count(state, 'book') === 1, `${at}: Undo after a moment sends nothing`)
-  check(
-    (await focused(page)) === 'the card',
-    `${at}: after Undo the focus is on the card again (${await focused(page)})`,
-  )
-  await page.keyboard.press('Escape')
   await again.waitFor({ state: 'hidden' })
+  await undoOf(page).waitFor()
+  await page.waitForTimeout(600)
+  await page.keyboard.press('Escape')
+  const back = await cardReady(page)
+  const typed = async (card) =>
+    (await card.getByLabel('Title', { exact: true }).inputValue()) === 'Test fit walk-through' &&
+    (await card.getByLabel('Time').inputValue()) === '14:30'
+  check(await typed(back), `${at}: Esc brings the card back with the typed title and time`)
+  check(
+    (await focused(page)) === 'the card' && (await undoOf(page).count()) === 0,
+    `${at}: the focus is on the card again, and the message is gone (${await focused(page)})`,
+  )
+
+  // --- Undo by the message's own button ---------------------------------------------------------
+  await page.keyboard.press('Enter')
+  await back.waitFor({ state: 'hidden' })
+  await undoOf(page).waitFor()
+  await page.waitForTimeout(GUARD_MS + 100)
+  // The toaster's own key, from anywhere on the page.
+  await page.keyboard.press('Alt+KeyT')
+  for (let presses = 0; presses < 5 && (await focused(page)) !== 'Undo'; presses += 1) {
+    await page.keyboard.press('Tab')
+  }
+  check((await focused(page)) === 'Undo', `${at}: Alt+T and Tab reach the message's Undo`)
+  await shot(page, 'book-1440-4-undo-focus')
+  await page.keyboard.press('Enter')
+  const third = await cardReady(page)
+  check(
+    (await typed(third)) && (await focused(page)) === 'the card',
+    `${at}: Undo brings the card back with everything typed, and the focus on it (${await focused(page)})`,
+  )
+  await shot(page, 'book-1440-5-back')
+  await page.waitForTimeout(PAST_HOLD)
+  check(count(state, 'book') === 1, `${at}: after Undo nothing is sent`)
+  await page.keyboard.press('Escape')
+  await third.waitFor({ state: 'hidden' })
   await page.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Book a meeting')
   check(
-    new URL(page.url()).search === '',
-    `${at}: Esc closes the card, and the address is plain again`,
+    new URL(page.url()).search === '' && (await bookCard(page).count()) === 0,
+    `${at}: Esc closes the card, with the focus on "Book a meeting", and the address is plain again`,
   )
 
   // --- Move ---------------------------------------------------------------------------------------
@@ -551,28 +813,55 @@ async function byKeyboard(browser) {
   await actions.getByRole('button', { name: /^Move/ }).focus()
   await page.keyboard.press('Enter')
   const moving = await cardReady(page, 'Move the meeting', /^Move it/)
+  await shot(page, 'move-1440-1-card')
   await moving.getByRole('button', { name: 'Fri 11 Dec, 9:30 am' }).focus()
   await page.keyboard.press('Enter')
-  await page.waitForTimeout(600)
   await moving.getByRole('button', { name: /^Move it/ }).focus()
   await page.keyboard.press('Enter')
-  await moving.getByRole('button', { name: 'Undo' }).waitFor()
-  await page.keyboard.press('Enter')
-  await toastOf(page, 'Meeting moved.').waitFor({ timeout: HOLD })
   await moving.waitFor({ state: 'hidden' })
-  const moved = state.wrote.filter((one) => one.what === 'move')
+  await toastOf(page, 'Moving Northwind to Fri 11 Dec, 9:30 am').waitFor()
+  const movingEvent = page.locator('[data-on-its-way=moving]')
+  await movingEvent.waitFor()
+  check(
+    (await movingEvent.count()) === 1 &&
+      (await event.count()) === 1 &&
+      (await said(movingEvent)).includes('Moving…'),
+    `${at}: the week shows the meeting once, at its new time, marked "Moving…"`,
+  )
+  check(
+    NORTHWIND.test(await focused(page)),
+    `${at}: the focus is on the event while it moves (${await focused(page)})`,
+  )
+  await shot(page, 'move-1440-2-message')
+  // Its own card says why Move and Cancel are off. (An Enter at once is the second of a double.)
+  await page.waitForTimeout(GUARD_MS)
+  await event.focus()
+  await page.keyboard.press('Enter')
+  await actions.waitFor()
+  check(
+    (await actions.getByRole('button', { name: /^Moving…/ }).getAttribute('aria-disabled')) ===
+      'true',
+    `${at}: Move is off meanwhile, and says "Moving…"`,
+  )
+  await shot(page, 'move-1440-3-off')
+  await page.keyboard.press('Escape')
+  await actions.waitFor({ state: 'hidden' })
+  const stillMoving = (await undoOf(page).count()) === 1
+  check(stillMoving, `${at}: an Esc that closes the event's card undoes nothing`)
+  await toastOf(page, MOVED).waitFor(ENDED)
+  const moved = sentOf(state, 'move')
   check(
     moved.length === 1 && moved[0].id === bx.BOOKING_ID && moved[0].body.starts_at === bx.FRI_930,
-    `${at}: Move sends one move, to the free time picked (${moved.length.toString()})`,
+    `${at}: Move sends one move, to the free time picked (${String(moved.length)})`,
   )
-  await page.waitForFunction(
-    () => document.activeElement?.getAttribute('data-calendar-event') !== null,
-    undefined,
-    { timeout: 5000 },
+  await page.waitForFunction(() => !document.querySelector('[data-on-its-way]'), undefined, ENDED)
+  check(
+    NORTHWIND.test(await focused(page)),
+    `${at}: after a move the focus is on the event (${await focused(page)})`,
   )
-  check(NORTHWIND.test(await focused(page)), `${at}: after a move the focus is back on the event`)
 
   // --- Cancel -------------------------------------------------------------------------------------
+  await event.focus()
   await page.keyboard.press('Enter')
   await actions.waitFor()
   await actions.getByRole('button', { name: /^Cancel meeting/ }).focus()
@@ -581,67 +870,455 @@ async function byKeyboard(browser) {
   await box.waitFor()
   await page.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Keep it')
   check(true, `${at}: Cancel asks first, with the focus on "Keep it"`)
-  await shot(page, 'booking-cancel-1440')
+  await shot(page, 'cancel-1440')
   await page.keyboard.press('Tab')
   check(
     (await focused(page)) === 'Cancel the meeting',
     `${at}: Tab reaches "Cancel the meeting" (${await focused(page)})`,
   )
   await page.keyboard.press('Enter')
-  await toastOf(page, 'Meeting cancelled.').waitFor({ timeout: HOLD })
+  await toastOf(page, 'Meeting cancelled.').waitFor(ENDED)
   await box.waitFor({ state: 'hidden' })
   check(
     count(state, 'cancel') === 1,
-    `${at}: one cancel is sent (${count(state, 'cancel').toString()})`,
+    `${at}: one cancel is sent (${String(count(state, 'cancel'))})`,
   )
-  await page.close()
+  await closeAll(page)
+}
 
-  // --- A clash, and a time that has passed, each from the card's own address -------------------
-  const clashState = newState()
-  clashState.draft = () => bx.draftOut({ clashes: CLASH })
+// --- How a booking ends -------------------------------------------------------------------------
+
+/** A server that says "That time has passed." of 8:00 in the morning, and takes `ms` to say it. */
+function pastAtEight(ms, more = {}) {
+  return newState({
+    takes: { check: ms },
+    draft: (body) =>
+      bx.draftFor(
+        body,
+        body.time === '08:00'
+          ? {
+              ready: false,
+              in_past: true,
+              problems: [{ code: 'in_past', words: bx.BOOKING_WORDS.inPast }],
+            }
+          : {},
+      ),
+    ...more,
+  })
+}
+
+/** Opens the card from the page's button with a click, types a time, and presses at once. */
+async function bookAt(page, time) {
+  await opener(page).click()
+  const card = await cardReady(page)
+  // This very card: another may be back before it is looked for.
+  const itself = await card.elementHandle()
+  if (time !== null) await card.getByLabel('Time').fill(time)
+  await bookIt(card).click()
+  await itself.waitForElementState('hidden')
+}
+
+/** To another page, as a person goes: after the moment that takes no second press. */
+async function toHome(page) {
+  await page.waitForTimeout(GUARD_MS)
+  await page.getByRole('link', { name: 'Home', exact: true }).first().click()
+  await page.waitForFunction(() => window.location.pathname === '/')
+}
+
+async function theEnds(browser) {
+  const at = 'how it ends'
+
+  // --- Something to fix, on the same page: the card comes back ----------------------------------
+  const state = pastAtEight(300)
+  const page = await newPage(browser, LAPTOP, { state })
+  await openCalendar(page)
+  await bookAt(page, '08:00')
+  const back = bookCard(page)
+  await back.getByRole('alert').waitFor()
+  check(
+    (await said(back.getByRole('alert'))) === `Not booked yet. ${bx.BOOKING_WORDS.inPast}` &&
+      (await back.getByLabel('Time').inputValue()) === '08:00',
+    `${at}: something to fix brings the card back with its reason, and the time as typed`,
+  )
+  await page.waitForTimeout(400)
+  check(
+    (await bookIt(back).isDisabled()) && (await undoOf(page).count()) === 0,
+    `${at}: its button is off, and the message is gone`,
+  )
+  await shot(page, 'ends-1440-fix')
+  await back.getByLabel('Time').fill('15:00')
+  await cardReady(page)
+  await bookIt(back).click()
+  await toastOf(page, BOOKED).waitFor(ENDED)
+  check(
+    count(state, 'book') === 1 &&
+      sentOf(state, 'book')[0].body.starts_at === bx.inMelbourne('2026-12-09', '15:00'),
+    `${at}: with another time it is booked once`,
+  )
+  await closeAll(page)
+
+  // --- Something to fix, on another page: the message says it -------------------------------------
+  const lateState = pastAtEight(1500)
+  const late = await newPage(browser, LAPTOP, { state: lateState })
+  await openCalendar(late)
+  await bookAt(late, '08:00')
+  await toHome(late)
+  const note = toastOf(late, 'Not booked yet.')
+  await note.waitFor(ENDED)
+  check(
+    (await said(note)).includes(bx.BOOKING_WORDS.inPast) && (await bookCard(late).count()) === 0,
+    `${at}: on another page the message says it, with no card over the page`,
+  )
+  await shot(late, 'ends-1440-fix-elsewhere')
+  await late.waitForTimeout(GUARD_MS)
+  await note.getByRole('button', { name: 'Open' }).click()
+  const opened = bookCard(late)
+  await opened.getByRole('alert').waitFor()
+  await late.waitForTimeout(300)
+  check(
+    (await opened.getByLabel('Time').inputValue()) === '08:00' &&
+      (await focused(late)) === 'the card' &&
+      new URL(late.url()).pathname === '/',
+    `${at}: "Open" brings the card back right there, with the focus on it (${await focused(late)})`,
+  )
+  await late.waitForTimeout(PAST_HOLD)
+  check(count(lateState, 'book') === 0, `${at}: nothing was sent`)
+  await closeAll(late)
+
+  // --- A page change in the 5 seconds ---------------------------------------------------------------
+  const goingState = newState()
+  const going = await newPage(browser, LAPTOP, { state: goingState })
+  await openCalendar(going)
+  await bookAt(going, null)
+  await toHome(going)
+  check(await undoOf(going).isVisible(), `${at}: on another page the message is still there`)
+  await shot(going, 'ends-1440-elsewhere')
+  const there = toastOf(going, BOOKED)
+  await there.waitFor(ENDED)
+  check(count(goingState, 'book') === 1, `${at}: a page change doesn't stop the booking`)
+  await shot(going, 'ends-1440-booked-elsewhere')
+  await there.getByRole('button', { name: 'Open Calendar' }).click()
+  await going.waitForFunction(() => window.location.pathname === '/calendar')
+  check(true, `${at}: "Open Calendar" goes there`)
+  await closeAll(going)
+
+  // --- A lost answer ----------------------------------------------------------------------------------
+  const lostState = newState({ lose: 1 })
+  const lost = await newPage(browser, LAPTOP, { state: lostState })
+  await openCalendar(lost)
+  await bookAt(lost, null)
+  const unsure = toastOf(lost, 'Not confirmed yet.')
+  await unsure.waitFor(ENDED)
+  check(
+    (await said(unsure)).includes("Contour didn't hear back.") &&
+      !(await said(unsure)).includes('It waits in Calendar.') &&
+      (await lost.locator('[data-on-its-way]').count()) === 0,
+    `${at}: a lost answer says that nobody knows, and nothing is marked as on its way`,
+  )
+  await shot(lost, 'ends-1440-unsure')
+  await unsure.getByRole('button', { name: 'Try again' }).click()
+  await toastOf(lost, 'This meeting was already booked').waitFor(ENDED)
+  const tries = sentOf(lostState, 'book')
+  check(
+    tries.length === 2 &&
+      tries[0].body.send_key === tries[1].body.send_key &&
+      lostState.byKey.size === 1,
+    `${at}: "Try again" goes under the same key, and one meeting is booked`,
+  )
+  await shot(lost, 'ends-1440-tried-again')
+  await closeAll(lost)
+}
+
+// --- A tab that closes --------------------------------------------------------------------------
+
+async function inTwoTabs(browser) {
+  const at = 'with two tabs'
+  const state = newState()
+  const context = await newBrowser(browser, LAPTOP, { state })
+  const first = await context.newPage()
+  await openCalendar(first)
+  const second = await context.newPage()
+  await openCalendar(second)
+  await second.waitForTimeout(1000)
+  await first.bringToFront()
+  await opener(first).click()
+  const card = await cardReady(first)
+  await card.getByLabel('Title', { exact: true }).fill('Test fit walk-through')
+  await bookIt(card).click()
+  const pressed = performance.now()
+  await undoOf(first).waitFor()
+  await first.waitForTimeout(1000)
+  check(
+    (await second.locator('[data-sonner-toast]').count()) === 0,
+    `${at}: the other tab leaves a booking that still counts down alone`,
+  )
+  await first.close()
+  await second.bringToFront()
+  const quiet = await stays(
+    second,
+    HOLD_MS - (performance.now() - pressed),
+    async () => (await second.locator('[data-sonner-toast]').count()) === 0,
+  )
+  check(quiet, `${at}: with the tab closed, nothing is offered before the 5 seconds are over`)
+  const offer = toastOf(second, "Your booking with Northwind wasn't sent.")
+  await offer.waitFor({ timeout: GRACE_MS + 5000 })
+  const after = (performance.now() - pressed) / 1000
+  check(
+    count(state, 'book') === 0,
+    `${at}: a closed tab sent nothing, and the other one offers the booking ${after.toFixed(1)} s after the press`,
+  )
+  await shot(second, 'tabs-1440-offer')
+  const third = await context.newPage()
+  await openCalendar(third)
+  await third.waitForTimeout(GRACE_MS + 1000)
+  check(
+    (await third.locator('[data-sonner-toast]').count()) === 0,
+    `${at}: a third tab doesn't offer it again`,
+  )
+  await third.close()
+  await second.bringToFront()
+  await offer.getByRole('button', { name: 'Open' }).click()
+  const again = await cardReady(second)
+  check(
+    (await again.getByLabel('Title', { exact: true }).inputValue()) === 'Test fit walk-through',
+    `${at}: "Open" brings the card with what was typed`,
+  )
+  await second.keyboard.press('Enter')
+  await toastOf(second, BOOKED).waitFor(ENDED)
+  check(
+    count(state, 'book') === 1 && sentOf(state, 'book')[0].body.title === 'Test fit walk-through',
+    `${at}: it is then booked once`,
+  )
+  await context.close()
+}
+
+// --- What Outlook says --------------------------------------------------------------------------
+
+async function whatOutlookSays(browser) {
+  const at = 'my calendar at 1440'
+
+  // --- A clash, under When --------------------------------------------------------------------------
+  const clashState = newState({ clash: () => bx.clashOut([bx.REVIEW_CLASH]) })
   const clashPage = await newPage(browser, LAPTOP, { state: clashState })
   await openCalendar(clashPage, 'calendar?book=1')
   const clashing = await cardReady(clashPage)
-  const clash = clashing.locator('[data-slot=booking-clash]')
-  await clash.waitFor()
   check(
-    ((await clash.textContent()) ?? '').includes('Design review, 10:30 to 11:30 am') &&
-      (await clashing.getByRole('button', { name: /^Book it/ }).isEnabled()),
-    `${at}: a clash says what it clashes with, and the button stays on`,
+    (await calendarSays(clashPage)) ===
+      'You have another meeting at 10:30 am. Design review. You can still book it.' &&
+      (await bookIt(clashing).isEnabled()),
+    `${at}: a clash says what else is on then, and "Book it" stays on`,
   )
-  await shot(clashPage, 'booking-card-1440-clash')
-  await clashPage.close()
+  await shot(clashPage, 'outlook-1440-clash')
+  await closeAll(clashPage)
 
-  const pastState = newState()
-  pastState.draft = () =>
-    bx.draftOut({
-      ready: false,
-      in_past: true,
-      problems: [{ code: 'in_past', words: bx.BOOKING_WORDS.inPast }],
-    })
+  // --- A clash that comes after the press: next to Undo -----------------------------------------
+  const lateState = newState({
+    takes: { clash: 2000 },
+    clash: () => bx.clashOut([bx.REVIEW_CLASH]),
+  })
+  const late = await newPage(browser, LAPTOP, { state: lateState })
+  await openCalendar(late)
+  await opener(late).click()
+  const card = await cardReady(late)
+  check(
+    (await card.locator('[data-slot=booking-calendar]').getAttribute('data-look')) === 'checking' &&
+      (await bookIt(card).isEnabled()),
+    `${at}: "Book it" is on while Outlook still thinks`,
+  )
+  await shot(late, 'outlook-1440-checking')
+  await bookIt(card).click()
+  const message = toastOf(late, 'You have another meeting at 10:30 am.')
+  await message.waitFor()
+  check(
+    await undoOf(late).isVisible(),
+    `${at}: a clash that comes after the press is in the message, next to Undo`,
+  )
+  await shot(late, 'outlook-1440-late-clash')
+  await toastOf(late, BOOKED).waitFor(ENDED)
+  check(count(lateState, 'book') === 1, `${at}: it doesn't stop the booking`)
+  await closeAll(late)
+
+  // --- A time that has passed -------------------------------------------------------------------------
+  const pastState = newState({
+    draft: () =>
+      bx.draftOut({
+        ready: false,
+        in_past: true,
+        problems: [{ code: 'in_past', words: bx.BOOKING_WORDS.inPast }],
+      }),
+  })
   const pastPage = await newPage(browser, LAPTOP, { state: pastState })
   await openCalendar(pastPage, 'calendar?book=1')
   const past = bookCard(pastPage)
-  await past.getByText(bx.BOOKING_WORDS.inPast).waitFor({ timeout: 30_000 })
+  await past.getByText(bx.BOOKING_WORDS.inPast).waitFor(LONG)
   check(
-    await past.getByRole('button', { name: /^Book it/ }).isDisabled(),
+    await bookIt(past).isDisabled(),
     `${at}: a time that has passed is said in the server's words, and the button is off`,
   )
+  await pastPage.waitForTimeout(GUARD_MS)
   await pastPage.keyboard.press('Enter')
   await pastPage.waitForTimeout(300)
   check(
-    (await past.getByRole('button', { name: 'Undo' }).count()) === 0,
+    (await undoOf(pastPage).count()) === 0 && (await past.isVisible()),
     `${at}: Enter on a card that can't be sent starts nothing`,
   )
-  await pastPage.close()
+  await shot(pastPage, 'outlook-1440-past')
+  await closeAll(pastPage)
 
-  // --- The brief ----------------------------------------------------------------------------------
+  // --- Outlook must be connected again ----------------------------------------------------------
+  const againPage = await newPage(browser, LAPTOP, {
+    state: newState({ clash: () => bx.reconnectFirst() }),
+  })
+  await openCalendar(againPage, 'calendar?book=1')
+  const again = bookCard(againPage)
+  await again.getByText(bx.BOOKING_WORDS.connectAgain).waitFor(LONG)
+  check(
+    (await bookIt(again).isDisabled()) &&
+      (await again.getByRole('button', { name: 'Connect Outlook calendar' }).isVisible()),
+    `${at}: Outlook that must be connected again is said with the way to, and the button is off`,
+  )
+  await shot(againPage, 'outlook-1440-reconnect')
+  await closeAll(againPage)
+
+  // --- Outlook doesn't answer -------------------------------------------------------------------------
+  const downPage = await newPage(browser, LAPTOP, { state: newState({ clash: () => null }) })
+  await openCalendar(downPage, 'calendar?book=1')
+  const down = await cardReady(downPage)
+  check(
+    (await calendarSays(downPage)) === "Outlook didn't answer, so your calendar wasn't checked." &&
+      (await bookIt(down).isEnabled()),
+    `${at}: Outlook that doesn't answer is said, and "Book it" stays on`,
+  )
+  await shot(downPage, 'outlook-1440-down')
+  await closeAll(downPage)
+}
+
+// --- Call prep ----------------------------------------------------------------------------------
+
+/** Opens call prep for Northwind. Jo is the only person there, so the call is with Jo. */
+async function openPrep(page) {
+  await page.goto(`${base}companies/${COMPANY.key}?prep=1`)
+  await settled(page)
+  const box = page.getByRole('region', { name: 'Free times' })
+  await box.waitFor(LONG)
+  return box
+}
+
+/**
+ * Follows each part of the card, in every frame, from before it opens: how far any of them moves,
+ * in pixels, and which one. Measured inside the box, so its own way in doesn't count.
+ */
+function followParts(page, ms) {
+  return page.evaluate((ms) => {
+    window.__moved = new Promise((done) => {
+      const first = new Map()
+      let most = { px: 0, part: 'nothing' }
+      let from = null
+      const note = (part, at) => {
+        if (!first.has(part)) first.set(part, at)
+        const px = Math.abs(at - first.get(part))
+        if (px > most.px) most = { px, part }
+      }
+      const look = () => {
+        const box = document.querySelector('[role=dialog]:has([data-slot=booking-flow])')
+        if (box) {
+          from ??= performance.now()
+          note('the card itself', box.offsetHeight)
+          for (const one of box.querySelectorAll(
+            'label, [role=radiogroup], [data-slot=booking-invite]',
+          )) {
+            let at = 0
+            for (let up = one; up && up !== box; up = up.offsetParent) at += up.offsetTop
+            const isInvite = one.dataset.slot === 'booking-invite'
+            note(isInvite ? 'the invite' : one.textContent.trim().slice(0, 30), at)
+          }
+        }
+        if (from !== null && performance.now() - from > ms) done({ ...most, parts: first.size })
+        else requestAnimationFrame(look)
+      }
+      requestAnimationFrame(look)
+    })
+  }, ms)
+}
+
+/** The answers come one by one, slowly: nothing on the card makes room for them. */
+async function nothingMoves(browser) {
+  for (const [at, size, phone] of [
+    ['from call prep at 1440', LAPTOP, false],
+    ['from call prep on a phone', PHONE, true],
+  ]) {
+    const state = newState({
+      me: ME_WITH_ALL,
+      takes: { check: 400, times: 900, clash: 1600 },
+      clash: () => bx.clashOut([bx.REVIEW_CLASH]),
+    })
+    const page = await newPage(browser, size, { phone, state })
+    const box = await openPrep(page)
+    const time = box.getByRole('button', { name: 'Book Thu 10 Dec, 2:00 pm' })
+    await time.waitFor(LONG)
+    await followParts(page, 3000)
+    await (phone ? time.tap() : time.click())
+    const { px, part, parts } = await page.evaluate(() => window.__moved)
+    check(
+      (await calendarSays(page)).startsWith('You have another meeting at 10:30 am.') &&
+        parts > 5 &&
+        px <= 1,
+      `${at}: nothing on the card moves as the answers arrive (${String(px)}px at most: ${part})`,
+    )
+    await closeAll(page)
+  }
+}
+
+async function fromCallPrep(browser) {
+  const at = 'from call prep at 1440'
+  const state = newState({ me: ME_WITH_ALL })
+  const page = await newPage(browser, LAPTOP, { state })
+  const box = await openPrep(page)
+  const time = box.getByRole('button', { name: 'Book Thu 10 Dec, 2:00 pm' })
+  await time.click(LONG)
+  const card = await cardReady(page)
+  check(
+    (await card.getByText('Jo Sample').first().isVisible()) &&
+      (await card.getByLabel('Day').inputValue()) === '2026-12-10' &&
+      (await card.getByLabel('Time').inputValue()) === '14:00',
+    `${at}: a free time opens the card with the person and that time`,
+  )
+  await shot(page, 'prep-1440-card')
+  await page.keyboard.press('Enter')
+  await card.waitFor({ state: 'hidden' })
+  await undoOf(page).waitFor()
+  const off = box.getByRole('button', { name: 'Booking… Thu 10 Dec, 2:00 pm' })
+  await page.waitForTimeout(GUARD_MS + 100)
+  check(
+    (await off.getAttribute('aria-disabled')) === 'true' &&
+      (await focused(page)).startsWith('Booking…'),
+    `${at}: that time is off and says "Booking…", with the focus still on it (${await focused(page)})`,
+  )
+  await shot(page, 'prep-1440-booking')
+  // Playwright won't click what is off, and a person might.
+  await off.click({ force: true })
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(300)
+  check((await bookCard(page).count()) === 0, `${at}: a second press on it opens nothing`)
+  await toastOf(page, BOOKED).waitFor(ENDED)
+  check(
+    count(state, 'book') === 1 && sentOf(state, 'book')[0].body.source === 'call_prep',
+    `${at}: it is booked once, as call prep's`,
+  )
+  await shot(page, 'prep-1440-booked')
+  await closeAll(page)
+}
+
+// --- The brief, and "How did it go?" ------------------------------------------------------------
+
+async function thePanels(browser) {
+  const at = 'the panels at 1440'
   const briefState = newState()
   const briefPage = await newPage(browser, LAPTOP, { state: briefState })
   await openCalendar(briefPage, `calendar?booking=${bx.BOOKING_ID}`)
   const brief = briefPage.getByRole('dialog', { name: /^Before the meeting/ })
-  await brief.waitFor({ timeout: 30_000 })
-  await brief.getByText('Built from saved data. No AI wrote this.').waitFor({ timeout: 30_000 })
+  await brief.waitFor(LONG)
+  await brief.getByText('Built from saved data. No AI wrote this.').waitFor(LONG)
   check(
     (await brief
       .getByText('Their lease ends in June. They want to see two floor plans.')
@@ -659,17 +1336,16 @@ async function byKeyboard(browser) {
     `${at}: Esc closes the brief, and the address is plain again`,
   )
 
-  // --- How did it go? -----------------------------------------------------------------------------
   await briefPage.goto(`${base}calendar?follow_up=${bx.PAST_BOOKING_ID}`)
   const follow = briefPage.getByRole('dialog', { name: /^How did it go\?/ })
-  await follow.waitFor({ timeout: 30_000 })
+  await follow.waitFor(LONG)
   const answer = follow.getByLabel('What happened, in your own words')
-  await answer.waitFor({ timeout: 30_000 })
+  await answer.waitFor(LONG)
   await briefPage.waitForFunction(() => document.activeElement?.tagName === 'TEXTAREA')
   await briefPage.keyboard.type('Went well, they want a proposal by Friday.')
   await follow.getByRole('button', { name: 'Sort it' }).focus()
   await briefPage.keyboard.press('Enter')
-  await follow.locator('[data-slot=follow-up-card]').waitFor({ timeout: 30_000 })
+  await follow.locator('[data-slot=follow-up-card]').waitFor(LONG)
   await briefPage.waitForTimeout(600)
   report(
     `${at}, "How did it go?"`,
@@ -685,71 +1361,113 @@ async function byKeyboard(browser) {
     await follow.getByRole('button', { name: 'Undo' }).isVisible(),
     `${at}: on "How did it go?" a second Enter at once changes nothing`,
   )
-  await toastOf(briefPage, 'Follow-up sent to HubSpot.').waitFor({ timeout: HOLD })
+  await toastOf(briefPage, 'Follow-up sent to HubSpot.').waitFor(ENDED)
   check(
     count(briefState, 'follow-up/send') === 1 && count(briefState, 'follow-up/sort') === 1,
     `${at}: the follow-up is sorted once and sent once`,
   )
-  await briefPage.close()
+  await closeAll(briefPage)
 }
 
-/** In dark: the card's words against what is behind them. */
-async function inDark(browser) {
-  const at = 'in dark at 1440'
-  const state = newState()
-  state.draft = () => bx.draftOut({ clashes: CLASH })
-  const page = await newPage(browser, LAPTOP, { dark: true, state })
-  await openCalendar(page, 'calendar?book=1')
-  const card = await cardReady(page)
-  await card.locator('[data-slot=booking-clash]').waitFor()
-  await page.waitForTimeout(400)
-  const contrast = await contrastOf(page, [
-    '[data-slot=booking-dialog] h2',
-    '[data-slot=booking-dialog] [data-slot=dialog-description]',
-    '[data-slot=booking-card] h3',
-    '[data-slot=booking-card] label',
-    '[data-slot=booking-clash]',
-    '[data-slot=booking-invite]',
-  ])
+// --- Dark, and light: the words against what is behind them -------------------------------------
+
+async function readable(page, at, selectors) {
+  const contrast = await contrastOf(page, selectors)
   const weak = contrast.filter((one) => one.ratio === null || one.ratio < CONTRAST)
   check(
     weak.length === 0,
-    `${at}: the card's words are readable (${contrast.map((one) => (one.ratio ?? 0).toString()).join(', ')} to 1) ${weak.map((one) => one.selector).join('; ')}`,
+    `${at} can be read (${contrast.map((one) => String(one.ratio ?? 0)).join(', ')} to 1) ${weak.map((one) => one.selector).join('; ')}`,
   )
-  await shot(page, 'booking-card-1440-dark')
-  await page.close()
 }
 
-/** With reduced motion: no moving bar, and the seconds in words. */
+async function inDark(browser) {
+  for (const dark of [true, false]) {
+    const at = `in ${dark ? 'dark' : 'light'} at 1440`
+    const name = dark ? 'dark' : 'light'
+    const state = newState({
+      takes: { clash: 1500 },
+      clash: () => bx.clashOut([bx.REVIEW_CLASH]),
+    })
+    const page = await newPage(browser, LAPTOP, { dark, state })
+    await openCalendar(page)
+    await opener(page).click()
+    const card = await cardReady(page)
+    await readable(page, `${at}: "Checking your calendar."`, [
+      '[data-slot=booking-calendar] span + span',
+    ])
+    await calendarSays(page)
+    await readable(page, `${at}: the card's words`, [
+      '[data-slot=booking-dialog] h2',
+      '[data-slot=booking-dialog] [data-slot=dialog-description]',
+      '[data-slot=booking-card] h3',
+      '[data-slot=booking-card] label',
+      '[data-slot=booking-when] p',
+      '[data-slot=booking-calendar] span',
+      '[data-slot=booking-invite]',
+    ])
+    await shot(page, `dark-1440-${name}-card`)
+    await card.getByLabel('Time').fill('15:00')
+    await bookIt(card).click()
+    await toastOf(page, 'You have another meeting at 10:30 am.').waitFor(ENDED)
+    await page.waitForTimeout(400)
+    await readable(page, `${at}: the message and the week's mark`, [
+      '[data-sonner-toast] [data-title]',
+      '[data-sonner-toast] [data-slot=booking-message] span:not(.sr-only)',
+      '[data-sonner-toast] [data-slot=booking-seconds]',
+      '[data-sonner-toast] [data-slot=hold-undo]',
+      '[data-on-its-way] span',
+    ])
+    await shot(page, `dark-1440-${name}-message`)
+    await undoOf(page).click()
+    await cardReady(page)
+    await closeAll(page)
+  }
+}
+
+// --- Reduced motion -----------------------------------------------------------------------------
+
 async function standingStill(browser) {
   const at = 'with reduced motion'
   const state = newState()
   const page = await newPage(browser, LAPTOP, { still: true, state })
-  await openCalendar(page, 'calendar?book=1')
-  const card = await cardReady(page)
-  await card.getByRole('button', { name: /^Book it/ }).click()
-  await card.getByRole('button', { name: 'Undo' }).waitFor()
-  const hold = card.locator('[data-slot=booking-hold]')
+  await openCalendar(page)
+  await bookAt(page, null)
+  await undoOf(page).waitFor()
+  const seconds = page.locator('[data-slot=booking-seconds]')
+  const before = Number(await said(seconds))
+  await page.waitForTimeout(2200)
+  const later = Number(await said(seconds))
   check(
-    (await card.locator('[data-slot=countdown-bar]').count()) === 0 &&
-      /Booking in \d s\./.test((await hold.textContent()) ?? ''),
-    `${at}: the hold has no moving bar, and counts the seconds in words`,
+    (await page.locator('[data-slot=countdown-bar]').count()) === 0 && later < before,
+    `${at}: the message has no moving bar, and counts in numbers (${String(before)}, then ${String(later)})`,
   )
+  await shot(page, 'still-1440-message')
   await page.keyboard.press('Escape')
-  await card.getByRole('button', { name: /^Book it/ }).waitFor()
-  await page.waitForTimeout(5500)
-  check(count(state, 'book') === 0, `${at}: Esc in the hold sends nothing`)
-  await page.close()
+  await cardReady(page)
+  await page.waitForTimeout(PAST_HOLD)
+  check(count(state, 'book') === 0, `${at}: Esc undoes it, and nothing is sent`)
+  await closeAll(page)
 }
 
-/** The phone, by touch. */
+// --- The phone, by touch ------------------------------------------------------------------------
+
+/** Whether the message is above everything at the foot of the page, where a thumb presses. */
+function messageOnTop(page) {
+  return page.evaluate(() => {
+    const undo = document.querySelector('[data-sonner-toast] button')
+    if (!undo) return false
+    const box = undo.getBoundingClientRect()
+    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+    return hit?.closest('button') === undo && box.bottom <= window.innerHeight
+  })
+}
+
 async function byTouch(browser) {
   const at = 'on a phone by touch'
   const state = newState()
   const page = await newPage(browser, PHONE, { phone: true, state })
-  await page.goto(`${base}calendar`)
-  await page.getByRole('heading', { level: 1, name: 'Calendar' }).waitFor({ timeout: 30_000 })
-  await page.getByRole('button', { name: 'Book a meeting' }).tap()
+  await openCalendar(page)
+  await opener(page).tap()
   const card = await cardReady(page)
   const sheet = page.locator('[data-slot=bottom-sheet]')
   await page.waitForTimeout(500)
@@ -761,47 +1479,61 @@ async function byTouch(browser) {
     `${at}: the booking card is a sheet from the bottom, as wide as the screen`,
   )
   report(`${at}, the booking card`, await measure(page, '[data-slot=bottom-sheet]', true), true)
-  await shot(page, 'booking-card-390')
+  await shot(page, 'phone-390-1-card')
 
-  const bookIt = card.getByRole('button', { name: /^Book it/ })
-  await bookIt.scrollIntoViewIfNeeded()
-  await bookIt.tap()
-  const undo = card.getByRole('button', { name: 'Undo' })
-  await undo.waitFor()
-  await page.waitForTimeout(600)
-  await undo.tap()
-  await bookIt.waitFor()
-  await page.waitForTimeout(5500)
-  check(count(state, 'book') === 0, `${at}: a tap on Undo sends nothing`)
-
-  // A double tap: the second one lands where Undo now is, and changes nothing.
-  const spot = await bookIt.boundingBox()
-  await bookIt.tap()
-  await undo.waitFor()
-  if (spot) await page.touchscreen.tap(spot.x + spot.width / 2, spot.y + spot.height / 2)
-  check(await undo.isVisible(), `${at}: a second tap at once changes nothing: the hold goes on`)
-  await shot(page, 'booking-card-390-hold')
-  const toast = toastOf(page, 'Meeting booked.')
-  await toast.waitFor({ timeout: HOLD })
+  // --- A tap on Undo ------------------------------------------------------------------------------
+  await page.locator('[data-slot=booking-flow]').evaluate((flow) => {
+    flow.closest('.overflow-y-auto')?.scrollTo(0, flow.scrollHeight)
+  })
+  await shot(page, 'phone-390-2-card-end')
+  await bookIt(card).tap()
   await card.waitFor({ state: 'hidden' })
+  await undoOf(page).waitFor()
+  await page.waitForTimeout(600)
+  report(`${at}, the message`, await measure(page, '[data-sonner-toast]', true), true)
+  check(await messageOnTop(page), `${at}: nothing covers the message's Undo`)
+  check(
+    (await page.locator('[data-slot=week-list]').getByText('Booking…').count()) === 1,
+    `${at}: the day list shows the meeting, marked "Booking…"`,
+  )
+  await shot(page, 'phone-390-3-message')
+  await undoOf(page).tap()
+  const back = await cardReady(page)
+  await page.waitForTimeout(PAST_HOLD)
+  check(count(state, 'book') === 0, `${at}: a tap on Undo sends nothing, and the card is back`)
+
+  // --- A double tap: its second one lands on the page under the sheet -----------------------------
+  await bookIt(back).scrollIntoViewIfNeeded()
+  await page.waitForTimeout(300)
+  const spot = await bookIt(back).boundingBox()
+  await bookIt(back).tap()
+  if (spot) await page.touchscreen.tap(spot.x + spot.width / 2, spot.y + spot.height / 2)
+  await back.waitFor({ state: 'hidden' })
+  await undoOf(page).waitFor()
+  check(
+    (await bookCard(page).count()) === 0 && new URL(page.url()).pathname === '/calendar',
+    `${at}: a second tap at once opens nothing and goes nowhere`,
+  )
+  const toast = toastOf(page, BOOKED)
+  await toast.waitFor(ENDED)
   check(
     count(state, 'book') === 1,
-    `${at}: "Book it" books once (${count(state, 'book').toString()})`,
+    `${at}: a double tap books once (${String(count(state, 'book'))})`,
   )
+  await shot(page, 'phone-390-4-booked')
 
-  // A toast takes a tap while a sheet is open, and the sheet stays.
-  await page.getByRole('button', { name: 'Book a meeting' }).tap()
+  // --- A toast takes a tap while a sheet is open, and the sheet stays -----------------------------
+  await opener(page).tap()
   const second = await cardReady(page)
-  await page.waitForTimeout(400)
-  const still = await toast.isVisible()
-  if (still) {
-    const where = await toast.boundingBox()
+  await page.waitForTimeout(300)
+  if (await toast.isVisible()) {
+    const box = await toast.boundingBox()
     const top = await page.evaluate(
       ({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-sonner-toast]') !== null,
-      { x: where.x + where.width / 2, y: where.y + where.height / 2 },
+      { x: box.x + box.width / 2, y: box.y + box.height / 2 },
     )
     check(top, `${at}: with a sheet open, a tap on the toast reaches the toast`)
-    await page.touchscreen.tap(where.x + where.width / 2, where.y + where.height / 2)
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
     await page.waitForTimeout(400)
     check(await second.isVisible(), `${at}: a tap on the toast doesn't close the sheet`)
   } else {
@@ -810,8 +1542,7 @@ async function byTouch(browser) {
   await sheet.getByRole('button', { name: 'Close' }).tap()
   await second.waitFor({ state: 'hidden' })
 
-  // A booked event: Brief, Move and Cancel, each a fingertip's size.
-  // On a phone the week is a list, and a booked event's row carries them.
+  // --- A booked event: Brief, Move and Cancel, each a fingertip's size ------------------------------
   const actions = page.locator('[data-slot=booked-actions]').first()
   await actions.waitFor()
   const sizes = await actions.evaluate((node) =>
@@ -824,14 +1555,14 @@ async function byTouch(browser) {
     sizes.length === 3 && sizes.every((one) => one.height >= TAP - 0.5 && one.width >= TAP - 0.5),
     `${at}: Brief, Move and Cancel on an event are each at least ${TAP.toString()}px (${sizes.map((one) => `${one.name} ${Math.round(one.width).toString()}x${Math.round(one.height).toString()}`).join(', ')})`,
   )
-  await page.close()
+  await closeAll(page)
 
   // --- The brief and the follow-up ----------------------------------------------------------------
   const more = newState()
   const panel = await newPage(browser, PHONE, { phone: true, state: more })
   await panel.goto(`${base}calendar?booking=${bx.BOOKING_ID}`)
   const brief = panel.getByRole('dialog', { name: /^Before the meeting/ })
-  await brief.getByText('Built from saved data. No AI wrote this.').waitFor({ timeout: 30_000 })
+  await brief.getByText('Built from saved data. No AI wrote this.').waitFor(LONG)
   await panel.waitForTimeout(500)
   check(
     (await brief.getAttribute('data-slot')) === 'bottom-sheet',
@@ -843,10 +1574,11 @@ async function byTouch(browser) {
   await panel.goto(`${base}calendar?follow_up=${bx.PAST_BOOKING_ID}`)
   const follow = panel.getByRole('dialog', { name: /^How did it go\?/ })
   const answer = follow.getByLabel('What happened, in your own words')
-  await answer.waitFor({ timeout: 30_000 })
+  await answer.waitFor(LONG)
+  await settled(panel)
   await answer.fill('Went well, they want a proposal by Friday.')
   await follow.getByRole('button', { name: 'Sort it' }).tap()
-  await follow.locator('[data-slot=follow-up-card]').waitFor({ timeout: 30_000 })
+  await follow.locator('[data-slot=follow-up-card]').waitFor(LONG)
   await panel.waitForTimeout(500)
   check(
     (await follow.getAttribute('data-slot')) === 'bottom-sheet',
@@ -858,10 +1590,75 @@ async function byTouch(browser) {
   await send.scrollIntoViewIfNeeded()
   await send.tap()
   await follow.getByRole('button', { name: 'Undo' }).waitFor()
-  await toastOf(panel, 'Follow-up sent to HubSpot.').waitFor({ timeout: HOLD })
+  await toastOf(panel, 'Follow-up sent to HubSpot.').waitFor(ENDED)
   check(count(more, 'follow-up/send') === 1, `${at}: the follow-up is sent once`)
-  await panel.close()
+  await closeAll(panel)
 }
+
+// --- Every other size ---------------------------------------------------------------------------
+
+const SIZES = [
+  { width: 1280, height: 800 },
+  { width: 768, height: 1024 },
+  { width: 375, height: 667 },
+  { width: 360, height: 740 },
+]
+
+/** The longest words the card and the message have to hold. */
+const LONG_NAMES = {
+  company: { id: '9002', name: 'Sample Logistics Pty Ltd' },
+  contact: { ...bx.SAM, email: 'sam.sample@sample-logistics-melbourne.example' },
+  title: 'Contour and Sample Logistics Pty Ltd',
+  outside_hours: true,
+}
+
+async function everySize(browser) {
+  for (const size of SIZES) {
+    for (const dark of [false, true]) {
+      const touch = size.width < 1024
+      const at = `at ${String(size.width)} by ${String(size.height)}${dark ? ' in dark' : ''}`
+      const name = `size-${String(size.width)}${dark ? '-dark' : ''}`
+      const state = newState({
+        draft: (body) => bx.draftFor(body, LONG_NAMES),
+        clash: () => bx.clashOut([bx.REVIEW_CLASH]),
+      })
+      const page = await newPage(browser, size, { phone: touch, dark, state })
+      await openCalendar(page)
+      await opener(page).click()
+      const card = await cardReady(page)
+      await calendarSays(page)
+      await page.waitForTimeout(300)
+      const box = (await page.locator('[data-slot=bottom-sheet]').count())
+        ? '[data-slot=bottom-sheet]'
+        : '[data-slot=booking-dialog]'
+      report(`${at}, the card`, await measure(page, box, touch), touch)
+      check(await titleInView(page), `${at}: it opens at its top, with its title in view`)
+      const room = await roomUnderButtons(page)
+      check(room >= 8, `${at}: its buttons keep room under them (${String(room)}px)`)
+      check(
+        await bookIt(card).evaluate((button) => {
+          const rect = button.getBoundingClientRect()
+          return rect.top >= 0 && rect.bottom <= window.innerHeight
+        }),
+        `${at}: "Book it" is in view without scrolling`,
+      )
+      await shot(page, `${name}-card`)
+      await card.getByLabel('Time').fill('11:00')
+      await bookIt(card).click()
+      await toastOf(page, 'You have another meeting at 10:30 am.').waitFor(ENDED)
+      await page.waitForTimeout(400)
+      report(`${at}, the message`, await measure(page, '[data-sonner-toast]', touch), touch)
+      check(await messageOnTop(page), `${at}: nothing covers the message's Undo`)
+      await shot(page, `${name}-message`)
+      await undoOf(page).click()
+      await cardReady(page)
+      check(count(state, 'book') === 0, `${at}: Undo sends nothing`)
+      await closeAll(page)
+    }
+  }
+}
+
+// --- The Assistant's card -----------------------------------------------------------------------
 
 /** A meeting the Assistant can name: the week's Northwind meeting, and one more. */
 const HIT = {
@@ -900,7 +1697,7 @@ async function typeCommand(page, words, touch = false) {
       .tap()
   else await page.keyboard.press('v')
   const typeInstead = page.getByRole('button', { name: 'Type instead' })
-  await typeInstead.waitFor({ timeout: 30_000 })
+  await typeInstead.waitFor(LONG)
   if (touch) await typeInstead.tap()
   else await typeInstead.click()
   const box = page.getByRole('textbox', { name: 'Type what to do' })
@@ -909,11 +1706,9 @@ async function typeCommand(page, words, touch = false) {
   await box.press('Enter')
 }
 
-/** The Assistant's meeting card, from a typed command. */
 async function inTheAssistant(browser) {
   const at = "the Assistant's card at 1440"
-  const state = newState()
-  state.me = ME_WITH_ASSISTANT
+  const state = newState({ me: ME_WITH_ASSISTANT })
   const page = await newPage(browser, LAPTOP, { state, mic: true })
   await openCalendar(page)
   await page.waitForTimeout(1000)
@@ -930,16 +1725,15 @@ async function inTheAssistant(browser) {
     place_kind: 'their_office',
   })
   await typeCommand(page, 'Meeting with Jo at Northwind Wednesday 10 at their office')
-  const card = page.getByRole('dialog', { name: BOOK_WORDS })
-  await card.getByRole('button', { name: /^Book it/ }).waitFor({ timeout: 30_000 })
-  await page.waitForFunction(
-    () => !document.querySelector('[role=dialog] [data-slot=booking-actions] button:disabled'),
-  )
-  await page.waitForTimeout(700)
+  const card = await cardReady(page, BOOK_WORDS)
+  await page.waitForTimeout(300)
   check(
     (await focused(page)) === 'the card',
     `${at}: a typed command opens the card, with the focus on it (${await focused(page)})`,
   )
+  check(await titleInView(page), `${at}: what was understood, its title, is in view`)
+  const room = await roomUnderButtons(page)
+  check(room >= 8, `${at}: its buttons keep room under them (${String(room)}px)`)
   check(
     (await card.getByText('Jo Sample').first().isVisible()) &&
       (await card.getByLabel('Time').inputValue()) === '10:00',
@@ -948,16 +1742,27 @@ async function inTheAssistant(browser) {
   report(`${at}, book`, await measure(page, '[data-slot=mic-sheet]', false), false)
   await shot(page, 'assistant-book-1440')
   await page.keyboard.press('Enter')
-  await card.getByRole('button', { name: 'Undo' }).waitFor()
-  check((await focused(page)) === 'Undo', `${at}: Enter starts the hold, with the focus on Undo`)
   await page.keyboard.press('Enter')
-  check(
-    await card.getByRole('button', { name: 'Undo' }).isVisible(),
-    `${at}: a second Enter at once changes nothing`,
-  )
-  await toastOf(page, 'Meeting booked.').waitFor({ timeout: HOLD })
   await card.waitFor({ state: 'hidden' })
-  const booked = state.wrote.filter((one) => one.what === 'book')
+  await undoOf(page).waitFor()
+  await page.waitForTimeout(GUARD_MS + 200)
+  check(
+    (await undoOf(page).isVisible()) && count(state, 'book') === 0,
+    `${at}: Enter closes the card, the message counts, and a second Enter at once changes nothing`,
+  )
+  await shot(page, 'assistant-book-1440-message')
+  await page.keyboard.press('Escape')
+  const back = await cardReady(page)
+  check(
+    (await back.getByText('Jo Sample').first().isVisible()) &&
+      (await back.getByLabel('Time').inputValue()) === '10:00' &&
+      (await focused(page)) === 'the card',
+    `${at}: Undo brings the card back with who and when, and the focus on it (${await focused(page)})`,
+  )
+  await shot(page, 'assistant-book-1440-back')
+  await page.keyboard.press('Enter')
+  await toastOf(page, BOOKED).waitFor(ENDED)
+  const booked = sentOf(state, 'book')
   check(
     booked.length === 1 && booked[0].body.source === 'assistant',
     `${at}: one booking is sent, as the Assistant's (${booked.length.toString()})`,
@@ -979,7 +1784,7 @@ async function inTheAssistant(browser) {
   await typeCommand(page, 'Move my meeting to Thursday at 2')
   const moving = page.getByRole('dialog', { name: 'Move a meeting to Thu 10 Dec at 2:00 pm.' })
   const list = moving.getByRole('group', { name: 'You have 2 meetings booked. Pick one.' })
-  await list.waitFor({ timeout: 30_000 })
+  await list.waitFor(LONG)
   await page.waitForTimeout(700)
   check(
     (await list.getByRole('button').count()) === 2 &&
@@ -993,18 +1798,15 @@ async function inTheAssistant(browser) {
   await shot(page, 'assistant-move-which-1440')
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Enter')
-  await moving.getByRole('button', { name: /^Move it/ }).waitFor({ timeout: 30_000 })
-  await page.waitForFunction(
-    () => !document.querySelector('[role=dialog] [data-slot=booking-actions] button:disabled'),
-  )
+  await cardReady(page, 'Move a meeting to Thu 10 Dec at 2:00 pm.', /^Move it/)
   check(
     count(state, 'move') === 0 && (await focused(page)) === 'the card',
     `${at}: the pick sends nothing, and opens that meeting's card with the focus on it`,
   )
   await page.keyboard.press('Enter')
-  await moving.getByRole('button', { name: 'Undo' }).waitFor()
-  await toastOf(page, 'Meeting moved.').waitFor({ timeout: HOLD })
-  const moved = state.wrote.filter((one) => one.what === 'move')
+  await moving.waitFor({ state: 'hidden' })
+  await toastOf(page, MOVED).waitFor(ENDED)
+  const moved = sentOf(state, 'move')
   check(
     moved.length === 1 &&
       moved[0].id === bx.PAST_BOOKING_ID &&
@@ -1012,7 +1814,7 @@ async function inTheAssistant(browser) {
     `${at}: the one picked is the one moved, once`,
   )
 
-  // --- A cancel -----------------------------------------------------------------------------------
+  // --- A cancel: its hold stays in the card -------------------------------------------------------
   state.command = commandOut(
     'cancel_meeting',
     'Cancel Contour and Northwind, Tue 8 Dec, 10:00 am.',
@@ -1024,7 +1826,7 @@ async function inTheAssistant(browser) {
   await page.waitForTimeout(600)
   await typeCommand(page, 'Cancel my Northwind meeting')
   const cancelling = page.getByRole('dialog', { name: /^Cancel Contour and Northwind/ })
-  await cancelling.getByRole('button', { name: 'Cancel the meeting' }).waitFor({ timeout: 30_000 })
+  await cancelling.getByRole('button', { name: 'Cancel the meeting' }).waitFor(LONG)
   await page.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Keep it')
   check(true, `${at}: a cancel opens with the focus on "Keep it"`)
   // The card fades in, and Enter does nothing in its first half second.
@@ -1036,7 +1838,7 @@ async function inTheAssistant(browser) {
   await cancelling.getByRole('button', { name: 'Undo' }).waitFor()
   await page.keyboard.press('Escape')
   await cancelling.getByRole('button', { name: 'Cancel the meeting' }).waitFor()
-  await page.waitForTimeout(5500)
+  await page.waitForTimeout(PAST_HOLD)
   check(
     count(state, 'cancel') === 0 && (await cancelling.isVisible()),
     `${at}: Esc in the hold cancels nothing, and the card stays`,
@@ -1050,7 +1852,7 @@ async function inTheAssistant(browser) {
   await page.waitForTimeout(600)
   await typeCommand(page, 'Meeting with Jo at Northwind tomorrow at 10')
   const stopped = page.getByRole('dialog', { name: words })
-  await stopped.getByRole('button', { name: 'Close' }).waitFor({ timeout: 30_000 })
+  await stopped.getByRole('button', { name: 'Close' }).waitFor(LONG)
   await page.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Close')
   await page.waitForTimeout(700)
   check(
@@ -1061,17 +1863,13 @@ async function inTheAssistant(browser) {
   await shot(page, 'assistant-not-connected-1440')
   await page.keyboard.press('Escape')
   await stopped.waitFor({ state: 'hidden' })
-  check(
-    state.wrote.filter((one) => one.what === 'book').length === 1,
-    `${at}: nothing more was booked`,
-  )
-  await page.close()
+  check(count(state, 'book') === 1, `${at}: nothing more was booked`)
+  await closeAll(page)
 
   // --- On a phone ---------------------------------------------------------------------------------
   const onPhone = "the Assistant's card on a phone"
-  const phoneState = newState()
-  phoneState.me = ME_WITH_ASSISTANT
-  phoneState.command = state.command = commandOut('book_meeting', BOOK_WORDS, {
+  const phoneState = newState({ me: ME_WITH_ASSISTANT })
+  phoneState.command = commandOut('book_meeting', BOOK_WORDS, {
     company_id: bx.COMPANY.id,
     contact_id: bx.JO.id,
     day: '2026-12-09',
@@ -1080,17 +1878,15 @@ async function inTheAssistant(browser) {
     place_kind: 'their_office',
   })
   const phone = await newPage(browser, PHONE, { phone: true, state: phoneState, mic: true })
-  await phone.goto(`${base}calendar`)
-  await phone.getByRole('heading', { level: 1, name: 'Calendar' }).waitFor({ timeout: 30_000 })
+  await openCalendar(phone)
   await phone.waitForTimeout(1000)
   await typeCommand(phone, 'Meeting with Jo at Northwind Wednesday 10', true)
-  const small = phone.getByRole('dialog', { name: BOOK_WORDS })
-  await small.getByRole('button', { name: /^Book it/ }).waitFor({ timeout: 30_000 })
-  await phone.waitForFunction(
-    () => !document.querySelector('[role=dialog] [data-slot=booking-actions] button:disabled'),
-  )
-  await phone.waitForTimeout(700)
+  const small = await cardReady(phone, BOOK_WORDS)
+  await phone.waitForTimeout(300)
   report(`${onPhone}, book`, await measure(phone, '[data-slot=mic-sheet]', true), true)
+  check(await titleInView(phone), `${onPhone}: what was understood, its title, is in view`)
+  const smallRoom = await roomUnderButtons(phone)
+  check(smallRoom >= 8, `${onPhone}: its buttons keep room under them (${String(smallRoom)}px)`)
   // The four places sit two by two on a phone (T6-10): all four inside the card, none to swipe to.
   const places = await phone.evaluate(() => {
     const row = document.querySelector('[data-slot=mic-sheet] [role=radiogroup]')
@@ -1114,18 +1910,285 @@ async function inTheAssistant(browser) {
     `${onPhone}: all four places are inside the card, with nothing to swipe to (${String(places?.rows)} rows)`,
   )
   await shot(phone, 'assistant-book-390')
-  const bookIt = small.getByRole('button', { name: /^Book it/ })
-  await bookIt.tap()
-  const undo = small.getByRole('button', { name: 'Undo' })
-  await undo.waitFor()
-  await phone.waitForTimeout(600)
-  await undo.tap()
-  await bookIt.waitFor()
-  await phone.waitForTimeout(5500)
-  check(count(phoneState, 'book') === 0, `${onPhone}: a tap on Undo sends nothing`)
-  await small.getByRole('button', { name: 'Cancel' }).tap()
+  await bookIt(small).tap()
   await small.waitFor({ state: 'hidden' })
-  await phone.close()
+  await undoOf(phone).waitFor()
+  await phone.waitForTimeout(600)
+  await undoOf(phone).tap()
+  const again = await cardReady(phone)
+  await phone.waitForTimeout(PAST_HOLD)
+  check(
+    count(phoneState, 'book') === 0 && (await again.getByLabel('Time').inputValue()) === '10:00',
+    `${onPhone}: a tap on Undo sends nothing, and the card is back`,
+  )
+  await shot(phone, 'assistant-book-390-back')
+  await phone.locator('[data-slot=bottom-sheet]').getByRole('button', { name: 'Close' }).tap()
+  await again.waitFor({ state: 'hidden' })
+  await closeAll(phone)
+}
+
+// --- How fast it is -----------------------------------------------------------------------------
+
+const ROUNDS = Number(process.env.ROUNDS ?? 7)
+/** What the plan asks (PLAN-V41 "Speed and size, before and after"), in ms. */
+const LEAVES_MAX = 50
+const GONE_MAX = 250
+const READY_MAX = 300
+
+/**
+ * In the page, from the next press of a key or the mouse: looks at the booking card in every frame,
+ * and keeps the first moment each thing is so. From the press itself, as the browser has it. It
+ * ends when `last` is so.
+ *
+ * The card's way out isn't looked at frame by frame: a look is up to one frame late, and a frame is
+ * slow on a computer with no graphics card. The browser itself knows both moments: when the fade
+ * began (`startTime`, on the same clock), and when the card left the page.
+ */
+function watchFrom(page, last) {
+  return page.evaluate((last) => {
+    const LOOKS = {
+      // The card on its way in.
+      shown: ({ card }) => card !== null,
+      pressable: ({ button }) => button !== null && !button.disabled,
+      // And with everything a person checks before they press: the email, the day and the time.
+      ready: ({ card, button }) =>
+        button !== null &&
+        !button.disabled &&
+        /@/.test(card.textContent) &&
+        [...card.querySelectorAll('input[type=date], input[type=time]')].every((one) => one.value),
+    }
+    const box = () => document.querySelector('[role=dialog]:has([data-slot=booking-flow])')
+    const old = box()
+    window.__watched = new Promise((done) => {
+      const first = {}
+      let pressed = null
+      /** The card's own fade, once it is on its way out. Null: it hasn't begun. */
+      const fadeBegan = () =>
+        old?.dataset.state === 'closed'
+          ? (old.getAnimations().find((one) => one.startTime !== null)?.startTime ?? null)
+          : null
+      if (old !== null) {
+        new MutationObserver((_, watcher) => {
+          if (old.isConnected) return
+          watcher.disconnect()
+          if (pressed !== null) first.gone = performance.now() - pressed
+        }).observe(document.body, { childList: true, subtree: true })
+      }
+      const onPress = (event) => {
+        pressed ??= event.timeStamp
+      }
+      document.addEventListener('pointerdown', onPress, { capture: true, once: true })
+      document.addEventListener('keydown', onPress, { capture: true, once: true })
+      const look = () => {
+        if (pressed !== null) {
+          const at = performance.now() - pressed
+          const card = box()
+          const button =
+            card?.querySelector('[data-slot=booking-actions] button:last-child') ?? null
+          for (const [name, is] of Object.entries(LOOKS)) {
+            if (first[name] === undefined && is({ card, button })) first[name] = at
+          }
+          const began = first.leaves === undefined ? fadeBegan() : null
+          if (began !== null) first.leaves = began - pressed
+          if (first[last] !== undefined || at > 20_000) {
+            // One that left without a fade began to leave as it went.
+            if (first.gone !== undefined) first.leaves ??= first.gone
+            done(first)
+            return
+          }
+        }
+        requestAnimationFrame(look)
+      }
+      requestAnimationFrame(look)
+    })
+  }, last)
+}
+
+const watched = (page) => page.evaluate(() => window.__watched)
+
+/** How long "Book it" is off after `change`, in ms, counted in every frame for `ms`. */
+async function offAfter(page, change, ms) {
+  await page.evaluate((ms) => {
+    window.__off = new Promise((done) => {
+      const from = performance.now()
+      let before = from
+      let off = 0
+      const look = () => {
+        const now = performance.now()
+        const button = document.querySelector('[data-slot=booking-actions] button:last-child')
+        if (!button || button.disabled) off += now - before
+        before = now
+        if (now - from >= ms) done(off)
+        else requestAnimationFrame(look)
+      }
+      requestAnimationFrame(look)
+    })
+  }, ms)
+  await change()
+  return page.evaluate(() => window.__off)
+}
+
+const middle = (all) => [...all].sort((a, b) => a - b)[Math.floor(all.length / 2)]
+const seconds = (ms) => (ms / 1000).toFixed(3)
+
+/** The servers, and how long each takes to answer, in ms. */
+const SERVERS = [
+  { name: 'answers at once', takes: {} },
+  {
+    name: '0.3 s to check, 2 s to book',
+    takes: { check: 300, clash: 300, times: 300, book: 2000 },
+  },
+  { name: 'Outlook takes 2 s', takes: { clash: 2000, times: 2000 } },
+]
+
+/** Opens the card, changes its time and place, presses, and undoes: the numbers of one server. */
+async function timesWith(browser, { name, takes }) {
+  const at = `speed, ${name}`
+  const state = newState({ takes, me: ME_WITH_ALL })
+  const page = await newPage(browser, LAPTOP, { state })
+  const found = { leaves: [], gone: [], unread: [], opening: [], time: [], place: [], prep: [] }
+
+  // --- From call prep: the button that opens the card knows the person and the time ----------------
+  const box = await openPrep(page)
+  const slot = box.getByRole('button', { name: 'Book Thu 10 Dec, 2:00 pm' })
+  await slot.waitFor(LONG)
+  const ready = []
+  for (let round = 0; round < ROUNDS; round += 1) {
+    await slot.hover()
+    await page.waitForTimeout(300)
+    await watchFrom(page, 'ready')
+    await slot.click()
+    const open = await watched(page)
+    found.prep.push(open.pressable)
+    ready.push(open.ready)
+    const card = await cardReady(page)
+    await page.keyboard.press('Escape')
+    await card.waitFor({ state: 'hidden' })
+  }
+
+  // --- From Calendar ------------------------------------------------------------------------------
+  await openCalendar(page)
+  await page.waitForTimeout(1000)
+  for (let round = 0; round < ROUNDS; round += 1) {
+    await opener(page).focus()
+    await page.waitForTimeout(300)
+    await watchFrom(page, 'ready')
+    await page.keyboard.press('Enter')
+    const open = await watched(page)
+    found.opening.push(open.pressable)
+    const card = await cardReady(page)
+    found.time.push(
+      await offAfter(page, () => card.getByLabel('Time').fill(round % 2 ? '14:00' : '15:00'), 1500),
+    )
+    found.place.push(
+      await offAfter(
+        page,
+        () => card.getByRole('radio', { name: round % 2 ? 'Our office' : 'Online' }).click(),
+        1500,
+      ),
+    )
+    // The press that the plan times: everything on the card has been checked.
+    await bookIt(card).focus()
+    await watchFrom(page, 'gone')
+    await page.keyboard.press('Enter')
+    const press = await watched(page)
+    found.leaves.push(press.leaves)
+    found.gone.push(press.gone)
+    await page.waitForTimeout(GUARD_MS)
+    await page.keyboard.press('Escape')
+    // And one right after a new time: its check has only just gone out.
+    const back = await cardReady(page)
+    await back.getByLabel('Time').fill(round % 2 ? '11:30' : '16:30')
+    await bookIt(back).focus()
+    await watchFrom(page, 'gone')
+    await page.keyboard.press('Enter')
+    found.unread.push((await watched(page)).gone)
+    await page.waitForTimeout(GUARD_MS)
+    await page.keyboard.press('Escape')
+    const last = await cardReady(page)
+    await page.keyboard.press('Escape')
+    await last.waitFor({ state: 'hidden' })
+  }
+  check(count(state, 'book') === 0, `${at}: ${String(ROUNDS * 2)} presses undone, and nothing sent`)
+
+  // --- One that goes to its end -------------------------------------------------------------------
+  await opener(page).click()
+  const card = await cardReady(page)
+  const pressed = performance.now()
+  await bookIt(card).click()
+  await toastOf(page, BOOKED).waitFor(ENDED)
+  const ended = performance.now() - pressed
+  const [sent] = sentOf(state, 'book')
+  check(
+    count(state, 'book') === 1 && sent.at - pressed >= HOLD_MS - 50,
+    `${at}: one booking is sent, ${((sent.at - pressed) / 1000).toFixed(1)} s after the press, and it is booked at ${(ended / 1000).toFixed(1)} s`,
+  )
+  await closeAll(page)
+
+  check(
+    middle(found.leaves) <= LEAVES_MAX && middle(found.gone) <= GONE_MAX,
+    `${at}: the card starts to leave ${seconds(middle(found.leaves))} s after the press, and is gone at ${seconds(middle(found.gone))} s (at most ${seconds(LEAVES_MAX)} and ${seconds(GONE_MAX)})`,
+  )
+  check(
+    middle(ready) <= READY_MAX || takes.check > 0,
+    `${at}: from call prep the card is ready ${seconds(middle(ready))} s after the press`,
+  )
+  check(
+    Math.max(...found.time, ...found.place) === 0,
+    `${at}: a new time or place never turns "Book it" off (${seconds(Math.max(...found.time, ...found.place))} s at most)`,
+  )
+  return { name, ready, ...found }
+}
+
+const ROWS = [
+  ['leaves', 'Press "Book it", and the card starts to leave'],
+  ['gone', 'Press "Book it", and the card is gone'],
+  ['unread', 'The same, right after a new time was typed'],
+  ['opening', '"Book a meeting", and "Book it" can be pressed'],
+  ['prep', 'A free time in call prep, and "Book it" can be pressed'],
+  ['ready', 'The same, with the email, the day and the time on the card'],
+  ['time', '"Book it" is off after a new time'],
+  ['place', '"Book it" is off after a new place'],
+]
+
+async function howFast(browser) {
+  const [before] = loadavg()
+  const all = []
+  for (const one of SERVERS) all.push(await timesWith(browser, one))
+  console.log(
+    `\nSeconds, the middle of ${String(ROUNDS)} and the slowest (${BUILT ? 'the built site' : 'the dev server'}, 1440 by 900).`,
+  )
+  // Windows always says 0 here.
+  console.log(
+    `The computer had ${before.toFixed(1)} jobs to run for its ${String(cpus().length)} processors as it started.`,
+  )
+  for (const [what, words] of ROWS) {
+    console.log(`  ${words}`)
+    for (const server of all) {
+      console.log(
+        `    ${server.name.padEnd(28)} ${seconds(middle(server[what]))}   ${seconds(Math.max(...server[what]))}`,
+      )
+    }
+  }
+  console.log('')
+}
+
+// --- Everything, in order -----------------------------------------------------------------------
+
+const PARTS = {
+  keyboard: byKeyboard,
+  ends: theEnds,
+  tabs: inTwoTabs,
+  outlook: whatOutlookSays,
+  prep: fromCallPrep,
+  moves: nothingMoves,
+  panels: thePanels,
+  dark: inDark,
+  still: standingStill,
+  phone: byTouch,
+  sizes: everySize,
+  assistant: inTheAssistant,
+  speed: howFast,
 }
 
 const browser = await chromium.launch({
@@ -1133,14 +2196,13 @@ const browser = await chromium.launch({
   args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
 })
 try {
-  await byKeyboard(browser)
-  await inDark(browser)
-  await standingStill(browser)
-  await byTouch(browser)
-  await inTheAssistant(browser)
+  for (const [name, part] of Object.entries(PARTS)) {
+    if (ONLY === null || ONLY.includes(name)) await part(browser)
+  }
 } finally {
   await browser.close()
-  await server.close()
+  await source.close()
+  if (BUILT) await new Promise((done) => site.httpServer.close(done))
 }
 
 if (failures.length > 0) {

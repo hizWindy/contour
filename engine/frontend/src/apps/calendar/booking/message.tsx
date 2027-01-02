@@ -18,7 +18,7 @@
  */
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
-import { labelOf, messageOf, type Message } from './message-words'
+import { keepTimes, labelOf, messageOf, type Message } from './message-words'
 import { MessageWords, OneAct, UndoAct } from './message-parts'
 import type { OnItsWay } from './way'
 import { bookingIn, CANCELLED_TITLE, CANCELLED_WORDS, movingIn } from './words'
@@ -68,14 +68,17 @@ export function sayWay(
 ): void {
   const message = messageOf(way, onCalendar)
   const counts = way.phase === 'holding' ? holdMs : null
-  const { lines } = message
+  const lines = message.lines.map((line) => ({
+    words: keepTimes(line),
+    isClash: line === way.clash,
+  }))
   const show =
     message.tone === 'success'
       ? toast.success
       : message.tone === 'warning'
         ? toast.warning
         : toast.message
-  show(message.title, {
+  show(keepTimes(message.title), {
     id,
     description:
       counts !== null || lines.length > 0 ? (

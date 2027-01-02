@@ -57,8 +57,10 @@ export const THU_3 = '2026-12-10T04:00:00Z'
 export const FRI_930 = '2026-12-10T22:30:00Z'
 export const FRI_1030 = '2026-12-10T23:30:00Z'
 
-export const WED_LABEL = 'Wed 9 Dec, 10:00 am to 11:00 am'
-export const THU_LABEL = 'Thu 10 Dec, 2:00 pm to 3:00 pm'
+export const WED_LABEL = 'Wed 9 Dec, 10:00 am'
+export const THU_LABEL = 'Thu 10 Dec, 2:00 pm'
+/** For a time the card has read, under When: a free time on the card may say the same. */
+export const UNDER_WHEN = { selector: '[data-slot="booking-when"] *' } as const
 
 /** The server's own words (`apps/calendar/booking.py`). */
 export const BOOKING_WORDS = {
@@ -234,7 +236,7 @@ export const NORTHWIND_BOOKING = bookingOut({
   title: NORTHWIND.title,
   starts_at: NORTHWIND.starts_at,
   ends_at: NORTHWIND.ends_at,
-  when_label: 'Tue 8 Dec, 10:00 am to 11:00 am',
+  when_label: 'Tue 8 Dec, 10:00 am',
 })
 
 /** Yesterday's meeting, which Today asks about. */
@@ -242,7 +244,7 @@ export const PAST_BOOKING = bookingOut({
   id: PAST_BOOKING_ID,
   starts_at: '2026-12-07T03:00:00Z',
   ends_at: '2026-12-07T04:00:00Z',
-  when_label: 'Mon 7 Dec, 2:00 pm to 3:00 pm',
+  when_label: 'Mon 7 Dec, 2:00 pm',
   follow_up: 'asked',
 })
 

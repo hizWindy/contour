@@ -147,7 +147,7 @@ describe('a meeting agreed on a call', () => {
     await waitFor(() => {
       expect(within(meeting).getByRole('heading', { level: 3, name: 'Booked' })).toBeVisible()
     })
-    expect(meeting).toHaveTextContent('Wed 9 Dec, 10:00 am to 11:00 am')
+    expect(meeting).toHaveTextContent('Wed 9 Dec, 10:00 am')
     expect(within(meeting).getByRole('link', { name: 'Open the brief' })).toHaveAttribute(
       'href',
       `/calendar?booking=${NEW_BOOKING_ID}`,
@@ -303,7 +303,7 @@ describe('a meeting agreed on a call', () => {
     renderCard()
     const meeting = await shown()
     expect(await within(meeting).findByRole('heading', { level: 3, name: 'Booked' })).toBeVisible()
-    expect(meeting).toHaveTextContent('Wed 9 Dec, 10:00 am to 11:00 am')
+    expect(meeting).toHaveTextContent('Wed 9 Dec, 10:00 am')
     expect(within(meeting).getByRole('link', { name: 'Open the brief' })).toHaveAttribute(
       'href',
       `/calendar?booking=${NEW_BOOKING_ID}`,
@@ -315,7 +315,7 @@ describe('a meeting agreed on a call', () => {
   })
 
   it('believes the server over this browser: a cancelled meeting can be booked again', async () => {
-    rememberNoteBooking(NOTE_ID, { id: NEW_BOOKING_ID, when: 'Wed 9 Dec, 10:00 am to 11:00 am' })
+    rememberNoteBooking(NOTE_ID, { id: NEW_BOOKING_ID, when: 'Wed 9 Dec, 10:00 am' })
     server = bookingServer({
       features: ['companies.call_logs', 'calendar.book'],
       bookings: [
@@ -356,7 +356,7 @@ describe('a meeting agreed on a call', () => {
     expect(
       await within(meeting).findByRole('heading', { level: 3, name: 'Booking not finished' }),
     ).toBeVisible()
-    expect(meeting).toHaveTextContent('Wed 9 Dec, 10:00 am to 11:00 am')
+    expect(meeting).toHaveTextContent('Wed 9 Dec, 10:00 am')
     expect(within(meeting).getByRole('link', { name: 'Finish it in Calendar' })).toHaveAttribute(
       'href',
       '/calendar',
@@ -365,7 +365,7 @@ describe('a meeting agreed on a call', () => {
   })
 
   it('keeps this browser’s memory while the server’s list has no booking for the note', async () => {
-    rememberNoteBooking(NOTE_ID, { id: NEW_BOOKING_ID, when: 'Wed 9 Dec, 10:00 am to 11:00 am' })
+    rememberNoteBooking(NOTE_ID, { id: NEW_BOOKING_ID, when: 'Wed 9 Dec, 10:00 am' })
     renderCard()
     const meeting = await shown()
     expect(within(meeting).getByRole('heading', { level: 3, name: 'Booked' })).toBeVisible()

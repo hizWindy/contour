@@ -12,8 +12,9 @@ Contour HQ emails no client.
   is about the same thing, and it holds no number, day or name that they don't have. So a made-up
   fact is taken out, and so is what follows words in a note that talk to the AI.
 - **What the client must not read** is taken out, a line at a time, whatever the note says: price
-  talk, another client, a competitor, our view of them, and what the note keeps quiet
-  (`not_for_clients.py`). The instructions ask Claude for the same, and the person checks last.
+  talk, another client, a competitor and our view of them (`not_for_clients.py`), and what a note
+  says to keep quiet (`quiet_words.py`). The instructions ask Claude for the same, and the person
+  checks last.
 - **A day gets its date** (`note_words.with_dates`): "by Friday" is "by Friday 8 January", worked
   out from the note's own words, because the email can go out a day or two later.
 - **What Claude sees:** the notes of this one meeting, with every email address and phone number
@@ -38,9 +39,10 @@ from pydantic import BaseModel, Field
 from apps.companies.asked_note import AskedNote, Quoted, asked_about, json_line
 from apps.companies.meeting_step import end_of
 from apps.companies.named_companies import CompanyNames
-from apps.companies.not_for_clients import Client, NotForThem, kept_quiet, not_for_them
-from apps.companies.note_words import cut, date_words, with_dates
+from apps.companies.not_for_clients import Client, NotForThem, not_for_them
+from apps.companies.note_words import about, cut, date_words, with_dates
 from apps.companies.promises_store import Note
+from apps.companies.quiet_words import kept_quiet, not_to_mention
 from core.ai_notes import MELBOURNE, strip_contacts
 
 PROMPT_FILE: Final = Path(__file__).with_name("thank_you.md")
@@ -60,7 +62,8 @@ NEXT_STEPS: Final = "Next steps:"
 Why = (
     NotForThem
     | Literal[
-        "not_said",  # its quoted words aren't in the notes
+        "private",  # a note says to keep it quiet
+        "not_said",  # its quoted words aren't in the notes, or a note says that it is not so
         "orders",  # they talk to the AI, or follow words that do
         "unlike",  # it says something else than they do, or a number, a day or a name they don't
         "too_long",
@@ -132,6 +135,7 @@ class Request:
     text: str = field(repr=False)
     parts: tuple[AskedPart, ...]
     client: Client
+    unsaid: frozenset[str] = field(default=frozenset(), repr=False)  # things not to mention
 
 
 def build_request(
@@ -163,6 +167,7 @@ def build_request(
         text="<notes>\n" + "\n".join(lines) + "\n</notes>",
         parts=tuple(parts),
         client=Client(first.company_key, first.company_name, named),
+        unsaid=frozenset[str]().union(*(not_to_mention(part.note.said) for part in parts)),
     )
 
 
@@ -231,9 +236,11 @@ def check_line(line: EmailLine, request: Request) -> Line | Why:
     why = not_for_them(text, request.client)
     if why is not None:
         return why
-    if kept_quiet(part.note.said, found.start, found.end):
+    said = part.note.said
+    about_it = about(f"{text} {said[found.start : found.end]}").every
+    if kept_quiet(said, found.start, found.end) or not request.unsaid.isdisjoint(about_it):
         return "private"
-    dated = with_dates(text, found.words, part.note.said, part.counted_from)
+    dated = with_dates(text, found.words, said, part.counted_from)
     if dated is None:
         return "unlike"
     shown = _sentence(dated)

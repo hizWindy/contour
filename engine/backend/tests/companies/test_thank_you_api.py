@@ -621,7 +621,7 @@ async def test_a_failed_rewrite_keeps_the_words_from_before(cal: Cal, claude: Fa
     refused = await call(cal, "POST", f"/{found['id']}/try-again")
     assert (refused.status_code, refused.json()["detail"]) == (
         409,
-        "You changed it, so it stays as you left it.",
+        "You changed it, so it stays as you left it. You can change it again yourself.",
     )
 
 
@@ -636,7 +636,7 @@ async def test_it_cant_be_tried_again_three_days_later(cal: Cal, claude: FakeCla
     refused = await call(cal, "POST", f"/{found['id']}/try-again")
     assert (refused.status_code, refused.json()["detail"]) == (
         409,
-        "The meeting was more than 3 days ago.",
+        "The meeting was more than 3 days ago. Write this one yourself.",
     )
 
 

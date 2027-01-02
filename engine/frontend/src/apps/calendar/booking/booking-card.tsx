@@ -180,6 +180,10 @@ function CalendarLine({ look, zone }: { look: CalendarLook; zone: string }) {
   )
 }
 
+/** The guest's row. On a phone their title and email take two lines, so it keeps room for both. */
+const GUEST_ROW =
+  'flex items-center justify-between gap-3 rounded-lg border bg-card px-3 py-2 max-sm:min-h-18.5'
+
 export interface BookingCardProps {
   /** The server's last draft, or undefined while the first one is on its way. */
   draft: BookingDraft | undefined
@@ -336,7 +340,7 @@ export function BookingCard({
           </p>
         ) : null}
         {guest ? (
-          <div className="flex items-center justify-between gap-3 rounded-lg border bg-card px-3 py-2">
+          <div className={GUEST_ROW}>
             <GuestLines guest={guest} />
             {moving ? null : (
               <Button
@@ -354,13 +358,15 @@ export function BookingCard({
           </div>
         ) : guestNamed ? (
           // The guest's own place, with what is known: their title and email come with the check.
-          <div data-slot="guest-named" className="flex rounded-lg border bg-card px-3 py-2">
+          <div data-slot="guest-named" className={GUEST_ROW}>
             <span className="flex min-w-0 flex-col">
               <span className="font-semibold break-words text-foreground">
                 {fields.who ?? THE_GUEST}
               </span>
               <span className="text-caption text-muted-foreground">{CHECKING_GUEST}</span>
             </span>
+            {/* Room for "Change", which comes with them. */}
+            <span aria-hidden="true" className="h-8 touch:h-11" />
           </div>
         ) : choices.length > 0 ? (
           <div className="flex flex-col gap-1.5">
@@ -580,7 +586,8 @@ export function BookingCard({
         <Part title={INVITE}>
           <p
             data-slot="booking-invite"
-            className="rounded-lg border bg-muted/40 px-3 py-2 break-words whitespace-pre-line text-foreground"
+            // On a phone it takes two lines, kept from the first: nothing under it moves.
+            className="rounded-lg border bg-muted/40 px-3 py-2 break-words whitespace-pre-line text-foreground max-sm:min-h-14.5"
           >
             {draft?.invite_text ?? <span className="text-muted-foreground">{CHECKING_INVITE}</span>}
           </p>

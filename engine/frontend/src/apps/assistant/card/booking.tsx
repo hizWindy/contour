@@ -53,6 +53,7 @@ import { newBookingKey, useCancelBooking } from '@/api/hooks/bookings'
 import { useCallNoteOptions, voiceToolOf } from '@/api/hooks/call-note-counts'
 import type { AssistantChange, AssistantCommand } from '@/api/types'
 import { BookingFlow, type BookingFlowHandle } from '@/apps/calendar/booking/booking-flow'
+import { focusCard } from '@/apps/calendar/booking/hand-focus'
 import { HoldUndo } from '@/apps/calendar/booking/hold-undo'
 import { undoNewest, type BookingOutcome } from '@/apps/calendar/booking/on-its-way'
 import { hubspotIdOf } from '@/apps/calendar/booking/start'
@@ -401,7 +402,8 @@ export default function MeetingCard({
   useEffect(() => {
     if (pickedOnce.current === picked) return
     pickedOnce.current = picked
-    ;(kind === 'book' ? flowCard.current : keepButton.current)?.focus()
+    if (kind === 'book') focusCard(flowCard.current)
+    else keepButton.current?.focus()
   }, [picked, kind])
 
   const close = (): void => {
@@ -641,7 +643,8 @@ export default function MeetingCard({
   }, [conversation, open, action])
 
   const backToCard = (): void => {
-    home()?.focus()
+    if (kind === 'book') focusCard(flowCard.current)
+    else home()?.focus()
   }
 
   // Enter in the first half second, or held down, does nothing anywhere on the card.
@@ -671,7 +674,7 @@ export default function MeetingCard({
       describedBy={listening ? stripId : undefined}
       onOpenAutoFocus={(event) => {
         event.preventDefault()
-        home()?.focus()
+        backToCard()
       }}
       aside={
         <ListeningPill
@@ -734,7 +737,7 @@ export default function MeetingCard({
         ) : null}
 
         {kind === 'book' ? (
-          <div className="flex flex-col gap-5 px-5 pb-5 [--card-pad-b:1.25rem] [--card-pad-x:1.25rem]">
+          <div className="flex flex-col gap-5 px-5 pb-5 [--card-foot-b:0px] [--card-pad-b:1.25rem] [--card-pad-x:1.25rem]">
             {companies.length > 0 && !companyPicked ? (
               <ChoiceList
                 label={whichWords(command.company?.heard ?? '', WHICH_COMPANY)}
@@ -753,7 +756,7 @@ export default function MeetingCard({
                     return
                   }
                   setCompanyPicked(true)
-                  flowCard.current?.focus()
+                  focusCard(flowCard.current)
                 }}
               />
             ) : null}
