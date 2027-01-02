@@ -17,7 +17,7 @@ This plan makes the pages people open every day faster and clearer, then adds a 
 - **Status:** planned on 2 Jan 2027, at the laptop. Al-khair said to implement it the same day, and a cloud session is building Stage A. Nothing is merged.
 - **Built by:** one Claude Code session, one stage at a time. Best in a cloud session (claude.ai/code), as PLAN-V31 to PLAN-V38 and PLAN-V40 were, with the laptop for the merge, the paid checks and the deploy. It can also be built at the laptop, in the one folder. **Signed off by:** Al-khair, for the code and every screen.
 - **Last updated:** 2 Jan 2027.
-- **Progress:** Stage A: before the build 1 of 2, Parts 1 to 3 25 of 26, M1 to M4 0 of 4. Stage B: Parts 4 to 7 1 of 24, M5 to M8 0 of 4. The build is going on.
+- **Progress:** Stage A: before the build 1 of 2, Parts 1 to 3 26 of 26, M1 to M4 0 of 4. Stage B: Parts 4 to 7 1 of 24, M5 to M8 0 of 4. The build is going on.
 - **Sources:**
   - Al-khair's list of 1 Jan 2027. Its first screenshot shows a real company and staff, so the file stays off GitHub. Its asks are copied below.
   - The chat of 2 Jan 2027 (see "Decided in chat"). The AI Brain holds the same decisions, with the links to the pages read for ideas. This plan holds all that a build needs, so a cloud session doesn't need the AI Brain.
@@ -954,7 +954,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - **Only the person can read it.** An admin can't either: the route answers only for yourself. Admin → Data shows who and when. The log of AI requests keeps none of its words.
   - **Done when:** tests cover too few calls, an unknown id, a lost deal, a habit seen in only one call (it's left out), and another person's request (refused). Built, waiting for a look.
 
-- [ ] **T3-9. Part 3's check.**
+- [x] **T3-9. Part 3's check.**
   - `review-agent`: `flow-trace` on a promise from the note to the brief, and on a thank-you email; `security-check` on who can read a tip and a team summary, and on notes that try to steer the AI.
   - `simulator-agent`: a rep's whole day on a laptop and on a phone: plan, try again, log a call, a meeting, the email, the weekly report. Then the same day with every AI switch off.
   - **With both parts built (or the two lanes joined), check what crosses them:**
@@ -1513,3 +1513,29 @@ The build doesn't wait for these. Each step uses the answer that's there when it
     - A meeting deleted in Outlook itself still shows, because the event may only be in another week.
     - In Month, Table also shows a meeting older than 7 days whose notes still wait. Board and the line at the top don't count it.
     - Rows in two lists are 32px tall on touch. That is older than this plan.
+- 2 Jan 2027, the same cloud session: **T3-9. Part 3's check.** One review and one browser run, by two helpers that built none of it. They found 14 and 15 things. All are fixed but the ones at the end.
+  - **The worst ones:**
+    - "How did it go?" lost your notes when you closed it within 5 seconds of Send. Now it keeps them and says "Not sent".
+    - A price with no dollar sign, another client's short name and "FYI only" could reach the thank-you email. Each now has a table of cases.
+    - A line could say the opposite of the note, like "We can start before March". Now a line must say what its quoted words say.
+    - A person from another company went to AI while names were switched off. Now every helper hides each name that HubSpot knows.
+    - A link to join a meeting went to AI. It lets anyone in, so it's left out now. People still see it.
+  - **Also fixed:**
+    - A meeting isn't done until its notes are in HubSpot. Until then it says "Notes not sent yet", with "Check and send".
+    - An answered meeting says "Answered" in Meetings, and isn't asked about again.
+    - A promise looks done as soon as its task is ticked done in Contour. Its line leaves the week's summary and the day's plan.
+    - On a Monday, the weekly report first reads what Friday missed.
+    - Two tabs on one weekly report: Send refuses words that changed somewhere else.
+    - A morning call had the day before as its date in pre-reads and call prep.
+  - **What crosses the parts has tests of its own** (`tests/companies/test_v41_crossings.py`, `414e46a`). Every new job ran with the stand-ins, and on the demo (`tests/demo/test_quiet.py`).
+  - **For M1:** `engine ai-check --own` tries the seven helpers, each with its own setup, on 5 samples: 35 requests. On a made-up copy it said "at most US$7.32". I expect about US$1 (**TBC**).
+  - **Left as they are, each with its reason:**
+    - In the thank-you email, some prices ("2,027"), and a company called by a plain word or a first name, still pass. So do 7 of 84 private phrases in a new list. The person who sends it reads it first.
+    - With names switched off, a first name alone, a name in lower case and a short form of a company's name still go to AI as typed.
+    - A day's plan that was saved in the morning doesn't change by itself when you book a meeting later. "Plan the rest of my day" makes a new one.
+    - A follow-up that was typed in "Add a follow-up" but not added is kept when you close. Send leaves it out without saying so, as before this plan.
+    - "Task added" on a thank-you email is known in that browser only.
+    - A task closed in HubSpot itself counts at the next 6:35 job, because HubSpot doesn't tell us sooner.
+    - The week's one line has no source, so it can speak of a done promise until it's written again.
+    - On the demo, from Friday at noon to Sunday, the team's line doesn't match its rows. The rows are made-up numbers and the line is counted. On live, both are counted.
+    - After Undo, a few older messages still send the focus to the top of the page (Remove on a call, a logged meeting, "Take it off the list"). That is older than this plan.
