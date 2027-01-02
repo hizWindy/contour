@@ -7,21 +7,19 @@
  * - **The address opens them** (`address.ts`): `?book=1` (or a day and a time, `book-time.ts`),
  *   `?booking=`, `?follow_up=`, `?meeting=`, `?summary=` and `?deals=`. One is open at a time.
  *   Closing one cleans the address, so a reload doesn't open it again, and the look and the days stay.
+ * - **Back closes a panel,** and one that is closed any other way leaves no step behind
+ *   (`open-steps.ts`). The booking card is no panel: it opens and closes in the page's own step.
  * - **The focus goes back** to what opened it: the event a Move or a Cancel was about, else what was
  *   focused on the page last, else the page's own button or heading (a pasted link opened it, so
- *   nothing on this page did).
+ *   nothing on this page did). It stays in a box that took the other's place.
  * - **They stay the same boxes** while the page under them changes, so an open card keeps its fields,
  *   its key and the focus.
- * - **On a phone a box shuts first,** and leaves the address once its step in the browser's history is
- *   gone (`bottom-sheet/after-step.ts`), so Back never opens it again (T1-6). What it leads to, like
- *   the brief's Move, opens after that.
  */
 import { Suspense, useCallback, useMemo, useRef, useState, type FocusEvent } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import type { MeetingRangeItem } from '@/api/hooks/meetings'
 import type { MeetingToLog } from '@/apps/companies/meetings/log-meeting'
 import { useCan, useCanWrite } from '@/auth/can'
-import { useAfterStep } from '@/components/bottom-sheet/after-step'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import {
   bookingIdFrom,
@@ -44,6 +42,7 @@ import type { BookingStart } from './booking/start'
 import { isUnderway, offWords, waitsForOpen, type OnItsWay } from './booking/way'
 import { LogMeetingSheet, MeetingPanel, NoNextMeetingPanel, WeekSummaryPanel } from './late'
 import type { MeetingActions } from './meeting-actions'
+import { useOpenSteps } from './open-steps'
 import { summaryFrom } from './params'
 import { nowIn, wallTime } from './time'
 import { useAddress } from './use-address'
@@ -64,6 +63,15 @@ export interface PageFocus {
   lastRef: RefObject<HTMLElement | null>
 }
 
+/**
+ * What has the focus in a box that is open: one that took the place of the box that is closing, as
+ * Log meeting takes a meeting's, and a meeting the Summary's. The focus stays there.
+ */
+function focusInOpenBox(): HTMLElement | null {
+  const now = document.activeElement
+  return now instanceof HTMLElement && now.closest('[role=dialog][data-state=open]') ? now : null
+}
+
 /** True from the first time it is, so a part's code stays for its closing. */
 function useOnce(now: boolean): boolean {
   const [once, setOnce] = useState(now)
@@ -76,6 +84,7 @@ export function useOverlays({
   now,
   ways,
   known,
+  missing,
   focus: { bookButton, summaryButton, heading, lastRef },
 }: {
   zone: string
@@ -84,6 +93,8 @@ export function useOverlays({
   ways: readonly OnItsWay[]
   /** A meeting the page has already, by its key. */
   known: (key: string) => MeetingRangeItem | undefined
+  /** Why client meetings may be missing, in the server's words. */
+  missing: string | null
   focus: PageFocus
 }) {
   const [params, change] = useAddress()
@@ -108,22 +119,11 @@ export function useOverlays({
   const summary = allowed ? summaryFrom(params) : null
   const deals = allowed && params.get(DEALS_TO_MEET.name) === DEALS_TO_MEET.value
 
-  const open = useCallback(
-    (what: { name: string; value: string } | null): void => {
-      change((current) => withOpen(current, what), QUIETLY)
-    },
-    [change],
-  )
-  // On a phone, from the close until the box has left the address: nothing is open.
-  const [shut, setShut] = useState(false)
-  if (shut && (booking ?? briefId ?? followUpId ?? meeting ?? summary) === null) setShut(false)
-  const shown = <T,>(what: T): T | null => (shut ? null : what)
-  const afterStep = useAfterStep(() => {
-    open(null)
-  })
-  const close = useCallback((): void => {
-    if (afterStep()) setShut(true)
-  }, [afterStep])
+  const { close, closeThen, closed } = useOpenSteps()
+  /** Opens the booking card, in the page's own step. */
+  const openCard = (value: string): void => {
+    change((current) => withOpen(current, { name: BOOK_PARAM, value }), QUIETLY)
+  }
 
   // One start per opening, so the card keeps its key, fields and draft while the page redraws.
   const start = useMemo<BookingStart | null>(
@@ -187,23 +187,26 @@ export function useOverlays({
       followUpHref: (bookingId) => hrefTo(FOLLOW_UP_PARAM, bookingId),
       logMeeting: mayLog
         ? (item) => {
-            if (item.meeting_id === null) return
-            setLogging({
-              company_name: item.company_name ?? '',
-              meeting: { id: item.meeting_id, title: item.title, starts_at: item.starts_at },
+            const { meeting_id: id, title, starts_at, company_name } = item
+            if (id === null) return
+            // Its own panel gives way to this one.
+            closeThen(() => {
+              setLogging({
+                company_name: company_name ?? '',
+                meeting: { id, title, starts_at },
+              })
             })
-            // Its own panel gives way to the one that is about to open.
-            close()
           }
         : null,
       mayDraft,
       mayFollowUp: canWrite,
     }),
-    [params, zone, hrefTo, mayLog, mayDraft, canWrite, close],
+    [params, zone, hrefTo, mayLog, mayDraft, canWrite, closeThen],
   )
 
   const focusOnPage = useCallback(
     (): HTMLElement | null =>
+      focusInOpenBox() ??
       (lastRef.current?.isConnected ? lastRef.current : null) ??
       bookButton.current ??
       heading.current,
@@ -213,7 +216,9 @@ export function useOverlays({
   // state has already let go of it.
   const focusOnEvent = useCallback(
     (): HTMLElement | null =>
-      (lastEvent.current ? eventButton(lastEvent.current) : null) ?? focusOnPage(),
+      focusInOpenBox() ??
+      (lastEvent.current ? eventButton(lastEvent.current) : null) ??
+      focusOnPage(),
     [focusOnPage],
   )
 
@@ -221,17 +226,17 @@ export function useOverlays({
     <Suspense fallback={null}>
       {want.card ? (
         <BookingDialog
-          start={shown(start)}
+          start={start}
           returnFocus={focusOnEvent}
           onClose={() => {
             if (moving) setMoving(null)
-            else close()
+            else closed()
           }}
         />
       ) : null}
       {want.cancel ? (
         <CancelDialog
-          bookingId={shown(cancelling?.bookingId ?? null)}
+          bookingId={cancelling?.bookingId ?? null}
           returnFocus={focusOnEvent}
           onClose={() => {
             setCancelling(null)
@@ -240,27 +245,29 @@ export function useOverlays({
       ) : null}
       {want.brief ? (
         <BriefPanel
-          bookingId={shown(briefId)}
+          bookingId={briefId}
           returnFocus={focusOnPage}
           onClose={close}
           onMove={(booked) => {
-            close()
-            openMove(booked.id, null)
+            closeThen(() => {
+              openMove(booked.id, null)
+            })
           }}
           onCancel={(booked) => {
-            close()
-            lastEvent.current = null
-            setCancelling({ bookingId: booked.id })
+            closeThen(() => {
+              lastEvent.current = null
+              setCancelling({ bookingId: booked.id })
+            })
           }}
           off={briefId === null ? null : offFor(briefId)}
         />
       ) : null}
       {want.followUp ? (
-        <FollowUpPanel bookingId={shown(followUpId)} returnFocus={focusOnPage} onClose={close} />
+        <FollowUpPanel bookingId={followUpId} returnFocus={focusOnPage} onClose={close} />
       ) : null}
       {want.meeting ? (
         <MeetingPanel
-          meeting={shown(meeting)}
+          meeting={meeting}
           on={params.get(MEETING_DAY_PARAM)}
           zone={zone}
           known={known}
@@ -270,9 +277,10 @@ export function useOverlays({
       ) : null}
       {want.summary ? (
         <WeekSummaryPanel
-          week={shown(summary)}
+          week={summary}
           zone={zone}
-          returnFocus={() => summaryButton.current ?? focusOnPage()}
+          missing={missing}
+          returnFocus={() => focusInOpenBox() ?? summaryButton.current ?? focusOnPage()}
           onClose={close}
         />
       ) : null}
@@ -286,7 +294,7 @@ export function useOverlays({
       ) : null}
       {want.log ? (
         <LogMeetingSheet
-          target={shown(logging)}
+          target={logging}
           onPhone={onPhone}
           returnFocus={focusOnPage}
           onClose={() => {
@@ -304,18 +312,24 @@ export function useOverlays({
     /** Opens the booking card, empty. */
     book: () => {
       lastEvent.current = null
-      open({ name: BOOK_PARAM, value: '1' })
+      openCard('1')
     },
     /** Opens it on a day, or on an empty time that was clicked (T2-10). */
     bookAt: ((at) => {
       lastEvent.current = null
       // The second press of a double click isn't one beside the card, which would close it.
       guardPresses()
-      open({ name: BOOK_PARAM, value: bookValue(at) })
+      openCard(bookValue(at))
     }) satisfies BookAt,
     /** Opens the Summary of this week, by its Monday. */
     sumUp: (week: string) => {
-      open({ name: SUMMARY_PARAM, value: week })
+      change(
+        (current) =>
+          current.get(SUMMARY_PARAM) === week
+            ? null
+            : withOpen(current, { name: SUMMARY_PARAM, value: week }),
+        { preventScrollReset: true },
+      )
     },
     /** For the page's own box: remembers what was focused on it last. */
     onFocus: (event: FocusEvent<HTMLElement>): void => {

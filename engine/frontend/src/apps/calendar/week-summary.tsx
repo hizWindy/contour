@@ -15,8 +15,9 @@
  * - **While AI writes,** what was there stays under its steps: the summary from before, or code's
  *   own lines. With AI off, or when it failed, code's own lines are all there is, and the server
  *   says why in one line.
- * - **Each source opens** in HubSpot (for someone with a HubSpot user) or on its news page. Anyone
- *   else reads its name.
+ * - **Each source opens** in HubSpot (for someone with a HubSpot user) or on its news page. A call, a
+ *   meeting or a promise that has no page in HubSpot opens its client's page here, in the same tab
+ *   (T2-11). With nowhere to go, its name is words.
  * - **A Viewer** reads, and has no button that starts something.
  * - **Every state:** a still shape after 200ms, a week with no meetings, a failed read with Try
  *   again, and someone without the Meetings tick, told who to ask.
@@ -36,22 +37,25 @@ import { useOpensHubSpot } from '@/auth/hubspot-user'
 import { AiMadeMark, AiWorking, aiTask } from '@/components/ai-working'
 import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
+import { companyHref } from '@/components/next-step'
 import { Pending, SkeletonLines } from '@/components/skeletons'
 import { SourceLink } from '@/components/source-link'
 import { Button } from '@/components/ui/button'
 import { toastProblem } from '@/lib/problems'
 import { useMinute } from '@/lib/use-minute'
-import { PanelShell } from './booking/panel-shell'
+import { useOpenable } from '@/shell/can-open'
+import { KeptPanel } from './kept-panel'
 import { useMeetingActions } from './meeting-actions'
 import { NextStep } from './next-step'
 import { mondayOf, nowIn, safeZone } from './time'
 import { useDraftHere } from './use-next-step'
-import { MEETINGS_PAGE } from './view-words'
+import { MEETINGS_PAGE, NO_MEETINGS_YET } from './view-words'
 import {
   dayAndTime,
   LOADING_SUMMARY,
   MEETINGS_CHANGED,
   nothingToSumUp,
+  ON_THE_CLIENTS_PAGE,
   SUGGESTION,
   SUMMARY_FAILED,
   SUMMARY_READY,
@@ -65,9 +69,22 @@ import {
 } from './week-summary-words'
 
 /** Where a line comes from: "Call, 11 Dec", as a link for someone who can open it. */
-function Source({ source }: { source: SummarySource }) {
+function Source({ source, client }: { source: SummarySource; client: string | null }) {
   const opensHubSpot = useOpensHubSpot()
-  // Everything but news is a page in HubSpot.
+  if (!source.url && client !== null) {
+    return (
+      <Link
+        to={client}
+        className="inline-flex max-w-full items-center rounded-sm text-muted-foreground underline decoration-input underline-offset-4 hover:text-foreground hover:decoration-current touch:min-h-11"
+      >
+        <span className="min-w-0 break-words">
+          {source.label}
+          <span className="sr-only">{` ${ON_THE_CLIENTS_PAGE}`}</span>
+        </span>
+      </Link>
+    )
+  }
+  // Every other one but news is a page in HubSpot.
   if (!source.url || (source.kind !== 'news' && !opensHubSpot)) return <span>{source.label}</span>
   return (
     <SourceLink
@@ -83,10 +100,13 @@ function Source({ source }: { source: SummarySource }) {
 function Line({
   name,
   sources = [],
+  client = null,
   children,
 }: {
   name: string
   sources?: readonly SummarySource[]
+  /** The client's page, for a source with no page of its own. Null: this person can't open it. */
+  client?: string | null
   children: ReactNode
 }) {
   return (
@@ -100,7 +120,11 @@ function Line({
             className="flex flex-wrap gap-x-3 text-caption text-muted-foreground"
           >
             {sources.map((source) => (
-              <Source key={`${source.kind} ${source.label} ${source.url ?? ''}`} source={source} />
+              <Source
+                key={`${source.kind} ${source.label} ${source.url ?? ''}`}
+                source={source}
+                client={client}
+              />
             ))}
           </span>
         ) : null}
@@ -113,6 +137,7 @@ function Meeting({ one, zone }: { one: SummaryMeeting; zone: string }) {
   const { meeting } = one
   const actions = useMeetingActions()
   const draftIt = useDraftHere(meeting)
+  const client = useOpenable()(meeting.company_key && companyHref(meeting.company_key))
   const when = dayAndTime(meeting.starts_at, zone)
   const name = meeting.company_name?.trim() ? meeting.company_name : meeting.title
   return (
@@ -133,11 +158,11 @@ function Meeting({ one, zone }: { one: SummaryMeeting; zone: string }) {
         )}
       </h3>
       <dl className="flex flex-col gap-3">
-        <Line name={WHAT_ITS_ABOUT} sources={one.about_sources}>
+        <Line name={WHAT_ITS_ABOUT} sources={one.about_sources} client={client}>
           {one.about}
         </Line>
         {one.suggestion ? (
-          <Line name={SUGGESTION} sources={one.suggestion_sources}>
+          <Line name={SUGGESTION} sources={one.suggestion_sources} client={client}>
             {one.suggestion}
           </Line>
         ) : one.known ? (
@@ -266,6 +291,11 @@ export interface WeekSummaryPanelProps {
   week: string | null
   /** The page's time zone, until the summary says the person's own. */
   zone: string
+  /**
+   * Why client meetings may be missing, in the server's words. A week that has none then isn't known
+   * to be empty.
+   */
+  missing?: string | null
   onClose: () => void
   returnFocus?: () => HTMLElement | null
 }
@@ -273,6 +303,7 @@ export interface WeekSummaryPanelProps {
 export default function WeekSummaryPanel({
   week,
   zone,
+  missing = null,
   onClose,
   returnFocus,
 }: WeekSummaryPanelProps) {
@@ -291,7 +322,14 @@ export default function WeekSummaryPanel({
   if (!allowed) {
     body = <p className="text-ui text-foreground">{noAccessWords(MEETINGS_PAGE, adminName)}</p>
   } else if (summary?.state === 'no_meetings') {
-    body = <EmptyState title={nothingToSumUp(monday === mondayOf(today))} headingLevel={3} />
+    body = (
+      <EmptyState
+        // The same words as Table and Board, while it isn't known that there are none.
+        title={missing ? NO_MEETINGS_YET : nothingToSumUp(monday === mondayOf(today))}
+        description={missing ?? undefined}
+        headingLevel={3}
+      />
+    )
   } else if (summary?.state === 'signed_out') {
     body = <p className="text-ui text-foreground">{summary.why_not}</p>
   } else if (summary) {
@@ -316,7 +354,7 @@ export default function WeekSummaryPanel({
     )
   }
   return (
-    <PanelShell
+    <KeptPanel
       open={week !== null}
       onClose={onClose}
       slot="summary"
@@ -326,6 +364,6 @@ export default function WeekSummaryPanel({
     >
       {body}
       <Said state={summary?.state} />
-    </PanelShell>
+    </KeptPanel>
   )
 }

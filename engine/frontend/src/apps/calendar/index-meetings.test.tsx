@@ -5,11 +5,12 @@
  * - **One meeting, one box:** joined with Outlook's, and drawn from our own copy when Outlook
  *   doesn't have it. It says its step in words, and its card has its next step.
  * - **Each state of its own:** Outlook not connected, sign in again, Contour's Microsoft app not
- *   there yet, Outlook not answering, our own read failing, Meetings off, a Viewer, and someone
- *   without the Meetings tick (the rest of theirs is in `index.test.tsx`).
+ *   there yet, Outlook not answering, our own read failing, Meetings off, a Viewer, an account with
+ *   no HubSpot user, and someone without the Meetings tick (the rest of theirs is in
+ *   `index.test.tsx`).
  * - **Sync** asks Outlook and HubSpot, each for who may.
  */
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -33,8 +34,10 @@ import {
   clientMeeting,
   HEALTH_CANCELLED,
   LOGISTICS_WEDNESDAY,
+  NOT_LINKED,
   TEAM_WEDNESDAY,
 } from './fixtures-meetings'
+import { noMeetings } from './fixtures-summary'
 import CalendarPage from './index'
 
 const LOGISTICS_LINE =
@@ -56,6 +59,8 @@ function open(options: CalendarServerOptions = {}, path = '/calendar') {
 const logistics = (): Promise<HTMLElement> => screen.findByRole('button', { name: LOGISTICS_LINE })
 const line = (): HTMLElement | null =>
   document.querySelector<HTMLElement>('[data-slot="calendar-line"]')
+const lines = (): string[] =>
+  [...document.querySelectorAll('[data-slot="calendar-line"]')].map((one) => one.textContent)
 const buttonNames = (): (string | null)[] =>
   within(document.querySelector('header') ?? document.body)
     .queryAllByRole('button')
@@ -240,9 +245,11 @@ describe('without Outlook', () => {
   it('a Viewer sees the meetings, is told who to ask, and gets no button', async () => {
     const { user, server } = open({ role: 'viewer', week: noWeek('not_connected') })
     await user.click(await logistics())
-    expect(line()).toHaveTextContent(
-      'Connect Outlook to see the rest of your week. Viewers can look but not change things. Ask Pat Sample if you need more.',
-    )
+    // One plain line, which doesn't tell them to do what they can't.
+    expect(lines()).toEqual([
+      'Viewers can look but not change things. Ask Pat Sample if you need more.',
+    ])
+    expect(screen.queryByText(/Connect/)).toBeNull()
     expect(buttonNames()).toEqual(['Summary'])
     // Nothing to draft for them, and the meeting still opens.
     const card = await screen.findByRole('dialog')
@@ -251,6 +258,64 @@ describe('without Outlook', () => {
     // No Outlook, and no asking HubSpot: there is nothing to sync.
     expect(screen.queryByRole('button', { name: 'Sync' })).toBeNull()
     expect(sentTo(server, 'POST', MEETINGS_SYNC_PATH)).toHaveLength(0)
+  })
+
+  it.each(['not_connected', 'reconnect'] as const)(
+    'a Viewer with nothing here isn’t told to connect Outlook either: %s',
+    async (state) => {
+      open({ role: 'viewer', features: ['calendar.book'], week: noWeek(state) })
+      expect(
+        await screen.findByRole('heading', { level: 2, name: 'Nothing to show yet.' }),
+      ).toBeInTheDocument()
+      expect(
+        screen.getByText(
+          'Viewers can look but not change things. Ask Pat Sample if you need more.',
+        ),
+      ).toBeInTheDocument()
+      expect(screen.queryByText(/Connect|Sign in/)).toBeNull()
+      expect(screen.queryByRole('button', { name: /Connect/ })).toBeNull()
+    },
+  )
+
+  describe('an account with no HubSpot user', () => {
+    const unlinked: CalendarServerOptions = {
+      meetings: [],
+      range: (_, answer) => ({ ...answer, linked: false, sentence: NOT_LINKED }),
+    }
+
+    it('is told why there are no client meetings, never that there are none', async () => {
+      open({ ...unlinked, week: noWeek('not_connected') })
+      expect(await screen.findByText('No client meetings to show yet.')).toBeInTheDocument()
+      expect(lines()).toEqual(['Connect Outlook to see the rest of your week.', NOT_LINKED])
+      expect(screen.queryByText('No client meetings this week.')).toBeNull()
+    })
+
+    it('still has its own Outlook events', async () => {
+      open(unlinked)
+      expect(await screen.findByRole('button', { name: /^Team stand-up/ })).toBeInTheDocument()
+      expect(lines()).toEqual([NOT_LINKED])
+    })
+
+    it('hears the same from Summary', async () => {
+      const { user } = open({
+        ...unlinked,
+        week: noWeek('not_connected'),
+        summary: (monday) => noMeetings(monday),
+      })
+      await screen.findByText(NOT_LINKED)
+      await user.click(screen.getByRole('button', { name: 'Summary' }))
+      // Its code is fetched as it opens.
+      const box = await screen.findByRole(
+        'dialog',
+        { name: 'Your week, 7 to 13 Dec' },
+        { timeout: 5_000 },
+      )
+      expect(
+        await within(box).findByRole('heading', { name: 'No client meetings to show yet.' }),
+      ).toBeInTheDocument()
+      expect(within(box).getByText(NOT_LINKED)).toBeInTheDocument()
+      expect(within(box).queryByText(/nothing to sum up/)).toBeNull()
+    })
   })
 
   it('a Viewer with Outlook syncs Outlook only', async () => {
@@ -329,6 +394,20 @@ describe('when a read fails', () => {
     expect(await screen.findByRole('button', { name: /^Team stand-up/ })).toBeInTheDocument()
     expect(line()).toBeNull()
     expect(sentTo(server, 'GET', RANGE_PATH)).toHaveLength(1)
+  })
+
+  it('Meetings are turned off while the page is open: the same, from the next answer on', async () => {
+    const { server } = open()
+    await logistics()
+    expect(screen.getByRole('radio', { name: 'Table' })).toBeInTheDocument()
+    server.set({ range: () => refused(409, 'meeting_forms_off', 'Meetings are off', 'Off.') })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(61_000)
+    })
+    await waitFor(() => {
+      expect(screen.queryByRole('radio', { name: 'Table' })).toBeNull()
+    })
+    expect(screen.getByRole('button', { name: /^Team stand-up/ })).toBeInTheDocument()
   })
 
   it('Meetings are turned off and Outlook isn’t connected: the Connect prompt', async () => {

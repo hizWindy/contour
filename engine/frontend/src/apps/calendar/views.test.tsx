@@ -251,7 +251,9 @@ describe('Month', () => {
         ends_at: new Date(at + 30 * 60_000).toISOString(),
       })
     })
-    const { user, search } = open('/calendar?time=month', { week: weekOut([...EVENTS, ...many]) })
+    const { user, router, search } = open('/calendar?time=month', {
+      week: weekOut([...EVENTS, ...many]),
+    })
     const grid = await settled('month-grid')
     expect(grid).toHaveAccessibleName('December 2026, day by day')
     expect(within(grid).getAllByRole('heading', { level: 3 })).toHaveLength(35)
@@ -259,9 +261,17 @@ describe('Month', () => {
 
     // It opens that day, and that isn't a choice to keep.
     await user.click(more)
-    expect(await days('Wednesday 16 December 2026')).toBeInTheDocument()
+    // The button has gone, so the day's own heading has the focus.
+    expect(await days('Wednesday 16 December 2026')).toHaveFocus()
     expect(search()).toBe('?time=day&look=calendar&day=2026-12-16')
     expect(window.localStorage.getItem('calendar.view')).toBeNull()
+
+    // Another day is no step, and Back goes to the month.
+    await user.click(press('Next day'))
+    expect(await days('Thursday 17 December 2026')).not.toHaveFocus()
+    await act(() => router.navigate(-1))
+    expect(await days('December 2026')).toBeInTheDocument()
+    expect(search()).toBe('?time=month')
   })
 
   it('has six weeks for a month that needs them, and says what is empty', async () => {

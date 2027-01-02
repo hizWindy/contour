@@ -25,7 +25,6 @@ import type { MeetingRange, MeetingRangeItem } from '@/api/hooks/meetings'
 import type { MeetingWho } from '@/api/types'
 import { ShowAll } from '@/apps/companies/show-all'
 import { EmptyState } from '@/components/empty-state'
-import { ErrorState } from '@/components/error-state'
 import { ListExit, ListExitItem, Segmented } from '@/components/motion'
 import { Pending } from '@/components/skeletons'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -60,7 +59,6 @@ import {
   LOADING_MEETINGS,
   meetingCount,
   meetingName,
-  MEETINGS_FAILED,
   MOVE_MEETINGS_HINT,
   nowReady,
   STEP_WORDS,
@@ -268,7 +266,7 @@ export default function BoardLook({
       </div>
       <ClientLines range={range} period={period} said={none !== null} />
       {failed ? (
-        <ErrorState error={failed.error} context={MEETINGS_FAILED} onRetry={failed.again} />
+        failed
       ) : none !== null ? (
         <EmptyState
           title={none.title}

@@ -42,6 +42,8 @@ export interface CalendarLookProps {
   pending: boolean
   /** Outlook's events are among them: an empty look then says so of Outlook. */
   outlook: boolean
+  /** Some client meetings may be missing: an empty look then doesn't say that there are none. */
+  missing: boolean
   /** How often "Today" was pressed: a list brings today to the top each time. */
   toToday: number
   onOpenDay: (day: string) => void
@@ -59,6 +61,7 @@ export function CalendarLook({
   nowMinutes,
   pending,
   outlook,
+  missing,
   toToday,
   onOpenDay,
   onBook,
@@ -67,7 +70,7 @@ export function CalendarLook({
   const { box, onFocus, onBlur } = useEventKeys()
   const { span } = period
   const label = periodWords(period)
-  const empty = emptyWords(span, outlook)
+  const empty = emptyWords(span, { outlook, missing })
   // A month's grid is drawn in whole weeks; everything else has only its own days.
   const layout = layoutWeek(
     events,

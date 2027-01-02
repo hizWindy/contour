@@ -1,7 +1,8 @@
 /**
  * The view on the Calendar tab, and what changes it (PLAN-V41 T2-2, choice 10): the address says
  * it (`params.ts`), and a plain address opens on the last choice this browser kept
- * (`remember.ts`). Each change replaces the address, so Back leaves the page.
+ * (`remember.ts`). Each change replaces the address, so Back leaves the page. Only "+2 more" adds a
+ * step: the day it opens is one look away from the month, and Back goes to the month again (T2-11).
  *
  * - **A press on a switch is kept** for next time. "+2 more" on a day, and a link, are not: they
  *   are one visit's.
@@ -38,7 +39,7 @@ export interface ViewControls {
   go: (by: 1 | -1) => void
   /** Back to now: today, this week or this month. */
   goToday: () => void
-  /** One day, from a month. */
+  /** One day, from a month. Back goes to the month again. */
   openDay: (day: string) => void
 }
 
@@ -113,10 +114,8 @@ export function useCalendarView(today: string, looks: readonly Look[]): ViewCont
       showDays(() => null)
     },
     openDay: (day) => {
-      change(
-        (current) =>
-          withView(current, { look: viewIn(current).look, span: 'day', at: at('day', day) }),
-        QUIETLY,
+      change((current) =>
+        withView(current, { look: viewIn(current).look, span: 'day', at: at('day', day) }),
       )
     },
   }

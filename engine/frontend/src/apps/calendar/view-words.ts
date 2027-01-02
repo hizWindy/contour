@@ -14,7 +14,7 @@ import type {
 } from '@/api/hooks/meetings'
 import type { BoardList } from './board-lists'
 import type { TableFilter, TableSort } from './table-rows'
-import type { Look, Span } from './view'
+import type { Look, Period, Span } from './view'
 import { EMPTY_WEEK, gridName, LOADING_WEEK } from './words'
 
 // --- The two switches and the days ---------------------------------------------------------------
@@ -72,7 +72,6 @@ export const OUTLOOK_DOWN_LINE = "Outlook didn't answer, so only client meetings
 /** Our own read failed: Outlook's events still show. */
 export const MEETINGS_FAILED_LINE =
   "Your client meetings couldn't be loaded, so only Outlook's events show."
-export const TRY_AGAIN = 'Try again'
 
 /** The zone's line while Outlook isn't connected: the times are Contour's own then. */
 export function zoneLine(zone: string): string {
@@ -189,8 +188,12 @@ export const NO_CLIENT_MEETINGS: Readonly<Record<Span, string>> = {
 }
 
 /** What an empty Calendar look says: about Outlook, or about client meetings without it. */
-export function emptyWords(span: Span, outlook: boolean): string {
-  return outlook ? NOTHING_IN_OUTLOOK[span] : NO_CLIENT_MEETINGS[span]
+export function emptyWords(
+  span: Span,
+  { outlook, missing }: { outlook: boolean; missing: boolean },
+): string {
+  if (outlook) return NOTHING_IN_OUTLOOK[span]
+  return missing ? NO_MEETINGS_YET : NO_CLIENT_MEETINGS[span]
 }
 
 export const LOADING: Readonly<Record<Span, string>> = {
@@ -354,8 +357,13 @@ const IN_DAYS: Readonly<Record<Span, string>> = {
 }
 
 /** With a filter on and nothing to show: "No pre-reads missing this week." */
-export function filteredEmpty(filter: TableFilter, span: Span): string {
-  return `${FILTERED_EMPTY[filter]} ${IN_DAYS[span]}.`
+export function filteredEmpty(
+  filter: TableFilter,
+  { span, hasToday }: Pick<Period, 'span' | 'hasToday'>,
+): string {
+  // With today on the screen those are the last 7 days', as on Board (`table-rows.ts`).
+  const days = filter === 'needs_follow_up' && hasToday ? '' : ` ${IN_DAYS[span]}`
+  return `${FILTERED_EMPTY[filter]}${days}.`
 }
 
 /** With nothing to show because of something else: the server's own sentence says what. */

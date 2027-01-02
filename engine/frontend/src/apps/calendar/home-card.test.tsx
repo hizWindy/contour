@@ -222,10 +222,13 @@ describe('Calendar on Home', () => {
   it('offers a Viewer no Connect button', async () => {
     renderCard({ role: 'viewer', week: noWeek('not_connected') })
 
-    await within(card()).findByText('Connect your Outlook calendar to see your day here.')
-    await waitFor(() => {
-      expect(within(card()).queryByRole('button')).toBeNull()
-    })
+    expect(
+      await within(card()).findByText(
+        'Viewers can look but not change things. Ask Pat Sample if you need more.',
+      ),
+    ).toBeInTheDocument()
+    expect(within(card()).queryByText(/Connect/)).toBeNull()
+    expect(within(card()).queryByRole('button')).toBeNull()
   })
 
   it('says the server’s words when Microsoft refused the saved sign-in', async () => {

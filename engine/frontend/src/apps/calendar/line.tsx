@@ -1,16 +1,22 @@
 /** One quiet line over the days, in any look: what isn't there, and what to do about it. */
 import { Info, TriangleAlert } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { TRY_AGAIN } from './view-words'
+import { TryAgainButton } from '@/components/try-again-button'
+import { useHandFocus } from './booking/hand-focus'
+import type { TryAgain } from './failed-days'
+
+function Again({ busy, again, next }: TryAgain) {
+  const ref = useHandFocus<HTMLButtonElement>(next)
+  return <TryAgainButton ref={ref} busy={busy} onPress={again} />
+}
 
 export function Line({
   trouble,
-  again,
+  retry,
   children,
 }: {
   /** Something went wrong, and isn't only missing. */
   trouble?: boolean
-  again?: () => void
+  retry?: TryAgain
   children: string
 }) {
   const Icon = trouble ? TriangleAlert : Info
@@ -24,11 +30,7 @@ export function Line({
         <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
         {children}
       </p>
-      {again ? (
-        <Button type="button" variant="outline" size="sm" onClick={again}>
-          {TRY_AGAIN}
-        </Button>
-      ) : null}
+      {retry ? <Again {...retry} /> : null}
     </div>
   )
 }

@@ -24,6 +24,8 @@
  * - **Outlook didn't answer** (503): client meetings and one line with Try again. Without the tick,
  *   the server's words with Try again. The days' buttons stay, so others can be tried.
  * - **Our own read failed:** Outlook's events and one line with Try again.
+ * - **Client meetings may be missing** (T2-11), like for an account with no HubSpot user: the same
+ *   line in the server's words that Table and Board have, and never "No client meetings".
  * - **No access:** the shared "Not open to you" page, for someone without the tick.
  *
  * While the days are on their way the grid's own shape shows, so nothing jumps when they come. If
@@ -31,7 +33,8 @@
  * page opens that way at once.
  *
  * Times are the person's Outlook time zone's. When that isn't the browser's clock, the page says
- * which zone it is. A Viewer may look, but can't connect: connecting changes something.
+ * which zone it is. A Viewer may look, but can't connect, which changes something: they are told
+ * that, and not to connect.
  *
  * **The line at the top** (T2-5, choice 17) is always about me and now, whatever days or people are
  * on the screen: my next client meeting, how many I have this week, the pre-reads still missing, the
@@ -69,7 +72,6 @@ import { useDealsAfterSync } from '@/api/hooks/no-next-meeting'
 import { useCan, useCanWrite, usePlatformAdminName, viewerReadOnlyWords } from '@/auth/can'
 import { FeatureGuard } from '@/auth/guard'
 import { EmptyState } from '@/components/empty-state'
-import { ErrorState } from '@/components/error-state'
 import { PageHeader } from '@/components/page-header'
 import { Pending } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
@@ -91,7 +93,8 @@ import { CalendarLook } from './calendar-look'
 import type { ClientListProps } from './client-list'
 import { withClientMeetings } from './client-meetings'
 import { ConnectButton } from './connect'
-import { BoardLook, TableLook } from './late'
+import { FailedDays, type TryAgain } from './failed-days'
+import { ClientLook } from './late'
 import { Line } from './line'
 import { MeetingActionsContext } from './meeting-actions'
 import { useOverlays } from './overlays'
@@ -110,6 +113,7 @@ import {
 } from './time'
 import { AskedContext, useAddress, useAsked } from './use-address'
 import { useClientDays, useOutlookDays } from './use-days'
+import { useFailure } from './use-failure'
 import { useReturnWords } from './use-return-words'
 import { useSummaryAhead } from './use-summary'
 import { useCalendarView } from './use-view'
@@ -118,7 +122,9 @@ import {
   CONNECT_OUTLOOK,
   connectLine,
   LOADING_MEETINGS,
+  MEETINGS_FAILED,
   MEETINGS_FAILED_LINE,
+  NOTHING_YET,
   OFF_LINE,
   OUTLOOK_DOWN_LINE,
   reconnectLine,
@@ -158,16 +164,17 @@ const ONE_SCREEN = 'lg:max-h-[max(26rem,calc(100dvh-13.5rem))]'
 const ONE_SCREEN_BELOW_LINE =
   'lg:max-h-[max(26rem,calc(100dvh-16rem))] xl:max-h-[max(26rem,calc(100dvh-14.25rem))]'
 
-/** The Connect prompt, also for signing in again. A Viewer gets the words and no button. */
+/** The Connect prompt, also for signing in again. A Viewer can't connect, and is told that. */
 function ConnectPrompt({ title, words }: { title: string; words: string }) {
   const mayConnect = useCanWrite('calendar.book')
   const adminName = usePlatformAdminName()
-  return (
+  return mayConnect ? (
+    <EmptyState icon={CalendarDays} title={title} description={words} action={<ConnectButton />} />
+  ) : (
     <EmptyState
       icon={CalendarDays}
-      title={title}
-      description={mayConnect ? words : `${words} ${viewerReadOnlyWords(adminName)}`}
-      action={mayConnect ? <ConnectButton /> : undefined}
+      title={NOTHING_YET}
+      description={viewerReadOnlyWords(adminName)}
     />
   )
 }
@@ -240,8 +247,13 @@ function Calendar() {
   // Asked for only once the tick is known, so someone without it sends nothing.
   const outlook = useOutlookDays(period, wall.day, allowed)
   const mine = useClientDays(period, wall.day, { enabled: allowed && hasMeetings })
-  const meetingsOff = isMeetingFormsOff(mine.query.error)
+  // What went wrong stays said until the answer is here, so "Try again" keeps its place.
+  const meetingsWrong = useFailure(mine.query, mine.range !== undefined)
+  const meetingsOff = isMeetingFormsOff(mine.query.error ?? meetingsWrong?.error)
   const looks = hasMeetings && !meetingsOff ? LOOKS : ONLY_CALENDAR
+  // Why client meetings may be missing, in the server's words. While it says so, nothing here says
+  // that there are none.
+  const missing = hasMeetings && !meetingsOff ? mine.latest?.sentence?.trim() || null : null
   const look = meetingsOff ? 'calendar' : view.look
   // Whose client meetings Table and Board show. Mine are always asked for, and the others' only
   // when picked.
@@ -252,8 +264,10 @@ function Calendar() {
     enabled: allowed && hasMeetings && who !== 'mine',
   })
   const list = who === 'mine' ? mine : theirs
+  const listWrong = useFailure(list.query, list.range !== undefined)
   const week = outlook.query
   const data = week.data
+  const outlookWrong = useFailure(week, data !== undefined)
   // Outlook's own zone wins. Our copy's is the same one, or Contour's while nobody knows.
   const zoneNow = data?.time_zone ?? heard.zone ?? mine.latest?.time_zone ?? null
   const stateNow = data?.state ?? heard.state
@@ -292,6 +306,13 @@ function Calendar() {
   const bookButton = useRef<HTMLButtonElement>(null)
   const summaryButton = useRef<HTMLButtonElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
+  // "+2 more" goes with its month, so the day it opened takes the focus to its own heading.
+  const opening = useRef<string | null>(null)
+  useEffect(() => {
+    if (period.span !== 'day' || period.first !== opening.current) return
+    opening.current = null
+    heading.current?.focus()
+  }, [period.span, period.first])
   const lastFocus = useRef<HTMLElement>(null)
   const findMeeting = (key: string): MeetingRangeItem | undefined =>
     [list.latest, mine.latest]
@@ -302,6 +323,7 @@ function Calendar() {
     now,
     ways,
     known: findMeeting,
+    missing,
     focus: { bookButton, summaryButton, heading, lastRef: lastFocus },
   })
 
@@ -321,17 +343,22 @@ function Calendar() {
   })
 
   // --- What is missing ---------------------------------------------------------------------------
-  const outlookFailed = without === null && week.isError && data === undefined
-  const meetingsFailed = hasMeetings && !meetingsOff && mine.query.isError && range === undefined
+  const outlookFailed = without === null && outlookWrong !== null
+  const meetingsFailed = hasMeetings && !meetingsOff && meetingsWrong !== null
   // Client meetings are there, or on their way.
   const withMeetings = hasMeetings && !meetingsOff && !meetingsFailed
   const pending =
     (without === null && !outlookFailed && data === undefined) ||
     // One of ours that failed once is asked again behind what Outlook has.
     (withMeetings && range === undefined && (mine.query.failureCount === 0 || without !== null))
-  const again = (): void => {
-    if (outlookFailed) void week.refetch()
-    if (meetingsFailed) void mine.query.refetch()
+  const toDays = (): HTMLElement | null => heading.current
+  const retry: TryAgain = {
+    busy: (outlookFailed && week.isFetching) || (meetingsFailed && mine.query.isFetching),
+    again: () => {
+      if (outlookFailed) void week.refetch()
+      if (meetingsFailed) void mine.query.refetch()
+    },
+    next: toDays,
   }
 
   // Nothing of Outlook's and nothing of ours: there are no days to show, only what to do about it.
@@ -403,10 +430,17 @@ function Calendar() {
     zone,
     who,
     range: list.range,
-    failed:
-      list.query.isError && list.range === undefined
-        ? { error: list.query.error, again: () => void list.query.refetch() }
-        : null,
+    failed: listWrong ? (
+      <FailedDays
+        error={listWrong.error}
+        context={MEETINGS_FAILED}
+        retry={{
+          busy: list.query.isFetching,
+          again: () => void list.query.refetch(),
+          next: toDays,
+        }}
+      />
+    ) : null,
     whose: (
       <Whose
         who={who}
@@ -440,10 +474,10 @@ function Calendar() {
     body = <NoWeek state={without} words={data?.error ?? known?.error ?? null} />
   } else if (look === 'calendar' && (outlookFailed || without !== null) && !withMeetings) {
     body = (
-      <ErrorState
-        error={outlookFailed ? week.error : mine.query.error}
+      <FailedDays
+        error={(outlookFailed ? outlookWrong : meetingsWrong)?.error}
         context={WEEK_FAILED}
-        onRetry={again}
+        retry={retry}
       />
     )
   } else if (look !== 'calendar') {
@@ -451,7 +485,7 @@ function Calendar() {
       // One of its own for each, so a look whose code isn't here yet shows that at once, and the one
       // before it doesn't stay until it comes.
       <Suspense key={look} fallback={<LookPending />}>
-        {look === 'table' ? <TableLook {...clientList} /> : <BoardLook {...clientList} />}
+        <ClientLook look={look} {...clientList} />
       </Suspense>
     )
   } else {
@@ -467,8 +501,12 @@ function Calendar() {
         nowMinutes={wall.minutes}
         pending={pending}
         outlook={without === null && !outlookFailed}
+        missing={missing !== null}
         toToday={toToday}
-        onOpenDay={view.openDay}
+        onOpenDay={(day) => {
+          opening.current = day
+          view.openDay(day)
+        }}
         // Only what Outlook has read is known to be empty.
         onBook={showBook && !pending && !outlookFailed ? over.bookAt : null}
       />
@@ -567,17 +605,18 @@ function Calendar() {
               <Line>
                 {canWrite || without === 'off'
                   ? missingLine(without, period.span)
-                  : `${missingLine(without, period.span)} ${viewerReadOnlyWords(adminName)}`}
+                  : viewerReadOnlyWords(adminName)}
               </Line>
             ) : outlookFailed && withMeetings ? (
-              <Line trouble again={again}>
+              <Line trouble retry={retry}>
                 {OUTLOOK_DOWN_LINE}
               </Line>
             ) : meetingsFailed && !outlookFailed ? (
-              <Line trouble again={again}>
+              <Line trouble retry={retry}>
                 {MEETINGS_FAILED_LINE}
               </Line>
             ) : null}
+            {look === 'calendar' && missing !== null ? <Line>{missing}</Line> : null}
             {body}
           </section>
         )}

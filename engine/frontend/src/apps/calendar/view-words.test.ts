@@ -142,9 +142,16 @@ describe('in Table', () => {
       '1 client meeting',
       '6 client meetings',
     ])
-    expect(filteredEmpty('needs_pre_read', 'week')).toBe('No pre-reads missing this week.')
-    expect(filteredEmpty('needs_follow_up', 'month')).toBe('No follow-ups waiting this month.')
-    expect(filteredEmpty('cancelled', 'day')).toBe('No cancelled meetings on this day.')
+    const thisWeek = { span: 'week', hasToday: true } as const
+    expect(filteredEmpty('needs_pre_read', thisWeek)).toBe('No pre-reads missing this week.')
+    expect(filteredEmpty('needs_follow_up', { span: 'month', hasToday: false })).toBe(
+      'No follow-ups waiting this month.',
+    )
+    expect(filteredEmpty('cancelled', { span: 'day', hasToday: true })).toBe(
+      'No cancelled meetings on this day.',
+    )
+    // While today is on the screen they are the last 7 days', as on Board.
+    expect(filteredEmpty('needs_follow_up', thisWeek)).toBe('No follow-ups waiting.')
   })
 })
 

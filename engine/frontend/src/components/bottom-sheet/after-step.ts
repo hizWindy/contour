@@ -1,10 +1,11 @@
 /**
- * For a page that keeps what is open in its address (`?claim=`, `?book=1`). On a phone a sheet is a
+ * For a page that keeps what is open in its address (`?claim=`, `?project=`). On a phone a sheet is a
  * step in the browser's history (`back-step.ts`), and the address may change only once that step is
  * gone. Changed sooner, the change lands on the step and leaves the entry under it as it was, so
  * Back would open the sheet again, or an empty one (PLAN-V41 T1-6).
  *
- * `components/panel-frame` and Calendar's boxes (`apps/calendar/overlays.tsx`) close this way.
+ * `components/panel-frame` closes this way. Calendar's panels have a step of their own under the
+ * sheet's, so they close in theirs (`apps/calendar/open-steps.ts`, T2-11).
  */
 import { useCallback, useEffect, useRef } from 'react'
 import { onSheetStep } from './back-step'
