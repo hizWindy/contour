@@ -9,7 +9,8 @@
  * - Picking a company slides `NoteView` (`call-notes/note-view.tsx`) in via `PushView`, with a
  *   back arrow to return to the list while keeping the typed search and returning focus to it.
  * - Opened directly for a company from History ("Log another call with ..."), it opens straight
- *   on `NoteView` with no back arrow.
+ *   on `NoteView` with no back arrow. From Try again (PLAN-V41 T3-1) it has the person too, as
+ *   call prep's Log call does.
  * - Esc closes the panel cleanly in either view.
  */
 import { NotebookPen } from 'lucide-react'
@@ -22,12 +23,15 @@ import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { NoteView } from '../call-notes/note-view'
 import { LOG_CALL } from '../call-notes/words'
+import type { PrepPerson } from '../prep-box'
 import { CompanyList } from './company-list'
 import { BACK_TO_COMPANIES } from './words'
 
 export interface LogTarget {
   companyKey: string
   companyName: string
+  /** Who the call was with, when the page knows. Left out: the panel asks. */
+  person?: PrepPerson | null
 }
 
 export type LogCallState =
@@ -88,10 +92,11 @@ export function LogCallSheet({
   const noteView =
     activeTarget && options ? (
       <NoteView
-        key={activeTarget.companyKey}
+        // Another person is another call, with a note of its own.
+        key={`${activeTarget.companyKey}|${activeTarget.person?.id ?? ''}`}
         companyKey={activeTarget.companyKey}
         companyName={activeTarget.companyName}
-        person={null}
+        person={activeTarget.person ?? null}
         company={company.data}
         companyFailed={canSeeCompany && Boolean(company.error)}
         peopleHidden={!canSeeCompany}

@@ -25,6 +25,7 @@ import { asPhone } from '@/test/screen'
 import { dueWords } from '../call-notes/words'
 import CallLogsPage from './index'
 import { ToConfirm } from './to-confirm'
+import { tryAgain } from './try-again-fixtures'
 import { landingOf, useBatch } from './use-batch'
 import { batchSentence } from './words'
 
@@ -323,6 +324,8 @@ function mockServer(changes: Partial<Omit<Server, 'sent' | 'release'>> = {}): Se
       return server.options ? json(server.options) : problem(404, 'Not found', 'Not here.')
     }
     if (path === `${NOTES}/summary`) return json(server.summary)
+    // Nobody to ring again here: that tab has its own tests (try-again.test.tsx).
+    if (path === `${API}/try-again`) return json(tryAgain([]))
     if (path === NOTES && method === 'GET') {
       if (server.listsOff) {
         return problem(409, 'Call notes are off', 'An admin can switch them on.', 'call_notes_off')
@@ -1495,7 +1498,7 @@ describe('the line beside Send', () => {
 })
 
 describe('what Call logs asks for first (PLAN-V7 C1)', () => {
-  it('starts the switches, the counts and To confirm while its code downloads, and uses them', async () => {
+  it('starts the switches, the counts, To confirm and Try again while its code downloads, and uses them', async () => {
     // The switches answer at once, and the counts once the page is up (the page shows its tabs
     // only once it knows call notes are on, and whether calls need a company, PLAN-V24); the rest
     // stays on its way, so a second request for any of it would show.
@@ -1523,12 +1526,14 @@ describe('what Call logs asks for first (PLAN-V7 C1)', () => {
     prefetchPage(routes, { pathname: '/assistant/call-logs', search: '' }, client)
     // The prefetch loads its own small file first.
     await waitFor(() => {
-      expect(calls.size).toBe(3)
+      expect(calls.size).toBe(4)
     })
     expect([...calls.keys()].sort()).toEqual([
       `${NOTES}/options`,
       `${NOTES}/summary`,
       `${NOTES}?state=to_confirm&mine=true&limit=100&offset=0`,
+      // For the count on its tab (PLAN-V41 T3-1).
+      `${API}/try-again?limit=25&offset=0`,
     ])
     renderWithProviders(<CallLogsPage />, { route: '/assistant/call-logs', queryClient: client })
     answerCounts()
@@ -1578,13 +1583,15 @@ describe('warming the other tabs (Improvements 1, #10)', () => {
     browser.idle()
   }
 
-  it('asks for the other two tabs only once this one is in and the browser is idle', async () => {
+  it('asks for History and Needs a look only once this one is in and the browser is idle', async () => {
     const browser = fakeIdle()
     const server = mockServer({ notes: threeNotes() })
     renderCallLogs()
     await toConfirmList()
-    // While the browser is busy, only the tab on screen is asked for.
+    // While the browser is busy, only the tab on screen is asked for, and Try again's list, whose
+    // count is on its tab.
     expect(asked(server)).toEqual(['to_confirm'])
+    expect(sent(server, 'GET', `${API}/try-again`)).toHaveLength(1)
 
     await afterIdle(browser)
     await waitFor(() => {

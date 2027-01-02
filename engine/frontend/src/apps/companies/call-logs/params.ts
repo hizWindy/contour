@@ -1,7 +1,9 @@
 /**
- * Call logs' tab lives in the address (`?tab=history`, `?tab=needs-look`; To confirm has none), so
- * a link, Back, or Home's quick button opens the right tab. Each tab reads one page of the rep's
- * own notes (`mine`). The page and its prefetch build the request the same way, from here.
+ * Call logs' tab lives in the address (`?tab=try-again`, `?tab=history`, `?tab=needs-look`; To
+ * confirm has none), so a link, Back, or Home's quick button opens the right tab. To confirm and
+ * Needs a look each read one page of the rep's own notes (`mine`). The page and its prefetch build
+ * the request the same way, from here. Try again (PLAN-V41 T3-1) reads a list of its own
+ * (`api/hooks/try-again.ts`).
  *
  * `?log=1` (Ctrl+K's "Log a call", PLAN-V17 T3-7) opens the company picker once. The page then
  * takes it out of the address with `replace`, so Back, Forward or a reload never opens the picker
@@ -15,19 +17,25 @@
 import type { CallNoteOutcomeFilter, CallNoteQuery, CallNoteState } from '@/api/types'
 import { CALL_LOGS_PATH } from '@/apps/assistant/paths'
 
-export type CallLogsTab = 'to_confirm' | 'history' | 'needs_look'
+export type CallLogsTab = 'to_confirm' | 'try_again' | 'history' | 'needs_look'
 
 /** Call logs' address, kept with the Assistant's others. */
 export { CALL_LOGS_PATH }
 
 /** The tabs, in order. */
-export const CALL_LOGS_TABS: readonly CallLogsTab[] = ['to_confirm', 'history', 'needs_look']
+export const CALL_LOGS_TABS: readonly CallLogsTab[] = [
+  'to_confirm',
+  'try_again',
+  'history',
+  'needs_look',
+]
 
 const TAB_PARAM = 'tab'
 const LOG_PARAM = 'log'
 
 const IN_ADDRESS: Readonly<Record<CallLogsTab, string | null>> = {
   to_confirm: null,
+  try_again: 'try-again',
   history: 'history',
   needs_look: 'needs-look',
 }

@@ -187,6 +187,13 @@ export function weekdayOf(iso: string): number {
   return sunday0 === 0 ? 7 : sunday0
 }
 
+/** The next Monday to Friday after `iso`. Public holidays aren't known (TBC). */
+export function nextWorkingDay(iso: string): string {
+  let next = addDays(iso, 1)
+  while (weekdayOf(next) > 5) next = addDays(next, 1)
+  return next
+}
+
 /** A real calendar day, or null for one like 31 Nov. */
 function validDay(year: number, month: number, day: number): Day | null {
   if (month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) {
