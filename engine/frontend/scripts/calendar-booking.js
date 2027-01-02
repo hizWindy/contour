@@ -23,7 +23,8 @@
  *   booking. A lost answer says "Not confirmed yet.", and "Try again" books once. A move that
  *   nobody knows about keeps Move and Cancel off, until "Check Calendar" asks Outlook again.
  * - **tabs**: a tab closed in the 5 seconds sends nothing. Another open tab leaves the booking alone
- *   until its moment, then offers it once, with what was typed.
+ *   until its moment, then offers it once, with what was typed. Call prep in two tabs, or opened
+ *   again after a closed one, books its meeting once.
  * - **outlook**: what my calendar says under When. A clash that comes after the press is next to
  *   Undo. A time that has passed, and Outlook that must be connected again, turn the button off.
  * - **prep**: a free time in call prep opens the card with the person, the company and the time. The
@@ -103,6 +104,16 @@ const wait = (ms) =>
   new Promise((done) => {
     setTimeout(done, ms)
   })
+
+/** Waits until what is leaving has left. False: it stayed. */
+const leaves = (locator) =>
+  locator
+    .first()
+    .waitFor({ state: 'detached', ...ENDED })
+    .then(
+      () => true,
+      () => false,
+    )
 
 // PORT picks another port, for a machine where several checks run side by side.
 const where = { host: '127.0.0.1', port: Number(process.env.PORT ?? 5261), strictPort: false }
@@ -205,6 +216,7 @@ const COMPANY = companyFx.detail({
  * check sets the rest: what the draft, the clash and the command answer, how long each answer takes
  * (`state.takes`, in ms), how many bookings' answers are lost on their way back (`state.lose`), and
  * which write never arrives at all (`state.drops`). `state.weeks` has what each read of the week asked.
+ * As the real one, it takes one guest at one time once, whatever the key.
  */
 function newState(changes = {}) {
   return {
@@ -275,6 +287,14 @@ const OUTLOOK_DOWN = {
   code: 'outlook_unavailable',
   request_id: 'T1',
 }
+
+const alreadyBooked = (stands) => ({
+  title: 'Already booked',
+  status: 409,
+  detail: `You have a meeting with ${stands.contact.name} at that time already: ${stands.when_label}.`,
+  code: 'already_booked',
+  request_id: 'T1',
+})
 
 function answerWith(state) {
   return async (route) => {
@@ -358,6 +378,15 @@ function answerWith(state) {
       await wait(state.takes.book)
       const before = state.byKey.get(body.send_key)
       if (before) return json(state.bookings.get(before))
+      const stands = [...state.byKey.values()]
+        .map((id) => state.bookings.get(id))
+        .find(
+          (its) =>
+            its.status !== 'cancelled' &&
+            its.contact?.id === body.contact_id &&
+            Date.parse(its.starts_at) === Date.parse(body.starts_at),
+        )
+      if (stands) return json(alreadyBooked(stands), 409)
       const made = bx.bookingOut({
         id: `0b0b0b0b-1111-2222-3333-${String(state.byKey.size + 1).padStart(12, '0')}`,
         title: body.title,
@@ -955,9 +984,8 @@ async function theEnds(browser) {
       (await back.getByLabel('Time').inputValue()) === '08:00',
     `${at}: something to fix brings the card back with its reason, and the time as typed`,
   )
-  await page.waitForTimeout(400)
   check(
-    (await bookIt(back).isDisabled()) && (await undoOf(page).count()) === 0,
+    (await leaves(undoOf(page))) && (await bookIt(back).isDisabled()),
     `${at}: its button is off, and the message is gone`,
   )
   await shot(page, 'ends-1440-fix')
@@ -1027,7 +1055,7 @@ async function theEnds(browser) {
   check(
     (await said(unsure)).includes("Contour didn't hear back.") &&
       !(await said(unsure)).includes('It waits in Calendar.') &&
-      (await lost.locator('[data-on-its-way]').count()) === 0,
+      (await leaves(lost.locator('[data-on-its-way]'))),
     `${at}: a lost answer says that nobody knows, and nothing is marked as on its way`,
   )
   await shot(lost, 'ends-1440-unsure')
@@ -1146,6 +1174,79 @@ async function inTwoTabs(browser) {
     `${at}: it is then booked once`,
   )
   await context.close()
+}
+
+/** Call prep twice: one meeting gets one invite, whichever card is pressed (T1-6). */
+async function callPrepInTwoTabs(browser) {
+  const TIME = 'Thu 10 Dec, 2:00 pm'
+  const timeOf = (box, words = 'Book') => box.getByRole('button', { name: `${words} ${TIME}` })
+
+  // --- Both are open before either books ------------------------------------------------------------
+  const at = 'call prep in two tabs'
+  const state = newState({ me: ME_WITH_ALL })
+  const context = await newBrowser(browser, LAPTOP, { state })
+  const first = await context.newPage()
+  const firstBox = await openPrep(first)
+  const second = await context.newPage()
+  const secondBox = await openPrep(second)
+  await first.bringToFront()
+  await timeOf(firstBox).click(LONG)
+  await bookIt(await cardReady(first)).click()
+  await undoOf(first).waitFor()
+  await second.bringToFront()
+  await timeOf(secondBox).click(LONG)
+  const card = await cardReady(second)
+  await bookIt(card).click()
+  const why = card.getByRole('alert')
+  await why.waitFor()
+  check(
+    (await said(why)) === 'Not booked yet. This meeting is being booked in another tab.' &&
+      (await undoOf(second).count()) === 0,
+    `${at}: the second "Book it" sends nothing, and says why (${await said(why)})`,
+  )
+  await shot(second, 'tabs-1440-being-booked')
+  await first.bringToFront()
+  await toastOf(first, BOOKED).waitFor(ENDED)
+  await second.bringToFront()
+  await second.waitForTimeout(PAST_HOLD)
+  check(count(state, 'book') === 1, `${at}: one invite goes out (${String(count(state, 'book'))})`)
+  await context.close()
+
+  // --- One closed in the 5 seconds: the time's own button opens its card ------------------------------
+  const then = 'call prep after a closed tab'
+  const leftState = newState({ me: ME_WITH_ALL })
+  const left = await newBrowser(browser, LAPTOP, { state: leftState })
+  const closing = await left.newPage()
+  await timeOf(await openPrep(closing)).click(LONG)
+  const typed = await cardReady(closing)
+  await typed.getByLabel('Title', { exact: true }).fill('Test fit walk-through')
+  await bookIt(typed).click()
+  await undoOf(closing).waitFor()
+  await closing.close()
+  const next = await left.newPage()
+  const nextBox = await openPrep(next)
+  const offer = toastOf(next, "Your booking with Northwind wasn't sent.")
+  await offer.waitFor({ timeout: PAST_HOLD + GRACE_MS + 5000 })
+  await timeOf(nextBox).click(LONG)
+  const back = await cardReady(next)
+  check(
+    (await back.getByLabel('Title', { exact: true }).inputValue()) === 'Test fit walk-through' &&
+      (await leaves(offer)),
+    `${then}: the time itself opens the card that wasn't sent, and the offer goes`,
+  )
+  await bookIt(back).click()
+  await toastOf(next, BOOKED).waitFor(ENDED)
+  await next.waitForTimeout(500)
+  check(
+    count(leftState, 'book') === 1 && (await next.locator('[data-sonner-toast]').count()) === 1,
+    `${then}: it is booked once, and nothing offers it again`,
+  )
+  await left.close()
+}
+
+async function theTabs(browser) {
+  await inTwoTabs(browser)
+  await callPrepInTwoTabs(browser)
 }
 
 // --- What Outlook says --------------------------------------------------------------------------
@@ -2249,7 +2350,7 @@ async function howFast(browser) {
 const PARTS = {
   keyboard: byKeyboard,
   ends: theEnds,
-  tabs: inTwoTabs,
+  tabs: theTabs,
   outlook: whatOutlookSays,
   prep: fromCallPrep,
   moves: nothingMoves,
