@@ -9,9 +9,10 @@ each client meeting what it is about and one suggestion, each with its source.
   fact in it has an id. Claude answers with the meetings' ids and the facts' ids.
 - **Code checks every line** (`check_answer`). A sentence goes when it holds a number, an amount, a
   day or a name that isn't in that same meeting's own facts, or a day counted from now ("tomorrow"),
-  because the summary is read later than it is written. An id we didn't give is refused. A
-  suggestion with no source left is thrown out. What is thrown out is missing, never guessed: the
-  page then shows code's own line.
+  because the summary is read later than it is written. So does one with a web address, which a note
+  or a headline can hold (T2-11), unless it is a company's own name. An id we didn't give is
+  refused. A suggestion with no source left is thrown out. What is thrown out is missing, never
+  guessed: the page then shows code's own line.
 - **What goes to Claude:** no email address and no phone number. While `hubspot_names_to_claude_ok`
   is off, company and people names are labels like `{company1}`, and a meeting's title doesn't go at
   all, because it often names someone.
@@ -36,6 +37,7 @@ from zoneinfo import ZoneInfo
 from pydantic import BaseModel, Field
 
 from apps.companies.asked_note import json_line
+from apps.companies.deals.gaps import WEB_ADDRESS
 from apps.companies.facts import LABEL, hide_whole, no_labels, put_names_back, scrub
 from apps.companies.named_companies import CompanyNames, name_forms
 from apps.companies.note_words import cut, day_marks, orders_in
@@ -357,12 +359,22 @@ class Summary:
         )
 
 
+def _has_link(sentence: str, request: Request) -> bool:
+    """Whether a sentence holds a web address, with or without https. A company's own name can look
+    like one ("Northwind.com.au"): that is its name, and only as it is in HubSpot."""
+    links = WEB_ADDRESS.findall(sentence)
+    names = names_found(sentence, request.labels) if links else set()
+    return any(not any(link in name for name in names) for link in links)
+
+
 def _stands(sentence: str, told: Told, request: Request) -> bool:
-    """Whether a sentence says only what we know: its numbers, its days and its names."""
+    """Whether a sentence says only what we know: its numbers, its days and its names. And no web
+    address."""
     claims = {" ".join(words.casefold().split()) for words in _AS_SAID.findall(sentence)}
     return (
         sentence_ok(sentence, told.numbers)
         and not _NEVER.search(sentence)
+        and not _has_link(sentence, request)
         and day_marks(sentence) <= told.days | _WEEK
         and all(words in told.says for words in claims)
         and request.named(sentence) <= told.names
