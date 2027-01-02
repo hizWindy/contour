@@ -314,6 +314,10 @@ ROUTES = [
     ("GET", f"{API}/companies/promises"),
     ("PATCH", f"{API}/companies/promises/{{promise_id}}"),
     ("PUT", f"{API}/companies/promises/{{promise_id}}/task"),
+    # The thank-you email (PLAN-V41 T3-4): the person's own, their changes, and Try again.
+    ("GET", f"{API}/companies/meetings/thank-you"),
+    ("PATCH", f"{API}/companies/meetings/thank-you/{{draft_id}}"),
+    ("POST", f"{API}/companies/meetings/thank-you/{{draft_id}}/try-again"),
     ("GET", f"{API}/dashboards/bd/weekly-reports"),
     # PLAN-V35 T5-5 and T5-6: Ask your numbers, and Leads that worked under BD pipeline
     ("GET", f"{API}/dashboards/ask"),

@@ -6,10 +6,10 @@ and "Draft it now" on the weekly report was a red error.
 
 Now each feature that has samples or a stand-in starts on (`guard.FEATURES_ON`), and the three
 that ask Claude on a person's press have a stand-in of the demo's own (`demo/claude.py`): call
-prep's script, a pre-read's summaries and the weekly report's draft. So does what we promised
-(PLAN-V41 T3-3), which reads a note once it is sent. The tests here press each button, most of
-them as an invited rep (a Staff person with the usual ticks, as a visitor is), and read what comes
-back. Nothing may fail, and nothing may say it is switched off.
+prep's script, a pre-read's summaries and the weekly report's draft. So do what we promised and
+the thank-you email (PLAN-V41 T3-3 and T3-4), which read a note once it is sent. The tests here
+press each button, most of them as an invited rep (a Staff person with the usual ticks, as a
+visitor is), and read what comes back. Nothing may fail, and nothing may say it is switched off.
 
 Integration: the test database and the memory model.
 """
@@ -248,6 +248,39 @@ async def test_what_we_promised_shows_and_a_logged_call_is_read_for_more(demo_si
             rep, "PATCH", f"/companies/promises/{promise['id']}", json={"state": "done"}
         )
         assert done["state"] == "done"
+
+
+async def test_a_logged_meeting_gets_its_thank_you_email(demo_site: Site) -> None:
+    """PLAN-V41 T3-4: the demo Admin's sample, and then the email for a meeting a rep logs."""
+    site = demo_site
+    thank_you = "/companies/meetings/thank-you"
+    past = (await site.get("/companies/meetings?when=past"))["items"]
+    (theirs,) = [row["meeting"]["id"] for row in past if row["thank_you"]]
+    sample = await site.get(f"{thank_you}?meeting_id={theirs}")
+    assert (sample["state"], sample["left_out"]) == ("ready", "Left out: money.")
+    assert sample["body"].startswith("Hi Priya,\n\nThank you for showing us around your office.")
+
+    async with invited_rep(site) as rep:
+        rows = (await ok(rep, "GET", "/companies/meetings", params={"when": "past"}))["items"]
+        assert not any(row["thank_you"] for row in rows)  # somebody else's stays theirs
+        held = next(row for row in rows if row["meeting"]["id"] == "990005005")  # 2 days ago
+        note = await ok(
+            rep,
+            "POST",
+            f"/companies/meetings/{held['meeting']['id']}/transcript",
+            json={"text": "They want two options. I'll send the first one by Friday."},
+        )
+        await ok(rep, "POST", "/companies/call-notes/confirm", json={"ids": [note["id"]]})
+        await site.app.state.note_sender.wait()
+        await site.app.state.thank_you_writer.wait()
+        params = {"meeting_id": held["meeting"]["id"]}
+        draft = await ok(rep, "GET", thank_you, params=params)
+        assert (draft["state"], draft["error"], draft["ai_written"]) == ("ready", None, True)
+        assert "- You'd like two options.\n" in draft["body"]
+        assert "- We'll send the first one by Friday " in draft["body"]
+        assert draft["body"].endswith("Kind regards,\nRae")
+        mine = await ok(rep, "PATCH", f"{thank_you}/{draft['id']}", json={"body": "Hi, thanks!"})
+        assert (mine["edited"], mine["body"]) == (True, "Hi, thanks!")
 
 
 async def test_a_rep_drafts_the_weekly_report_and_it_never_fails(demo_site: Site) -> None:

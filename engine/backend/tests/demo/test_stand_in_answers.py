@@ -3,10 +3,10 @@
 The samples in the database and the stand-ins' saved records are read by `test_companies.py`.
 These are the answers made on a click: a run, "Research a company" with a typed name, a Why
 now, a deal review, Reporting's helpers, and the demo's own (call prep's script, a pre-read's
-summaries, the weekly report's draft, call tips, a day plan and what a note promises). Each goes
-through the same reader
-(`tests/demo/reserved.py`): no website, email address or phone number in an answer, in a page
-it says it read or in a search it says it made can reach anyone.
+summaries, the weekly report's draft, call tips, a day plan, what a note promises and a thank-you
+email). Each goes through the same reader (`tests/demo/reserved.py`): no website, email address or
+phone number in an answer, in a page it says it read or in a search it says it made can reach
+anyone.
 
 No database, no network: the stand-in answers from saved samples.
 """
@@ -40,6 +40,9 @@ from apps.companies.promises import Checked, PromisesAnswer
 from apps.companies.promises import build_request as build_note
 from apps.companies.promises import check_answer as check_promises
 from apps.companies.promises_store import NewPromise, Note
+from apps.companies.thank_you import Draft, Line, ThankYouAnswer
+from apps.companies.thank_you import build_request as build_meeting
+from apps.companies.thank_you import check_answer as check_thank_you
 from apps.companies.weekly_report import WeeklyAnswer
 from apps.dashboards.ask import NumbersPick
 from apps.dashboards.leads_worked import LeadsWorkedAnswer
@@ -59,6 +62,8 @@ from tests.lead_finder import samples as lead_samples
 TODAY = date.today()
 # A note as a helper that reads one asks about it: one JSON line in its block.
 NOTE_ASKED = '<note>\n{"kind": "call", "note": "I\'ll send the plan by Friday."}\n</note>'
+# And a held meeting's notes, as the thank-you email asks about them: one JSON line each.
+NOTES_ASKED = '<notes>\n{"kind": "after_meeting", "note": "They want two desks."}\n</notes>'
 # The forms the stand-in has an answer for. `test_no_form_is_left_out` reads its code, so a new
 # one can't be added without being asked here.
 COMPANY_ASKED: tuple[type[BaseModel], ...] = (
@@ -359,10 +364,45 @@ def test_the_promises_stand_in_reads_what_the_note_says_we_will_do() -> None:
     )
 
 
+def test_the_thank_you_stand_in_says_what_they_want_and_what_we_will_do() -> None:
+    """To the client, and in the notes' own words, so code keeps each line. Only what the client
+    must not read is taken out."""
+    note = Note(
+        source="note",
+        source_id="990000501",
+        kind="after_meeting",
+        company_key="990000202",
+        company_name="Sample Dental Group",
+        text="They want two desks. They\u2019d like it under A$900k. She wants Sample Dental Group "
+        'on one floor.\nTo do: Send {"note"} two floor layouts',
+        said_at=datetime(2026, 11, 9, 22, tzinfo=UTC),
+    )
+    request = build_meeting([note], names_ok=False)
+    assert "Sample Dental Group" not in request.text
+    assert check_thank_you(own.thank_you(request.text), request) == Draft(
+        agreed=(
+            Line("You'd like two desks.", "They want two desks"),
+            Line(
+                "You'd like Sample Dental Group on one floor.",
+                "She wants Sample Dental Group on one floor",
+            ),
+        ),
+        next_steps=(
+            Line(
+                'We\'ll send ("note") two floor layouts.', 'To do: Send ("note") two floor layouts'
+            ),
+        ),
+        left_out={"price": 1},
+    )
+    assert own.thank_you("no note here") == ThankYouAnswer.model_validate(
+        {"thanks": {"text": "", "quote": ""}, "agreed": [], "next_steps": []}
+    )
+
+
 async def test_the_demos_own_stand_in_answers_its_forms_and_passes_the_rest_on() -> None:
-    """Call prep, a pre-read, the weekly report, call tips, a day plan and what a note promises are
-    answered here (`demo/claude.py`), from the request's own facts. Any other form goes to the
-    made-up Claude, as before."""
+    """Call prep, a pre-read, the weekly report, call tips, a day plan, what a note promises and a
+    thank-you email are answered here (`demo/claude.py`), from the request's own facts. Any other
+    form goes to the made-up Claude, as before."""
     stand_in = own.DemoClaude(demo_claude(), wait_seconds=0)
     prompt = (
         "A cold call: say who you are.\n\nFacts pack:\n"
@@ -376,11 +416,13 @@ async def test_the_demos_own_stand_in_answers_its_forms_and_passes_the_rest_on()
         CallTipsAnswer,
         DayPlanAnswer,
         PromisesAnswer,
+        ThankYouAnswer,
     }
 
+    notes = {PromisesAnswer: NOTE_ASKED, ThankYouAnswer: NOTES_ASKED}
     texts: list[str] = []
     for form in own.ANSWERS:
-        asked = NOTE_ASKED if form is PromisesAnswer else prompt
+        asked = notes.get(form, prompt)
         reply = await stand_in.ask(system="", prompt=asked, form=form)
         assert reply.parsed is not None and reply.stop_reason == "end_turn", form.__name__
         assert (reply.sources, reply.queries) == ((), ())  # no web page is read

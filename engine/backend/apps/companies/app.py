@@ -42,6 +42,7 @@ from apps.companies.promises_job import JOBS as PROMISES_JOBS
 from apps.companies.promises_job import stop_promises
 from apps.companies.research.hook import RESEARCH_REPORTS
 from apps.companies.research.service import run_finished as fill_research_reports
+from apps.companies.thank_you_writer import stop_thank_yous
 from apps.companies.weekly_jobs import JOBS as WEEKLY_JOBS
 from apps.companies.weekly_jobs import stop_weekly_jobs
 from apps.companies.weekly_report import stop_weekly_reports
@@ -126,8 +127,9 @@ async def stop_ai_helpers(app: FastAPI) -> None:
     """Stops the AI helpers' work (PLAN-V35 Part 5): the weekly report's jobs start nothing more,
     and a draft being written fails in plain words, with its spend kept on its row. The first
     calls job stops too: the list it was on keeps code's three. So does the call tips job: the
-    person it was on keeps the tips from before. Each day plan being made keeps code's order. And
-    no more notes are read for what we promised: the one being read is free to be read again."""
+    person it was on keeps the tips from before. Each day plan being made keeps code's order. No
+    more notes are read for what we promised: the one being read is free to be read again. And each
+    thank-you email being written says so, for its person to try again."""
     try:
         await stop_weekly_jobs(app)
     finally:
@@ -143,7 +145,10 @@ async def stop_ai_helpers(app: FastAPI) -> None:
                     try:
                         await stop_day_plans(app)
                     finally:
-                        await stop_promises(app)
+                        try:
+                            await stop_promises(app)
+                        finally:
+                            await stop_thank_yous(app)
 
 
 async def stop_background(app: FastAPI) -> None:
@@ -226,7 +231,8 @@ APP = AppSpec(
     today_items=weekly_today_items,
     # A meeting booked in Calendar starts its pre-read (PLAN-V35 choice 43), through the hook
     meeting_booked=meeting_booked,
-    # "How did it go?" is read for what we promised (PLAN-V41 T3-3), through the hook
+    # "How did it go?" is read for what we promised, and a held meeting gets its thank-you email
+    # (PLAN-V41 T3-3 and T3-4), through the hook
     meeting_went=meeting_went,
     # A company's current Research report, for the Strategy meeting's win plan (PLAN-V38 T6-1)
     research_reports=RESEARCH_REPORTS,
