@@ -47,6 +47,11 @@ export interface BottomSheetProps {
    * for a form inside it that takes Esc for itself, like a project's Edit (`PanelFrame`).
    */
   onEscapeKeyDown?: (event: KeyboardEvent) => void
+  /**
+   * It is a page's own panel (`PanelFrame`): a link in it that opens another panel of the same page
+   * keeps how far that page is scrolled. Left out, as for the Menu, such a link starts at the top.
+   */
+  keepsScroll?: boolean
   /** Classes for the sheet's box, like a smaller height. */
   className?: string
   children: ReactNode
@@ -102,6 +107,7 @@ export function BottomSheet({
   initialFocus,
   returnFocus,
   onEscapeKeyDown,
+  keepsScroll = false,
   className,
   children,
 }: BottomSheetProps) {
@@ -135,8 +141,9 @@ export function BottomSheet({
       onOpenChange(false)
       return
     }
+    const preventScrollReset = keepsScroll && link.pathname === location.pathname
     leave(() => {
-      void navigate(to)
+      void navigate(to, { preventScrollReset })
     })
   }
 
