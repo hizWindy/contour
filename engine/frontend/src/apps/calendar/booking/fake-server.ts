@@ -41,6 +41,7 @@ import {
   puts,
   whenLabel,
 } from './fixtures'
+import { forgetAnswers } from './follow-up-kept'
 import { forgetNoteBookings } from './note-bookings'
 import { forgetOnItsWay } from './on-its-way'
 import { endGuard } from './press-guard'
@@ -108,13 +109,15 @@ async function answer<In, Out>(
 }
 
 /**
- * For `beforeEach` and `afterEach`: no booking on its way, none kept in this browser, and no press
- * held back. They live above the pages, so one test would hand them to the next.
+ * For `beforeEach` and `afterEach`: no booking on its way, none kept in this browser, no answer to
+ * "How did it go?" kept, and no press held back. They live above the pages, so one test would hand
+ * them to the next.
  */
 export function forgetBookings(): void {
   forgetOnItsWay()
   forgetUnsent()
   forgetNoteBookings()
+  forgetAnswers()
   endGuard()
 }
 

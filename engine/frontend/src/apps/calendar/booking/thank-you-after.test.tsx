@@ -19,7 +19,7 @@ import {
 import { renderWithProviders } from '@/test/render'
 import { asLaptop } from '@/test/screen'
 import { NOW } from '../fixtures'
-import { bookingServer } from './fake-server'
+import { bookingServer, forgetBookings } from './fake-server'
 import { PAST_BOOKING, PAST_BOOKING_ID } from './fixtures'
 import FollowUpPanel from './follow-up-panel'
 import { WAIT_MS } from './use-after-answer'
@@ -33,6 +33,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  forgetBookings()
   toast.dismiss()
 })
 

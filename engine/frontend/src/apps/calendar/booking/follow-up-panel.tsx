@@ -12,6 +12,11 @@
  *    with Undo (a double press sends once, `hold-undo.tsx`). Then HubSpot gets the outcome, the note and the tasks, once.
  * 4. **Or "Don't ask again"**, which closes the question with nothing sent.
  *
+ * **Nothing that was written is lost** (PLAN-V41 T3-9): the panel can be closed at any step, and
+ * opens again as it was left (`follow-up-kept.ts`). Closed in the 5 seconds, nothing is sent, and a
+ * message says so, with Open (`open-again.ts`). When HubSpot refuses a send after the panel was
+ * closed, the same message says why.
+ *
  * On a phone each step's buttons are one row (44px each), so the card isn't hidden under them:
  * "Don't ask again" beside the main button. "Start again" sits at the top of the card there.
  *
@@ -26,19 +31,16 @@
 import { CircleAlert, MessageSquareText, TriangleAlert } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { toast } from 'sonner'
-import { isMissing, toApiProblem, type ApiProblem } from '@/api/client'
+import { isMissing, toApiProblem } from '@/api/client'
 import {
   useBooking,
   useSendFollowUp,
   useSkipFollowUp,
   useSortFollowUp,
   type Booking,
-  type FollowUpCard,
   type FollowUpSent,
-  type FollowUpTask,
 } from '@/api/hooks/bookings'
 import { useCallNoteOptions, voiceToolOf } from '@/api/hooks/call-note-counts'
-import type { CallNoteTask } from '@/api/types'
 import { TaskList } from '@/apps/companies/call-logs/note-parts'
 import { NoteMic } from '@/apps/companies/call-notes/note-mic'
 import { useDialogHold } from '@/apps/deals/use-hold'
@@ -57,10 +59,19 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { melbourneDate } from '@/lib/format'
 import { HOLD_MS } from '@/lib/hold'
-import { toastProblem } from '@/lib/problems'
+import { changeDetail, toastProblem } from '@/lib/problems'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
+import {
+  cardOf,
+  sendOf,
+  useKeptAnswer,
+  useOnceAnswered,
+  type CardNow,
+  type KeptAnswer,
+} from './follow-up-kept'
 import { HoldUndo } from './hold-undo'
+import { useOpenAgain } from './open-again'
 import { PanelShell } from './panel-shell'
 import { ThankYouAfter } from './thank-you-after'
 import { useAfterAnswer } from './use-after-answer'
@@ -84,6 +95,7 @@ import {
   NOT_MINE_TITLE,
   NOT_MINE_WORDS,
   NOT_PAST_YET,
+  NOT_SENT_KEPT,
   NOTES,
   NOTES_HELP,
   SEND_TO_HUBSPOT,
@@ -105,8 +117,7 @@ import {
 const ANSWER_MAX = 4000
 const NEXT_STEP_MAX = 300
 const TOUCH_TEXT = 'touch:text-body max-sm:text-body'
-/** A task made on this card has no id on the server: the list needs one to tell them apart. */
-const LOCAL = 'new-'
+const CARD = '[data-slot="follow-up-card"]'
 
 export interface FollowUpPanelProps {
   /** The booking that was asked about. Null: closed. */
@@ -116,25 +127,10 @@ export interface FollowUpPanelProps {
   holdMs?: number
 }
 
-function asRows(tasks: readonly FollowUpTask[]): CallNoteTask[] {
-  return tasks.map((task, index) => ({
-    id: `${LOCAL}${String(index)}-${crypto.randomUUID()}`,
-    subject: task.subject,
-    due: task.due,
-    due_words: task.due_words,
-    kind: task.kind,
-    in_hubspot: false,
-    owner: null,
-  }))
-}
-
-function asTasks(rows: readonly CallNoteTask[]): FollowUpTask[] {
-  return rows.map((row) => ({
-    subject: row.subject,
-    due: row.due,
-    due_words: row.due_words,
-    kind: row.kind,
-  }))
+/** A follow-up's box saves as it is left, so the one being typed in is left before the card goes. */
+function leaveBox(): void {
+  const box = document.activeElement
+  if (box instanceof HTMLElement && box.closest(CARD)) box.blur()
 }
 
 /** A box or a button keeps its own Enter. */
@@ -151,6 +147,7 @@ function keepsEnter(target: EventTarget | null): boolean {
 function CardToCheck({
   booking,
   card,
+  kept,
   holdMs,
   onStartAgain,
   onSkip,
@@ -158,11 +155,13 @@ function CardToCheck({
   onSent,
 }: {
   booking: Booking
-  card: FollowUpCard
+  card: CardNow
+  kept: KeptAnswer
   holdMs: number
   onStartAgain: () => void
   onSkip: () => void
   skipping: boolean
+  /** HubSpot has it. */
   onSent: (sent: FollowUpSent) => void
 }) {
   const wentId = useId()
@@ -170,15 +169,30 @@ function CardToCheck({
   const notesHelpId = useId()
   const nextId = useId()
   const nextHelpId = useId()
-  const [went, setWent] = useState(card.went)
-  const [notes, setNotes] = useState(card.notes)
-  const [rows, setRows] = useState<CallNoteTask[]>(() => asRows(card.tasks))
-  const [nextStep, setNextStep] = useState(card.next_step ?? '')
-  const [edited, setEdited] = useState(false)
-  const [trouble, setTrouble] = useState<string | null>(null)
-  const [refused, setRefused] = useState<ApiProblem | null>(null)
+  const { changeCard } = kept
+  const { trouble, refused } = card
+  const openAgain = useOpenAgain(booking.id)
+  const shown = useRef(true)
+  useEffect(() => {
+    shown.current = true
+    return () => {
+      shown.current = false
+    }
+  }, [])
+  // The browser's Back closes the panel too, and the card has gone by `popstate`. Every new browser
+  // says before it moves (the Navigation API, which TypeScript 5 has no types for).
+  useEffect(() => {
+    const { navigation } = window as { navigation?: EventTarget }
+    navigation?.addEventListener('navigate', leaveBox)
+    return () => {
+      navigation?.removeEventListener('navigate', leaveBox)
+    }
+  }, [])
   const send = useSendFollowUp(booking.id)
-  const hold = useDialogHold(holdMs)
+  const hold = useDialogHold(holdMs, () => {
+    // Closed by signing out, nothing is kept and nothing is said.
+    if (kept.isKept()) toast(NOT_SENT_KEPT, openAgain)
+  })
   const undoButton = useRef<HTMLButtonElement>(null)
   const sendButton = useRef<HTMLButtonElement>(null)
   const today = melbourneDate()
@@ -187,7 +201,7 @@ function CardToCheck({
   // Someone with no HubSpot user can't own a HubSpot task, and this card has no "For" box. The
   // server refuses the send (409 `no_hubspot_user`), so Send waits here until the tasks are off.
   const noUserId = useId()
-  const noUser = useNoHubSpotUser() && rows.length > 0
+  const noUser = useNoHubSpotUser() && card.tasks.length > 0
 
   const wasHolding = useRef(false)
   useEffect(() => {
@@ -196,24 +210,32 @@ function CardToCheck({
     wasHolding.current = hold.holding
   }, [hold.holding])
 
+  // Said on the card, or in a message when the panel was closed before HubSpot answered.
+  const notSent = (why: Partial<CardNow>, say: () => void): void => {
+    changeCard(why)
+    if (!shown.current && kept.isKept()) say()
+  }
   const sendNow = (): void => {
-    send.mutate(
-      { went, notes: notes.trim(), tasks: asTasks(rows), next_step: nextStep.trim() || null },
-      {
-        onSuccess: (sent) => {
-          if (sent.status === 'done' || sent.status === 'nothing') onSent(sent)
-          else setTrouble(sentTrouble(sent))
-        },
-        onError: (error) => {
-          setRefused(toApiProblem(error))
-        },
+    send.mutateAsync(sendOf(card)).then(
+      (sent) => {
+        if (sent.status === 'done' || sent.status === 'nothing') {
+          onSent(sent)
+          return
+        }
+        const trouble = sentTrouble(sent)
+        notSent({ trouble }, () => toast.warning(trouble, openAgain))
+      },
+      (error: unknown) => {
+        const refused = toApiProblem(error)
+        notSent({ refused }, () =>
+          toast.error(refused.title, { ...openAgain, description: changeDetail(refused) }),
+        )
       },
     )
   }
   const confirm = (): void => {
     if (busy || noUser) return
-    setTrouble(null)
-    setRefused(null)
+    changeCard({ trouble: null, refused: null })
     hold.start(sendNow)
   }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
@@ -245,12 +267,12 @@ function CardToCheck({
         </p>
       ) : null}
       <div className="flex items-start justify-between gap-2">
-        {card.sorted_by === 'person' ? (
+        {card.sortedBy === 'person' ? (
           <p data-slot="sorted-by-you" className="min-w-0 text-muted-foreground">
             {SORTED_BY_YOU}
           </p>
         ) : (
-          <AiMadeMark edited={edited} className="min-w-0" />
+          <AiMadeMark edited={card.edited} className="min-w-0" />
         )}
         {/* On a phone the foot holds two buttons in one row, so this one sits up here. */}
         {onPhone ? (
@@ -278,10 +300,9 @@ function CardToCheck({
             label: WENT_WORDS[value],
             disabled: busy,
           }))}
-          value={went}
+          value={card.went}
           onChange={(value) => {
-            setWent(value)
-            setEdited(true)
+            changeCard({ went: value, edited: true })
           }}
         />
       </section>
@@ -290,15 +311,14 @@ function CardToCheck({
         <Label htmlFor={notesId}>{NOTES}</Label>
         <Textarea
           id={notesId}
-          value={notes}
+          value={card.notes}
           rows={4}
           maxLength={ANSWER_MAX}
           disabled={busy}
           aria-describedby={notesHelpId}
           className={cn('min-h-24', TOUCH_TEXT)}
           onChange={(event) => {
-            setNotes(event.target.value)
-            setEdited(true)
+            changeCard({ notes: event.target.value, edited: true })
           }}
         />
         <p id={notesHelpId} className="text-caption text-muted-foreground">
@@ -308,12 +328,17 @@ function CardToCheck({
 
       <fieldset disabled={busy} className="min-w-0">
         <TaskList
-          tasks={rows}
+          tasks={card.tasks}
           editing
           today={today}
-          onSave={(next) => {
-            setRows(next)
-            setEdited(true)
+          adding={{
+            value: card.adding,
+            onChange: (adding) => {
+              changeCard({ adding })
+            },
+          }}
+          onSave={(tasks) => {
+            changeCard({ tasks, edited: true })
           }}
           onCancel={() => undefined}
         />
@@ -333,15 +358,14 @@ function CardToCheck({
         <Label htmlFor={nextId}>{NEXT_STEP}</Label>
         <Input
           id={nextId}
-          value={nextStep}
+          value={card.nextStep}
           maxLength={NEXT_STEP_MAX}
           autoComplete="off"
           disabled={busy}
           aria-describedby={nextHelpId}
           className={TOUCH_TEXT}
           onChange={(event) => {
-            setNextStep(event.target.value)
-            setEdited(true)
+            changeCard({ nextStep: event.target.value, edited: true })
           }}
         />
         <p id={nextHelpId} className="text-caption text-muted-foreground">
@@ -451,10 +475,10 @@ function FollowUp({
   const options = useCallNoteOptions(useCan('companies.call_logs'))
   const tool = voiceToolOf(options.data)
   const mic = !onPhone && tool !== 'typing' ? tool : null
-  const [text, setText] = useState('')
-  const [source, setSource] = useState<'typed' | 'mic'>('typed')
+  const kept = useKeptAnswer(booking.id)
+  const { text, source, card } = kept.answer
+  const onceAnswered = useOnceAnswered(kept.forget)
   const [missing, setMissing] = useState(false)
-  const [card, setCard] = useState<FollowUpCard | null>(null)
   const sort = useSortFollowUp(booking.id)
   const skip = useSkipFollowUp(booking.id)
   const name = booking.company?.name?.trim() ?? ''
@@ -466,13 +490,10 @@ function FollowUp({
 
   const skipIt = (): void => {
     if (skip.isPending) return
-    skip.mutate(undefined, {
-      onSuccess: () => {
-        toast(SKIPPED)
-        onClose()
-      },
-      onError: toastProblem,
-    })
+    skip.mutateAsync().then(() => {
+      toast(SKIPPED)
+      onceAnswered(onClose)
+    }, toastProblem)
   }
   const sortIt = (): void => {
     const words = text.trim()
@@ -482,32 +503,33 @@ function FollowUp({
       return
     }
     if (sort.isPending) return
-    sort.mutate(
-      { text: words, source },
-      {
-        onSuccess: (sorted) => {
-          setCard(sorted)
-        },
+    sort.mutateAsync({ text: words, source }).then(
+      (sorted) => {
+        // Closed while it was sorted, the card is there once it opens again. Changed since, the
+        // words stay, and this card is of older ones.
+        kept.change((now) => (now.text.trim() === words ? { ...now, card: cardOf(sorted) } : now))
       },
+      () => undefined, // said under the box
     )
   }
 
   if (card) {
     return (
       <CardToCheck
-        // A new sort is a new card: its own fields.
-        key={`${card.notes}|${String(card.tasks.length)}`}
+        // A new sort is a new card: its own hold and its own send.
+        key={card.id}
         booking={booking}
         card={card}
+        kept={kept}
         holdMs={holdMs}
         onStartAgain={() => {
-          setCard(null)
+          kept.change((now) => ({ ...now, card: null }))
         }}
         onSkip={skipIt}
         skipping={skip.isPending}
         onSent={(sent) => {
           toast.success(sent.status === 'nothing' ? FOLLOW_UP_CLOSED : FOLLOW_UP_SENT)
-          onSent()
+          onceAnswered(onSent)
         }}
       />
     )
@@ -541,7 +563,8 @@ function FollowUp({
             aria-describedby={helpId}
             className={cn('min-h-32', TOUCH_TEXT, mic && 'pb-14')}
             onChange={(event) => {
-              setText(event.target.value)
+              const typed = event.target.value
+              kept.change((now) => ({ ...now, text: typed }))
               setMissing(false)
             }}
           />
@@ -552,10 +575,14 @@ function FollowUp({
               box={box}
               names={name ? [name] : []}
               onText={(said) => {
-                setText((now) =>
-                  (now.trim() ? `${now.trimEnd()} ${said}` : said).slice(0, ANSWER_MAX),
-                )
-                setSource('mic')
+                kept.change((now) => ({
+                  ...now,
+                  text: (now.text.trim() ? `${now.text.trimEnd()} ${said}` : said).slice(
+                    0,
+                    ANSWER_MAX,
+                  ),
+                  source: 'mic',
+                }))
                 setMissing(false)
               }}
             />
@@ -654,7 +681,10 @@ export default function FollowUpPanel({
   return (
     <PanelShell
       open={open}
-      onClose={onClose}
+      onClose={() => {
+        leaveBox()
+        onClose()
+      }}
       slot="follow-up"
       icon={MessageSquareText}
       title={HOW_DID_IT_GO}
