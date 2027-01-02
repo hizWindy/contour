@@ -39,7 +39,7 @@ function PendingTile({
       data-tile={name}
       style={{ height }}
       className={cn(
-        'flex min-w-0 flex-col overflow-hidden rounded-lg border bg-card px-6',
+        'flex min-w-0 flex-col overflow-hidden rounded-lg border bg-card px-4 sm:px-6',
         strip ? 'justify-center' : 'py-6',
         className,
       )}
