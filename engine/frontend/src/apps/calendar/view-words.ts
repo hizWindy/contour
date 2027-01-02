@@ -99,11 +99,16 @@ export const STEP_NOTES: Readonly<Record<MeetingStep, string>> = {
   cancelled: 'It was called off.',
 }
 
-/** The same, as this meeting has it: how far its pre-read is, or that it needs none. */
+/**
+ * The same, as this meeting has it: how far its pre-read is, or that it needs none, and whether its
+ * notes only wait to be sent.
+ */
 export function stepNote({
   step,
   pre_read: preRead,
-}: Pick<MeetingRangeItem, 'step' | 'pre_read'>): string {
+  follow_up: followUp,
+}: Pick<MeetingRangeItem, 'step' | 'pre_read' | 'follow_up'>): string {
+  if (followUp === 'not_sent') return "Its notes aren't in HubSpot yet."
   if (step === 'to_prepare') {
     if (preRead === null) return "Its pre-read isn't started."
     if (preRead.status === 'drafting') return 'Its pre-read is being drafted.'
@@ -290,6 +295,7 @@ export function preReadWords({
 export const FOLLOW_UP_WORDS: Readonly<Record<MeetingFollowUp, string>> = {
   not_yet: 'Not yet',
   waiting: 'Needs follow-up',
+  not_sent: 'Notes not sent yet',
   notes: 'Notes logged',
   answered: 'Answered',
   held: 'Held',
@@ -301,13 +307,16 @@ export const FOLLOW_UP_WORDS: Readonly<Record<MeetingFollowUp, string>> = {
 
 /**
  * The same in Table's column, where an ended meeting says its step first: "Done, notes logged",
- * "Needs follow-up", "No notes" or "Cancelled". One still to come says "Not yet".
+ * "Needs follow-up", "No notes" or "Cancelled". One still to come says "Not yet", and one whose
+ * notes only wait says "Notes not sent yet".
  */
 export function followUpWords({
   step,
   follow_up: followUp,
 }: Pick<MeetingRangeItem, 'step' | 'follow_up'>): string {
-  if (step === 'to_prepare' || step === 'ready') return FOLLOW_UP_WORDS[followUp]
+  if (step === 'to_prepare' || step === 'ready' || followUp === 'not_sent') {
+    return FOLLOW_UP_WORDS[followUp]
+  }
   if (step !== 'done' || followUp === 'none') return STEP_WORDS[step]
   const how = FOLLOW_UP_WORDS[followUp]
   return `${STEP_WORDS.done}, ${how.charAt(0).toLowerCase()}${how.slice(1)}`

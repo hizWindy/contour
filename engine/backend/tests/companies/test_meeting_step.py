@@ -71,9 +71,15 @@ CASES: list[tuple[str, StepFacts, MeetingStep, MeetingFollowUp]] = [
     ("held", a_meeting(YESTERDAY, outcome="COMPLETED"), "done", "held"),
     ("a no-show", a_meeting(YESTERDAY, outcome="NO_SHOW"), "done", "no_show"),
     ("notes long ago", a_meeting(LONG_AGO, notes=True), "done", "notes"),
-    # Notes that wait in "To confirm" aren't in HubSpot: the meeting isn't done until they are.
-    ("notes wait", a_meeting(YESTERDAY, notes_wait=True), "needs_follow_up", "to_confirm"),
-    ("notes wait long after", a_meeting(LONG_AGO, notes_wait=True), "done", "to_confirm"),
+    # Notes that wait in Call logs aren't in HubSpot: the meeting isn't done until they are.
+    ("notes wait", a_meeting(YESTERDAY, notes_wait=True), "needs_follow_up", "not_sent"),
+    ("notes wait long after", a_meeting(LONG_AGO, notes_wait=True), "needs_follow_up", "not_sent"),
+    (
+        "notes wait, cancelled",
+        a_meeting(LONG_AGO, notes_wait=True, cancelled=True),
+        "cancelled",
+        "none",
+    ),
     (
         "notes wait, answered",
         a_meeting(YESTERDAY, notes_wait=True, answer="done"),

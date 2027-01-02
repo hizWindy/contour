@@ -693,8 +693,9 @@ function markCompaniesOld(client: QueryClient): void {
 }
 
 /**
- * A past meeting's notes are logged: its row says so at once, in every page of meetings in the
- * cache that holds it. Every page of meetings, and every company's record, then counts as old.
+ * A past meeting's notes are written: its row says so at once, in every page of meetings in the
+ * cache that holds it. They wait in To confirm, unless HubSpot has others of it. Every page of
+ * meetings, and every company's record, then counts as old.
  */
 export function putNotesOnRow(client: QueryClient, meetingId: string): void {
   const its = (item: MeetingItem): boolean => !item.typed && item.meeting.id === meetingId
@@ -702,7 +703,15 @@ export function putNotesOnRow(client: QueryClient, meetingId: string): void {
     page?.items.some(its)
       ? {
           ...page,
-          items: page.items.map((item) => (its(item) ? { ...item, notes_logged: true } : item)),
+          items: page.items.map((item) =>
+            its(item)
+              ? {
+                  ...item,
+                  notes_logged: true,
+                  notes_wait: item.notes_logged && !item.notes_wait ? null : 'to_confirm',
+                }
+              : item,
+          ),
         }
       : page,
   )

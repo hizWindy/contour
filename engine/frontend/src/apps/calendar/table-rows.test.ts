@@ -120,6 +120,7 @@ describe('the order', () => {
   it('by follow-up starts with the ones waiting for it', () => {
     const order = [
       'waiting',
+      'not_sent',
       'missed',
       'not_yet',
       'notes',

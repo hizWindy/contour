@@ -50,7 +50,8 @@ from apps.companies.schemas import (
     MeetingSummary,
     MeetingWhen,
     MeetingWho,
-    NotesWaitFor,
+    NotesTab,
+    NotesWait,
     TeamMember,
     TeamState,
     recipient_display_name,
@@ -386,17 +387,28 @@ async def forms_of(
     }
 
 
+# A call note's states with something in HubSpot, and the ones Call logs keeps in "Needs a look".
+IN_HUBSPOT: Final = ("logged", "partial")
+NEEDS_A_LOOK: Final = ("failed", "uncertain")
+
+
 @dataclass(frozen=True)
 class NotesOn:
     """The call notes linked to one meeting (Log meeting)."""
 
     sent: bool = False  # one is in HubSpot, or a part of it
-    writers: frozenset[uuid.UUID | None] = frozenset()  # who wrote them. None: nobody signed in
+    # Who has one that isn't (None: nobody was signed in), and the tab of their Call logs it is in.
+    waiting: frozenset[tuple[uuid.UUID | None, NotesTab]] = frozenset()
 
-    @property
-    def wait(self) -> bool:
-        """They wait in "To confirm", and HubSpot has nothing of them yet."""
-        return bool(self.writers) and not self.sent
+    def wait(self, user_id: uuid.UUID | None) -> NotesWait | None:
+        """Where they wait while HubSpot has nothing of them: a tab of this person's own Call logs,
+        or a teammate's. None: nothing of them waits."""
+        if self.sent or not self.waiting:
+            return None
+        mine = {tab for writer, tab in self.waiting if writer == user_id}
+        if not mine:
+            return "teammate"
+        return "to_confirm" if "to_confirm" in mine else "needs_look"
 
 
 def all_notes(found: Iterable[NotesOn]) -> NotesOn:
@@ -404,12 +416,11 @@ def all_notes(found: Iterable[NotesOn]) -> NotesOn:
     every = list(found)
     return NotesOn(
         sent=any(notes.sent for notes in every),
-        writers=frozenset().union(*(notes.writers for notes in every)),
+        waiting=frozenset().union(*(notes.waiting for notes in every)),
     )
 
 
 NO_NOTES: Final = NotesOn()
-IN_HUBSPOT: Final = ("logged", "partial")  # a call note's states with something in HubSpot
 
 
 async def notes_on(session: AsyncSession, meeting_ids: Collection[str]) -> dict[str, NotesOn]:
@@ -425,17 +436,14 @@ async def notes_on(session: AsyncSession, meeting_ids: Collection[str]) -> dict[
     for meeting_id, made_by, status in rows:
         if meeting_id is None:  # the query never gives one
             continue
-        one = NotesOn(sent=status in IN_HUBSPOT, writers=frozenset({made_by}))
+        tab: NotesTab = "needs_look" if status in NEEDS_A_LOOK else "to_confirm"
+        one = (
+            NotesOn(sent=True)
+            if status in IN_HUBSPOT
+            else NotesOn(waiting=frozenset({(made_by, tab)}))
+        )
         found[meeting_id] = all_notes([found.get(meeting_id, NO_NOTES), one])
     return found
-
-
-def who_confirms(notes: NotesOn, user_id: uuid.UUID | None) -> NotesWaitFor | None:
-    """Whose "To confirm" these notes wait in: the asking person's, or a teammate's. None: nothing
-    of them waits."""
-    if not notes.wait:
-        return None
-    return "me" if user_id in notes.writers else "teammate"
 
 
 @dataclass(frozen=True)
@@ -498,7 +506,7 @@ async def items_of(
             group=row.group,
             form=row.typed or forms.get(row.meeting.id),
             notes_logged=row.typed is None and row.meeting.id in noted,
-            notes_wait_for=who_confirms(noted.get(row.meeting.id, NO_NOTES), user_id)
+            notes_wait=noted.get(row.meeting.id, NO_NOTES).wait(user_id)
             if row.typed is None
             else None,
             typed=row.typed is not None,

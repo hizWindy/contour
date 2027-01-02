@@ -77,7 +77,12 @@ describe('how far it is', () => {
     ['cancelled', null, 'None', 'It was called off.'],
   ] as const)('%s', (step, preRead, pre, note) => {
     expect(preReadWords({ step, pre_read: preRead })).toBe(pre)
-    expect(stepNote({ step, pre_read: preRead })).toBe(note)
+    expect(stepNote({ step, pre_read: preRead, follow_up: 'waiting' })).toBe(note)
+  })
+
+  it('says when its notes only wait to be sent', () => {
+    const waits = { step: 'needs_follow_up', pre_read: null, follow_up: 'not_sent' } as const
+    expect(stepNote(waits)).toBe("Its notes aren't in HubSpot yet.")
   })
 
   it('says each step and each follow-up in its own words (choice 14)', () => {
@@ -112,6 +117,7 @@ describe('in Table', () => {
     // Typed by hand: it isn't in HubSpot, so it needs none.
     ['ready', 'none', 'None needed'],
     ['needs_follow_up', 'waiting', 'Needs follow-up'],
+    ['needs_follow_up', 'not_sent', 'Notes not sent yet'],
     ['done', 'notes', 'Done, notes logged'],
     ['done', 'answered', 'Done, answered'],
     ['done', 'held', 'Done, held'],

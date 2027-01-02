@@ -5,6 +5,7 @@
  */
 import type { MeetingRangeItem } from '@/api/hooks/meetings'
 import type { MeetingFormStart } from '@/api/types'
+import type { CallLogsTab } from '@/apps/companies/call-logs/params'
 import { useDraftFor, type DraftIt } from '@/apps/companies/meetings/use-draft-it'
 import type { MeetingActions } from './meeting-actions'
 
@@ -38,5 +39,12 @@ export function hasNextStep(item: MeetingRangeItem, actions: MeetingActions | nu
   if (item.button === 'draft_it') return actions.mayDraft && draftBody(item) !== null
   if (item.button === 'open_pre_read') return item.pre_read !== null
   if (item.button === 'how_did_it_go') return actions.mayFollowUp && item.booking_id !== null
-  return item.button === 'log_meeting' && actions.logMeeting !== null && item.meeting_id !== null
+  if (actions.logMeeting === null) return false
+  if (item.button === 'send_notes') return waitsIn(item) !== null
+  return item.button === 'log_meeting' && item.meeting_id !== null
+}
+
+/** The tab of my Call logs where its notes wait to be sent. Null: none of mine do. */
+export function waitsIn({ notes_wait: where }: MeetingRangeItem): CallLogsTab | null {
+  return where && where !== 'teammate' ? where : null
 }

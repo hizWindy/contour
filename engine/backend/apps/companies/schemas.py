@@ -1140,8 +1140,10 @@ class TeamMember(Out):
     is_me: bool = Field(description="True when linked to the signed-in user")
 
 
-# Whose "To confirm" a meeting's notes wait in, while HubSpot has nothing of them (PLAN-V41 T3-9).
-NotesWaitFor = Literal["me", "teammate"]
+# Where a meeting's notes wait while HubSpot has nothing of them (PLAN-V41 T3-9): a tab of my own
+# Call logs, or a teammate's.
+NotesTab = Literal["to_confirm", "needs_look"]
+NotesWait = Literal["to_confirm", "needs_look", "teammate"]
 
 
 class MeetingItem(Out):
@@ -1152,7 +1154,7 @@ class MeetingItem(Out):
             "owner_name",
             "mine",
             "booked_here",
-            "notes_wait_for",
+            "notes_wait",
             "answered",
             "in_meetings",
             "promises",
@@ -1190,11 +1192,12 @@ class MeetingItem(Out):
         "lists",
         json_schema_extra=no_default_in_types,
     )
-    notes_wait_for: NotesWaitFor | None = Field(
+    notes_wait: NotesWait | None = Field(
         None,
         description="Notes are linked to it (`notes_logged`), and HubSpot has nothing of them yet "
-        "(PLAN-V41 T3-9): they wait in Call logs, for `me` or for a `teammate`, so the row says "
-        '"Notes to confirm" in place of "Notes logged". None: nothing of them waits',
+        "(PLAN-V41 T3-9): where they wait. `to_confirm` or `needs_look`: mine, in that tab of Call "
+        'logs. `teammate`: theirs. The row then says "Notes not sent yet" in place of "Notes '
+        'logged". None: nothing of them waits',
         json_schema_extra=no_default_in_types,
     )
     answered: bool = Field(
@@ -1326,7 +1329,7 @@ MeetingStep = Literal["to_prepare", "ready", "needs_follow_up", "done", "no_note
 MeetingFollowUp = Literal[
     "not_yet",
     "waiting",
-    "to_confirm",
+    "not_sent",
     "notes",
     "answered",
     "held",
@@ -1335,9 +1338,7 @@ MeetingFollowUp = Literal[
     "missed",
     "none",
 ]
-MeetingButton = Literal[
-    "draft_it", "open_pre_read", "how_did_it_go", "log_meeting", "confirm_notes"
-]
+MeetingButton = Literal["draft_it", "open_pre_read", "how_did_it_go", "log_meeting", "send_notes"]
 MeetingPlatform = Literal["teams", "zoom", "meet"]
 
 
@@ -1354,6 +1355,8 @@ class MeetingPreRead(Out):
 class MeetingRangeItem(Out):
     """One client meeting, once, wherever it comes from: our copy of HubSpot, a booking made in
     Contour HQ, or a pre-read typed by hand. No email address and no phone number is ever in it."""
+
+    model_config = ConfigDict(json_schema_extra=optional_in_types("notes_wait"))
 
     key: str = Field(
         description="Names the meeting on the page: one key, one meeting. A booking keeps its key "
@@ -1399,8 +1402,8 @@ class MeetingRangeItem(Out):
     pre_read: MeetingPreRead | None = Field(description="Its pre-read, or none yet")
     follow_up: MeetingFollowUp = Field(
         description="What was written about it. not_yet: it hasn't ended. waiting: it ended in the "
-        "last 7 days, and nothing is written. to_confirm: notes are written, and wait in Call "
-        "logs' To confirm, so HubSpot has nothing yet. notes: notes are in HubSpot. answered: 'How "
+        "last 7 days, and nothing is written. not_sent: notes are written, and HubSpot has nothing "
+        "of them yet (`notes_wait`). notes: notes are in HubSpot. answered: 'How "
         "did it go?' was answered. held or no_show: HubSpot says so. skipped: 'How did it go?' was "
         "skipped. "
         "missed: it ended more than 7 days ago, and nothing was written. none: there is nothing "
@@ -1410,7 +1413,7 @@ class MeetingRangeItem(Out):
         description="Its one step, decided here only. to_prepare: still to come or under way, and "
         "its pre-read isn't ready. ready: still to come or under way, with a pre-read that is "
         "ready or sent. needs_follow_up: it ended in the last 7 days, and HubSpot has nothing "
-        "about how it went (notes may wait in To confirm: `follow_up`). "
+        "about how it went; or longer ago, with notes that wait to be sent. "
         "done: it ended, and it is written up. no_notes: it ended more than 7 days ago, with "
         "nothing written. cancelled: in Contour HQ or in HubSpot. It can change as time passes, "
         "so ask again"
@@ -1420,7 +1423,7 @@ class MeetingRangeItem(Out):
         "/companies/meetings/forms with `meeting_id`, or when that is none with `company_key`, "
         "`title`, `starts_at`, `ends_at` and `where` from here. open_pre_read: its page. "
         "how_did_it_go: with `booking_id`. log_meeting: 'Log meeting', with `meeting_id`. "
-        "confirm_notes: my notes of it wait in Call logs' To confirm, so go there. None: "
+        "send_notes: my notes of it aren't in HubSpot yet: open Call logs on `notes_wait`. None: "
         "there is nothing to do, or only a teammate can (they know how it went)"
     )
     owner_name: str | None = Field(
@@ -1437,6 +1440,13 @@ class MeetingRangeItem(Out):
     join_url: str | None = Field(
         description="The link that joins it, https only. Only on my own online booking that isn't "
         "cancelled, and only when it has a link"
+    )
+    notes_wait: NotesWait | None = Field(
+        None,
+        description="Where its notes wait while HubSpot has nothing of them (`follow_up` is "
+        "`not_sent`, T3-9): `to_confirm` or `needs_look`, a tab of my own Call logs, or a "
+        "`teammate`'s. None: nothing of them waits",
+        json_schema_extra=no_default_in_types,
     )
 
 

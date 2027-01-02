@@ -227,11 +227,16 @@ export function dropNoteFromLists(
  * Every page of notes, and History's pages too, count as old: the ones on screen ask again now,
  * the others when shown. History has its own key (below), so it is named here as well: without
  * it, a call logged or sent from Call logs stayed out of History until a reload (PLAN-V18 M1).
- * So does Try again (PLAN-V41 T3-1, `try-again.ts`): a call logged takes that person off it.
+ * So does Try again (PLAN-V41 T3-1, `try-again.ts`): a call logged takes that person off it. And so
+ * do the lists of meetings (T3-9): one says whether its notes are in HubSpot, or still wait.
  */
 export async function refreshCallNoteLists(client: QueryClient): Promise<void> {
   // Not waited for: a batch that has finished shouldn't hold on for another tab's list.
   void client.invalidateQueries({ queryKey: [...queryKeys.companies.callNotes(), 'try-again'] })
+  for (const part of ['list', 'range']) {
+    // `meetings.ts` has these keys too, but that file loads only with the meetings pages.
+    void client.invalidateQueries({ queryKey: [...queryKeys.companies.meetings(), part] })
+  }
   await Promise.all([
     client.invalidateQueries({ queryKey: queryKeys.companies.callNoteLists() }),
     client.invalidateQueries({ queryKey: [...queryKeys.companies.callNotes(), 'history'] }),

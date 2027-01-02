@@ -5,9 +5,11 @@
  * - **The groups:** Upcoming is grouped by its Melbourne day, which the server gives each meeting
  *   (`group`): Today, Tomorrow, This week (to Sunday) and Later. Inside a group the server's order
  *   stays: the soonest first.
- * - **One status a row:** a cancelled meeting says so, a past one from HubSpot whether its notes
- *   are logged, and an upcoming one where its pre-read stands. A meeting typed in isn't in HubSpot,
- *   so it has no notes to log: past or not, it says where its pre-read stands.
+ * - **One status a row:** a cancelled meeting says so, a past one from HubSpot how far its notes
+ *   are, and an upcoming one where its pre-read stands. A meeting typed in isn't in HubSpot, so it
+ *   has no notes to log: past or not, it says where its pre-read stands.
+ * - **How far its notes are** (PLAN-V41 T3-9): in HubSpot; else answered in "How did it go?", which
+ *   HubSpot has too; else written but not sent; else none yet.
  */
 import type { MeetingGroup, MeetingItem } from '@/api/types'
 
@@ -36,11 +38,20 @@ export function groupUpcoming<Item extends MeetingItem>(
 
 /**
  * A row's one status. Upcoming, or typed in: `needs` (no pre-read yet), then the form's own
- * status. Past, from HubSpot: whether what was said is logged. A cancelled meeting is `cancelled`,
- * whenever it was.
+ * status. Past, from HubSpot: how far its notes are. A cancelled meeting is `cancelled`, whenever
+ * it was.
  */
 export type RowStatus =
-  'needs' | 'drafting' | 'draft' | 'sent' | 'failed' | 'notes_logged' | 'no_notes' | 'cancelled'
+  | 'needs'
+  | 'drafting'
+  | 'draft'
+  | 'sent'
+  | 'failed'
+  | 'notes_logged'
+  | 'answered'
+  | 'not_sent'
+  | 'no_notes'
+  | 'cancelled'
 
 /** HubSpot's outcome for a cancelled meeting, in either spelling. */
 const CANCELLED = new Set(['CANCELED', 'CANCELLED'])
@@ -51,8 +62,10 @@ export function isCancelled(item: MeetingItem): boolean {
 
 export function rowStatus(item: MeetingItem, past: boolean): RowStatus {
   if (isCancelled(item)) return 'cancelled'
-  if (past && !item.typed) return item.notes_logged ? 'notes_logged' : 'no_notes'
-  return item.form?.status ?? 'needs'
+  if (!past || item.typed) return item.form?.status ?? 'needs'
+  if (item.notes_logged && !item.notes_wait) return 'notes_logged'
+  if (item.answered) return 'answered'
+  return item.notes_logged ? 'not_sent' : 'no_notes'
 }
 
 /** A row's key: HubSpot's id, or the form's for a meeting typed in (its `meeting.id` is empty). */

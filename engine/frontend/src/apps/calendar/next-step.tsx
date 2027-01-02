@@ -1,8 +1,9 @@
 /**
  * A client meeting's one next step, as its one button (PLAN-V41 choice 15): "Draft it", "Open the
- * pre-read", "How did it go?", or "Log meeting" for one that wasn't booked in Contour. The server
- * says which (`MeetingRangeItem.button`), and gives a teammate's meeting none. The same on Board,
- * in the meeting's panel and in an event's small card. Its rules are in `use-next-step.ts`.
+ * pre-read", "How did it go?", or "Log meeting" for one that wasn't booked in Contour. Notes that
+ * only wait to be sent have "Check and send", to Call logs (T3-9). The server says which
+ * (`MeetingRangeItem.button`), and gives a teammate's meeting none. The same on Board, in the
+ * meeting's panel and in an event's small card. Its rules are in `use-next-step.ts`.
  *
  * - **"Draft it"** stays on the page. From the press the meeting says "Drafting" (`isDrafting`),
  *   until the server has its pre-read.
@@ -13,9 +14,11 @@
 import { useId, useLayoutEffect, useRef } from 'react'
 import { Link } from 'react-router'
 import type { MeetingRangeItem } from '@/api/hooks/meetings'
+import { callLogsHref } from '@/apps/companies/call-logs/params'
 import { preReadHref } from '@/apps/companies/meetings/params'
 import type { DraftIt } from '@/apps/companies/meetings/use-draft-it'
 import {
+  CHECK_AND_SEND,
   DRAFT_IT,
   DRAFT_IT_NOTE,
   LOG_MEETING,
@@ -26,7 +29,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { SourceButton } from './booking/source-button'
 import { HOW_DID_IT_GO } from './booking/words'
 import { useMeetingActions, type MeetingActions } from './meeting-actions'
-import { hasNextStep } from './use-next-step'
+import { hasNextStep, waitsIn } from './use-next-step'
 import { DRAFTING } from './view-words'
 
 function StepButton({
@@ -79,22 +82,23 @@ function StepButton({
       </Button>
     )
   }
-  const opensPreRead = item.button === 'open_pre_read'
+  const [to, words] =
+    item.button === 'open_pre_read'
+      ? [preReadHref(item.pre_read?.id ?? ''), OPEN_PRE_READ]
+      : item.button === 'send_notes'
+        ? [callLogsHref(waitsIn(item) ?? 'to_confirm'), CHECK_AND_SEND]
+        : [actions.followUpHref(item.booking_id ?? ''), HOW_DID_IT_GO]
   return (
     <Button asChild variant="outline" size="sm">
       <Link
-        to={
-          opensPreRead
-            ? preReadHref(item.pre_read?.id ?? '')
-            : actions.followUpHref(item.booking_id ?? '')
-        }
+        to={to}
         // "How did it go?" opens over this page, which stays where it was.
-        preventScrollReset={!opensPreRead}
+        preventScrollReset={item.button === 'how_did_it_go'}
         // A link can be dragged, and nothing on Board can.
         draggable={false}
         onClick={onPress}
       >
-        {opensPreRead ? OPEN_PRE_READ : HOW_DID_IT_GO}
+        {words}
         {heard}
       </Link>
     </Button>

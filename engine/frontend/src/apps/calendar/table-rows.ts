@@ -43,17 +43,18 @@ function preReadRank({ step, pre_read: preRead }: MeetingRangeItem): number {
   return step === 'to_prepare' ? 0 : step === 'ready' ? 5 : 6
 }
 
-/** Waiting for one, never written, still to come, then how each one went. */
+/** Waiting for one, written but not sent, never written, still to come, then how each one went. */
 const FOLLOW_UP_RANK: Readonly<Record<MeetingFollowUp, number>> = {
   waiting: 0,
-  missed: 1,
-  not_yet: 2,
-  notes: 3,
-  answered: 4,
-  held: 5,
-  no_show: 6,
-  skipped: 7,
-  none: 8,
+  not_sent: 1,
+  missed: 2,
+  not_yet: 3,
+  notes: 4,
+  answered: 5,
+  held: 6,
+  no_show: 7,
+  skipped: 8,
+  none: 9,
 }
 
 const names = new Intl.Collator('en-AU', { sensitivity: 'base', numeric: true })

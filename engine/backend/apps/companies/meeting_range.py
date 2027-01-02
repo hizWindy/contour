@@ -53,7 +53,6 @@ from apps.companies.meeting_store import (
     Person,
     ShortForm,
     all_notes,
-    who_confirms,
 )
 from apps.companies.schemas import (
     MeetingButton,
@@ -63,6 +62,7 @@ from apps.companies.schemas import (
     MeetingRangeItem,
     MeetingTopLine,
     MeetingWho,
+    NotesWait,
     TeamState,
 )
 from apps.companies.today_store import PeopleNames, people_names
@@ -456,7 +456,12 @@ def _pre_read(forms: Collection[ShortForm]) -> MeetingPreRead | None:
     return MeetingPreRead(id=form.id, status=form.status, sent_at=form.sent_at)
 
 
-def _facts(item: ClientMeeting, pre_read: MeetingPreRead | None, notes: NotesOn) -> StepFacts:
+def _facts(
+    item: ClientMeeting,
+    pre_read: MeetingPreRead | None,
+    notes: NotesOn,
+    notes_wait: NotesWait | None,
+) -> StepFacts:
     """What decides its step."""
     booking, client = item.booking, item.company_key is not None
     outcomes = [copy.outcome for copy in item.copies]
@@ -466,7 +471,7 @@ def _facts(item: ClientMeeting, pre_read: MeetingPreRead | None, notes: NotesOn)
         ends_at=item.says.ends_at,
         pre_read=pre_read.status if pre_read is not None else None,
         notes=notes.sent,
-        notes_wait=notes.wait,
+        notes_wait=notes_wait is not None,
         answer="none" if answer == "skipped" and item.moved_there else answer,
         outcome=next(filter(is_final, outcomes), outcomes[0] if outcomes else None),
         cancelled=booking is not None and booking.what == "cancelled",
@@ -476,15 +481,19 @@ def _facts(item: ClientMeeting, pre_read: MeetingPreRead | None, notes: NotesOn)
 
 
 def _write_up(
-    item: ClientMeeting, asking: Asking, *, notes: NotesOn, call_notes: bool, now: datetime
+    item: ClientMeeting,
+    asking: Asking,
+    *,
+    notes_wait: NotesWait | None,
+    call_notes: bool,
+    now: datetime,
 ) -> MeetingButton | None:
     """How the asking person says what happened: "How did it go?" on their own booking, "Log
     meeting" on another meeting of theirs that is in HubSpot, and nothing on a teammate's. A
     booking that HubSpot moved to an earlier time can't be asked about until its own has passed.
     Notes that wait are only to be sent, by the one who wrote them."""
-    if notes.wait:
-        mine = call_notes and who_confirms(notes, asking.user_id) == "me"
-        return "confirm_notes" if mine else None
+    if notes_wait is not None:
+        return "send_notes" if call_notes and notes_wait != "teammate" else None
     if item.booking is not None and item.booked_by(asking.user_id) and item.booking.ends_at <= now:
         return "how_did_it_go"
     if item.meeting_id is not None and item.is_mine(asking) and call_notes:
@@ -505,7 +514,8 @@ def _row(
     booking = item.booking
     mine, own = item.is_mine(asking), booking if item.booked_by(asking.user_id) else None
     pre_read = _pre_read(forms)
-    facts = _facts(item, pre_read, notes)
+    notes_wait = notes.wait(asking.user_id)
+    facts = _facts(item, pre_read, notes, notes_wait)
     step = step_of(facts, now)
     where, platform, place = _where(item)
     people, more_people = _client_people(item, names)
@@ -531,13 +541,16 @@ def _row(
             step,
             pre_read=pre_read is not None,
             can_draft=item.company_here and (item.meeting_id is not None or mine),
-            follow_up=_write_up(item, asking, notes=notes, call_notes=call_notes, now=now),
+            follow_up=_write_up(
+                item, asking, notes_wait=notes_wait, call_notes=call_notes, now=now
+            ),
         ),
         owner_name=_owner_name(item, names, asking),
         mine=mine,
         booked_here=booking is not None,
         typed=item.by_hand,
         join_url=own.join_url if own is not None and joins else None,
+        notes_wait=notes_wait,
     )
 
 

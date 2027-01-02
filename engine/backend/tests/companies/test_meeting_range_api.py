@@ -240,6 +240,7 @@ async def test_a_week_of_my_meetings_soonest_first_with_everything_a_row_says(ca
         "booked_here": False,
         "typed": False,
         "join_url": None,
+        "notes_wait": None,
     }
     first = page["items"][0]
     assert (first["ends_at"], first["people"], first["more_people"]) == (None, [], 0)
@@ -559,11 +560,11 @@ async def test_each_step_and_its_button_from_real_rows(cal: Cal) -> None:
         meeting("1", ago, title="Nothing written"),
         meeting("2", ago, title="Notes logged"),
         note("2", jo),
-        meeting("9", ago, title="Notes to confirm"),
+        meeting("9", ago, title="Notes not sent"),
         note("9", jo, "to_confirm"),
         meeting("10", ago, title="Sam's notes wait", attendee_owner_ids=[SAM]),
         note("10", sam, "to_confirm"),
-        meeting("11", NOW - 20 * DAY, title="Long ago, to confirm"),
+        meeting("11", NOW - 20 * DAY, title="Long ago, couldn't be sent"),
         note("11", jo, "failed"),
         meeting("12", ago, title="Two notes, one sent"),
         note("12", jo, "to_confirm"),
@@ -593,13 +594,18 @@ async def test_each_step_and_its_button_from_real_rows(cal: Cal) -> None:
         ),
     )
     rows = by_title(await ask(cal, who="all", start="2026-12-14", days=42))
+    assert {title: r["notes_wait"] for title, r in rows.items() if r["notes_wait"]} == {
+        "Notes not sent": "to_confirm",
+        "Sam's notes wait": "teammate",
+        "Long ago, couldn't be sent": "needs_look",
+    }
     assert {title: (r["step"], r["follow_up"], r["button"]) for title, r in rows.items()} == {
         "Nothing written": ("needs_follow_up", "waiting", "log_meeting"),
         "Notes logged": ("done", "notes", None),
         # Not in HubSpot yet, so not done: the one who wrote them can send them.
-        "Notes to confirm": ("needs_follow_up", "to_confirm", "confirm_notes"),
-        "Sam's notes wait": ("needs_follow_up", "to_confirm", None),
-        "Long ago, to confirm": ("done", "to_confirm", None),
+        "Notes not sent": ("needs_follow_up", "not_sent", "send_notes"),
+        "Sam's notes wait": ("needs_follow_up", "not_sent", None),
+        "Long ago, couldn't be sent": ("needs_follow_up", "not_sent", "send_notes"),
         "Two notes, one sent": ("done", "notes", None),
         "Held": ("done", "held", None),
         "No-show": ("done", "no_show", None),
@@ -620,7 +626,7 @@ async def test_each_step_and_its_button_from_real_rows(cal: Cal) -> None:
     cal.use(**MS_SETTINGS, meeting_forms_enabled=True, call_notes_enabled=False)
     rows = by_title(await ask(cal))
     assert rows["Nothing written"]["button"] is None
-    assert rows["Notes to confirm"]["button"] is None
+    assert rows["Notes not sent"]["button"] is None
     assert rows["Booked, not answered"]["button"] == "how_did_it_go"
 
 

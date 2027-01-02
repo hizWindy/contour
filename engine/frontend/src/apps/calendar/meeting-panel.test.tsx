@@ -279,6 +279,24 @@ describe('its next step', () => {
     expect(search()).toBe(`?follow_up=${HEALTH_MONDAY.booking_id ?? ''}`)
   })
 
+  it.each([
+    ['needs_look', 'send_notes', '/assistant/call-logs?tab=needs-look'],
+    ['teammate', null, null],
+  ] as const)('notes that only wait to be sent say so: %s', async (where, button, href) => {
+    const waiting = {
+      ...LABS_LAST_FRIDAY,
+      follow_up: 'not_sent',
+      notes_wait: where,
+      button,
+    } as const
+    open(meetingHref(waiting.key), { meetings: [waiting] })
+    const box = await panel('Sample Labs')
+    expect(box).toHaveTextContent("Needs follow-up. Its notes aren't in HubSpot yet.")
+    expect(facts(box)['Follow-up']).toBe('Notes not sent yet')
+    const send = within(box).queryByRole('link', { name: 'Check and send: Sample Labs' })
+    expect(send?.getAttribute('href') ?? null).toBe(href)
+  })
+
   it('Log meeting opens its own panel, and the focus comes back to the page', async () => {
     const { user, search } = open(meetingHref(LABS_LAST_FRIDAY.key))
     const box = await panel('Sample Labs')

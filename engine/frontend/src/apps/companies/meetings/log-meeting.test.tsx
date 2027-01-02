@@ -199,7 +199,9 @@ function mockServer(changes: Partial<Omit<Server, 'sent' | 'release'>> = {}): Se
       const id = `note-${String(made)}`
       meetingOfNote.set(id, meetingId)
       server.items = server.items.map((item) =>
-        item.meeting.id === meetingId ? { ...item, notes_logged: true } : item,
+        item.meeting.id === meetingId
+          ? { ...item, notes_logged: true, notes_wait: 'to_confirm' }
+          : item,
       )
       return json(note(id, (body as { text: string }).text), 201)
     }
@@ -207,7 +209,7 @@ function mockServer(changes: Partial<Omit<Server, 'sent' | 'release'>> = {}): Se
     if (one && method === 'DELETE') {
       const meetingId = meetingOfNote.get(one[1] ?? '')
       server.items = server.items.map((item) =>
-        item.meeting.id === meetingId ? { ...item, notes_logged: false } : item,
+        item.meeting.id === meetingId ? { ...item, notes_logged: false, notes_wait: null } : item,
       )
       return new Response(null, { status: 204 })
     }
@@ -288,6 +290,27 @@ describe('Log meeting on a past meeting', () => {
     )
   })
 
+  it('notes that wait have Check and send in its place, where they wait, and a teammate’s keep it', async () => {
+    const server = mockServer()
+    const [first, second, ...rest] = server.items
+    server.items = [
+      { ...first, notes_logged: true, notes_wait: 'needs_look' },
+      { ...second, notes_logged: true, notes_wait: 'teammate' },
+      ...rest,
+    ]
+    renderPast()
+    await screen.findByRole('list', { name: 'Past meetings' })
+    const [mine, theirs] = ['Sample Logistics Pty Ltd', 'Sample Mining Pty Ltd'].map((name) =>
+      within(row(name)),
+    )
+    expect(
+      await mine?.findByRole('link', { name: /^Check and send: Sample Logistics/ }),
+    ).toHaveAttribute('href', '/assistant/call-logs?tab=needs-look')
+    expect(mine?.queryByRole('button')).toBeNull()
+    expect(theirs?.getByText('Notes not sent yet')).toBeInTheDocument()
+    expect(theirs?.getByRole('button', { name: /^Log meeting/ })).toBeInTheDocument()
+  })
+
   it('is not there while call notes are off', async () => {
     mockServer({ notesOn: false })
     // The switches are known from the start, as the menu has usually asked for them by then.
@@ -325,9 +348,14 @@ describe('the transcript box', () => {
       file_name: null,
     })
     expect(saved?.key).toMatch(/^[\w-]{8,}$/)
-    // The same toast as Log call, and the row says so at once.
+    // The same toast as Log call, and the row says so at once: they are written, not sent.
     expect(await screen.findByText('Saved. 4 to confirm.')).toBeInTheDocument()
-    expect(within(row('Sample Logistics Pty Ltd')).getByText('Notes logged')).toBeInTheDocument()
+    const logged = within(row('Sample Logistics Pty Ltd'))
+    expect(logged.getByText('Notes not sent yet')).toBeInTheDocument()
+    expect(logged.getByRole('link', { name: /^Check and send/ })).toHaveAttribute(
+      'href',
+      '/assistant/call-logs',
+    )
     expect(transcripts(server)).toHaveLength(1)
   })
 

@@ -11,7 +11,13 @@ import type { MeetingRangeItem, MeetingStep } from '@/api/hooks/meetings'
 import { STATUS_LOOK } from '@/apps/companies/meetings/status-look'
 import { cn } from '@/lib/utils'
 import { STEPS } from './steps'
-import { DRAFTING, followUpWords, NO_PRE_READ_NEEDED, preReadWords } from './view-words'
+import {
+  DRAFTING,
+  FOLLOW_UP_WORDS,
+  followUpWords,
+  NO_PRE_READ_NEEDED,
+  preReadWords,
+} from './view-words'
 
 function Mark({ icon: Icon, ink, children }: { icon?: LucideIcon; ink: string; children: string }) {
   return (
@@ -49,8 +55,19 @@ const FOLLOW_UP_INK: Readonly<Record<MeetingStep, string>> = {
   cancelled: QUIET,
 }
 
+/** "Notes not sent yet", with the mark Meetings has for it. */
+function NotSent() {
+  const { icon, ink } = STATUS_LOOK.not_sent
+  return (
+    <Mark icon={icon} ink={ink}>
+      {FOLLOW_UP_WORDS.not_sent}
+    </Mark>
+  )
+}
+
 /** "Not yet" before it, then its step: "Needs follow-up", "Done, notes logged", "No notes". */
 export function FollowUpMark({ item }: { item: MeetingRangeItem }) {
+  if (item.follow_up === 'not_sent') return <NotSent />
   const ahead = item.step === 'to_prepare' || item.step === 'ready'
   return (
     <Mark icon={ahead ? undefined : STEPS[item.step].icon} ink={FOLLOW_UP_INK[item.step]}>
@@ -60,8 +77,8 @@ export function FollowUpMark({ item }: { item: MeetingRangeItem }) {
 }
 
 /**
- * On Board's card, for what its list doesn't say: "Drafting", "Draft failed", or "No pre-read
- * needed" for a ready one that has none to open.
+ * On Board's card, for what its list doesn't say: "Drafting", "Draft failed", "Notes not sent yet",
+ * or "No pre-read needed" for a ready one that has none to open.
  */
 export function CardMark({ item, drafting }: { item: MeetingRangeItem; drafting: boolean }) {
   if (drafting) {
@@ -72,6 +89,7 @@ export function CardMark({ item, drafting }: { item: MeetingRangeItem; drafting:
       </Mark>
     )
   }
+  if (item.follow_up === 'not_sent') return <NotSent />
   if (item.pre_read?.status === 'failed') return <PreReadMark item={item} />
   return item.step === 'ready' && item.pre_read === null ? (
     <Mark ink={QUIET}>{NO_PRE_READ_NEEDED}</Mark>
