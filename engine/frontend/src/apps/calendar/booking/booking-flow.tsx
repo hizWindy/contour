@@ -313,9 +313,10 @@ export function BookingFlow({
       <div
         data-slot="booking-actions"
         // It stays in view while the card scrolls under it, and covers the box's own padding below
-        // and beside it, so nothing shows past it (the box says how much, in `--card-pad-*`). It is above the card's
-        // own raised parts (a segmented control's words).
-        className="sticky -bottom-(--card-pad-b) z-20 -mx-(--card-pad-x) -mb-(--card-pad-b) flex flex-wrap items-center justify-end gap-2 border-t bg-popover px-(--card-pad-x) pt-3 pb-(--card-pad-b) max-sm:flex-col-reverse max-sm:items-stretch"
+        // and beside it, so nothing shows past it (the box says how much, in `--card-pad-*`). A box
+        // whose padding scrolls with the card says `--card-foot-b: 0px`, so the row keeps its room
+        // there. It is above the card's own raised parts (a segmented control's words).
+        className="sticky bottom-[var(--card-foot-b,calc(var(--card-pad-b)*-1))] z-20 -mx-(--card-pad-x) -mb-(--card-pad-b) flex flex-wrap items-center justify-end gap-2 border-t bg-popover px-(--card-pad-x) pt-3 pb-(--card-pad-b) max-sm:flex-col-reverse max-sm:items-stretch"
       >
         {ownClose ? (
           <Button type="button" variant="outline" aria-keyshortcuts="Escape" onClick={onClose}>
