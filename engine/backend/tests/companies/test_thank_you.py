@@ -275,6 +275,20 @@ def test_a_private_sentence_covers_the_meetings_other_notes(private: str) -> Non
     assert check_line(options, both) == Line("You'd like two options.", "We want two options")
 
 
+def test_what_was_private_before_ai_sorted_it_stays_private() -> None:
+    """AI sorts "How did it go?" into short lines, and can lose the mark. Claude gets the lines
+    only, and the person's own words say what is private in them (T3-9)."""
+    lines = "They may leave Collins Street.\nThey want two desks."
+    said = "Good one. Off the record, they may leave Collins Street. They want two desks."
+    request = build_request([note(lines)], names_ok=True, named=NAMED, sorted_from=said)
+    assert "Off the record" not in request.text
+    leave = line("You may leave Collins Street", "They may leave Collins Street")
+    assert check_line(leave, request) == "private"
+    desks = check_line(line("You'd like two desks", "They want two desks"), request)
+    assert desks == Line("You'd like two desks.", "They want two desks")
+    assert isinstance(check_line(leave, build_request([note(lines)], names_ok=True)), Line)
+
+
 def test_private_words_past_what_claude_gets_count_too() -> None:
     """A long transcript is cut, and code still reads the end of it."""
     long = "They want two desks. " * (NOTES_CHARS // 20)

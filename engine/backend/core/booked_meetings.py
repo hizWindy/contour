@@ -144,6 +144,9 @@ class MeetingWent:
     hubspot_meeting_id: str | None  # None: not logged in HubSpot
     notes: str = field(repr=False)  # what was written
     next_step: str | None = field(default=None, repr=False)
+    # What the person said, when AI sorted `notes` from it a moment ago: they can have called
+    # something private that the notes no longer do (T3-9). It is never shown, kept or sent.
+    sorted_from: str = field(default="", repr=False)
 
 
 type OnMeetingWent = Callable[[FastAPI, MeetingWent], object]

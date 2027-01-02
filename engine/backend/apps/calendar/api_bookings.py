@@ -483,15 +483,15 @@ async def send_a_follow_up(
     auth: MaybeAuthDep,
     now: NowDep,
 ) -> BookingFollowUpSent:
-    user_id = _me(auth)
+    user_id, sorter = _me(auth), follow_up_sorter(request)
     row = await _mine(session, user_id, booking_id)
     async with _context(request, session, settings, user_id, now) as ctx:
         try:
-            sent = await follow_up.send(ctx, row, body)
+            sent = await follow_up.send(ctx, row, body, sorted_from=sorter.sorted_from(booking_id))
         except BookingProblem as error:
             raise _problem(error) from None
     if sent.status in ("done", "nothing"):
-        follow_up_sorter(request).forget(booking_id)
+        sorter.forget(booking_id)
     return BookingFollowUpSent(
         booking=bookings.booking_out(sent.row), status=sent.status, detail=sent.detail
     )

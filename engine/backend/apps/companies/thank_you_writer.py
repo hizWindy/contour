@@ -365,6 +365,7 @@ class ThankYouWriter:
                 people=[*people, *([held.person_name] if held.person_name else [])],
                 named=named,
                 also_people=somebody,
+                sorted_from=held.sorted_from,
             )
             answer = await self._answer(row_id, request.text, settings)
             draft = await asyncio.to_thread(check_answer, answer, request)

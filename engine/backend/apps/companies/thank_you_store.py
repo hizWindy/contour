@@ -16,7 +16,7 @@ in `thank_you.py`. It asks HubSpot and Claude nothing.
 import re
 import uuid
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
 from typing import Any, Final, Literal
@@ -57,6 +57,7 @@ class Held:
     title: str
     held_at: datetime
     ends_at: datetime | None = None
+    sorted_from: str = field(default="", repr=False)  # as `MeetingWent` has it: never saved
 
 
 # --- Which meeting -------------------------------------------------------------------------------
@@ -121,6 +122,7 @@ def answered(went: MeetingWent) -> Held | None:
         title=went.title,
         held_at=went.starts_at,
         ends_at=went.ends_at,
+        sorted_from=went.sorted_from,
     )
 
 

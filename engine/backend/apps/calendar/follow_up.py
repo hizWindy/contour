@@ -25,7 +25,8 @@ HubSpot id. The words are data, never instructions, and the form has no field co
 itself. Code works out each task's day (`core/said_when.py`). With the AI off, or when the sort
 fails, the card is the rep's own words, to finish by hand. Nothing is saved: the card goes back
 to the browser, and the same words asked twice within 10 minutes are answered from memory, so a
-second click doesn't pay twice (one backend only).
+second click doesn't pay twice (one backend only). The send hands those words on from there
+(`sorted_from`), for what they keep private: a sorted line can lose its "off the record".
 
 **The send** (`send`). The card as the rep confirmed it, through the core's activity writer
 (`core/hubspot/activities.py`, so `core/hubspot/writer.py`'s claim and never-twice rule): the
@@ -46,7 +47,7 @@ import logging
 import re
 import uuid
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Final, Literal
 from zoneinfo import ZoneInfo
@@ -105,7 +106,7 @@ from core.searches.service import log_reply
 log = logging.getLogger(__name__)
 
 STEP: Final = FOLLOW_UP_STEP
-PROMPT_VERSION: Final = "follow-up-1"
+PROMPT_VERSION: Final = "follow-up-2"  # 2: private words keep their mark (PLAN-V41 T3-9)
 ASK_AFTER: Final = timedelta(minutes=15)  # choice 46
 ASK_FOR: Final = timedelta(days=7)  # an unanswered item goes after this long (TBC)
 MOST_ITEMS: Final = 5
@@ -295,6 +296,8 @@ Only what the rep said: never add a fact.
 - tasks: each follow-up the rep says will happen, like sending a quote or a call back.
 - next_step: the next step with this client, in a few words, as the rep said it. Empty if none.
 - unsure: one sentence when something is unclear. Empty when it is clear.
+- Words the rep marks as private, like "off the record" or "don't tell them", keep that mark, in \
+brackets at the end of their line or task: "They may leave Collins Street (off the record)".
 
 Dates:
 - Don't count days, weeks or months yourself. In when_said, copy the rep's own words. In when, \
@@ -410,6 +413,7 @@ def manual_card(
 @dataclass(frozen=True)
 class _Kept:
     card: BookingFollowUpCard
+    words: str = field(repr=False)  # what it was sorted from
     at: datetime
 
 
@@ -426,13 +430,18 @@ class FollowUpSorter:
         return self._locks.setdefault(booking_id, asyncio.Lock())
 
     def _remember(
-        self, key: tuple[uuid.UUID, str], card: BookingFollowUpCard, now: datetime
+        self, key: tuple[uuid.UUID, str], card: BookingFollowUpCard, words: str, now: datetime
     ) -> None:
         for old in [k for k, kept in self._kept.items() if now - kept.at > MEMO_FOR]:
             del self._kept[old]
         if len(self._kept) >= MEMO_MOST:
             self._kept.clear()
-        self._kept[key] = _Kept(card, now)
+        self._kept[key] = _Kept(card, words, now)
+
+    def sorted_from(self, booking_id: uuid.UUID) -> str:
+        """What the rep said about this meeting, before it was sorted. Empty: this backend doesn't
+        have it (any more), or the AI sorted nothing."""
+        return "\n\n".join(kept.words for key, kept in self._kept.items() if key[0] == booking_id)
 
     def forget(self, booking_id: uuid.UUID) -> None:
         """Once a follow-up is sent or skipped, its answers are dropped."""
@@ -488,7 +497,7 @@ class FollowUpSorter:
                 await session.rollback()
                 return manual_card(booking_id, words, unsure=SORT_FAILED)
             card = card_of(answer, booking_id=booking_id, today=today)
-            self._remember(key, card, now)
+            self._remember(key, card, words, now)
             return card
 
     async def _answer(
@@ -608,8 +617,11 @@ async def _no_hubspot_user(session: AsyncSession, user_id: uuid.UUID | None) -> 
     return user is not None and hubspot_user(user) == "none"
 
 
-async def send(ctx: Context, row: Booking, body: BookingFollowUpSend) -> Sent:
-    """Sends the confirmed card to HubSpot, once. It never raises for HubSpot's sake: what went
+async def send(
+    ctx: Context, row: Booking, body: BookingFollowUpSend, *, sorted_from: str = ""
+) -> Sent:
+    """Sends the confirmed card to HubSpot, once. `sorted_from`: the rep's words that the AI sorted
+    it from, for the other projects only. It never raises for HubSpot's sake: what went
     wrong comes back in plain words, and sending again writes only what is missing. Raises
     `BookingProblem` for a meeting that hasn't been, one that was cancelled or never booked,
     or tasks from someone with no HubSpot user."""
@@ -649,13 +661,15 @@ async def send(ctx: Context, row: Booking, body: BookingFollowUpSend) -> Sent:
         await _close(ctx, row)
         log.info("calendar_followed_up", extra={"booking_id": str(booking_id)})
         if ctx.app is not None:  # once: a second click ends at the top of this function
-            tell_went(ctx.app, ctx.specs, went_of(row, body, request.company_id))
+            tell_went(ctx.app, ctx.specs, went_of(row, body, request.company_id, sorted_from))
         return Sent(row, "done")
     status: Literal["partial", "failed"] = "failed" if out.status == "failed" else "partial"
     return Sent(row, status, not_taken(out, SEND_FAILED))
 
 
-def went_of(row: Booking, body: BookingFollowUpSend, company_id: str) -> MeetingWent:
+def went_of(
+    row: Booking, body: BookingFollowUpSend, company_id: str, sorted_from: str
+) -> MeetingWent:
     """What the other projects are told (PLAN-V41 T3-3): how it went, in the person's own words."""
     return MeetingWent(
         booking_id=row.id,
@@ -671,6 +685,7 @@ def went_of(row: Booking, body: BookingFollowUpSend, company_id: str) -> Meeting
         hubspot_meeting_id=row.hubspot_meeting_id,
         notes=clean(body.notes),
         next_step=" ".join(clean(body.next_step or "").split()) or None,
+        sorted_from=sorted_from,
     )
 
 

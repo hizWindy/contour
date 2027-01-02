@@ -17,7 +17,7 @@ import logging
 import re
 import uuid
 from collections.abc import AsyncIterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -185,9 +185,11 @@ async def answered(
     *,
     how: Any = "held",
     starts_at: datetime = HELD,
+    sorted_from: str = "",
     **more: Any,
 ) -> Any:
-    """Jo's booked meeting, and "How did it go?" once HubSpot has its answer. Gives the booking."""
+    """Jo's booked meeting, and "How did it go?" once HubSpot has its answer. Gives the booking.
+    `sorted_from`: what Jo said, when AI sorted `said` from it."""
     row = booking(
         user,
         starts_at,
@@ -204,7 +206,7 @@ async def answered(
         said=f"{first}: Northwind and Contour (Tue 5 Jan).\n{said}",
     )
     await add(cal, write, row)
-    after_notes.meeting_went(cal.world.app, went(user, row, how))
+    after_notes.meeting_went(cal.world.app, replace(went(user, row, how), sorted_from=sorted_from))
     return row
 
 
@@ -834,6 +836,23 @@ async def test_with_nothing_for_the_client_code_says_thanks(cal: Cal, claude: Fa
     assert found["source"] == (
         "Your notes of the meeting on 5 Jan had nothing for the client, so it only says thanks"
     )
+
+
+async def test_what_jo_called_private_stays_out_when_the_sort_lost_it(
+    cal: Cal, claude: FakeClaude
+) -> None:
+    """AI sorts "How did it go?" first, and only its lines are in HubSpot's note (T3-9)."""
+    jo = (await a_copy(cal))["jo"]
+    await guest(cal)
+    private = "They want to leave Collins Street."
+    row = await answered(
+        cal, jo, f"{private}\n{SAID}", sorted_from=f"Off the record: {private}\n\n{SAID}"
+    )
+    await writer(cal).wait()
+    found = await shown(cal, booking_id=str(row.id))
+    assert (found["body"], found["left_out"]) == (EMAIL, "Left out: private notes.")
+    (asked,) = claude.asked
+    assert "Off the record" not in asked["prompt"]  # Claude gets what is in HubSpot, and no more
 
 
 async def test_it_says_what_it_left_out(cal: Cal, claude: FakeClaude) -> None:

@@ -147,10 +147,12 @@ def build_request(
     people: Sequence[str] = (),
     named: CompanyNames | None = None,
     also_people: Iterable[str] = (),
+    sorted_from: str = "",
 ) -> Request:
     """The request for one meeting, from its notes, the newest first. `people` are those the notes
     can name by their whole name. `also_people` are the ones that are only never a company's name:
-    our own, and first names on their own."""
+    our own, and first names on their own. `sorted_from`: what the person said before AI sorted it
+    into a note. Claude doesn't get it, and what it keeps quiet counts."""
     first, named = notes[0], named or CompanyNames()
     somebody = frozenset(people) | frozenset(also_people)
     parts: list[AskedPart] = []
@@ -169,6 +171,7 @@ def build_request(
         left -= len(note.text)
         parts.append(AskedPart(asked, note.counted_from))
         lines.append(json_line({"kind": note.kind, "note": asked.said}))
+    words = [*(note.text for note in notes), sorted_from]
     return Request(
         text="<notes>\n" + "\n".join(lines) + "\n</notes>",
         parts=tuple(parts),
@@ -179,10 +182,10 @@ def build_request(
             people=somebody,
             written=written_as_names(note.text for note in notes),
         ),
-        # From all of the notes, also past what Claude gets of them.
-        unsaid=frozenset[str]().union(*(not_to_mention(note.text) for note in notes)),
+        # From all of the words, also past what Claude gets of them.
+        unsaid=frozenset[str]().union(*map(not_to_mention, words)),
         private=frozenset[frozenset[str]]().union(
-            *(private_facts(note.text, somebody) for note in notes)
+            *(private_facts(text, somebody) for text in words)
         ),
     )
 
