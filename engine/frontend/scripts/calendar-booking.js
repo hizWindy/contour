@@ -1,5 +1,5 @@
 /**
- * The booking card's browser check (PLAN-V35 T6-4 to T6-8, PLAN-V41 T1-2 and T1-3): "Book it" and
+ * The booking card's browser check (PLAN-V35 T6-4 to T6-8, PLAN-V41 T1-2, T1-3 and T2-8): "Book it" and
  * the message that follows a booking to its end, Move and Cancel, the brief before a meeting and
  * "How did it go?" after it, on a laptop by keyboard and on a phone by touch. And how fast it is.
  *
@@ -30,6 +30,12 @@
  * - **moves**: with slow answers, no part of the card moves as they arrive, on a laptop and a phone.
  * - **panels**: the brief (`?booking=`) and "How did it go?" (`?follow_up=`) open from their
  *   address, fit, and the follow-up sends once after its hold.
+ * - **online** (T2-8): the three platforms are seen at once, with Microsoft Teams picked. "Book it"
+ *   waits for a Zoom link, a pasted invitation keeps only its link, and a link from another site can
+ *   still be booked. "What it's about" is in the invite only with its switch on. An account that
+ *   can't make Teams meetings says so at once, and with no Teams link the message waits with "Open
+ *   in Outlook". A move can change only the place. The brief has Join. Then the card with all of it
+ *   at every size, in light and dark.
  * - **dark**: the words on the card, in the message and on the week are readable (4.5 to 1).
  * - **still**: with reduced motion, the message has no moving bar, and counts in numbers.
  * - **phone** (390 by 844, by touch): the card, the brief and the follow-up are sheets from the
@@ -88,6 +94,7 @@ const GRACE_MS = 2000
 const BOOKED = 'Booked. The invite is on its way.'
 const MOVED = 'Moved. Outlook told the guest.'
 const FREE = "You're free then."
+const NO_LINK = 'Booked, but Outlook gave no Teams link.'
 
 // Any call that slips past the page's routes fails at once, and never reaches a backend.
 process.env.API_PROXY_TARGET = 'http://127.0.0.1:9'
@@ -202,7 +209,8 @@ const COMPANY = companyFx.detail({
 /**
  * `state` keeps what changes between requests (the bookings) and every write (`state.wrote`). A
  * check sets the rest: what the draft, the clash and the command answer, how long each answer takes
- * (`state.takes`, in ms), and how many bookings' answers are lost on their way back (`state.lose`).
+ * (`state.takes`, in ms), how many bookings' answers are lost on their way back (`state.lose`),
+ * whether this account can make Teams meetings, and what Outlook adds to a booking (`state.made`).
  */
 function newState(changes = {}) {
   return {
@@ -215,6 +223,8 @@ function newState(changes = {}) {
     draft: null,
     clash: null,
     lose: 0,
+    teamsOk: true,
+    made: {},
     /** For the Assistant's checks: who is signed in, the call notes' switches, the command. */
     me: null,
     options: cardFx.options(),
@@ -227,13 +237,15 @@ function newState(changes = {}) {
 /** The draft says back what it was asked. A move starts from its meeting's own time. */
 function draftOf(state, body) {
   if (state.draft) return state.draft(body)
+  const teams = { teams_ok: state.teamsOk }
   const moved = state.bookings.get(body.booking_id)
-  if (!moved) return bx.draftFor(body)
+  if (!moved) return bx.draftFor(body, teams)
   const timed = body.starts_at || body.day || body.time
-  return bx.draftFor(timed ? body : { ...body, starts_at: moved.starts_at }, {
-    company: moved.company,
-    title: moved.title,
-  })
+  return bx.draftFor(
+    timed ? body : { ...body, starts_at: moved.starts_at },
+    { ...teams, company: moved.company, title: moved.title },
+    moved,
+  )
 }
 
 /** The week as Outlook has it by now: what was booked, moved and cancelled here is in it. */
@@ -324,7 +336,7 @@ function answerWith(state) {
         },
         409,
       )
-    if (path === '/calendar/connection') return json(fx.connectionOut())
+    if (path === '/calendar/connection') return json(fx.connectionOut({ teams_ok: state.teamsOk }))
     if (path === '/calendar/week') {
       const start = url.searchParams.get('start')
       if (start !== null && start !== fx.THIS_MONDAY) return json(fx.weekOut([], {}, start))
@@ -358,9 +370,9 @@ function answerWith(state) {
         starts_at: body.starts_at,
         ends_at: body.ends_at,
         when_label: bx.whenLabel(body.starts_at),
-        place_kind: body.place_kind,
-        place: body.place ?? null,
         source: body.source,
+        ...bx.puts(body),
+        ...state.made,
       })
       state.bookings.set(made.id, made)
       state.byKey.set(body.send_key, made.id)
@@ -388,6 +400,7 @@ function answerWith(state) {
         starts_at: body.starts_at,
         ends_at: body.ends_at,
         when_label: bx.whenLabel(body.starts_at),
+        ...bx.puts(body),
       }
       state.bookings.set(id, moved)
       return json(moved)
@@ -1377,6 +1390,268 @@ async function thePanels(browser) {
   await closeAll(briefPage)
 }
 
+// --- Online: the platforms, their links, and what it's about (T2-8) -----------------------------
+
+const ABOUT = 'Show the two test fits. Ask about the lease.'
+/** Zoom's whole invitation, as a person copies it. */
+const ZOOM_INVITATION = `Jo Sample is inviting you to a Zoom meeting.\n\nJoin: ${bx.ZOOM_LINK}\n\nMeeting ID: 812 3456 7890`
+
+const onlineOf = (card) => card.getByRole('radio', { name: 'Online' })
+const platformOf = (card, name) => card.getByRole('radio', { name })
+const aboutOf = (card) => card.getByLabel(/^What it's about/)
+const inviteOf = (page) => page.locator('[data-slot=booking-invite]')
+const notesOf = (page) => page.locator('[data-slot=booking-where-notes]')
+
+/** The card with "Online" picked. */
+async function onlineCard(page) {
+  await openCalendar(page)
+  await opener(page).click()
+  const card = await cardReady(page)
+  await onlineOf(card).click()
+  await card.getByRole('radiogroup', { name: 'Platform' }).waitFor()
+  return card
+}
+
+/** Pastes words into the box that has the focus, as a person does. */
+function paste(page, words) {
+  return page.evaluate((words) => {
+    const data = new DataTransfer()
+    data.setData('text', words)
+    document.activeElement?.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
+    )
+  }, words)
+}
+
+/** The brief of the booking that was just made, from its event on the week. */
+async function briefOf(page) {
+  await page
+    .getByRole('button', { name: /^Contour and Northwind.*Booked here/ })
+    .first()
+    .click(ENDED)
+  await page
+    .locator('[data-slot=booked-actions]')
+    .getByRole('link', { name: /^Brief/ })
+    .click()
+  const brief = page.getByRole('dialog', { name: /^Before the meeting/ })
+  await brief.getByText('Built from saved data. No AI wrote this.').waitFor(LONG)
+  return brief
+}
+
+async function onTeams(browser) {
+  const at = 'on Teams at 1440'
+  const state = newState()
+  const page = await newPage(browser, LAPTOP, { state })
+  const card = await onlineCard(page)
+  const platforms = card.getByRole('radiogroup', { name: 'Platform' }).getByRole('radio')
+  check(
+    (await platforms.count()) === 3 &&
+      (await platformOf(card, 'Microsoft Teams').getAttribute('aria-checked')) === 'true' &&
+      (await said(card)).includes('Makes its own link'),
+    `${at}: "Online" shows three platforms, and Microsoft Teams is picked and makes its own link`,
+  )
+  await page.waitForTimeout(600)
+  const inView = await platforms.evaluateAll((all) =>
+    all.every((one) => {
+      const box = one.getBoundingClientRect()
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+      return one.contains(hit)
+    }),
+  )
+  check(inView, `${at}: all three are in view at once`)
+  await aboutOf(card).fill(ABOUT)
+  check(
+    (await card.getByText('Only your team sees this.').isVisible()) &&
+      !(await said(inviteOf(page))).includes(ABOUT),
+    `${at}: what it's about isn't in the invite by itself`,
+  )
+  await card.getByText('Add it to the invite').click()
+  await inviteOf(page).getByText(`What it's about: ${ABOUT}`).waitFor(LONG)
+  check(true, `${at}: with its switch on, the invite shows it as the client will see it`)
+  await shot(page, 'online-1440-1-teams')
+  await bookIt(card).click()
+  await toastOf(page, BOOKED).waitFor(ENDED)
+  const [sent] = sentOf(state, 'book')
+  check(
+    count(state, 'book') === 1 &&
+      sent.body.online_with === 'teams' &&
+      !sent.body.join_url &&
+      sent.body.about === ABOUT &&
+      sent.body.about_in_invite === true,
+    `${at}: it is booked once, on Teams, with what it's about`,
+  )
+  const brief = await briefOf(page)
+  const joins = brief.getByRole('link', { name: /^Join/ })
+  check(
+    (await joins.getAttribute('href')) === bx.TEAMS_LINK &&
+      (await joins.getAttribute('target')) === '_blank' &&
+      (await brief.getByText(ABOUT).isVisible()),
+    `${at}: its brief has Join, in a new tab, and what it's about`,
+  )
+  await page.waitForTimeout(600)
+  await shot(page, 'online-1440-2-brief')
+  await closeAll(page)
+}
+
+async function onZoom(browser) {
+  const at = 'on Zoom at 1440'
+  const state = newState()
+  const page = await newPage(browser, LAPTOP, { state })
+  const card = await onlineCard(page)
+  await platformOf(card, 'Zoom').click()
+  await notesOf(page).getByText('Paste the Zoom link, or pick Microsoft Teams.').waitFor(LONG)
+  check(await bookIt(card).isDisabled(), `${at}: "Book it" waits for the link, and says so`)
+  const link = card.getByLabel('Zoom link')
+  await link.focus()
+  await paste(page, ZOOM_INVITATION)
+  await page.waitForFunction(
+    () => !document.querySelector('[role=dialog] [data-slot=booking-actions] button:disabled'),
+    undefined,
+    LONG,
+  )
+  check(
+    (await link.inputValue()) === bx.ZOOM_LINK && (await said(notesOf(page))) === '',
+    `${at}: a pasted invitation keeps only its link (${await link.inputValue()})`,
+  )
+  const other = 'https://video.example.test/j/1'
+  await link.fill(other)
+  await notesOf(page).getByText("This link isn't on Zoom's own site.").waitFor(LONG)
+  check(await bookIt(card).isEnabled(), `${at}: a link from another site can still be booked`)
+  await shot(page, 'online-1440-3-zoom')
+  await bookIt(card).click()
+  await toastOf(page, BOOKED).waitFor(ENDED)
+  const [sent] = sentOf(state, 'book')
+  check(
+    count(state, 'book') === 1 && sent.body.online_with === 'zoom' && sent.body.join_url === other,
+    `${at}: it is booked once, with the link that was there`,
+  )
+  await closeAll(page)
+}
+
+/** An account that can't make Teams meetings, and Outlook's answer with no link. */
+async function withNoTeamsLink(browser) {
+  const at = 'with no Teams link at 1440'
+  const state = newState({ teamsOk: false, made: bx.NO_TEAMS_LINK, takes: { check: 1500 } })
+  const page = await newPage(browser, LAPTOP, { state })
+  // Nothing outside is asked for: the tab that "Open in Outlook" opens gets an empty page.
+  await page
+    .context()
+    .route('https://outlook.office.com/**', (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<title>Outlook</title>' }),
+    )
+  const card = await onlineCard(page)
+  const line = notesOf(page).getByText("Your Outlook account can't make Teams meetings", {
+    exact: false,
+  })
+  await line.waitFor({ timeout: 1000 })
+  check(true, `${at}: the card says so at once, before the server's check`)
+  await page.waitForTimeout(300)
+  await followParts(page, 2000)
+  const { px, part } = await page.evaluate(() => window.__moved)
+  check(
+    px <= 1 && (await said(inviteOf(page))).includes('Online, on Microsoft Teams'),
+    `${at}: nothing moves as the check arrives (${String(px)}px at most: ${part})`,
+  )
+  await shot(page, 'online-1440-4-no-teams')
+  await bookIt(card).click()
+  const message = toastOf(page, NO_LINK)
+  await message.waitFor(ENDED)
+  const outlook = message.getByRole('link', { name: /^Open in Outlook/ })
+  const waits = await stays(page, 8000, () => outlook.isVisible())
+  check(
+    waits && (await outlook.getAttribute('target')) === '_blank',
+    `${at}: it is booked, and the message waits with "Open in Outlook"`,
+  )
+  await readable(page, `${at}: the message`, [
+    '[data-sonner-toast] [data-title]',
+    '[data-sonner-toast] [data-slot=booking-message] span:not(.sr-only)',
+    '[data-sonner-toast] a',
+  ])
+  await shot(page, 'online-1440-5-no-link')
+  const [tab] = await Promise.all([page.context().waitForEvent('page'), outlook.click()])
+  await tab.waitForLoadState()
+  check(
+    tab.url() === bx.bookingOut().outlook_link && (await tab.title()) === 'Outlook',
+    `${at}: it opens the meeting in Outlook, in a new tab`,
+  )
+  await tab.close()
+  await message.waitFor({ state: 'hidden' })
+  check(count(state, 'book') === 1, `${at}: the message goes once it is used, and booked once`)
+  const brief = await briefOf(page)
+  check(
+    (await brief.getByText('Outlook gave no Teams link.').isVisible()) &&
+      (await brief.getByRole('link', { name: /^Join/ }).count()) === 0,
+    `${at}: the brief says it too, and has no Join`,
+  )
+  await closeAll(page)
+}
+
+/** Only the place of a booked meeting changes: from their office to online, at the same time. */
+async function movedOnline(browser) {
+  const at = 'a move of the place at 1440'
+  const state = newState()
+  const page = await newPage(browser, LAPTOP, { state })
+  await openCalendar(page)
+  await page.getByRole('button', { name: NORTHWIND }).click()
+  await page.locator('[data-slot=booked-actions]').getByRole('button', { name: /^Move/ }).click()
+  const card = page.getByRole('dialog', { name: 'Move the meeting' })
+  await card.getByRole('button', { name: /^Move it/ }).waitFor(LONG)
+  await onlineOf(card).click()
+  await cardReady(page, 'Move the meeting', /^Move it/)
+  await shot(page, 'online-1440-6-move')
+  await card.getByRole('button', { name: /^Move it/ }).click()
+  await toastOf(page, MOVED).waitFor(ENDED)
+  const moves = sentOf(state, 'move')
+  check(
+    moves.length === 1 &&
+      moves[0].body.starts_at === bx.NORTHWIND_BOOKING.starts_at &&
+      moves[0].body.place_kind === 'online' &&
+      moves[0].body.online_with === 'teams',
+    `${at}: one move is sent, to Teams, at the same time`,
+  )
+  await closeAll(page)
+}
+
+/** The tallest the card gets: Zoom with its box and a line, and what it's about in the invite. */
+async function onlineAtEverySize(browser) {
+  for (const size of [LAPTOP, PHONE, ...SIZES]) {
+    for (const dark of [false, true]) {
+      const touch = size.width < 1024
+      const at = `online at ${String(size.width)} by ${String(size.height)}${dark ? ' in dark' : ''}`
+      const name = `online-${String(size.width)}${dark ? '-dark' : ''}`
+      const page = await newPage(browser, size, { phone: touch, dark, state: newState() })
+      const card = await onlineCard(page)
+      await platformOf(card, 'Zoom').click()
+      await card.getByLabel('Zoom link').fill('https://video.example.test/j/1')
+      await notesOf(page).getByText("This link isn't on Zoom's own site.").waitFor(LONG)
+      await page.waitForTimeout(600)
+      await shot(page, `${name}-where`)
+      await aboutOf(card).fill(ABOUT)
+      await card.getByText('Add it to the invite').click()
+      await inviteOf(page).getByText(`What it's about: ${ABOUT}`).waitFor(LONG)
+      const box = (await page.locator('[data-slot=bottom-sheet]').count())
+        ? '[data-slot=bottom-sheet]'
+        : '[data-slot=booking-dialog]'
+      report(at, await measure(page, box, touch), touch)
+      await readable(page, `${at}: the platforms and the lines`, [
+        '[data-slot=option-card][aria-checked=true] span + span',
+        '[data-slot=option-card][aria-checked=false] span + span',
+        '[data-slot=booking-where-notes] p',
+      ])
+      await shot(page, `${name}-about`)
+      await closeAll(page)
+    }
+  }
+}
+
+async function onlineMeetings(browser) {
+  await onTeams(browser)
+  await onZoom(browser)
+  await withNoTeamsLink(browser)
+  await movedOnline(browser)
+  await onlineAtEverySize(browser)
+}
+
 // --- Dark, and light: the words against what is behind them -------------------------------------
 
 async function readable(page, at, selectors) {
@@ -2191,6 +2466,7 @@ const PARTS = {
   prep: fromCallPrep,
   moves: nothingMoves,
   panels: thePanels,
+  online: onlineMeetings,
   dark: inDark,
   still: standingStill,
   phone: byTouch,
