@@ -282,7 +282,7 @@ def test_what_it_is_about_is_kept_tidy_and_with_no_contact_details() -> None:
     assert kept is not None and "0400" not in kept and "@" not in kept
     assert "about the test fit" in kept
     # What is left out is replaced by a word, which can make the text longer: it still fits.
-    full = about_text(f"{'a@b.co ' * 200}".strip()[:ABOUT_MAX_CHARS])
+    full = about_text(f"{'a@b.example ' * 200}".strip()[:ABOUT_MAX_CHARS])
     assert full is not None and len(full) <= ABOUT_MAX_CHARS
     assert tidy("  ") is None and tidy(" x ") == "x"
 
