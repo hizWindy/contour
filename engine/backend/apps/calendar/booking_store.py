@@ -29,9 +29,12 @@ CONFIRMED: Final[dict[str, BookingWhat]] = {
 }
 
 
-async def get(session: AsyncSession, booking_id: uuid.UUID) -> Booking | None:
-    """The booking as the database has it now."""
-    return await session.get(Booking, booking_id, populate_existing=True)
+async def get(
+    session: AsyncSession, booking_id: uuid.UUID, *, lock: bool = False
+) -> Booking | None:
+    """The booking as the database has it now. `lock`: nobody else changes it until the transaction
+    ends (PLAN-V41 T2-11). Hold it for our own database only, as `take_turns`."""
+    return await session.get(Booking, booking_id, populate_existing=True, with_for_update=lock)
 
 
 async def by_send_key(session: AsyncSession, user_id: uuid.UUID, send_key: str) -> Booking | None:

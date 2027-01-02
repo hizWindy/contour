@@ -82,8 +82,9 @@ MAX_PAGES_LONG: Final = 10
 DEFAULT_ZONE: Final = "Australia/Melbourne"
 EVENT_FIELDS: Final = (
     "id,subject,start,end,location,showAs,isAllDay,isCancelled,isOnlineMeeting,onlineMeeting,"
-    "transactionId,webLink"
+    "type,transactionId,webLink"
 )
+REPEATS: Final = frozenset({"occurrence", "exception", "seriesMaster"})  # an event's `type`
 TEAMS: Final = "teamsForBusiness"  # Microsoft's name for Teams at work
 # What makes an event a Teams meeting, in a create or a move.
 ON_TEAMS: Final[Mapping[str, Any]] = {"isOnlineMeeting": True, "onlineMeetingProvider": TEAMS}
@@ -219,6 +220,7 @@ class Event:
     all_day: bool = False
     cancelled: bool = False
     online: bool = False
+    repeats: bool = False  # one of a series, or the series itself
     transaction_id: str | None = None
     link: str | None = None
     # The link to join it, when it is a Teams meeting. Never logged, and shown only on a booking
@@ -403,6 +405,7 @@ def _event(data: Any) -> Event | None:
         all_day=data.get("isAllDay") is True,
         cancelled=data.get("isCancelled") is True,
         online=data.get("isOnlineMeeting") is True,
+        repeats=data.get("type") in REPEATS,
         transaction_id=transaction if isinstance(transaction, str) and transaction else None,
         link=link if isinstance(link, str) and link.startswith("https://") else None,
         join_url=https_link(join) if isinstance(join, str) else None,

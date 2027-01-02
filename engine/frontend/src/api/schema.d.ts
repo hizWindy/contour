@@ -605,7 +605,7 @@ export interface paths {
         };
         /**
          * My week in Outlook
-         * @description My own Outlook events for a week, or for `days` days (1 to 42, for a day or a month), from `start` (a day in my time zone; left out: this week's Monday): each event's start, end, title and place, whether it holds the time, and whether it is a client meeting booked here (with its booking and the client's name). Never an event's text or its guests. What is read from Outlook is kept in memory for 30 seconds. A booking, a move, a cancel or a finish made here empties it, and so does `fresh=true` (Sync), which then reads Outlook again. `state` says why there are none: off, not_connected or reconnect. 503 `outlook_unavailable` when Outlook doesn't answer.
+         * @description My own Outlook events for a week, or for `days` days (1 to 42, for a day or a month), from `start` (a day in my time zone; left out: this week's Monday): each event's start, end, title and place, whether it holds the time, and whether it is a client meeting booked here (with its booking and the client's name). Never an event's text or its guests. What is read from Outlook is kept in memory for 30 seconds. A booking, a move, a cancel or a finish made here empties it, and so does `fresh=true` (Sync), which then reads Outlook again. A meeting booked here that was moved in Outlook itself moves its booking too, and waits for a Finish when it is in HubSpot; a Teams link that came late is kept. `state` says why there are none: off, not_connected or reconnect. 503 `outlook_unavailable` when Outlook doesn't answer.
          */
         get: operations["my_week"];
         put?: never;

@@ -37,7 +37,9 @@ note's meeting card and the Calendar tab. A caller builds a `Context` and calls 
 way, each under its own key (`last_change_key`): a second click of one changes nothing. A move
 asks "How did it go?" afresh, after the new time, and tells the pre-read's project the new time.
 One Outlook never confirmed is kept (`pending_change`) until Outlook does, or the meeting is gone
-from there: a retry that is refused doesn't show that the first one never landed.
+from there: a retry that is refused doesn't show that the first one never landed. A meeting moved in
+Outlook itself moves its booking too (`outlook_changes.py`, T2-11). Each of them starts under the
+row's lock, so none works from a booking that another one has just changed.
 
 A new meeting, or a move, to a time that has passed is refused, and so is a meeting longer than
 8 hours. A booking with a contact and no company takes the contact's own company from our copy,
@@ -775,7 +777,7 @@ async def _hubspot_half(ctx: Context, row: Booking) -> None:
     again does only what is missing."""
     if row.hubspot_state in ("off", "done"):
         return
-    company = row.hubspot_company_id
+    company, sent = row.hubspot_company_id, row.last_change_key
     if company is None:
         await _save(ctx, row, hubspot_state="off", error=HUBSPOT_NO_COMPANY)
         return
@@ -854,7 +856,11 @@ async def _hubspot_half(ctx: Context, row: Booking) -> None:
         )
         await _save(ctx, row, hubspot_state="failed", error=HUBSPOT_FAILED)
         return
-    await _save(ctx, row, hubspot_state="done", error=None)
+    await store.get(ctx.session, row.id, lock=True)  # `row`, as it is now
+    if row.last_change_key == sent:
+        await _save(ctx, row, hubspot_state="done", error=None)
+    else:  # it moved in Outlook while HubSpot was written: that move still waits for Finish
+        await ctx.session.commit()
 
 
 async def _pre_read(ctx: Context, row: Booking) -> None:
@@ -887,8 +893,8 @@ async def _pre_read(ctx: Context, row: Booking) -> None:
 # --- Move, cancel, finish -------------------------------------------------------------------------
 
 
-async def _mine(ctx: Context, booking_id: uuid.UUID) -> Booking:
-    row = await store.get(ctx.session, booking_id)
+async def _mine(ctx: Context, booking_id: uuid.UUID, *, lock: bool = False) -> Booking:
+    row = await store.get(ctx.session, booking_id, lock=lock)
     if row is None or row.user_id != ctx.user_id:
         raise no_such_booking()
     return row
@@ -904,7 +910,7 @@ def moving_to(row: Booking, body: MoveIn, kind: PlaceKind | None) -> Where:
 async def move(ctx: Context, booking_id: uuid.UUID, body: MoveIn) -> Booking:
     """Moves the meeting: Outlook first (it tells the guest), then HubSpot. The same
     `change_key` again changes nothing. Raises as `book` does."""
-    row = await _mine(ctx, booking_id)
+    row = await _mine(ctx, booking_id, lock=True)
     if row.last_change_key == body.change_key:
         return await _after_outlook(ctx, row)
     if row.status not in store.LIVE or not row.outlook_event_id:
@@ -978,7 +984,7 @@ async def move(ctx: Context, booking_id: uuid.UUID, body: MoveIn) -> Booking:
 async def cancel(ctx: Context, booking_id: uuid.UUID, body: CancelIn) -> Booking:
     """Cancels the meeting: Outlook first (it tells the guest, once), then HubSpot's meeting is
     marked cancelled. The same `change_key` again changes nothing."""
-    row = await _mine(ctx, booking_id)
+    row = await _mine(ctx, booking_id, lock=True)
     if row.last_change_key == body.change_key or row.status == "cancelled":
         return await _after_outlook(ctx, row)
     if row.status not in store.LIVE or not row.outlook_event_id:
