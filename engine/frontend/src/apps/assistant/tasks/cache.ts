@@ -15,11 +15,12 @@
  *   says it is done, or moved to a later day.
  *
  * A read on its way is stopped first, so it can't put back what was just changed. The server shows
- * each change at once, so once HubSpot has it, every list and Today are read again
+ * each change at once, so once HubSpot has it, every list, Today and what we promised are read again
  * (`readAgain`). A task's panel isn't read again: it is open for one task, and reads HubSpot.
  */
 import type { QueryClient, QueryKey } from '@tanstack/react-query'
 import { dayPlanKey, taskPanelKey, tasksKey, tasksListKey, todayKey } from '@/api/hooks/assistant'
+import { promisesKey } from '@/api/hooks/promises'
 import type {
   AssistantTaskItem,
   AssistantTaskPanel,
@@ -342,9 +343,14 @@ export function forget(client: QueryClient, taskId: string): void {
   if (plan) client.setQueryData<MyDayPlan>(dayPlanKey(), inPlan(plan, taskId, null))
 }
 
-/** Once HubSpot has a change: every view of Tasks, my plan, and Today, read again. */
+/**
+ * Once HubSpot has a change: every view of Tasks, my plan, and Today, read again. What we promised
+ * too: a promise says "Looks done" once its task is (PLAN-V41 T3-9), on a meeting's row opened
+ * before the Done as well.
+ */
 export function readAgain(client: QueryClient): void {
   void client.invalidateQueries({ queryKey: tasksKey() })
   void client.invalidateQueries({ queryKey: dayPlanKey() })
   void client.invalidateQueries({ queryKey: todayKey() })
+  void client.invalidateQueries({ queryKey: promisesKey() })
 }
