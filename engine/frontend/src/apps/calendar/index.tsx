@@ -38,6 +38,7 @@
  *   its time, marked "Booking…". Its card has closed: the message at the foot of the page follows
  *   it, on every page (`booking/on-its-way.ts`).
  */
+import { useQueryClient } from '@tanstack/react-query'
 import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
 import {
   Suspense,
@@ -49,7 +50,9 @@ import {
   type ReactNode,
 } from 'react'
 import { useSearchParams } from 'react-router'
+import { outlookReadAgain } from '@/api/hooks/bookings'
 import {
+  syncWeek,
   useCalendarWeek,
   useOutlookConnection,
   type CalendarWeek,
@@ -150,6 +153,7 @@ function NoWeek({
 }
 
 function Calendar() {
+  const client = useQueryClient()
   const back = useReturnWords()
   const note = back.note ? <ReturnNote result={back.note} onClose={back.close} /> : null
   const [params, setParams] = useSearchParams()
@@ -203,10 +207,15 @@ function Calendar() {
       { replace: true },
     )
   }
+  // Outlook itself is asked again, and so is what else came from it: free times, and a clash.
   const sync = (): void => {
-    void week.refetch().then((result) => {
-      if (result.isError) toastProblem(result.error)
-    })
+    void syncWeek(client, target)
+      .catch((error: unknown) => {
+        toastProblem(error)
+      })
+      .finally(() => {
+        outlookReadAgain(client)
+      })
   }
 
   // --- Booking: the card, a booked event's Move and Cancel, the brief and "How did it go?" -------
