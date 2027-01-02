@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Toaster as Sonner, type ToasterProps } from "sonner"
+import { Toaster as Sonner, useSonner, type ToasterProps } from "sonner"
 import {
   CircleCheckIcon,
   ClockIcon,
@@ -23,6 +23,9 @@ import {
   - Otherwise at Sonner's own 24px. The numbers under `offset` and `mobileOffset` are Sonner's own,
     for a page without our CSS.
 
+  Sonner stacks them, so only the newest can be read. But two that can be undone both show whole
+  (PLAN-V41 T1-6): two bookings that count down are two decisions, and each has its own Undo.
+
   A toast can be tapped while a modal sheet or dialog is open: the modal turns taps off for the
   whole page (`pointer-events: none` on the body), so the toaster turns them back on for itself.
   Without it a tap on Undo lands on the sheet underneath. It is set in `style`, not as a class, so
@@ -42,7 +45,21 @@ function getThemeSnapshot(): ToasterProps["theme"] {
   return forced === "light" || forced === "dark" ? forced : "system"
 }
 
+type Toast = ReturnType<typeof useSonner>["toasts"][number]
+
+/** Its button is Undo: by its label, or a part of its own with that key (a booking's message). */
+function canUndo({ action }: Toast): boolean {
+  if (React.isValidElement(action)) return action.key === "undo"
+  return (
+    typeof action === "object" &&
+    action !== null &&
+    "label" in action &&
+    action.label === "Undo"
+  )
+}
+
 const Toaster = ({ ...props }: ToasterProps) => {
+  const { toasts } = useSonner()
   const theme = React.useSyncExternalStore(
     subscribeToTheme,
     getThemeSnapshot,
@@ -52,6 +69,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       theme={theme}
+      expand={toasts.filter(canUndo).length > 1}
       className="toaster group"
       icons={{
         success: <CircleCheckIcon className="size-4 text-pass" />,
