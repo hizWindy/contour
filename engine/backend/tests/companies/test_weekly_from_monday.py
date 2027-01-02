@@ -391,6 +391,36 @@ async def test_a_line_ai_wrote_after_the_page_was_opened_is_never_sent_unseen(
         assert again.status_code == 200 and again.json()["sent_at"] == sent.json()["sent_at"]
 
 
+async def test_words_changed_in_another_tab_are_never_sent_unseen(
+    world: World, settings: dict[str, Any]
+) -> None:
+    jo = await rep(world, "jo")
+    await add(world, filled(jo, {"wins": wrote(BOOKED)}, at=melbourne(5, AT_FIVE, 1)))
+    world.clock.now = FRIDAY_NOON
+    async with browser(world, "jo") as client:
+        (first_tab,) = (await mine(client))["reports"]
+        assert first_tab["edited_at"] is None
+        send = f"{API}/{first_tab['id']}/send"
+        # Another tab changes the words and saves them
+        saved = await client.patch(
+            f"{API}/{first_tab['id']}",
+            json={"answers": [{"key": "help", "text": "A price guide.", "based_on": ""}]},
+        )
+        assert saved.status_code == 200, saved.text
+        seen = {"ai_at": first_tab["ai_at"], "edited_at": first_tab["edited_at"]}
+        refused = await client.post(send, json=seen)
+        assert refused.status_code == 409
+        assert refused.json()["code"] == "weekly_report_changed"
+        assert refused.json()["title"] == "Your report was changed"
+        unsent = await report_of(world, jo)
+        assert unsent is not None and unsent.status == "ready"
+        # The tab that shows them sends them
+        seen = {"ai_at": saved.json()["ai_at"], "edited_at": saved.json()["edited_at"]}
+        sent = await client.post(send, json=seen)
+        assert sent.status_code == 200, sent.text
+        assert sent.json()["status"] == "sent"
+
+
 async def test_the_same_moment_to_the_microsecond_is_not_newer(
     world: World, settings: dict[str, Any]
 ) -> None:

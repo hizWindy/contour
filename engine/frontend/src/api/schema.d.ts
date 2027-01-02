@@ -2467,7 +2467,7 @@ export interface paths {
         put?: never;
         /**
          * Send my report
-         * @description Sends the report: its numbers are counted once more, and it is marked sent. It then shows under Reporting's BD pipeline and in Monday's email as sent. Sent once: a second click answers with the sent report and changes nothing. There is no approval step. Lines that wait beside a box aren't sent. Give the report's `ai_at` as the page showed it: 409 `weekly_report_ai_added` when AI has written in the report since, and nothing is sent, so nobody sends words they haven't seen. Before `due_at` the page asks first; the server sends it all the same. 409 `weekly_report_drafting` while AI writes it. 404 `weekly_report_not_found`. Behind the Call logs tick; a Viewer gets 403 `viewer_read_only`.
+         * @description Sends the report: its numbers are counted once more, and it is marked sent. It then shows under Reporting's BD pipeline and in Monday's email as sent. Sent once: a second click answers with the sent report and changes nothing. There is no approval step. Lines that wait beside a box aren't sent. Give the report's `ai_at` as the page showed it: 409 `weekly_report_ai_added` when AI has written in the report since, and nothing is sent, so nobody sends words they haven't seen. Give its `edited_at` too: 409 `weekly_report_changed` when its words were changed since, in another tab or on a phone. Before `due_at` the page asks first; the server sends it all the same. 409 `weekly_report_drafting` while AI writes it. 404 `weekly_report_not_found`. Behind the Call logs tick; a Viewer gets 403 `viewer_read_only`.
          */
         post: operations["send_my_weekly_report"];
         delete?: never;
@@ -19240,10 +19240,10 @@ export interface components {
              */
             notes_logged: boolean;
             /**
-             * Notes Wait For
-             * @description Notes are linked to it (`notes_logged`), and HubSpot has nothing of them yet (PLAN-V41 T3-9): they wait in Call logs, for `me` or for a `teammate`, so the row says "Notes to confirm" in place of "Notes logged". None: nothing of them waits
+             * Notes Wait
+             * @description Notes are linked to it (`notes_logged`), and HubSpot has nothing of them yet (PLAN-V41 T3-9): where they wait. `to_confirm` or `needs_look`: mine, in that tab of Call logs. `teammate`: theirs. The row then says "Notes not sent yet" in place of "Notes logged". None: nothing of them waits
              */
-            notes_wait_for?: ("me" | "teammate") | null;
+            notes_wait?: ("to_confirm" | "needs_look" | "teammate") | null;
             /**
              * Owner Name
              * @description Whose meeting it is: its owner in HubSpot, from our copy of owners. None for a typed one (always mine) or an owner we don't know
@@ -19500,9 +19500,9 @@ export interface components {
             booking_id: string | null;
             /**
              * Button
-             * @description The one button, for a person who may make changes. draft_it: POST /companies/meetings/forms with `meeting_id`, or when that is none with `company_key`, `title`, `starts_at`, `ends_at` and `where` from here. open_pre_read: its page. how_did_it_go: with `booking_id`. log_meeting: 'Log meeting', with `meeting_id`. confirm_notes: my notes of it wait in Call logs' To confirm, so go there. None: there is nothing to do, or only a teammate can (they know how it went)
+             * @description The one button, for a person who may make changes. draft_it: POST /companies/meetings/forms with `meeting_id`, or when that is none with `company_key`, `title`, `starts_at`, `ends_at` and `where` from here. open_pre_read: its page. how_did_it_go: with `booking_id`. log_meeting: 'Log meeting', with `meeting_id`. send_notes: my notes of it aren't in HubSpot yet: open Call logs on `notes_wait`. None: there is nothing to do, or only a teammate can (they know how it went)
              */
-            button: ("draft_it" | "open_pre_read" | "how_did_it_go" | "log_meeting" | "confirm_notes") | null;
+            button: ("draft_it" | "open_pre_read" | "how_did_it_go" | "log_meeting" | "send_notes") | null;
             /**
              * Company Key
              * @description The company's HubSpot id, or lead:<id> for a typed pre-read on a lead. None: my own booking with no company
@@ -19520,10 +19520,10 @@ export interface components {
             ends_at: string | null;
             /**
              * Follow Up
-             * @description What was written about it. not_yet: it hasn't ended. waiting: it ended in the last 7 days, and nothing is written. to_confirm: notes are written, and wait in Call logs' To confirm, so HubSpot has nothing yet. notes: notes are in HubSpot. answered: 'How did it go?' was answered. held or no_show: HubSpot says so. skipped: 'How did it go?' was skipped. missed: it ended more than 7 days ago, and nothing was written. none: there is nothing to follow up (cancelled, typed by hand, or a booking with no company)
+             * @description What was written about it. not_yet: it hasn't ended. waiting: it ended in the last 7 days, and nothing is written. not_sent: notes are written, and HubSpot has nothing of them yet (`notes_wait`). notes: notes are in HubSpot. answered: 'How did it go?' was answered. held or no_show: HubSpot says so. skipped: 'How did it go?' was skipped. missed: it ended more than 7 days ago, and nothing was written. none: there is nothing to follow up (cancelled, typed by hand, or a booking with no company)
              * @enum {string}
              */
-            follow_up: "not_yet" | "waiting" | "to_confirm" | "notes" | "answered" | "held" | "no_show" | "skipped" | "missed" | "none";
+            follow_up: "not_yet" | "waiting" | "not_sent" | "notes" | "answered" | "held" | "no_show" | "skipped" | "missed" | "none";
             /**
              * Join Url
              * @description The link that joins it, https only. Only on my own online booking that isn't cancelled, and only when it has a link
@@ -19549,6 +19549,11 @@ export interface components {
              * @description How many more of the client's people are on it, for '+2 more'. It also counts those whose name we don't have
              */
             more_people: number;
+            /**
+             * Notes Wait
+             * @description Where its notes wait while HubSpot has nothing of them (`follow_up` is `not_sent`, T3-9): `to_confirm` or `needs_look`, a tab of my own Call logs, or a `teammate`'s. None: nothing of them waits
+             */
+            notes_wait?: ("to_confirm" | "needs_look" | "teammate") | null;
             /**
              * Owner Name
              * @description Whose it is: its owner in HubSpot, or who booked it. None when we don't know
@@ -19578,7 +19583,7 @@ export interface components {
             starts_at: string;
             /**
              * Step
-             * @description Its one step, decided here only. to_prepare: still to come or under way, and its pre-read isn't ready. ready: still to come or under way, with a pre-read that is ready or sent. needs_follow_up: it ended in the last 7 days, and HubSpot has nothing about how it went (notes may wait in To confirm: `follow_up`). done: it ended, and it is written up. no_notes: it ended more than 7 days ago, with nothing written. cancelled: in Contour HQ or in HubSpot. It can change as time passes, so ask again
+             * @description Its one step, decided here only. to_prepare: still to come or under way, and its pre-read isn't ready. ready: still to come or under way, with a pre-read that is ready or sent. needs_follow_up: it ended in the last 7 days, and HubSpot has nothing about how it went; or longer ago, with notes that wait to be sent. done: it ended, and it is written up. no_notes: it ended more than 7 days ago, with nothing written. cancelled: in Contour HQ or in HubSpot. It can change as time passes, so ask again
              * @enum {string}
              */
             step: "to_prepare" | "ready" | "needs_follow_up" | "done" | "no_notes" | "cancelled";
@@ -35119,6 +35124,11 @@ export interface components {
              * @description The report's `ai_at` on the page when Send was pressed, null and all. If AI wrote in the report after that, nothing is sent: 409 `weekly_report_ai_added`
              */
             ai_at: string | null;
+            /**
+             * Edited At
+             * @description The report's `edited_at` on the page when Send was pressed, null and all. If its person changed it after that, in another tab or on a phone, nothing is sent: 409 `weekly_report_changed`. Left out, it isn't checked
+             */
+            edited_at?: string | null;
         };
         /** WelcomeCodeIn */
         WelcomeCodeIn: {

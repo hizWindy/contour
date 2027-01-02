@@ -321,11 +321,41 @@ async def test_a_finished_week_agrees_with_the_two_reports(world: World) -> None
             sent_at=counted,
         )
 
-    # Counted on Friday at noon, before its end: the whole week is counted here.
-    await add(world, report(NOV, 1, at(NOV + timedelta(days=4), 12)))
-    assert (await compared(world, jo, WEEK, now)) == Compared(Three(1, 0, 0), True, None)
+    # Counted on Monday, after the week's end: both reports are taken at their word.
+    await add(world, report(NOV, 2, at(date(2026, 11, 9), 8)))
     await add(world, report(date(2026, 10, 26), 5, at(NOV, 11)))
     assert (await compared(world, jo, WEEK, now)) == Compared(Three(-3, 0, 0), True, None)
+
+
+@pytest.mark.integration
+async def test_a_report_is_compared_up_to_the_moment_it_was_counted(world: World) -> None:
+    """The page says when its number was counted, so the line under it stops there too, whatever
+    our copy has brought since."""
+    jo = await rep(world, "jo")
+    await started(world, jo, at(date(2026, 9, 1), 9))
+    last, this, friday = date(2026, 10, 26), NOV, NOV + timedelta(days=4)
+    await add(
+        world,
+        *calls("o1", at(last, 10), at(last + timedelta(days=4), 15), start=0),
+        *calls("o1", at(this, 9), at(this, 10), at(friday, 11), start=20),
+        *calls("o1", *(at(friday, hour) for hour in (14, 15, 16)), start=30),  # after the count
+    )
+    noon = at(friday, 12)
+    report = WeeklyReport(
+        user_id=jo.id,
+        week_start=this,
+        status="ready",
+        trigger="job",
+        numbers={"calls": 3, "first_meetings": 0, "pre_reads_sent": 0, "deals_moved": 0},
+        counted_at=noon,
+    )
+    await add(world, report)
+    await copy_at(world, at(friday, 17))
+    upto_noon = Compared(Three(2, 0, 0), whole=False, until=noon.astimezone(UTC))
+    assert await compared(world, jo, WEEK, at(friday, 18)) == upto_noon
+    # On Monday before the numbers are counted again, it still stops there.
+    await copy_at(world, at(date(2026, 11, 9), 6))
+    assert await compared(world, jo, WEEK, at(date(2026, 11, 9), 7)) == upto_noon
 
 
 # --- The routes ----------------------------------------------------------------------------------

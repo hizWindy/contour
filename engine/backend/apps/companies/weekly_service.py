@@ -94,6 +94,11 @@ AI_ADDED: Final = (
     "It wrote in your report after you opened this page, so nothing was sent. Check it, then send "
     "it."
 )
+CHANGED_TITLE: Final = "Your report was changed"
+CHANGED: Final = (
+    "Its words were changed in another tab or on another device, so nothing was sent. Check it, "
+    "then send it."
+)
 NOT_FOR_YOU_TITLE: Final = "Weekly reports aren't set up for you"
 SIGN_IN_OFF: Final = "Sign in to see your weekly report."
 WRONG_WEEK_TITLE: Final = "That week can't be drafted"
@@ -286,6 +291,12 @@ class WeeklySendIn(BaseModel):
     ai_at: AwareDatetime | None = Field(
         description="The report's `ai_at` on the page when Send was pressed, null and all. If AI "
         "wrote in the report after that, nothing is sent: 409 `weekly_report_ai_added`"
+    )
+    edited_at: AwareDatetime | None = Field(
+        None,
+        description="The report's `edited_at` on the page when Send was pressed, null and all. If "
+        "its person changed it after that, in another tab or on a phone, nothing is sent: 409 "
+        "`weekly_report_changed`. Left out, it isn't checked",
     )
 
 
@@ -517,8 +528,9 @@ async def send_report(
     now: datetime,
 ) -> WeeklyReportOut:
     """ "Send my report": sent once. A second click answers with the sent report. A report AI
-    wrote in after the page was opened isn't sent: its person hasn't seen those words. `body` is
-    None from a page that doesn't say what it showed. `app`: the team's summary is brought up to
+    wrote in after the page was opened isn't sent, and neither is one changed in another tab: its
+    person hasn't seen those words here. `body` is None from a page that doesn't say what it
+    showed. `app`: the team's summary is brought up to
     date in its background when this report is late for it, while that helper is on."""
     row = await _mine(session, user, report_id, change=True)
     if row.status == "drafting":
@@ -527,6 +539,10 @@ async def send_report(
         wrote = ai_at(row)
         if body is not None and wrote is not None and (body.ai_at is None or wrote > body.ai_at):
             raise Problem(409, AI_ADDED_TITLE, AI_ADDED, code="weekly_report_ai_added")
+        if body is not None and "edited_at" in body.model_fields_set:
+            seen, edited = body.edited_at, row.edited_at
+            if edited is not None and (seen is None or edited > seen):
+                raise Problem(409, CHANGED_TITLE, CHANGED, code="weekly_report_changed")
         await recount(session, row, now)  # the numbers as they are when it goes
         await session.flush()
         sent = await store.mark_sent(session, row.id, now)

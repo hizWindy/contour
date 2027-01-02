@@ -5,6 +5,9 @@ the week before. Code only: no AI, and no HubSpot request.
   copy. So a week that is still going is counted up to our last copy, and the week before up to
   the same weekday and time, by the clock in Melbourne (also in a week when the clocks change).
   Counting up to this minute would look like a drop.
+- **Up to the report's own count** (`compare_week`). A report's numbers were counted at one moment,
+  and the page says which. So its comparison never counts past that moment: the number and the line
+  under it stand for the same days.
 - **A finished week** compares two whole weeks, once a copy made after its end is here.
 - **Nothing to say** on a Monday, because our copy holds no whole day of this week yet, and before
   our first copy.
@@ -279,7 +282,11 @@ async def compare_team(
 async def compare_week(
     session: AsyncSession, user: User, week: Week, now: datetime
 ) -> Compared | None:
-    """One person's week against their week before. None: nothing fair to compare."""
+    """One person's week against their week before, up to the moment their report's own numbers
+    were counted. None: nothing fair to compare."""
     if not user.hubspot_owner_id:
         return None
+    report = await store.of_week(session, user.id, week.start)
+    if report is not None and report.counted_at is not None:
+        now = min(now, report.counted_at)
     return (await compare_team(session, {week.start: [user]}, now)).get(week.start)
