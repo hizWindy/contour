@@ -131,7 +131,7 @@ async def columns(db: AsyncSession, row: Row, values: Values, now: datetime) -> 
         card_changed = True
 
     if "note" in values:
-        words = scrub(values["note"] or "")
+        words = scrub(values["note"] or "", keep_links=True)
         if not words and not card.call.outcome:
             raise ValueRefused("note", "Write a note, or pick an outcome.")
         changed["text"] = words

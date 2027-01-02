@@ -158,6 +158,19 @@ async def test_an_email_goes_once_escaped_signed_and_replies_to_the_rep(
     assert "jo@client.example" not in email.text + email.html  # no client address goes out
 
 
+async def test_a_teammate_can_join_from_the_email(
+    world: World, settings: dict[str, Any], sender: LogSender
+) -> None:
+    """PLAN-V41 T3-9: a link to join a meeting goes along, its meeting number too."""
+    await a_team(world)
+    link = "https://us02web.zoom.us/j/81234567890"
+    async with signed_in(world, "mia", owner="o1") as (client, _):
+        sent = await post(client, an_email(body=f"Hi Lee, join us: {link}"))
+    assert sent.status_code == 201, sent.text
+    [email] = sender.sent
+    assert f"Hi Lee, join us: {link}" in email.text
+
+
 async def test_a_repeated_key_sends_once(
     world: World, settings: dict[str, Any], sender: LogSender
 ) -> None:

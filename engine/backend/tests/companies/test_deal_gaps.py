@@ -20,7 +20,6 @@ import pytest
 from apps.companies.deals.gaps import (
     BODY_MAX_CHARS,
     CALL_WORDS,
-    LINK_GONE,
     RESEARCH_WORDS,
     SUBJECT_MAX_CHARS,
     UP_TO_DATE,
@@ -38,6 +37,7 @@ from apps.companies.deals.gaps import (
 from apps.companies.deals.playbook import MissingField
 from apps.companies.deals.review import ReviewBody, ReviewFill, ReviewMismatch
 from apps.companies.deals.scores import FieldAge
+from apps.companies.facts import LINK_GONE
 
 TODAY = date(2026, 12, 21)  # a Monday
 MADE = datetime(2026, 12, 18, 1, tzinfo=UTC)  # the review, three days ago

@@ -77,6 +77,7 @@ from core.hubspot.client import (
 )
 from core.hubspot.models import HubSpotMeeting, HubSpotMeetingRead
 from core.hubspot.people import plain
+from core.scrub import MEETING_SITE
 
 log = logging.getLogger(__name__)
 
@@ -228,11 +229,7 @@ DIGITS = re.compile(r"\d+")
 LINK = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
 # The link of a video call itself, by its host: its meeting number isn't a phone number. Any other
 # link is read like the rest ("wa.me/61400000000" loses its number).
-VIDEO_LINK = re.compile(
-    r"(?:https?://)?(?:[\w-]+\.)*(?:teams\.microsoft\.com|teams\.live\.com|meet\.google\.com"
-    r"|zoom\.us|zoom\.com)(?=[/:?#]|$)",
-    re.IGNORECASE,
-)
+VIDEO_LINK = re.compile(rf"(?:https?://)?{MEETING_SITE}(?=[/:?#]|$)", re.IGNORECASE)
 VIDEO = re.compile(
     r"teams\.microsoft\.com|teams\.live\.com|\bteams\b|meet\.google\.com|\bgoogle meet\b"
     r"|zoom\.us|\bzoom\b",
@@ -283,9 +280,9 @@ def _phone_like(match: re.Match[str]) -> str:
 
 
 def without_contact_details(text: str) -> str:
-    """`text` with every email address and phone number blanked. A Teams, Google Meet or Zoom
-    link keeps its digits (its meeting number isn't a phone number). Any other link is read like
-    the rest of the text. Never an email."""
+    """`text` with every email address and phone number blanked. A link to join a meeting (Teams,
+    Google Meet, Zoom or Webex) keeps its digits: its meeting number isn't a phone number. Any
+    other link is read like the rest of the text. Never an email."""
     text = EMAIL.sub(EMAIL_GONE, text)
     parts: list[str] = []
     last = 0

@@ -36,6 +36,7 @@ from apps.companies.deals.playbook import MissingField
 from apps.companies.deals.review import LETTERS, ReviewBody
 from apps.companies.deals.scores import FieldAge
 from apps.companies.deals.verdict import short_day
+from apps.companies.facts import LINK_GONE
 from core.api.models import OutModel
 
 GapKind = Literal["missing", "not_updated", "doesnt_match"]
@@ -57,7 +58,6 @@ DAYS_UNTIL_MONTHS: Final = 90  # "70 days ago", then "4 months ago"
 RESEARCH_SOURCE: Final = re.compile(rf"{LETTERS['report']}\d+")
 RESEARCH_WORDS: Final = "Our research disagrees. See the deal in Contour HQ."
 CALL_WORDS: Final = "A call disagrees. See the deal in Contour HQ."  # nothing left but links
-LINK_GONE: Final = "[link left out]"
 # A web address, wherever AI wrote one: with a scheme (https://, or any other), with www., a
 # host and a path (northwind.example/fix), or a host alone on a common web ending (northwind.com.au,
 # evil.example). Every repeat has an upper limit, so a long line can't hold up the backend.

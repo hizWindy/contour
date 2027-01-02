@@ -673,11 +673,17 @@ async def test_draft_it_now_then_edit_and_send_once(
 
         edited = await client.patch(
             f"{API}/{report_id}",
-            json={"answers": [{"key": "help", "text": f"  Ring {PHONE_IN_NOTE} for pricing. "}]},
+            json={
+                "answers": [
+                    {"key": "help", "text": f"  Ring {PHONE_IN_NOTE} for pricing. "},
+                    {"key": "focus", "text": "Join: https://zoom.us/j/81234567890"},
+                ]
+            },
         )
         assert edited.status_code == 200, edited.text
         texts = {answer["key"]: answer["text"] for answer in edited.json()["answers"]}
         assert texts["help"] == "Ring [number left out] for pricing."  # no phone number is kept
+        assert texts["focus"] == "Join: https://zoom.us/j/81234567890"  # a link to join is
         assert texts["wins"] == "I booked a first meeting with Northwind."  # left out: unchanged
 
         sent = await client.post(f"{API}/{report_id}/send")

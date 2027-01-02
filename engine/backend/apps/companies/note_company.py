@@ -33,7 +33,7 @@ from apps.companies import learned_store
 from apps.companies.assistant_find import heard, heard_key
 from apps.companies.assistant_learned import teaches
 from apps.companies.assistant_schemas import HEARD_MAX_CHARS
-from apps.companies.facts import EMAIL_GONE, PHONE_GONE
+from apps.companies.facts import EMAIL_GONE, LINK_GONE, PHONE_GONE
 from apps.companies.note_store import (
     company_first,
     company_named,
@@ -54,9 +54,9 @@ from core.config import Settings
 log = logging.getLogger(__name__)
 
 WITH_COMPANY: Final = frozenset({"company_key", "contact_id", "outcome", "call_type", "teach"})
-# How a left-out email address or phone number starts in the words kept (facts.scrub), even when
-# the words were cut to fit: such words never teach the mic.
-LEFT_OUT: Final = tuple(gone.split(" out")[0] for gone in (EMAIL_GONE, PHONE_GONE))
+# How a left-out email address, phone number or link starts in the words kept (facts.scrub), even
+# when the words were cut to fit: such words never teach the mic.
+LEFT_OUT: Final = tuple(gone.split(" out")[0] for gone in (EMAIL_GONE, PHONE_GONE, LINK_GONE))
 
 # --- The words (PLAN-V15 "Words for errors"): what happened, then one thing to do ---------------
 

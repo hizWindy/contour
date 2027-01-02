@@ -1,12 +1,19 @@
-"""Email addresses and phone numbers left out of a text (PLAN-V17 T2-5, PLAN-V29 T5-7).
+"""Email addresses, phone numbers and links to join a meeting left out of a text (PLAN-V17 T2-5,
+PLAN-V29 T5-7, PLAN-V41 T3-9).
 
 A client's email address or phone number never goes to Claude, and never onto a screen that
 doesn't need it. `scrub` blanks every one in a text: typed emails, phone-like runs of digits,
 and emails said out loud ("jo at sample dot com"). It lives in the core so every project blanks
 the same way (Companies' facts pack, call notes and pre-reads; Calendar's brief and follow-up).
+
+**A link to join a meeting** lets anyone in who has it, so it goes too. Any other web address stays
+as it is. Words that a person types and that people read again, like a call note, a task or an
+email to a teammate, are saved with `keep_links`: they keep the link, whole. They are scrubbed
+again on their way to Claude.
 """
 
 import re
+from typing import Final
 
 # Every repeat in these patterns has an upper limit (an email's name part is at most 64
 # characters, a domain part 63), so the time grows in step with the text: a long run of letters
@@ -46,6 +53,33 @@ SAID_EMAIL = re.compile(
 SPOKEN_DOT = re.compile(r"\s+dot\s+|[\[(]dot[\])]", re.IGNORECASE)
 EMAIL_GONE = "[email left out]"
 PHONE_GONE = "[number left out]"
+LINK_GONE = "[link left out]"
+
+# --- Links to join a meeting ---------------------------------------------------------------------
+
+# The sites people join an online meeting on, by platform, with every site under them, like
+# us02web.zoom.us. It is the one list: our copy of HubSpot and Calendar read it too.
+MEETING_SITES: Final[dict[str, tuple[str, ...]]] = {
+    "teams": ("teams.microsoft.com", "teams.live.com", "teams.cloud.microsoft"),
+    "zoom": ("zoom.us", "zoom.com", "zoomgov.com"),
+    "meet": ("meet.google.com",),
+    "webex": ("webex.com",),
+}
+_SITES = "|".join(re.escape(site) for sites in MEETING_SITES.values() for site in sites)
+MEETING_SITE: Final = rf"(?:[\w-]{{1,63}}\.){{0,8}}(?:{_SITES})"
+# A web address with a page after its site, with its https:// or without. What comes after the
+# site has no upper limit: nothing follows it in the pattern, so each letter is still read once.
+_ADDRESS = re.compile(
+    r"(?<![\w.-])(?:https?://)?(?:[\w-]{1,63}\.){1,8}[a-z]{2,63}(?::\d{1,5})?/[^\s<>\"]*",
+    re.IGNORECASE,
+)
+# It joins a meeting when it is on one of those sites, or when it holds such an address: a mail
+# program often sends every link through its own site ("...?url=https%3A%2F%2Fzoom.us%2Fj%2F1").
+# Known limit: any page of those sites counts, so a help page on zoom.us goes too.
+_JOINS = re.compile(
+    rf"(?:^(?:https?://)?|//|%2F%2F){MEETING_SITE}(?::\d{{1,5}})?(?:/|%2F)\w", re.IGNORECASE
+)
+_AFTER_A_LINK = ".,;:!?')]}\u2019\u201d\u2026"  # marks after a link that aren't part of it
 
 
 def _phone_like(match: re.Match[str]) -> str:
@@ -61,8 +95,25 @@ def _said_email(match: re.Match[str]) -> str:
     return EMAIL_GONE if spoken or (last.isalpha() and len(last) >= 2) else match.group(0)
 
 
-def scrub(text: str) -> str:
-    """The text with every email address and phone number blanked. Typed emails go first, then
-    numbers (so no half of a number is left beside a said email), then said emails."""
+def _without_contacts(text: str) -> str:
+    """Typed emails go first, then numbers (so no half of a number is left beside a said email),
+    then said emails."""
     text = PHONE.sub(_phone_like, EMAIL.sub(EMAIL_GONE, text))
     return SAID_EMAIL.sub(_said_email, text)
+
+
+def scrub(text: str, *, keep_links: bool = False) -> str:
+    """The text with every email address, phone number and link to join a meeting blanked.
+    `keep_links` is for words that people read again (see the module text): a link to join stays
+    as it was typed. Its digits stay too, because a meeting's number isn't a phone number. An
+    email address in it never does."""
+    parts: list[str] = []
+    done = 0
+    for found in _ADDRESS.finditer(text):  # before the rest, which would break a link in two
+        link = found.group(0).rstrip(_AFTER_A_LINK)
+        if not _JOINS.search(link):
+            continue
+        parts.append(_without_contacts(text[done : found.start()]))
+        parts.append(EMAIL.sub(EMAIL_GONE, link) if keep_links else LINK_GONE)
+        done = found.start() + len(link)
+    return "".join([*parts, _without_contacts(text[done:])])

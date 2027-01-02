@@ -363,10 +363,11 @@ async def draft_email(
 ) -> Draft:
     """The email as it would go, checked."""
     people = await people_of(session, body, settings=settings, source=source)
-    subject = " ".join(scrub(body.subject).split())
+    subject = " ".join(scrub(body.subject, keep_links=True).split())
     if not subject:
         raise subject_empty()
-    words = "\n".join(line.rstrip() for line in scrub(body.body).strip().splitlines())
+    said = scrub(body.body, keep_links=True).strip()
+    words = "\n".join(line.rstrip() for line in said.splitlines())
     if not words:
         raise body_empty()
     company = await company_of(session, body.company_key)

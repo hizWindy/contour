@@ -15,7 +15,8 @@ table.
   a move never sends the invite's text, so a pasted link stays in it. So an online meeting that
   moves to an office keeps its platform and its link here, and has them again if it moves back.
 - **"What it's about"** (`about_text`) is kept with no email address and no phone number, like every
-  text a person types here. It is in the invite only when the person said so.
+  text a person types here. A link to join in it stays, like one for Webex. It is in the invite
+  only when the person said so.
 """
 
 import re
@@ -25,7 +26,7 @@ from urllib.parse import urlsplit
 
 from apps.calendar.links import https_link
 from apps.calendar.tables import ABOUT_MAX_CHARS, Booking
-from core.scrub import scrub
+from core.scrub import MEETING_SITES, scrub
 
 PlaceKind = Literal["their_office", "our_office", "online", "other"]
 OnlineWith = Literal["teams", "zoom", "meet"]
@@ -33,11 +34,8 @@ ProblemCode = Literal["link_missing", "link_unreadable"]
 WarningCode = Literal["teams_not_allowed", "link_not_its_own", "link_kept", "contact_left_out"]
 
 NAMES: Final[dict[str, str]] = {"teams": "Microsoft Teams", "zoom": "Zoom", "meet": "Google Meet"}
-# The sites a platform's own links are on, and everything under them, like us02web.zoom.us.
-OWN_SITES: Final[dict[str, tuple[str, ...]]] = {
-    "zoom": ("zoom.us", "zoom.com", "zoomgov.com"),
-    "meet": ("meet.google.com",),
-}
+# The sites a pasted platform's own links are on, and everything under them.
+OWN_SITES: Final = {platform: MEETING_SITES[platform] for platform in ("zoom", "meet")}
 SITE: Final = re.compile(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+")
 # Outlook's place holds 255 letters at most (TBC at the laptop), and the link goes into it.
 PLACE_MAX: Final = 255
@@ -216,13 +214,14 @@ def where_text(
 def about_text(text: str | None) -> str | None:
     """The words of "What it's about" as they are kept: each line tidied, no email address and no
     phone number, and never longer than their column. None when there are none."""
-    lines = [" ".join(line.split()) for line in scrub(text or "").splitlines()]
+    said = scrub(text or "", keep_links=True)
+    lines = [" ".join(line.split()) for line in said.splitlines()]
     kept = "\n".join(line for line in lines if line)
     return kept[:ABOUT_MAX_CHARS].rstrip() or None
 
 
 def has_contact_details(text: str | None) -> bool:
-    return bool(text) and scrub(text or "") != text
+    return bool(text) and scrub(text or "", keep_links=True) != text
 
 
 # --- What to know before booking ------------------------------------------------------------------

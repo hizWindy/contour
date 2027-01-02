@@ -850,7 +850,8 @@ def is_stuck(form: MeetingForm, runner: MeetingFormRunner, now: datetime) -> boo
 
 def _rep_text(text: str | None) -> str:
     """Text the rep wrote: spaces tidied, no contact details, its lines kept."""
-    lines = [" ".join(line.split()) for line in scrub(text or "").strip().splitlines()]
+    said = scrub(text or "", keep_links=True).strip()
+    lines = [" ".join(line.split()) for line in said.splitlines()]
     return "\n".join(line for line in lines if line)
 
 

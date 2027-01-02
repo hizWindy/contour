@@ -145,6 +145,7 @@ def test_where_is_a_video_call_an_address_or_neither(
         ("https://us02web.zoom.us/j/91234567890?pwd=abc", None),
         ("https://teams.microsoft.com/meet/41234567890?p=abc", None),
         ("www.zoom.us/j/91234567890", None),
+        ("https://sample.webex.com/join/91234567890", None),
         ("Text Jo https://wa.me/61400000000", "Text Jo https://wa.me/[number left out]"),
         (
             "https://zoom.us.sample.example/61400000000",
