@@ -8,6 +8,8 @@
  * - **"Book it" closes it at once** (PLAN-V41 T1-2). It closes itself, before the page it belongs
  *   to has heard: an address that changes, or a week that is drawn again, never holds it open. It
  *   keeps its card while it fades.
+ * - **It stays the box it opened as** (`box-kind.ts`, T2-11): a phone that is turned keeps what was
+ *   typed.
  * - **The focus** goes to the card as it opens, so Enter books and a screen reader starts at its
  *   title. As it closes it goes back to what opened it, or to `returnFocus` when that is gone
  *   (an event's small card closes as Move is pressed).
@@ -21,6 +23,7 @@
  */
 import { useRef, useState } from 'react'
 import { BottomSheet } from '@/components/bottom-sheet/bottom-sheet'
+import { useBoxOnPhone } from '@/components/bottom-sheet/box-kind'
 import {
   Dialog,
   DialogContent,
@@ -28,7 +31,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { BOOK_A_MEETING } from '../words'
 import { BookingFlow } from './booking-flow'
 import { focusCard } from './hand-focus'
@@ -50,7 +52,6 @@ function keepsHeldEsc(event: KeyboardEvent): void {
 }
 
 export default function BookingDialog({ start, onClose, returnFocus, holdMs }: BookingDialogProps) {
-  const onPhone = useMediaQuery(PHONE)
   const card = useRef<HTMLDivElement>(null)
   // While it slides shut, it keeps showing what it had.
   const [shown, setShown] = useState(start)
@@ -59,6 +60,7 @@ export default function BookingDialog({ start, onClose, returnFocus, holdMs }: B
   const [closed, setClosed] = useState<BookingStart | null>(null)
   if (start === null && closed !== null) setClosed(null)
   const open = start !== null && start !== closed
+  const onPhone = useBoxOnPhone(open)
   const moving = Boolean(shown?.bookingId)
   // A card that came back may have another company picked in it than the one it opened with.
   const title = moving

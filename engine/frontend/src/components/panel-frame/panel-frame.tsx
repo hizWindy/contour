@@ -4,7 +4,8 @@
  * from the bottom"), and a side panel from the right from 640px up, 576px wide like a task's and
  * call prep's (DESIGN.md "List and detail"). Finance's panels (a claim, New claim, a card line and
  * the two loads) and a Key project's panel open in it, so they open, close and take the focus the
- * same way.
+ * same way. It stays the one it opened as, so a phone that is turned keeps what was typed
+ * (`bottom-sheet/box-kind.ts`).
  *
  * - **Beside the list** (`beside`): on a laptop the list stays usable while a panel is open, so a
  *   click on another row swaps it, and a click on the list never closes it. A form that isn't
@@ -21,9 +22,9 @@
 import { useState, type ReactNode } from 'react'
 import { BottomSheet } from '@/components/bottom-sheet'
 import { useAfterStep } from '@/components/bottom-sheet/after-step'
+import { useBoxOnPhone } from '@/components/bottom-sheet/box-kind'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { toastsAbove } from '@/lib/toasts-above'
-import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
 import { PanelCloseContext } from './close'
 
@@ -75,7 +76,7 @@ export function PanelFrame({
   sheetClassName,
   children,
 }: PanelFrameProps) {
-  const onPhone = useMediaQuery(PHONE)
+  const onPhone = useBoxOnPhone(open)
   // The sheet is shut and its history step is going: the page hears of it once the step is gone.
   const [held, setHeld] = useState(false)
   const afterStep = useAfterStep(onClose)

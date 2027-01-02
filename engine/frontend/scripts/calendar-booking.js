@@ -54,6 +54,8 @@
  * - **phone** (390 by 844, by touch): the card, the brief and the follow-up are sheets from the
  *   bottom, every control is at least 44px each way, and the message is above the menu. A tap on
  *   Undo sends nothing, a double tap books once, and a toast takes a tap while a sheet is open.
+ * - **turned** (T2-11): a phone that is turned on its side, and back, keeps what was typed in the
+ *   card and in "How did it go?". Each stays the box it opened as, and fits both ways.
  * - **sizes**: the card, the message and the message with two buttons at 1280, 768, 375 and 360
  *   wide, in light and dark: nothing scrolls sideways and nothing is cut off.
  * - **assistant**: the Assistant's meeting card, from a command typed into the voice bar (V, then
@@ -2950,6 +2952,67 @@ async function backOnAPhone(browser) {
   }
 }
 
+// --- A phone that is turned ------------------------------------------------------------------------
+
+/** Each box keeps what was typed, stays the box it opened as, and fits both ways (T2-11). */
+async function turned(browser) {
+  const side = { width: PHONE.height, height: PHONE.width }
+  for (const [first, then] of [
+    [PHONE, side],
+    [side, PHONE],
+  ]) {
+    const at = `opened at ${String(first.width)} and turned to ${String(then.width)}`
+    const state = newState()
+    const page = await newPage(browser, first, { phone: true, state })
+    const turnAndMeasure = async (box, field, typed, name) => {
+      const kind = await box.getAttribute('data-slot')
+      await page.setViewportSize(then)
+      await page.waitForTimeout(400)
+      check(
+        (await field.inputValue()) === typed && (await box.getAttribute('data-slot')) === kind,
+        `${at}, ${name}: what was typed stays, in the same box (${kind})`,
+      )
+      report(`${at}, ${name}`, await measure(page, '[role=dialog]', true), true)
+      await field.scrollIntoViewIfNeeded()
+      await page.waitForTimeout(200)
+      check(await isFree(field), `${at}, ${name}: the box that was typed in can be seen`)
+      await shot(page, `turned-${String(then.width)}-${name.split(' ').at(-1)}`)
+    }
+
+    await openCalendar(page, 'calendar?book=1')
+    const card = await cardReady(page)
+    const title = card.getByLabel('Title')
+    await title.fill('Ideas for level 3')
+    await turnAndMeasure(card, title, 'Ideas for level 3', 'the card')
+    check(await isFree(bookIt(card)), `${at}: "Book it" stays in view`)
+    await card.evaluate((box) => {
+      const part = [...box.querySelectorAll('*'), box].find(
+        (one) => one.scrollHeight > one.clientHeight + 40,
+      )
+      part?.scrollTo(0, 0)
+    })
+    await page.waitForTimeout(200)
+    await shot(page, `turned-${String(then.width)}-top`)
+    await bookIt(card).tap()
+    await toastOf(page, BOOKED).waitFor(ENDED)
+    check(
+      sentOf(state, 'book').length === 1 &&
+        sentOf(state, 'book')[0].body.title === 'Ideas for level 3',
+      `${at}: it is booked once, with the title that was typed`,
+    )
+
+    await page.setViewportSize(first)
+    await page.goto(`${base}calendar?follow_up=${bx.PAST_BOOKING_ID}`)
+    const follow = page.getByRole('dialog', { name: /^How did it go\?/ })
+    const answer = follow.getByLabel('What happened, in your own words')
+    await answer.waitFor(LONG)
+    await settled(page)
+    await answer.fill('They want a proposal by Friday.')
+    await turnAndMeasure(follow, answer, 'They want a proposal by Friday.', 'the follow-up')
+    await closeAll(page)
+  }
+}
+
 async function onAPhone(browser) {
   await byTouch(browser)
   await backOnAPhone(browser)
@@ -3695,6 +3758,7 @@ const PARTS = {
   dark: inDark,
   still: standingStill,
   phone: onAPhone,
+  turned,
   sizes: everySize,
   assistant: theAssistant,
   speed: howFast,
