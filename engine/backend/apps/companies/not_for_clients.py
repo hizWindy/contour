@@ -8,7 +8,8 @@ email that says too little is fine, and one that says too much isn't.
 - **Price talk:** any amount of money, also without its dollar sign (`bare_amounts.py`), and words
   like budget, cost and rent. A paper of ours on its way stays ("We'll send you a quote", "We'll
   price the joinery"): it says nothing of the price.
-- **Another client:** any other HubSpot company's name, or "another client".
+- **Another client:** any other HubSpot company's name, also typed in lower case or cut to its first
+  words (`other_clients.py`), or "another client".
 - **A competitor:** the deal checks' own words for one, and "other firms". We keep no list of
   competitors' names, so one that isn't a HubSpot company is for the person to see (TBC).
 - **Our view of them:** what somebody is like or feels ("keen", "difficult"), what we think of
@@ -16,38 +17,23 @@ email that says too little is fine, and one that says too much isn't.
 
 What a note says to keep quiet is in `quiet_words.py`: the line itself says nothing of it.
 
-Each has its table of cases in `tests/companies/test_thank_you.py` (the amounts are in
-`test_bare_amounts.py`): add yours there first.
+Each has its table of cases in `tests/companies/test_thank_you.py` (amounts and other clients have
+their own, `test_bare_amounts.py` and `test_other_clients.py`): add yours there first.
 """
 
 import re
-from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Final, Literal
 
 from apps.companies.bare_amounts import has_bare_amount
 from apps.companies.deals.checks import load_rules
-from apps.companies.named_companies import CompanyNames, name_forms
 from apps.companies.note_words import CURLY
+from apps.companies.other_clients import Client, names_another_company
 from apps.companies.quiet_words import CONFIDENTIAL, any_of
 from core.ai_notes import read
 
 # Why a line isn't for them.
 NotForThem = Literal["price", "other_client", "competitor", "our_view"]
-
-OUR_NAMES: Final = frozenset(name_forms("Contour Commercial Interiors")) | {
-    "Contour",
-    "Contour Interiors",
-}
-
-
-@dataclass(frozen=True)
-class Client:
-    """Who reads the line, and the name of every company we know."""
-
-    key: str
-    name: str
-    named: CompanyNames = field(repr=False)
 
 
 def _pattern(*words: str) -> re.Pattern[str]:
@@ -172,11 +158,7 @@ _OTHER_FIRMS: Final = (
 
 def names_another_client(text: str, client: Client) -> bool:
     """Another company in HubSpot, by name, or "another client"."""
-    ours = name_forms(client.name) | OUR_NAMES
-    return _OTHER_CLIENT.search(_plain(text)) is not None or any(
-        client.key not in ids and form not in ours
-        for form, ids in client.named.named_in(text).items()
-    )
+    return _OTHER_CLIENT.search(_plain(text)) is not None or names_another_company(text, client)
 
 
 @lru_cache

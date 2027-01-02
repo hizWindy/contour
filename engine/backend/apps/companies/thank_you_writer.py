@@ -40,6 +40,7 @@ from apps.companies import thank_you_store as store
 from apps.companies.ai_tasks import THANK_YOU
 from apps.companies.asked_note import QUOTE_WORDS
 from apps.companies.helper_models import ThankYou
+from apps.companies.known_names import candidates_for
 from apps.companies.named_companies import CompanyNames, read_company_names
 from apps.companies.note_words import words_in
 from apps.companies.prep import claude_words
@@ -335,11 +336,18 @@ class ThankYouWriter:
         self, row_id: uuid.UUID, held: Held, notes: Sequence[Note], settings: Settings
     ) -> None:
         told = [note for note in notes if len(words_in(note.text)) >= QUOTE_WORDS]
+        people: list[str] = []
+        somebody: list[str] = []
+        named = CompanyNames()
         async with self._sessions() as session:
             sender = await session.get(User, held.user_id) if held.user_id is not None else None
             to_first = await store.greeted(session, held)
-            people = await people_at(session, held.company_key)
-            named = await read_company_names(session) if told else CompanyNames()
+            if told:
+                text = "\n".join(note.text for note in told)
+                people = await people_at(session, held.company_key)
+                somebody = [*(await candidates_for(session, text)).people]
+                somebody += await store.names_of_people(session, text)
+                named = await read_company_names(session)
             await store.reached(session, row_id, store.WRITING)
             await session.commit()
         draft = Draft()
@@ -351,6 +359,7 @@ class ThankYouWriter:
                 names_ok=names_ok,
                 people=[*people, *([held.person_name] if held.person_name else [])],
                 named=named,
+                also_people=somebody,
             )
             answer = await self._answer(row_id, request.text, settings)
             draft = await asyncio.to_thread(check_answer, answer, request)

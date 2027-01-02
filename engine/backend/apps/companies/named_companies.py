@@ -9,7 +9,9 @@ word. So a text is looked through once, however many companies there are. A name
 `names_found` finds it: whole, as it is written, the longest first.
 
 Its limits (TBC): a name typed in another case isn't found, and neither is a short form that is one
-plain word ("Access" for "Access Group Pty Ltd"), because most notes have such words in them.
+plain word ("Access" for "Access Group Pty Ltd"), because most notes have such words in them. What a
+client reads is looked at harder (`other_clients.py`): also in another case, and by a name's first
+words.
 """
 
 import asyncio
@@ -17,6 +19,7 @@ import re
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from functools import cached_property
 from typing import Final
 
 from sqlalchemy import select
@@ -28,6 +31,8 @@ from core.hubspot.profiles import PLACEHOLDER_NAME
 
 _MARK: Final = re.compile(r"['\u2019&.-]")
 _WORD: Final = re.compile(r"\w+(?:['\u2019&.-]\w+)*")
+_THE: Final = re.compile(r"^the\s+", re.IGNORECASE)
+NAME_WORD: Final = re.compile(r"\w+(?:['\u2019]\w+)*")  # "Example-Jones" is two of them
 # A company's short form that is one of these is a word, not a name.
 _PLAIN: Final = """
     a about above access after again agreed all also always an and another any are as ask at away
@@ -59,6 +64,11 @@ def name_forms(name: str) -> set[str]:
     return {form for form in company_forms(name) if form.casefold() not in PLAIN_WORDS}
 
 
+def without_s(word: str) -> str:
+    """A word of a name without its 's: "Northwind's" is "Northwind"."""
+    return re.sub(r"['\u2019][sS]$", "", word)
+
+
 def _first_word(text: str) -> str:
     found = _WORD.search(text)
     return found.group(0) if found is not None else ""
@@ -71,18 +81,25 @@ def _starts(word: str) -> set[str]:
 
 @dataclass(frozen=True)
 class CompanyNames:
-    """Every company in our copy, by the first word of each way its name is written."""
+    """Every company in our copy, by the first word of each way its name is written, and the cities
+    they are in."""
 
     _forms: Mapping[str, tuple[tuple[str, str], ...]] = field(default_factory=dict, repr=False)
+    cities: frozenset[str] = field(default=frozenset(), repr=False)
 
     @classmethod
-    def of(cls, companies: Iterable[tuple[str, str]]) -> "CompanyNames":
+    def of(
+        cls, companies: Iterable[tuple[str, str]], cities: Iterable[str | None] = ()
+    ) -> "CompanyNames":
         """From (HubSpot id, name) pairs."""
         forms: defaultdict[str, list[tuple[str, str]]] = defaultdict(list)
         for company_id, name in companies:
             for form in sorted(name_forms(name)):
                 forms[_first_word(form)].append((form, company_id))
-        return cls({word: tuple(found) for word, found in forms.items() if word})
+        return cls(
+            {word: tuple(found) for word, found in forms.items() if word},
+            frozenset(" ".join(city.casefold().split()) for city in cities if city) - {""},
+        )
 
     def named_in(self, text: str) -> dict[str, frozenset[str]]:
         """The names this text holds, as they are written in it, each with the HubSpot ids of the
@@ -94,13 +111,31 @@ class CompanyNames:
                 near[form].add(company_id)
         return {form: frozenset(near[form]) for form in names_found(text, near)}
 
+    @cached_property
+    def _in_any_case(self) -> Mapping[str, tuple[tuple[str, str], ...]]:
+        found: defaultdict[str, list[tuple[str, str]]] = defaultdict(list)
+        for form, company_id in (pair for pairs in self._forms.values() for pair in pairs):
+            name = _THE.sub("", form)
+            first = NAME_WORD.search(name)
+            if first is not None:
+                found[without_s(first.group(0)).casefold()].append((name, company_id))
+        return {word: tuple(pairs) for word, pairs in found.items()}
+
+    def starting_with(self, word: str) -> tuple[tuple[str, str], ...]:
+        """Each way a name is written that starts with this word, whatever its case and without a
+        "The" before it, with the company's HubSpot id. `word` is in lower case."""
+        return self._in_any_case.get(word, ())
+
 
 async def read_company_names(session: AsyncSession) -> CompanyNames:
     """The names in our copy of HubSpot. They are put in order off the event loop."""
-    rows = await session.execute(select(HubSpotCompany.hubspot_id, HubSpotCompany.name))
+    rows = await session.execute(
+        select(HubSpotCompany.hubspot_id, HubSpotCompany.name, HubSpotCompany.city)
+    )
+    found = rows.all()
     named = [
         (company_id, name)
-        for company_id, name in rows.all()
+        for company_id, name, _ in found
         if name.strip().casefold() != PLACEHOLDER_NAME
     ]
-    return await asyncio.to_thread(CompanyNames.of, named)
+    return await asyncio.to_thread(CompanyNames.of, named, {city for _, _, city in found})

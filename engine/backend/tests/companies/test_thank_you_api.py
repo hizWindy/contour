@@ -44,7 +44,7 @@ from core.booked_meetings import MeetingWent, follow_up_subject
 from core.claude.client import ClaudeError, Reply, claude_holder
 from core.claude.pricing import Usage
 from core.config import Settings
-from core.hubspot.models import HubSpotContact
+from core.hubspot.models import HubSpotCompany, HubSpotContact
 from core.searches.models import SearchLog
 from tests.calendar.world import Cal, build_cal
 from tests.companies.test_meeting_range_api import (
@@ -328,6 +328,86 @@ async def test_after_log_meeting_a_draft_waits_by_either_id(cal: Cal, claude: Fa
     assert (found["state"], found["body"]) == ("ready", EMAIL)
     assert await shown(cal, booking_id=str(booked.id)) == found
     assert (await rows(cal))[0].trigger == "notes" and len(claude.asked) == 1
+
+
+def says(*lines: tuple[str, str]) -> ThankYouAnswer:
+    """Claude's answer: (the words in the note, its line) for each thing that was agreed."""
+    return ThankYouAnswer(
+        thanks=EmailLine(text="", quote=""),
+        agreed=[EmailLine(text=line, quote=quote) for quote, line in lines],
+        next_steps=[],
+    )
+
+
+@pytest.mark.parametrize("names_ok", [False, True])
+async def test_no_price_and_no_other_client_reaches_the_email(
+    cal: Cal, claude: FakeClaude, names_ok: bool
+) -> None:
+    """As people write them: no dollar sign, a short name, and a name in lower case (T3-9)."""
+    cal.use(**SETTINGS, hubspot_names_to_claude_ok=names_ok)
+    jo = (await a_copy(cal))["jo"]
+    await guest(cal)
+    await add(
+        cal,
+        HubSpotCompany(hubspot_id="990", name="Sample Health Partners", source="api"),
+        HubSpotCompany(hubspot_id="991", name="Quenlo Example Bank", source="api", city="Perth"),
+    )
+    lines = (
+        ("They are happy with 450,000 for the fitout", "You're happy with 450,000 for the fitout"),
+        ("They want to see the Sample Health rooms", "You'd like to see the Sample Health rooms"),
+        ("They want the sample labs kitchen", "You'd like the sample labs kitchen"),
+        ("They like the Quenlo desks", "You like the Quenlo desks"),
+        ("They want two desks", "You'd like two desks"),
+    )
+    claude.answers = [says(*lines)]
+    row = await answered(cal, jo, ". ".join(quote for quote, _ in lines) + ".")
+    await writer(cal).wait()
+    found = await shown(cal, booking_id=str(row.id))
+    assert "What we agreed:\n- You'd like two desks.\n\nKind regards" in found["body"]
+    assert (await rows(cal))[0].facts["left_out"] == {"price": 1, "other_client": 3}
+
+
+async def test_a_person_of_the_notes_is_no_other_client(cal: Cal, claude: FakeClaude) -> None:
+    """Companies are called after people and places. A mailbox's name is no person's."""
+    jo = (await a_copy(cal))["jo"]
+    people = (("501", "James Sample", "James"), ("502", "Mia Quenlo", "Mia"))
+    await add(
+        cal,
+        *(
+            HubSpotCompany(hubspot_id=f"99{n}", name=name, source="api", city="Docklands")
+            for n, name in enumerate(
+                [
+                    "James Sample & Co",
+                    "Mia Example Design",
+                    "Sam Example Legal",
+                    "Docklands Example Gym",
+                    "Zelvara Example Bank",
+                ]
+            )
+        ),
+        *(
+            HubSpotContact(hubspot_id=key, name=name, first_name=first, hubspot_company_id="777")
+            for key, name, first in people
+        ),
+        HubSpotContact(
+            hubspot_id="503", name="Zelvara Desk", first_name="Zelvara", hubspot_company_id="994"
+        ),
+    )
+    lines = (
+        ("James Sample wants a plan", "We'll send James Sample a plan"),
+        ("Mia wants a plan too", "We'll send Mia a plan too"),
+        ("Sam will draw it", "It's Sam who will draw it"),  # one of ours
+        ("They want to stay in Docklands", "You'd like to stay in Docklands"),
+        ("They want what Zelvara has", "You'd like what Zelvara has"),
+    )
+    claude.answers = [says(*lines)]
+    row = await answered(cal, jo, ". ".join(quote for quote, _ in lines) + ".")
+    await writer(cal).wait()
+    found = await shown(cal, booking_id=str(row.id))
+    for _, line in lines[:-1]:
+        assert f"- {line}." in found["body"]
+    assert "Zelvara" not in found["body"]
+    assert (await rows(cal))[0].facts["left_out"] == {"other_client": 1}
 
 
 async def test_with_several_guests_it_says_hello(cal: Cal, claude: FakeClaude) -> None:

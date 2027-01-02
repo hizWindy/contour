@@ -27,7 +27,7 @@ in `thank_you_service.py`.
 
 import hashlib
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from functools import lru_cache
@@ -39,8 +39,9 @@ from pydantic import BaseModel, Field
 from apps.companies.asked_note import AskedNote, Quoted, asked_about, json_line
 from apps.companies.meeting_step import end_of
 from apps.companies.named_companies import CompanyNames
-from apps.companies.not_for_clients import Client, NotForThem, not_for_them
+from apps.companies.not_for_clients import NotForThem, not_for_them
 from apps.companies.note_words import about, cut, date_words, with_dates
+from apps.companies.other_clients import Client, written_as_names
 from apps.companies.promises_store import Note
 from apps.companies.quiet_words import kept_quiet, not_to_mention
 from core.ai_notes import MELBOURNE, strip_contacts
@@ -144,8 +145,11 @@ def build_request(
     names_ok: bool,
     people: Sequence[str] = (),
     named: CompanyNames | None = None,
+    also_people: Iterable[str] = (),
 ) -> Request:
-    """The request for one meeting, from its notes, the newest first."""
+    """The request for one meeting, from its notes, the newest first. `people` are those the notes
+    can name by their whole name. `also_people` are the ones that are only never a company's name:
+    our own, and first names on their own."""
     first, named = notes[0], named or CompanyNames()
     parts: list[AskedPart] = []
     lines: list[str] = []
@@ -166,7 +170,13 @@ def build_request(
     return Request(
         text="<notes>\n" + "\n".join(lines) + "\n</notes>",
         parts=tuple(parts),
-        client=Client(first.company_key, first.company_name, named),
+        client=Client(
+            first.company_key,
+            first.company_name,
+            named,
+            people=frozenset(people) | frozenset(also_people),
+            written=written_as_names(note.text for note in notes),
+        ),
         unsaid=frozenset[str]().union(*(not_to_mention(part.note.said) for part in parts)),
     )
 
