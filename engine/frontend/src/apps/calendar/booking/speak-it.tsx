@@ -187,7 +187,9 @@ export function SpeakRow({ speak, children }: { speak: SpeakIt; children: ReactN
     }
   }
   return (
-    <SmoothHeight>
+    // Clipped, which can't scroll: the small box takes the focus before its room has grown, and a
+    // hidden overflow would scroll to it, with the button out of view meanwhile.
+    <SmoothHeight className="overflow-clip">
       <div data-slot="speak-it" className="flex flex-col gap-3">
         <div className="flex items-start justify-between gap-4 max-sm:items-center max-sm:gap-3">
           <div className="min-w-0 flex-1 text-ui sm:min-h-10">

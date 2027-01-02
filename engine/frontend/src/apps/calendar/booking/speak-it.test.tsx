@@ -326,6 +326,9 @@ describe('on a phone', () => {
       const opened = await openForm()
       await opened.user.dblClick(speakButton(opened))
       expect(box(opened)).toHaveFocus()
+      // It has the focus before its room has grown. A hidden overflow would scroll to it, and the
+      // button would jump out of view (`scripts/calendar-booking.js`, speak, measures it).
+      expect(box(opened)?.closest('[data-slot="smooth-height"]')).toHaveClass('overflow-clip')
     })
 
     it('has its own hint again once what was filled in has been read', async () => {
