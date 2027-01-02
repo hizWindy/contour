@@ -4,6 +4,7 @@
   first. Everyone with the Meetings tick sees the same ones, each in words about who said it.
 - **"Done" and "Not a promise"** take one off for everyone, and Undo puts it back. "Make it a task"
   joins it to the task I made for that company, and to no other.
+- **Its task ticked done in Contour HQ:** it says "Looks done" at once, and Undo takes that back.
 - **HubSpot too slow for the tasks:** the list says so. Switched off: nothing shows at all.
 
 It is Wednesday 6 Jan 2027, 8:30 am in Melbourne. Every company and person here is made up.
@@ -15,12 +16,13 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apps.companies.helper_models import Promise, PromiseRead
 from apps.companies.promises_service import NOT_CHECKED
 from core.auth.models import User
+from core.hubspot.client import HubSpotUnavailable
 from core.hubspot.models import HubSpotSync, HubSpotWrite
 from tests.calendar.world import Cal, build_cal
 from tests.companies.test_meeting_range_api import (
@@ -331,6 +333,91 @@ async def test_only_a_task_i_made_for_that_company_can_be_joined(cal: Cal) -> No
             answer = await browser.put(f"{API}/{saved.id}/task", json={"write_id": str(write_id)})
             assert (answer.status_code, answer.json()["code"]) == (422, "promise_task_unknown")
     assert (await row(cal, "Send the plan")).hubspot_task_id is None
+
+
+# --- Its task, ticked done here ------------------------------------------------------------------
+
+TASKS = "/api/v1/companies/assistant/tasks"
+IN_A_TASK = {"hubspot_task_id": "501", "task_link": "made", "task_state": "open"}
+
+
+@pytest.fixture
+def hubspot(cal: Cal) -> FakeHubSpot:
+    """HubSpot with Jo's task 501, which a promise can be in. It can be written."""
+    fake = FakeHubSpot()
+    fake.grant_writes()
+    fake.add_task(
+        "501",
+        companies=(NORTHWIND,),
+        hs_task_subject="Send the plan",
+        hs_task_status="IN_PROGRESS",
+        hs_timestamp=str(int((NOW + DAY).timestamp() * 1000)),
+        hubspot_owner_id=JO,
+    )
+    cal.world.app.state.hubspot_provider = lambda: fake
+    cal.use(**SETTINGS, hubspot_write_enabled=True)
+    return fake
+
+
+async def tick(cal: Cal, what: str) -> int:
+    """Jo's press on the Tasks page or on Today: done, or reopen (its Undo)."""
+    async with cal.signed_in("jo") as browser:
+        return (await browser.post(f"{TASKS}/501/{what}")).status_code
+
+
+async def states(cal: Cal) -> dict[str, tuple[str, str | None]]:
+    """Each promise: what a person said of it, and its task."""
+    async with cal.factory() as db:
+        return {one.words: (one.state, one.task_state) for one in await db.scalars(select(Promise))}
+
+
+async def test_a_task_ticked_done_here_looks_done_at_once_and_undo_takes_it_back(
+    cal: Cal, hubspot: FakeHubSpot
+) -> None:
+    """Contour HQ closed it itself, so nobody waits for the morning's look (T3-9)."""
+    jo = (await a_copy(cal))["jo"]
+    await promised(
+        cal,
+        ("Mine", IN_A_TASK),
+        ("Priya's", {**IN_A_TASK, "task_link": "matched", "owner_id": PRIYA}),
+        ("Settled", {**IN_A_TASK, "state": "done", "decided_at": NOW, "decided_by": jo.id}),
+        ("In another task", {**IN_A_TASK, "hubspot_task_id": "502"}),
+    )
+    before = await states(cal)
+    assert await tick(cal, "done") == 204
+    assert await states(cal) == {**before, "Mine": ("open", "done"), "Priya's": ("open", "done")}
+    shown = {one["words"]: one["task_state"] for one in (await listed(cal))["promises"]}
+    assert shown == {"Mine": "done", "Priya's": "done", "In another task": "open"}
+    assert await tick(cal, "done") == 204  # a second press changes nothing
+    assert await tick(cal, "reopen") == 204
+    assert await states(cal) == before
+    # HubSpot was asked for the one task and told, each time, and for nothing else.
+    assert {name for name in hubspot.calls if "task" in name} == {"get_tasks", "update_tasks"}
+    assert hubspot.calls.count("get_tasks") == 3 and hubspot.calls.count("update_tasks") == 2
+
+
+async def test_a_done_that_hubspot_didnt_take_marks_nothing(cal: Cal, hubspot: FakeHubSpot) -> None:
+    await a_copy(cal)
+    await promised(cal, ("Mine", IN_A_TASK))
+    hubspot.fail["update_tasks"] = [HubSpotUnavailable("HubSpot had a problem", "It answered 502.")]
+    assert await tick(cal, "done") == 502
+    assert await states(cal) == {"Mine": ("open", "open")}
+
+
+async def test_a_promise_that_cant_be_marked_never_stops_the_done(
+    cal: Cal, hubspot: FakeHubSpot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The database refuses it, and the task is done all the same: the morning's look finds it."""
+    await a_copy(cal)
+    await promised(cal, ("Mine", IN_A_TASK))
+
+    async def refused(session: AsyncSession, *_: Any, **__: Any) -> None:
+        await session.execute(text("SELECT 1 / 0"))
+
+    monkeypatch.setattr("apps.companies.promises_store.save_task", refused)
+    assert await tick(cal, "done") == 204
+    assert hubspot.tasks["501"].properties["hs_task_status"] == "COMPLETED"
+    assert await states(cal) == {"Mine": ("open", "open")}
 
 
 # --- Who may -------------------------------------------------------------------------------------

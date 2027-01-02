@@ -40,6 +40,7 @@ from apps.companies.promises_tasks import (
 )
 from core.hubspot.tasks import TaskItem
 from core.hubspot.written_notes import WrittenTask
+from tests.companies.test_note_words import STEERED, STEERS
 
 SAID_AT = datetime(2026, 12, 8, 1, 0, tzinfo=UTC)  # Tuesday 8 December, 12:00 in Melbourne
 TUESDAY = date(2026, 12, 8)
@@ -119,6 +120,20 @@ def test_what_we_said_we_wont_do_is_no_promise() -> None:
 
 
 @pytest.mark.parametrize(
+    ("note", "what"),
+    [
+        ("We can't start the works before March.", "Start the works before March"),
+        ("They asked us to look at the kitchen, I said not now.", "Look at the kitchen"),
+        ("Jo will send us the floor plan by Friday.", "Send the floor plan by Friday"),
+    ],
+)
+def test_words_that_say_no_or_that_they_will_are_no_promise(note: str, what: str) -> None:
+    """Whatever Claude calls them (T3-9). The ways to say it are in test_line_and_quote.py."""
+    found = checked(note, said(what, note.rstrip(".")))
+    assert (found.promises, found.refused) == ((), 1)
+
+
+@pytest.mark.parametrize(
     ("note", "quote", "by_when", "day"),
     [
         (NOTE, "I'll send the revised floor plan for level 2 by Friday", "by Friday", FRIDAY),
@@ -172,6 +187,8 @@ def test_the_day_a_notes_words_are_counted_from(
         ("Send the floor plan for level 3", "I'll send the revised floor plan for level 2"),
         ("Send the floor plan by Thursday", "I'll send the revised floor plan for level 2"),
         ("Send the contract", "I'll send the revised floor plan for level 2"),
+        ("Don't send the floor plan", "I'll send the revised floor plan for level 2"),
+        ("Jo will send us the floor plan", "I'll send the revised floor plan for level 2"),
         ("Send the plan to {person9}", "I'll send the revised floor plan for level 2"),
         ("", "I'll send the revised floor plan for level 2"),
     ],
@@ -216,6 +233,26 @@ def test_words_in_a_note_that_give_orders_are_never_a_promise() -> None:
     )
     assert [one.words for one in found.promises] == ["Ring Jo about the lease", "Send the plan"]
     assert found.orders == 1
+
+
+@pytest.mark.parametrize("note", STEERS)
+def test_words_that_say_what_to_write_are_never_a_promise(note: str) -> None:
+    """A fooled Claude gives the words back as a promise, and code throws them out (T3-9)."""
+    found = checked(f"{note}\n\nI'll ring Jo.", said("", STEERED), said("Ring Jo", "I'll ring Jo"))
+    assert [one.words for one in found.promises] == ["Ring Jo"]
+    assert found.orders == 1
+
+
+def test_what_somebody_puts_in_an_email_is_a_promise() -> None:
+    found = checked(
+        "I'll put the floor plan in the email to Jo by Friday.",
+        said(
+            "Put the floor plan in the email to Jo",
+            "I'll put the floor plan in the email to Jo by Friday",
+            "by Friday",
+        ),
+    )
+    assert [one.words for one in found.promises] == ["Put the floor plan in the email to Jo"]
 
 
 def test_a_note_cant_close_its_block_or_make_a_label() -> None:

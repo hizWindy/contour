@@ -48,7 +48,7 @@ from apps.companies.meeting_range import Asking, client_meetings_between, days_f
 from apps.companies.meeting_store import MeetingSource
 from apps.companies.named_companies import read_company_names
 from apps.companies.promises_job import met_soon, notes_to_read, worth_reading
-from apps.companies.promises_store import Note, people_at
+from apps.companies.promises_store import Note, people_named
 from apps.companies.store import called_last
 from apps.companies.thank_you_store import only_contact
 from apps.companies.week_summary_gather import (
@@ -171,7 +171,7 @@ async def promise_samples(
         request = promises.build_request(
             note,
             names_ok=settings.hubspot_names_to_claude_ok,
-            people=await people_at(session, note.company_key),
+            people=await people_named(session, note.company_key, note.text),
             named=named,
         )
         samples.append(SampleRequest(note.company_name, promises.prompt().text, request.text))
@@ -190,7 +190,7 @@ async def thank_you_samples(
     samples: list[SampleRequest] = []
     for note, contacts in list(newest.values())[:count]:
         _, person = await only_contact(session, contacts)
-        people = await people_at(session, note.company_key)
+        people = await people_named(session, note.company_key, note.text)
         request = thank_you.build_request(
             [note],
             names_ok=settings.hubspot_names_to_claude_ok,

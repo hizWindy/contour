@@ -16,6 +16,8 @@ after the checks, the email is code's own: the thanks and nothing else.
   isn't behind: somebody waits for it.
 - **Switched off, it does nothing** and keeps nothing. At its cap for the day, or when Claude isn't
   there, the draft says why in plain words, and can be tried again.
+- **"Try again" looks again** whether the meeting was held. When it wasn't after all, the draft says
+  so (`NOT_HELD`), and nobody is thanked for it.
 - **A restart** ends a writing in plain words (`STOPPED`). One that was cut off harder shows the
   same after 5 minutes (`is_stuck`).
 
@@ -43,7 +45,7 @@ from apps.companies.helper_models import ThankYou
 from apps.companies.named_companies import CompanyNames, read_company_names
 from apps.companies.note_words import words_in
 from apps.companies.prep import claude_words
-from apps.companies.promises_store import Note, people_at
+from apps.companies.promises_store import Note, people_named
 from apps.companies.tables import CallNote
 from apps.companies.thank_you import (
     Draft,
@@ -83,6 +85,9 @@ FORM_MISS: Final = "\n\nYour last answer didn't fit the form. Answer in the form
 STOPPED: Final = "Contour stopped while this email was being written."
 INCOMPLETE: Final = "Claude's answer came back incomplete, so the email wasn't written."
 SERVER_FAULT: Final = "Something went wrong on our side, so the email wasn't written."
+NOT_HELD: Final = (
+    "This meeting wasn't held, or its notes aren't in HubSpot, so there is no email to write."
+)
 CAP_REACHED: Final = "The thank-you email reached its AI limit for the day before this one."
 DAILY_LIMIT: Final = "Claude reached the day's limit for all of Contour before this email."
 CLAUDE_WORDS: Final = {
@@ -334,12 +339,20 @@ class ThankYouWriter:
     async def _write(
         self, row_id: uuid.UUID, held: Held, notes: Sequence[Note], settings: Settings
     ) -> None:
+        if not notes:  # "Try again", and HubSpot has it as a no-show by now
+            raise _Plain(NOT_HELD, code="not_held")
         told = [note for note in notes if len(words_in(note.text)) >= QUOTE_WORDS]
+        people: list[str] = []
+        somebody: list[str] = []
+        named = CompanyNames()
         async with self._sessions() as session:
             sender = await session.get(User, held.user_id) if held.user_id is not None else None
             to_first = await store.greeted(session, held)
-            people = await people_at(session, held.company_key)
-            named = await read_company_names(session) if told else CompanyNames()
+            if told:
+                text = "\n".join(note.text for note in told)
+                people = await people_named(session, held.company_key, text)
+                somebody = await store.names_of_people(session, text)
+                named = await read_company_names(session)
             await store.reached(session, row_id, store.WRITING)
             await session.commit()
         draft = Draft()
@@ -351,6 +364,8 @@ class ThankYouWriter:
                 names_ok=names_ok,
                 people=[*people, *([held.person_name] if held.person_name else [])],
                 named=named,
+                also_people=somebody,
+                sorted_from=held.sorted_from,
             )
             answer = await self._answer(row_id, request.text, settings)
             draft = await asyncio.to_thread(check_answer, answer, request)

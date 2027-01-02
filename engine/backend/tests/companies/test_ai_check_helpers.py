@@ -98,6 +98,7 @@ COMPANIES = {
     5: "Northwind Pty Ltd",
 }
 CLIENT = "Jo Sample"
+ELSEWHERE = "Mia Example"  # at a company that no note is about
 GUEST = "Priya Sample"
 OWNERS = {1: "Sam", 2: "Priya", 3: None, 4: None, 5: None}  # HubSpot has no name for three
 
@@ -200,7 +201,10 @@ def would_ask(task: str, sample: SampleRequest) -> tuple[Any, ...]:
 
 
 def said(place: int) -> str:
-    return f"{CLIENT} at {COMPANIES[place]} wants a plan. I'll send the two layouts on Friday."
+    return (
+        f"{CLIENT} at {COMPANIES[place]} wants a plan, and so does {ELSEWHERE}. "
+        "I'll send the two layouts on Friday."
+    )
 
 
 def a_call(call_id: str, place: int, called_at: datetime, **more: Any) -> HubSpotCall:
@@ -239,6 +243,7 @@ def clients() -> list[object]:
             HubSpotContact(hubspot_id=f"20{place}", hubspot_company_id=f"10{place}", name=CLIENT)
             for place in COMPANIES
         ),
+        HubSpotContact(hubspot_id="299", hubspot_company_id="777", name=ELSEWHERE),
         *(HubSpotOwner(owner_id=f"90{place}", name=name) for place, name in OWNERS.items()),
         HubSpotMeetingRead(kind="full", state="done", started_at=NOW, finished_at=NOW),
     ]

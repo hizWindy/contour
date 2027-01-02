@@ -13,6 +13,9 @@ whose task is done "looks done": a person still says so.
   "level 3".
 - **HubSpot is asked** (`check_tasks`) at the end of the job, for the companies met soon and for
   every open promise that has a task, and after a send, for that company.
+- **Done, or opened again, in Contour HQ** (`task_changed_here`): each promise of that task follows
+  at once, and HubSpot isn't asked. A task closed in HubSpot itself, or by the Strategy meeting,
+  waits for the next look.
 - **A task HubSpot no longer has** is `gone`, and the promise can get another one. A task made in
   the last hour isn't called gone: HubSpot's search finds a new one a little later.
 - **HubSpot too slow, or no answer:** each promise keeps what it had, and `task_checked_at` is
@@ -20,6 +23,7 @@ whose task is done "looks done": a person still says so.
 """
 
 import asyncio
+import contextlib
 import logging
 import re
 from collections.abc import Collection, Mapping, Sequence
@@ -203,6 +207,28 @@ def task_now(promise: Promise, read: TasksRead, now: datetime) -> TaskNow | None
     if task is None:
         return TaskNow(task_id, link, "gone" if task_id is not None else None)
     return TaskNow(task.id, link, "done" if task.done else "open")
+
+
+async def task_changed_here(session: AsyncSession, task_id: str, *, done: bool) -> None:
+    """Somebody ticked this task done in Contour HQ, or opened it again, and HubSpot took it. Each
+    open promise it keeps says so at once, whoever's it is, as after the morning's look. One that a
+    person settled stays as it is. It commits and never raises: the next look finds the same."""
+    try:
+        for one in await store.kept_by(session, task_id):
+            await store.save_task(
+                session,
+                one.id,
+                was=task_id,
+                task_id=task_id,
+                link=one.task_link,
+                state="done" if done else "open",
+                checked_at=datetime.now(UTC),
+            )
+        await session.commit()
+    except Exception as error:
+        log.warning("promise_task_not_marked", extra={"error": type(error).__name__})
+        with contextlib.suppress(Exception):
+            await session.rollback()
 
 
 @dataclass(frozen=True)

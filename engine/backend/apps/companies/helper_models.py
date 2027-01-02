@@ -70,7 +70,8 @@ Calendar.
 - **A read** is one note AI has read, or is reading, so no note is read twice. `source` and
   `source_id` are HubSpot's own: a `call`, a `meeting`, or a `note` (the words of "How did it
   go?", or a meeting logged in Contour HQ). A call sent from Contour is in two of our tables, and
-  has one id in HubSpot. A note is read once it is in HubSpot, never before.
+  has one id in HubSpot. One that HubSpot never answered about, and that a person found there, is
+  under the call note's own id. A note is read once it is in HubSpot, never before.
 - **A promise** is one thing Contour said it would do: its words (160 letters), the words in the
   note that show it (`quote`), the day it names if it names one (`due_on`, worked out by code), when
   it was said, and whose it is: `owner_id` in HubSpot, and `user_id` when they have an account.

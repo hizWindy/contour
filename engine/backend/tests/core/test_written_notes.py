@@ -13,7 +13,7 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import get_settings
-from core.hubspot.activities import NoteIn, apply_activity, preview_activity
+from core.hubspot.activities import NoteIn, apply_activity, preview_activity, resolve_step
 from core.hubspot.models import HubSpotWrite
 from core.hubspot.written_notes import (
     WrittenTask,
@@ -21,10 +21,18 @@ from core.hubspot.written_notes import (
     notes_by_subject,
     notes_on_meetings,
     step_ids,
+    steps_done,
     tasks_of,
 )
 from tests.core.hubspot_fake import FakeHubSpot
-from tests.core.test_hubspot_activities import REFUSED, a_request, contour, row_of
+from tests.core.test_hubspot_activities import (
+    REFUSED,
+    TIMED_OUT,
+    Waits,
+    a_request,
+    contour,
+    row_of,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -92,11 +100,28 @@ async def test_only_what_landed_in_hubspot_counts(session: AsyncSession) -> None
     assert await notes_by_subject(session, "companies", ["call_note:3"]) == {}
 
 
+async def test_a_note_that_a_person_found_there_is_done_and_has_no_id(
+    session: AsyncSession,
+) -> None:
+    """HubSpot didn't answer, so we never got its id (T3-9)."""
+    fake = contour()
+    fake.fail["create_notes"] = [TIMED_OUT]
+    preview = await preview_activity(session, fake, a_request(note=NoteIn(body="Met Jo.")))
+    await apply_activity(session, fake, preview.id, pause=Waits())
+    unsure = await row_of(session, preview.id)
+    assert unsure.status == "uncertain" and "note" not in steps_done(unsure.result)
+    await resolve_step(session, preview.id, "note", landed=True)
+    there = await row_of(session, preview.id)
+    assert there.status == "done" and steps_done(there.result)["note"] is None
+    assert steps_done(there.result)["call"] == step_ids(there.result)["call"]
+    assert "note" not in step_ids(there.result)
+
+
 @pytest.mark.parametrize(
     "result", [None, {}, {"steps": None}, {"steps": ["odd", {"step": "call"}]}]
 )
 def test_an_odd_result_has_no_ids(result: Any) -> None:
-    assert step_ids(result) == {}
+    assert step_ids(result) == {} and steps_done(result) == {}
 
 
 async def test_what_we_wrote_about_a_meeting_is_found_by_the_meeting(

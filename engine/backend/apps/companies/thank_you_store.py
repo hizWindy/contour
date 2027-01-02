@@ -13,14 +13,15 @@ in `thank_you.py`. It asks HubSpot and Claude nothing.
 - **The save at the end** leaves the words alone when the person changed them in the meantime.
 """
 
+import re
 import uuid
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
 from typing import Any, Final, Literal
 
-from sqlalchemy import ColumnElement, case, null, or_, select, update
+from sqlalchemy import ColumnElement, case, func, not_, null, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,9 +30,10 @@ from apps.companies.helper_models import ThankYou
 from apps.companies.promises_store import Answered, Note, follow_up_notes, sent_notes
 from apps.companies.tables import CallNote
 from core.apps import AppSpec
+from core.auth.models import User
 from core.auth.users import first_name
 from core.booked_meetings import BookingsAsk, MeetingWent, read_bookings
-from core.hubspot.models import HubSpotContact, HubSpotMeeting
+from core.hubspot.models import HubSpotCompany, HubSpotContact, HubSpotMeeting, HubSpotOwner
 
 # The steps done (the top bar counts them): the notes are read, and the email is written.
 READING: Final = 0
@@ -55,6 +57,7 @@ class Held:
     title: str
     held_at: datetime
     ends_at: datetime | None = None
+    sorted_from: str = field(default="", repr=False)  # as `MeetingWent` has it: never saved
 
 
 # --- Which meeting -------------------------------------------------------------------------------
@@ -119,6 +122,7 @@ def answered(went: MeetingWent) -> Held | None:
         title=went.title,
         held_at=went.starts_at,
         ends_at=went.ends_at,
+        sorted_from=went.sorted_from,
     )
 
 
@@ -172,6 +176,25 @@ async def greeted(session: AsyncSession, held: Held) -> str | None:
         if first and first.strip():
             return first.strip()
     return first_name(held.person_name) if held.person_name else None
+
+
+async def names_of_people(session: AsyncSession, text: str) -> list[str]:
+    """Names in these notes that are somebody's and no company's, so "James" isn't read as "James
+    Sample & Co" (`other_clients.py`): our own people, and each word that is a contact's first name.
+    Not a contact whose own company starts with it: a mailbox "Northwind Reception" is nobody."""
+    words = {word for word in re.findall(r"\w+(?:['\u2019-]\w+)*", text) if word[0].isupper()}
+    first, company = HubSpotContact.first_name, HubSpotCompany.name
+    contacts = await session.scalars(
+        select(first)
+        .outerjoin(HubSpotCompany, HubSpotCompany.hubspot_id == HubSpotContact.hubspot_company_id)
+        .where(
+            first.in_(words),
+            or_(company.is_(None), not_(func.starts_with(func.lower(company), func.lower(first)))),
+        )
+        .distinct()
+    )
+    ours = await session.scalars(select(User.name).union(select(HubSpotOwner.name)))
+    return [name for name in (*contacts, *ours) if name]
 
 
 # --- One row -------------------------------------------------------------------------------------

@@ -12,14 +12,14 @@ Contour HQ emails no client.
   is about the same thing, and it holds no number, day or name that they don't have. So a made-up
   fact is taken out, and so is what follows words in a note that talk to the AI.
 - **What the client must not read** is taken out, a line at a time, whatever the note says: price
-  talk, another client, a competitor and our view of them (`not_for_clients.py`), and what a note
-  says to keep quiet (`quiet_words.py`). The instructions ask Claude for the same, and the person
-  checks last.
+  talk, another client, a competitor and our view of them (`not_for_clients.py`), and what any note
+  of the meeting says to keep quiet (`quiet_words.py`). The instructions ask Claude for the same,
+  and the person checks last.
 - **A day gets its date** (`note_words.with_dates`): "by Friday" is "by Friday 8 January", worked
   out from the note's own words, because the email can go out a day or two later.
 - **What Claude sees:** the notes of this one meeting, with every email address and phone number
-  blanked, and with names as labels while `hubspot_names_to_claude_ok` is off. Never the meeting's
-  title, and never the guest's address.
+  blanked, and with every name of our HubSpot copy as a label while `hubspot_names_to_claude_ok` is
+  off. Never the meeting's title, and never the guest's address.
 
 The rows are in `thank_you_store.py`, the writing in `thank_you_writer.py`, and what the pages see
 in `thank_you_service.py`.
@@ -27,7 +27,7 @@ in `thank_you_service.py`.
 
 import hashlib
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from functools import lru_cache
@@ -39,10 +39,11 @@ from pydantic import BaseModel, Field
 from apps.companies.asked_note import AskedNote, Quoted, asked_about, json_line
 from apps.companies.meeting_step import end_of
 from apps.companies.named_companies import CompanyNames
-from apps.companies.not_for_clients import Client, NotForThem, not_for_them
+from apps.companies.not_for_clients import NotForThem, not_for_them
 from apps.companies.note_words import about, cut, date_words, with_dates
+from apps.companies.other_clients import Client, written_as_names
 from apps.companies.promises_store import Note
-from apps.companies.quiet_words import kept_quiet, not_to_mention
+from apps.companies.quiet_words import kept_quiet, not_to_mention, private_facts, tells_it
 from core.ai_notes import MELBOURNE, strip_contacts
 
 PROMPT_FILE: Final = Path(__file__).with_name("thank_you.md")
@@ -136,6 +137,7 @@ class Request:
     parts: tuple[AskedPart, ...]
     client: Client
     unsaid: frozenset[str] = field(default=frozenset(), repr=False)  # things not to mention
+    private: frozenset[frozenset[str]] = field(default=frozenset(), repr=False)  # `private_facts`
 
 
 def build_request(
@@ -144,9 +146,15 @@ def build_request(
     names_ok: bool,
     people: Sequence[str] = (),
     named: CompanyNames | None = None,
+    also_people: Iterable[str] = (),
+    sorted_from: str = "",
 ) -> Request:
-    """The request for one meeting, from its notes, the newest first."""
+    """The request for one meeting, from its notes, the newest first. `people` are those the notes
+    can name by their whole name. `also_people` are the ones that are only never a company's name:
+    our own, and first names on their own. `sorted_from`: what the person said before AI sorted it
+    into a note. Claude doesn't get it, and what it keeps quiet counts."""
     first, named = notes[0], named or CompanyNames()
+    somebody = frozenset(people) | frozenset(also_people)
     parts: list[AskedPart] = []
     lines: list[str] = []
     left = NOTES_CHARS
@@ -163,11 +171,22 @@ def build_request(
         left -= len(note.text)
         parts.append(AskedPart(asked, note.counted_from))
         lines.append(json_line({"kind": note.kind, "note": asked.said}))
+    words = [*(note.text for note in notes), sorted_from]
     return Request(
         text="<notes>\n" + "\n".join(lines) + "\n</notes>",
         parts=tuple(parts),
-        client=Client(first.company_key, first.company_name, named),
-        unsaid=frozenset[str]().union(*(not_to_mention(part.note.said) for part in parts)),
+        client=Client(
+            first.company_key,
+            first.company_name,
+            named,
+            people=somebody,
+            written=written_as_names(note.text for note in notes),
+        ),
+        # From all of the words, also past what Claude gets of them.
+        unsaid=frozenset[str]().union(*map(not_to_mention, words)),
+        private=frozenset[frozenset[str]]().union(
+            *(private_facts(text, somebody) for text in words)
+        ),
     )
 
 
@@ -237,8 +256,11 @@ def check_line(line: EmailLine, request: Request) -> Line | Why:
     if why is not None:
         return why
     said = part.note.said
-    about_it = about(f"{text} {said[found.start : found.end]}").every
-    if kept_quiet(said, found.start, found.end) or not request.unsaid.isdisjoint(about_it):
+    if (
+        kept_quiet(said, found.start, found.end)
+        or not request.unsaid.isdisjoint(about(f"{text} {quote}").every)
+        or tells_it(text, request.private)
+    ):
         return "private"
     dated = with_dates(text, found.words, said, part.counted_from)
     if dated is None:

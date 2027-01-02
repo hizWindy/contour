@@ -35,8 +35,10 @@ answer about an unsure step.
   send leave it out, with "Needs a company first.", and nothing for it reaches the writer.
 - **Others are told** (PLAN-V40 choice 28, and PLAN-V41 T3-3 for the note): once a send lands
   something in HubSpot (`done` or `partial`), the sender tells `changed` the company's HubSpot id
-  and the note's own id. What starts then, in the background, is in `after_notes.py`: the reviews
-  of the company's open deals are made again, and the note is read for what we promised.
+  and the note's own id. A send that HubSpot didn't answer tells them once a person says that it is
+  there (`resolve`). What starts then, in the background, is in `after_notes.py`: the reviews of
+  the company's open deals are made again, the note is read for what we promised, and a meeting's
+  thank-you email is drafted.
 """
 
 import asyncio
@@ -1033,7 +1035,9 @@ class NoteSender:
         landed: bool,
     ) -> None:
         """The writer settles the step in its write. Then the parts of that step take the
-        person's word, and the note's status follows: not there, and a retry sends it again."""
+        person's word, and the note's status follows: not there, and a retry sends it again. Once
+        no step of that write is unsure and something of it is in HubSpot, the others are told, as
+        after a send. That happens once: a step is settled once."""
         await session.commit()  # no connection waits on the writer's own work
         settled = await self.writer.resolve(session, write_id, step, landed)
         note = await session.get(CallNote, note_id, with_for_update=True, populate_existing=True)
@@ -1049,7 +1053,10 @@ class NoteSender:
                 else:
                     part.state, part.detail = "failed", NOT_THERE
         settle_note(note, card, self._clock(), settled.hubspot_url)
+        company = note.company_key
         await session.commit()
+        if settled.status in LANDED and company is not None:
+            self._tell_changed(company, note_id)
 
 
 def sending_stuck(note: CallNote, sender: NoteSender, now: datetime) -> bool:

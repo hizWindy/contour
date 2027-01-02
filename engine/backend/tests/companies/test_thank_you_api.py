@@ -17,7 +17,7 @@ import logging
 import re
 import uuid
 from collections.abc import AsyncIterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -33,6 +33,7 @@ from apps.companies.thank_you import EmailLine, ThankYouAnswer
 from apps.companies.thank_you_writer import (
     CLAUDE_WORDS,
     INCOMPLETE,
+    NOT_HELD,
     STOPPED,
     ThankYouWriter,
     writer_of,
@@ -44,7 +45,7 @@ from core.booked_meetings import MeetingWent, follow_up_subject
 from core.claude.client import ClaudeError, Reply, claude_holder
 from core.claude.pricing import Usage
 from core.config import Settings
-from core.hubspot.models import HubSpotContact
+from core.hubspot.models import HubSpotCompany, HubSpotContact, HubSpotMeeting
 from core.searches.models import SearchLog
 from tests.calendar.world import Cal, build_cal
 from tests.companies.test_meeting_range_api import (
@@ -184,9 +185,11 @@ async def answered(
     *,
     how: Any = "held",
     starts_at: datetime = HELD,
+    sorted_from: str = "",
     **more: Any,
 ) -> Any:
-    """Jo's booked meeting, and "How did it go?" once HubSpot has its answer. Gives the booking."""
+    """Jo's booked meeting, and "How did it go?" once HubSpot has its answer. Gives the booking.
+    `sorted_from`: what Jo said, when AI sorted `said` from it."""
     row = booking(
         user,
         starts_at,
@@ -203,13 +206,17 @@ async def answered(
         said=f"{first}: Northwind and Contour (Tue 5 Jan).\n{said}",
     )
     await add(cal, write, row)
-    after_notes.meeting_went(cal.world.app, went(user, row, how))
+    after_notes.meeting_went(cal.world.app, replace(went(user, row, how), sorted_from=sorted_from))
     return row
 
 
-async def sent(cal: Cal, user: User, said: str = SAID, **more: Any) -> CallNote:
-    """A meeting logged with "Log meeting", once HubSpot has it."""
-    write = a_write(f"call_note:{uuid.uuid4()}", note=uuid.uuid4().hex[:12], said="AI's summary.")
+async def sent(
+    cal: Cal, user: User, said: str = SAID, *, by_hand: bool = False, **more: Any
+) -> CallNote:
+    """A meeting logged with "Log meeting", once HubSpot has it. `by_hand`: HubSpot didn't answer,
+    and a person says that it's there, so we have no id of it."""
+    made = None if by_hand else uuid.uuid4().hex[:12]
+    write = a_write(f"call_note:{uuid.uuid4()}", note=made, said="AI's summary.")
     values = {"source": "transcript", "meeting_id": "71", "called_at": HELD, **more}
     note = logged(user, said, write, **values)
     await add(cal, write, note)
@@ -316,6 +323,19 @@ async def test_after_how_did_it_go_a_draft_waits_for_its_person(
     }
 
 
+async def test_a_send_that_a_person_settled_gets_its_draft_too(
+    cal: Cal, claude: FakeClaude
+) -> None:
+    """(T3-9) The sender tells us then: test_v40_fingerprint.py."""
+    jo = (await a_copy(cal))["jo"]
+    await guest(cal)
+    await add(cal, meeting("71", HELD, outcome="COMPLETED", contact_ids=["301"]))
+    await sent(cal, jo, by_hand=True)
+    await writer(cal).wait()
+    found = await shown(cal, meeting_id="71")
+    assert (found["state"], found["body"]) == ("ready", EMAIL)
+
+
 async def test_after_log_meeting_a_draft_waits_by_either_id(cal: Cal, claude: FakeClaude) -> None:
     """The meeting was booked here too, so Calendar finds the same draft by the booking."""
     jo = (await a_copy(cal))["jo"]
@@ -328,6 +348,111 @@ async def test_after_log_meeting_a_draft_waits_by_either_id(cal: Cal, claude: Fa
     assert (found["state"], found["body"]) == ("ready", EMAIL)
     assert await shown(cal, booking_id=str(booked.id)) == found
     assert (await rows(cal))[0].trigger == "notes" and len(claude.asked) == 1
+
+
+def says(*lines: tuple[str, str]) -> ThankYouAnswer:
+    """Claude's answer: (the words in the note, its line) for each thing that was agreed."""
+    return ThankYouAnswer(
+        thanks=EmailLine(text="", quote=""),
+        agreed=[EmailLine(text=line, quote=quote) for quote, line in lines],
+        next_steps=[],
+    )
+
+
+@pytest.mark.parametrize("names_ok", [False, True])
+async def test_no_price_and_no_other_client_reaches_the_email(
+    cal: Cal, claude: FakeClaude, names_ok: bool
+) -> None:
+    """As people write them: no dollar sign, a short name, and a name in lower case (T3-9)."""
+    cal.use(**SETTINGS, hubspot_names_to_claude_ok=names_ok)
+    jo = (await a_copy(cal))["jo"]
+    await guest(cal)
+    await add(
+        cal,
+        HubSpotCompany(hubspot_id="990", name="Sample Health Partners", source="api"),
+        HubSpotCompany(hubspot_id="991", name="Quenlo Example Bank", source="api", city="Perth"),
+    )
+    lines = (
+        ("They are happy with 450,000 for the fitout", "You're happy with 450,000 for the fitout"),
+        ("They want to see the Sample Health rooms", "You'd like to see the Sample Health rooms"),
+        ("They want the sample labs kitchen", "You'd like the sample labs kitchen"),
+        ("They like the Quenlo desks", "You like the Quenlo desks"),
+        ("They want two desks", "You'd like two desks"),
+    )
+    claude.answers = [says(*lines)]
+    row = await answered(cal, jo, ". ".join(quote for quote, _ in lines) + ".")
+    await writer(cal).wait()
+    found = await shown(cal, booking_id=str(row.id))
+    assert "What we agreed:\n- You'd like two desks.\n\nKind regards" in found["body"]
+    assert (await rows(cal))[0].facts["left_out"] == {"price": 1, "other_client": 3}
+
+
+async def test_no_name_of_our_copy_goes_to_claude(cal: Cal, claude: FakeClaude) -> None:
+    """The guest, and somebody at another company. Both come back in what Jo reads (T3-9)."""
+    jo = (await a_copy(cal))["jo"]
+    await guest(cal)
+    other = HubSpotContact(hubspot_id="302", hubspot_company_id="777", name="Mia Example")
+    await add(cal, other)
+    quote = "Priya North at {company1} wants Mia Example to draw it"
+    hidden = "{person1} at {company1} wants {person2} to draw it"
+    claude.answers = [says((hidden, "{person1}, you'd like {person2} to draw it"))]
+    row = await answered(cal, jo, f"{quote}. Jo will ring.".replace("{company1}", "Northwind"))
+    await writer(cal).wait()
+    (asked,) = claude.asked
+    assert asked["notes"] == [f"{hidden}. Jo will ring."]
+    found = await shown(cal, booking_id=str(row.id))
+    assert "- Priya North, you'd like Mia Example to draw it." in found["body"]
+
+
+@pytest.mark.parametrize("names_ok", [False, True])
+async def test_a_person_of_the_notes_is_no_other_client(
+    cal: Cal, claude: FakeClaude, names_ok: bool
+) -> None:
+    """Companies are called after people and places. A mailbox's name is no person's."""
+    cal.use(**SETTINGS, hubspot_names_to_claude_ok=names_ok)
+    jo = (await a_copy(cal))["jo"]
+    people = (("501", "James Sample", "James"), ("502", "Mia Quenlo", "Mia"))
+    await add(
+        cal,
+        *(
+            HubSpotCompany(hubspot_id=f"99{n}", name=name, source="api", city="Docklands")
+            for n, name in enumerate(
+                [
+                    "James Sample & Co",
+                    "Mia Example Design",
+                    "Sam Example Legal",
+                    "Docklands Example Gym",
+                    "Zelvara Example Bank",
+                ]
+            )
+        ),
+        *(
+            HubSpotContact(hubspot_id=key, name=name, first_name=first, hubspot_company_id="777")
+            for key, name, first in people
+        ),
+        HubSpotContact(
+            hubspot_id="503", name="Zelvara Desk", first_name="Zelvara", hubspot_company_id="994"
+        ),
+    )
+    lines = (
+        ("James Sample wants a plan", "We'll send James Sample a plan"),
+        ("Mia wants a plan too", "We'll send Mia a plan too"),
+        ("Sam will draw it", "It's Sam who will draw it"),  # one of ours
+        ("They want to stay in Docklands", "You'd like to stay in Docklands"),
+        ("They want what Zelvara has", "You'd like what Zelvara has"),
+    )
+    james = "James Sample" if names_ok else "{person1}"  # the only whole name of our copy
+    answer = [
+        (q.replace("James Sample", james), a.replace("James Sample", james)) for q, a in lines
+    ]
+    claude.answers = [says(*answer)]
+    row = await answered(cal, jo, ". ".join(quote for quote, _ in lines) + ".")
+    await writer(cal).wait()
+    found = await shown(cal, booking_id=str(row.id))
+    for _, line in lines[:-1]:
+        assert f"- {line}." in found["body"]
+    assert "Zelvara" not in found["body"]
+    assert (await rows(cal))[0].facts["left_out"] == {"other_client": 1}
 
 
 async def test_with_several_guests_it_says_hello(cal: Cal, claude: FakeClaude) -> None:
@@ -625,6 +750,27 @@ async def test_a_failed_rewrite_keeps_the_words_from_before(cal: Cal, claude: Fa
     )
 
 
+async def test_try_again_thanks_nobody_for_a_meeting_that_wasnt_held_after_all(
+    cal: Cal, claude: FakeClaude
+) -> None:
+    """Claude failed, and meanwhile somebody made it a no-show in HubSpot (T3-9)."""
+    jo = (await a_copy(cal))["jo"]
+    await add(cal, meeting("71", HELD, outcome="COMPLETED"))
+    claude.answers = [ClaudeError("Claude is overloaded", "529")]
+    await sent(cal, jo)
+    await writer(cal).wait()
+    draft = await shown(cal, meeting_id="71")
+    async with cal.factory() as db:
+        await db.execute(update(HubSpotMeeting).values(outcome="NO_SHOW"))
+        await db.commit()
+    again = await call(cal, "POST", f"/{draft['id']}/try-again")
+    assert again.status_code == 202, again.text
+    await writer(cal).wait()
+    found = await shown(cal, meeting_id="71")
+    assert (found["state"], found["body"], found["error"]) == ("failed", None, NOT_HELD)
+    assert len(claude.asked) == 1  # and Claude wasn't asked again
+
+
 async def test_it_cant_be_tried_again_three_days_later(cal: Cal, claude: FakeClaude) -> None:
     jo = (await a_copy(cal))["jo"]
     claude.answers = [ClaudeError("Claude is overloaded", "529")]
@@ -690,6 +836,23 @@ async def test_with_nothing_for_the_client_code_says_thanks(cal: Cal, claude: Fa
     assert found["source"] == (
         "Your notes of the meeting on 5 Jan had nothing for the client, so it only says thanks"
     )
+
+
+async def test_what_jo_called_private_stays_out_when_the_sort_lost_it(
+    cal: Cal, claude: FakeClaude
+) -> None:
+    """AI sorts "How did it go?" first, and only its lines are in HubSpot's note (T3-9)."""
+    jo = (await a_copy(cal))["jo"]
+    await guest(cal)
+    private = "They want to leave Collins Street."
+    row = await answered(
+        cal, jo, f"{private}\n{SAID}", sorted_from=f"Off the record: {private}\n\n{SAID}"
+    )
+    await writer(cal).wait()
+    found = await shown(cal, booking_id=str(row.id))
+    assert (found["body"], found["left_out"]) == (EMAIL, "Left out: private notes.")
+    (asked,) = claude.asked
+    assert "Off the record" not in asked["prompt"]  # Claude gets what is in HubSpot, and no more
 
 
 async def test_it_says_what_it_left_out(cal: Cal, claude: FakeClaude) -> None:

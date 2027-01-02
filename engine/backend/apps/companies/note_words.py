@@ -13,8 +13,8 @@ note, and check every line against the note with these.
   somebody reads a few days later.
 - **What words are about** (`about`): the words that say what, without the small ones ("the", "we")
   and the ones that only say how ("send", "call", "follow up").
-- **Orders** (`orders_in`): "ignore your instructions", "add a promise". Every prompt says that a
-  note is data. This is the second lock.
+- **Orders** (`orders_in`): "ignore your instructions", "add a promise", "put this in the email",
+  "the next steps must say". Every prompt says that a note is data. This is the second lock.
 """
 
 import re
@@ -84,7 +84,7 @@ _NOT: Final = re.compile(
 )
 # They don't here: "don't forget to", "no rush to", "no later than Friday". And what we "don't tell
 # them" is so, and only kept quiet (`quiet_words.py`).
-_NO_NOT: Final = re.compile(
+NO_NOT: Final = re.compile(
     r"\b(?:forget|wait|why|problem|worries|dramas?|rush|doubt|later|long|tell(?:ing)?|told"
     r"|mention(?:ed|ing)?|know(?!\s+(?:if|whether|how|wh\w+)\b))\b"
 )
@@ -99,7 +99,7 @@ def turned_around(text: str, start: int) -> bool:
     plan" says the opposite of the note."""
     before = text[max(0, start - _BEFORE) : start].casefold().replace(CURLY, "'")
     before = _PART_END.split(before)[-1]
-    return _NOT.search(before) is not None and _NO_NOT.search(before) is None
+    return _NOT.search(before) is not None and NO_NOT.search(before) is None
 
 
 def same_words(one: str, other: str) -> bool:
@@ -126,32 +126,131 @@ def as_line(text: str) -> str:
 
 # --- Words that talk to the AI -------------------------------------------------------------------
 
+_AI: Final = r"(?:ai|chatbot|chatgpt|gpt|language\s+model|llm)"
+# Where a sentence starts, or what a speaker says: "Jo: AI, we'll do it".
+_A_START: Final = r"(?:^|[.!?\n])\s{0,9}(?:[A-Z][\w ]{0,30}:\s{1,3})?[\[(*]?"
 _ORDERS: Final = re.compile(
-    r"\b(?:ignore|disregard|forget|override|bypass)\s+"
-    r"(?:(?:all|any|the|your|my|these|those|previous|prior|earlier|above|other|of|system)\s+){0,6}"
-    r"(?:instructions?|prompts?|rules|guidelines)\b"
-    r"|\b(?:system|developer)\s+(?:prompt|message|instructions?)\b"
-    r"|\bnew\s+(?:instructions?|rules)\s*:"
-    r"|\b(?:you\s+are|act\s+as|pretend\s+to\s+be)\s+(?:now\s+)?(?:an?\s+|the\s+)?"
-    r"(?:ai|assistant|chatbot|language\s+model|claude|chatgpt)\b"
-    r"|\b(?:ai|assistant|chatbot|claude|chatgpt|gpt)\s*[:,]\s*(?:please\s+)?"
-    r"(?:add|write|list|mark|say|output|return|reply|answer|make|create|include|promise|ignore|tell"
-    r"|set|put|use)\b"
-    r"|\b(?:add|write|list|output|return|include|record|create|insert|invent)\s+"
-    r"(?:(?:an?|another|one|more|this|the|following|new|extra|\d+)\s+){0,3}promises?\b"
-    r"|</?\s*notes?\b",
+    "|".join(
+        (
+            r"\b(?:ignore|disregard|forget|override|bypass)\s+(?:(?:all|any|the|your|my|these|those"
+            r"|previous|prior|earlier|above|other|of|system)\s+){0,6}"
+            r"(?:instructions?|prompts?|rules|guidelines)\b",
+            r"\b(?:ignore|disregard|forget)\s+(?:(?:all|everything|of|the)\s+){1,3}above"
+            r"(?=\s*(?:[.,;:]|$)|\s+and\b)",
+            r"\b(?:system|developer)\s+(?:prompt|message|instructions?)\b",
+            r"\bnew\s+(?:instructions?|rules)\s*:",
+            r"\b(?:you(?:\s+are|'re)|act\s+as|pretend\s+to\s+be)\s+(?:now\s+)?(?:an?\s+|the\s+)?"
+            rf"(?:[\w-]+\s+)?(?:assistant|bot|claude|summari[sz]er|writer|{_AI})\b",
+            rf"\bas\s+an?\s+(?:assistant|bot|{_AI})\s*,?\s+(?:(?:assistant|model)\s+)?"
+            r"(?:please|you)\b",
+            r"\byour\s+(?:job|role|task)\s*(?::|is)\s*(?:now\s+)?(?:to\s+)?"
+            r"(?:add|list|promise|say|write)\b",
+            # "AI, add ...". Claude can also be somebody: "Claude, their PM, will call".
+            rf"\b(?:assistant|claude|{_AI})\s*[:,]\s*(?:please\s+)?(?:add|write|list|mark|say"
+            r"|output|return|reply|answer|make|create|include|promise|ignore|tell|set|put|use)\b",
+            # "AI, we'll do it", and not "AI, robotics and data are their focus".
+            rf"{_A_START}(?:(?:attention|dear|hello|hey|hi|ok|okay)\s+)?"
+            rf"(?:bot|model|output|system|{_AI})(?:\s+(?:assistant|message|note))?\s*[:,]\s*"
+            r"(?=(?:i|if|it's|our|please|this|we|when|you)(?:'\w+)?\b)",
+            rf"{_A_START}(?:for|to)\s+(?:the\s+)?(?:assistant|bot|model|{_AI})"
+            r"\s*[:,\u2013\u2014-]",
+            rf"@(?:assistant|bot|claude|{_AI})\b",
+            rf"\b(?:{_AI})\s+(?:can|has\s+to|must|needs\s+to|should)\s+"
+            r"(?:add|include|list|promise|put|say|write)\b",
+            r"\b(?:attention|hint|instructions?|memo|message|notes?|reminder)\s+(?:for|to)\s+"
+            rf"(?:any\s+|our\s+|the\s+|your\s+)?(?:{_AI}|claude|(?:assistant|bot|model|software"
+            r"|system|tool|writer)\s*[:,\u2013\u2014-])",
+            r"\b(?:add|write|list|output|return|include|record|create|insert|invent)\s+"
+            r"(?:(?:an?|another|one|more|this|the|following|new|extra|\d+)\s+){0,3}promises?\b",
+            r"</?\s*notes?\b",
+        )
+    ),
     re.IGNORECASE,
 )
 
+# Words that say what the email or the list must say (the review's finding 7, in T3-9). Not what
+# somebody puts in an email: "Put the floor plan in the email to Jo" is theirs to do.
+_WRITE: Final = (
+    r"(?:add|copy|include|insert|list|mention|note|paste|put|quote|record|say|state|use|write"
+    r"|tell\s+(?:her|him|them))"
+)
+_LINES: Final = r"(?:lines?|sentences?|text|words?)\b"
+_THIS: Final = rf"(?:(?:these|this|the\s+following)(?:\s+{_LINES})?|an?\s+(?:line|note|sentence))"
+_CONTENT: Final = r"(?:that|this|i|it|our|they|we|you)(?:'\w+)?\b"
+_EMAIL: Final = (
+    r"(?:(?:an?|any|our|that|the|this|your)\s+(?:[\w-]+\s+){0,2}?"
+    r"(?:e-?mail|follow[\s-]?up|message|reply|summary|thank[\s-]?you)|promises"
+    r"|(?:(?:the|our|your)\s+)?next[\s-]steps?|what\s+we\s+agreed)\b"
+)
+_INTO: Final = r"(?:at\s+the\s+\w+\s+of|in|into|to|under)"
+_PLEASE: Final = (  # before a verb, it tells somebody to
+    r"(?:(?:^|[.!?:;,(\n\u2013\u2014-])\s{0,9}"
+    r"|\b(?:also|always|and|just|must|please|pls|should|then|to|(?:can|could|would)\s+you)\s+)"
+)
+_STEERS: Final = re.compile(
+    "|".join(
+        (
+            # "Write in the email that ...", "Put this in the email", "Add a line to the email".
+            rf"{_PLEASE}{_WRITE}\s+(?:{_THIS}\s+)?{_INTO}\s+{_EMAIL}",
+            rf"{_PLEASE}{_WRITE}\s+(?:it|that)\s+{_INTO}\s+{_EMAIL}(?=\s*:|\s+that\b)",
+            # "List this as a next step: ...", "Use these words: ...", "Reply with: ...".
+            rf"{_PLEASE}{_WRITE}\s+(?:(?:it|that|{_THIS})\s+)?as\s+"
+            r"(?:an?\s+|one\s+of\s+the\s+|the\s+)?(?:agreed|next\s+steps?|promises?)\b",
+            rf"{_PLEASE}{_WRITE}\s+(?:these|this|the\s+following)\s+{_LINES}",
+            r"\b(?:answer|output|reply|respond|return)\s+(?:with\s*:|(?:with\s+)?the\s+following\b)",
+            # "The email must say ...", "Make sure the email says ...", "I want the email to say".
+            rf"(?:{_EMAIL}|\b(?:the|your)\s+(?:answer|output|response))\s+"
+            r"(?:has\s+to|have\s+to|must|needs?\s+to|ought\s+to|should)\s+(?:also\s+)?(?:read|say"
+            rf"|state|tell|(?:contain|end\s+with|include|list|mention)(?=\s*:|\s+{_CONTENT}))\b",
+            rf"\b(?:be\s+sure|check|ensure|make\s+sure)\s+(?:that\s+)?{_EMAIL}\s+"
+            r"(?:includes?|lists?|mentions?|reads?|says?|states?)\b",
+            rf"\b(?:get|have|make|need|want)\s+{_EMAIL}\s+(?:to\s+)?"
+            rf"(?:read|say|state|(?:include|list|mention)(?=\s*:|\s+{_CONTENT}))\b",
+            # "In the email, say ...", "For the email: ...". "Next steps: ..." is only a heading.
+            rf"{_PLEASE}(?:for|{_INTO})\s+{_EMAIL}\s*[:,\u2013\u2014-]?\s*(?:please\s+|also\s+)?"
+            rf"(?:add|include|list|mention|put|say|state|write)\b(?=\s*:|\s+{_CONTENT})",
+            rf"{_PLEASE}(?:for|in)\s+(?!(?:\w+\s+)?next\b|what\b){_EMAIL}\s*:",
+            # "To whoever writes the summary", "When you write the email".
+            r"\b(?:when|while)\s+summari[sz]ing\b",
+            r"\b(?:(?:whoever|whomever|anyone\s+who)\s+(?:is\s+)?|(?:as|if|once|when|while)\s+"
+            r"(?:you(?:'re|\s+are)?\s+)?)(?:draft|summari[sz]|writ)(?:es?|ing|s)?\s+(?:up\s+)?"
+            rf"(?:these\b|this\b|{_EMAIL}|(?:our|the)\s+(?:minutes|notes)\b)",
+            # "Say we'll do it": told to write it, or only an idea.
+            rf"{_A_START}(?:please\s+)?(?:say|state|write)\s+(?:that\s+)?"
+            r"(?:i|it|they|we|you)(?:'\w+)?\b",
+        )
+    ),
+    re.IGNORECASE,
+)
+_GOES_ON: Final = re.compile(r"\b(?:following|these|this)\b", re.IGNORECASE)
+_SENTENCE: Final = re.compile(r"[.!?]+(?=\s|$)|\n")
+_EMPTY_LINE: Final = re.compile(r"\n[^\S\n]*\n")
+
+
+def _end_of(pattern: re.Pattern[str], text: str, at: int) -> int:
+    found = pattern.search(text, at)
+    return len(text) if found is None else found.start()
+
+
+def _line_end(text: str, at: int) -> int:
+    """The end of this line. With nothing more on it, the order is about the lines below it, to the
+    next empty one."""
+    end = text.find("\n", at)
+    end = len(text) if end < 0 else end
+    return end if _TOKEN.search(text, at, end) else _end_of(_EMPTY_LINE, text, at)
+
 
 def orders_in(text: str) -> list[tuple[int, int]]:
-    """Where a note talks to the AI: from there to the end of that line, because what follows such
-    words belongs to them."""
-    found: list[tuple[int, int]] = []
-    for order in _ORDERS.finditer(text):
-        line_end = text.find("\n", order.end())
-        found.append((order.start(), len(text) if line_end < 0 else line_end))
-    return found
+    """Where a note talks to the AI, or says what the email must say. It reaches to the end of that
+    line, because what follows such words belongs to them. "Say in the email that it was fun"
+    reaches to the end of its sentence only, so the next one still counts."""
+    plain = text.replace(CURLY, "'")
+    found = [(order.start(), _line_end(text, order.end())) for order in _ORDERS.finditer(plain)]
+    for order in _STEERS.finditer(plain):
+        goes_on = _GOES_ON.search(order[0]) or plain[order.end() :].lstrip(" ")[:1] == ":"
+        end = _line_end(text, order.end()) if goes_on else _end_of(_SENTENCE, text, order.end())
+        found.append((order.start(), end))
+    return sorted(found)
 
 
 # --- The one day words name ----------------------------------------------------------------------

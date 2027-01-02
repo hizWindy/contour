@@ -511,18 +511,21 @@ async def test_names_and_contact_details_dont_go_to_claude(cal: Cal, claude: Fak
     await add(
         cal,
         HubSpotContact(hubspot_id="301", hubspot_company_id=NORTHWIND, name="Pat Sample"),
+        HubSpotContact(hubspot_id="302", hubspot_company_id=LABS, name="Priya Example"),
         a_call(
             "c1",
             NORTHWIND,
-            f"I'll send Pat Sample what we did for Sample Labs, to {EMAIL} or 0412 345 678.",
+            "Priya Example from Sample Labs will join. I'll send Pat Sample what we did for Priya "
+            f"Example at Sample Labs, to {EMAIL} or 0412 345 678.",
         ),
     )
     await run(cal)
     (asked,) = claude.asked
-    for secret in ("Pat Sample", "Sample Labs", "Northwind", EMAIL, "0412"):
+    for secret in ("Pat Sample", "Priya", "Sample Labs", "Northwind", EMAIL, "0412"):
         assert secret not in asked["prompt"]
-    (one,) = await promises(cal)
-    assert one.quote.startswith("I'll send Pat Sample what we did for Sample Labs")
+    (one,) = await promises(cal)  # the quote is found behind its labels, and the names come back
+    assert one.quote.startswith("I'll send Pat Sample what we did for Priya Example at Sample Labs")
+    assert one.words.startswith("Send Pat Sample what we did for Priya Example at Sample Labs")
     assert EMAIL not in one.quote and "0412" not in one.words
 
     await add(cal, a_call("c2", NORTHWIND, "I'll ring Pat Sample."))
@@ -603,6 +606,30 @@ async def test_a_note_sent_is_read_whatever_the_company_unless_nobody_picked_up(
         assert task is not None
         await task
     assert claude.notes == ["I'll send the plan."]
+
+
+async def test_a_call_that_a_person_found_in_hubspot_is_read_too(
+    cal: Cal, claude: FakeClaude
+) -> None:
+    """HubSpot didn't answer and Jo says it's there, so it has no id of HubSpot's (T3-9). Our copy
+    has the same call later, under its own: nothing in it is kept twice."""
+    jo = (await a_copy(cal))["jo"]
+    write = a_write("call_note:1", call=None)
+    note = logged(jo, "I'll send the plan.", write)
+    await add(cal, write, note)
+    task = note_sent(cal.world.app, note.id)
+    assert task is not None and (await task).promises == 1
+    await met_soon(cal, NORTHWIND)
+    await add(cal, a_call("h5", NORTHWIND, "I'll send the plan.", called_at=note.called_at))
+    done = await run(cal)
+    assert (done.read, done.promises) == (1, 0)
+    assert (await run(cal)).notes == 0
+    (promise,) = await promises(cal)
+    assert (promise.source, promise.source_id, promise.words) == (
+        "call",
+        str(note.id),
+        "Send the plan",
+    )
 
 
 # --- Its task in HubSpot -------------------------------------------------------------------------

@@ -3,7 +3,8 @@
 `promises.py`, and its HubSpot task in `promises_tasks.py`. It asks HubSpot and Claude nothing.
 
 - **The notes** (`Note`), each under HubSpot's own id, so one is read once whichever table it comes
-  from:
+  from. One that HubSpot never answered about, and that a person found there, has no such id, so it
+  is under our own:
     - a `call` somebody picked up (`deals/scores.yaml`'s `connected_outcomes`), from our copy of
       HubSpot, or from Contour's own call notes, where it is in the rep's own words;
     - a `meeting` that was held, from the notes our copy has on it, without the lines Contour HQ
@@ -39,6 +40,7 @@ from apps.companies.call_tips_store import got_through
 from apps.companies.dashboard_facts import LEAD_PREFIX, TRANSCRIPT, hubspot_company
 from apps.companies.deals.scores import load_scores
 from apps.companies.helper_models import Promise, PromiseRead
+from apps.companies.known_names import candidates_for
 from apps.companies.notes import NoteCard
 from apps.companies.tables import CallNote, MeetingForm
 from core.ai_notes import MELBOURNE
@@ -58,7 +60,7 @@ from core.hubspot.written_notes import (
     WrittenTask,
     notes_by_subject,
     notes_on_meetings,
-    step_ids,
+    steps_done,
     tasks_of,
 )
 
@@ -80,7 +82,7 @@ class Note:
     """One note to read. Its words never go to a log."""
 
     source: str  # call, meeting or note
-    source_id: str  # HubSpot's own id
+    source_id: str  # HubSpot's own id, or ours where it gave none
     kind: NoteKind  # what Claude is told it is
     company_key: str
     company_name: str
@@ -348,13 +350,15 @@ async def sent_notes(session: AsyncSession, note_ids: Collection[uuid.UUID]) -> 
         happened = logged_as_held(outcome) if is_meeting else got_through(card.call.outcome)
         sent = [writes[key] for write in card.writes if (key := uuid.UUID(write.id)) in writes]
         step = NOTE_STEP if is_meeting else CALL_STEP
-        ids = [landed for write in sent if (landed := step_ids(write.result).get(step))]
+        ids = [landed[step] for write in sent if step in (landed := steps_done(write.result))]
         if company is None or not note.company_name or not happened or not ids:
             continue
         found.append(
             Note(
                 source="note" if is_meeting else "call",
-                source_id=ids[0],
+                # With no id, our copy can hold the same call under another one. It is then read
+                # once more, and its promises are kept once all the same.
+                source_id=next((found for found in ids if found), str(note.id)),
                 kind="transcript" if is_meeting else "call",
                 company_key=company,
                 company_name=note.company_name,
@@ -442,16 +446,18 @@ async def settled(
     )
 
 
-async def people_at(session: AsyncSession, company_key: str) -> list[str]:
-    """The names of a company's people in our copy."""
-    return list(
-        await session.scalars(
-            select(HubSpotContact.name)
-            .where(HubSpotContact.hubspot_company_id == company_key)
-            .order_by(HubSpotContact.hubspot_id)
-            .limit(CONTACTS_READ)
-        )
+async def people_named(session: AsyncSession, company_key: str, text: str) -> list[str]:
+    """Who the notes about a company can name: its people in our copy first, then anybody else
+    there whose whole name is in `text`. None of them goes to Claude while HubSpot's names may
+    not. The plan's two limits: a first name on its own, and a name in lower case, go as typed."""
+    people = await session.scalars(
+        select(HubSpotContact.name)
+        .where(HubSpotContact.hubspot_company_id == company_key)
+        .order_by(HubSpotContact.hubspot_id)
+        .limit(CONTACTS_READ)
     )
+    others = await candidates_for(session, text)
+    return list(dict.fromkeys((*people, *others.people)))
 
 
 # --- One read ------------------------------------------------------------------------------------
@@ -629,6 +635,17 @@ async def to_check(
             select(Promise)
             .where(Promise.state == "open", Promise.said_at >= since, wanted)
             .order_by(Promise.said_at.desc(), Promise.id)
+        )
+    )
+
+
+async def kept_by(session: AsyncSession, task_id: str) -> list[Promise]:
+    """The open promises that this HubSpot task keeps, whoever's they are."""
+    return list(
+        await session.scalars(
+            select(Promise)
+            .where(Promise.hubspot_task_id == task_id, Promise.state == "open")
+            .order_by(Promise.id)
         )
     )
 

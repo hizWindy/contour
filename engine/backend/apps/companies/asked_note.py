@@ -5,13 +5,15 @@ What we promised (`promises.py`) and the thank-you email (`thank_you.py`) both l
 notes, and both ask for the note's words behind each line. This is what they share:
 
 - **What goes** (`asked_about`): the note with every email address and phone number blanked. While
-  HubSpot's names may not go to Claude, the note's company is `{company1}`, its people are
-  `{person1}` and on, and any other HubSpot company the note names is `{company2}` and on.
+  HubSpot's names may not go to Claude, the note's company is `{company1}`, and any other company of
+  our copy the note names is `{company2}` and on. People are `{person1}` and on: the company's, and
+  anybody else of our copy whose whole name the note has (`promises_store.people_named`).
 - **The quoted words** (`AskedNote.find`) must be in the note one after the other, two at least,
   never in a part that talks to the AI, and never cut out after a "not": "send the plan" isn't what
   "we won't send the plan" says.
-- **The line** (`AskedNote.checked`) is about the same thing as the quoted words, and holds no
-  number, day, time or label that they don't have.
+- **The line** (`AskedNote.checked`) says what the quoted words say, as far as code can see: it is
+  about the same thing, a "not" stays a "not", and who does it stays who does it
+  (`line_and_quote.py`). It holds no number, day, time or label that they don't have.
 """
 
 import json
@@ -21,6 +23,7 @@ from functools import cached_property
 from typing import Any, Final, Literal
 
 from apps.companies.facts import LABEL, no_labels, put_names_back, scrub
+from apps.companies.line_and_quote import says_the_same
 from apps.companies.named_companies import CompanyNames, name_forms
 from apps.companies.note_words import (
     Word,
@@ -28,7 +31,6 @@ from apps.companies.note_words import (
     day_marks,
     find_words,
     orders_in,
-    same_thing,
     turned_around,
     words_in,
 )
@@ -96,9 +98,9 @@ class AskedNote:
 
     def checked(self, line: str, quote: str) -> str | None:
         """Claude's own words about a quote (in the note's own words), ready to show. None: they
-        are about something else, or hold a number, a day, a time or a label that isn't in it."""
+        say something else, or hold a number, a day, a time or a label that isn't in it."""
         line = as_line(put_names_back(line, self.back) or "")
-        if not line or not same_thing(line, quote) or not day_marks(line) <= day_marks(quote):
+        if not line or not says_the_same(line, quote) or not day_marks(line) <= day_marks(quote):
             return None
         kept = check_lines([line], Facts.of(quote, names=self.names), most=1, line_max=len(line))
         return None if kept.dropped or not kept.lines else line
@@ -114,7 +116,7 @@ def name_pairs(
     note: str, company: str, people: Sequence[str], named: CompanyNames
 ) -> list[tuple[str, str]]:
     """Each name to look for in a note, with its label: the note's company, every other HubSpot
-    company the note names, and the company's people."""
+    company the note names, and the people it can name."""
     pairs = [(form, "{company1}") for form in sorted(name_forms(company))]
     known = {form for form, _ in pairs}
     others: dict[frozenset[str], str] = {}  # one label a company, however it is written
