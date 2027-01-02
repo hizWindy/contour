@@ -41,7 +41,7 @@ WarningCode = Literal["teams_not_allowed", "link_not_its_own", "link_kept", "con
 NAMES: Final[dict[str, str]] = {"teams": "Microsoft Teams", "zoom": "Zoom", "meet": "Google Meet"}
 PASTED: Final[tuple[OnlineWith, ...]] = ("zoom", "meet")  # the two whose link is pasted
 # The sites a pasted platform's own links are on, and everything under them, like us02web.zoom.us.
-OWN_SITES: Final = {platform: MEETING_SITES[platform] for platform in PASTED}
+OWN_SITES: Final[dict[str, tuple[str, ...]]] = {one: MEETING_SITES[one] for one in PASTED}
 SITE: Final = re.compile(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+")
 # Outlook's place holds 255 letters at most (TBC at the laptop), and the link goes into it.
 PLACE_MAX: Final = 255
