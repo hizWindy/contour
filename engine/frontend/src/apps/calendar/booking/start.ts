@@ -9,6 +9,7 @@
  * server reads it from our copy of HubSpot, and only the draft shows it.
  */
 import type { BookingDraftIn, BookingSource, OnlineWith, PlaceKind } from '@/api/hooks/bookings'
+import { readDay } from '../time'
 
 export interface BookingStart {
   /** Where the card was opened: saved with the booking. */
@@ -60,6 +61,11 @@ export interface BookingFields {
   startsAt: string | null
   day: string | null
   time: string | null
+  /**
+   * The day that was picked last, whose free times come first. It stays when one of them is pressed,
+   * which empties `day`. Null: none was, so the next 5 working days.
+   */
+  pickedDay: string | null
   minutes: number | null
   placeKind: PlaceKind | null
   /** The address or place as typed. Null: the server's own (their office's address). */
@@ -105,6 +111,7 @@ const EMPTY: BookingFields = {
   startsAt: null,
   day: null,
   time: null,
+  pickedDay: null,
   minutes: null,
   placeKind: null,
   place: null,
@@ -131,6 +138,7 @@ export function fieldsFrom(start: BookingStart): BookingFields {
     startsAt: text(start.startsAt),
     day: text(start.day),
     time: text(start.time),
+    pickedDay: readDay(start.day),
     minutes: start.minutes ?? null,
     placeKind: start.placeKind ?? (start.onlineWith ? 'online' : null),
     place: text(start.place),

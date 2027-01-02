@@ -227,16 +227,14 @@ export function BookingFlow({
     startsAt: draft?.starts_at ?? null,
     zone: draft?.time_zone ?? known?.time_zone ?? null,
   }
-  // The day that was picked, whose free times come first. Null: the next 5 working days.
-  const [pickedDay, setPickedDay] = useState(() => readDay(fields.day))
-  const freeFrom = useDebounced(pickedDay, SETTLE_MS)
+  const freeFrom = useDebounced(fields.pickedDay, SETTLE_MS)
 
   const put = (changes: Partial<BookingFields>): void => {
     setReason(null)
-    setFields((now) => ({ ...now, ...changes }))
     // A new time of day comes with the day that the card shows. Only another one was picked.
     const day = readDay(changes.day)
-    if (day !== null && day !== newWhen(null, null, fields, read).day) setPickedDay(day)
+    const other = day !== null && day !== newWhen(null, null, fields, read).day
+    setFields((now) => ({ ...now, ...changes, ...(other ? { pickedDay: day } : {}) }))
   }
   const speak = useSpeakIt({
     on: head !== undefined && !moving,

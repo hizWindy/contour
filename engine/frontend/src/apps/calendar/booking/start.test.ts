@@ -49,6 +49,7 @@ describe('fieldsFrom', () => {
       startsAt: null,
       day: '2026-12-10',
       time: '14:30',
+      pickedDay: '2026-12-10',
       minutes: 45,
       placeKind: 'online',
       place: null,
