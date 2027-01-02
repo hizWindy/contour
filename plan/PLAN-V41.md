@@ -17,7 +17,7 @@ This plan makes the pages people open every day faster and clearer, then adds a 
 - **Status:** planned on 2 Jan 2027, at the laptop. Al-khair said to implement it the same day, and a cloud session is building Stage A. Nothing is merged.
 - **Built by:** one Claude Code session, one stage at a time. Best in a cloud session (claude.ai/code), as PLAN-V31 to PLAN-V38 and PLAN-V40 were, with the laptop for the merge, the paid checks and the deploy. It can also be built at the laptop, in the one folder. **Signed off by:** Al-khair, for the code and every screen.
 - **Last updated:** 2 Jan 2027.
-- **Progress:** Stage A: before the build 1 of 2, Parts 1 to 3 21 of 26, M1 to M4 0 of 4. Stage B: Parts 4 to 7 1 of 24, M5 to M8 0 of 4. The build is going on.
+- **Progress:** Stage A: before the build 1 of 2, Parts 1 to 3 22 of 26, M1 to M4 0 of 4. Stage B: Parts 4 to 7 1 of 24, M5 to M8 0 of 4. The build is going on.
 - **Sources:**
   - Al-khair's list of 1 Jan 2027. Its first screenshot shows a real company and staff, so the file stays off GitHub. Its asks are copied below.
   - The chat of 2 Jan 2027 (see "Decided in chat"). The AI Brain holds the same decisions, with the links to the pages read for ideas. This plan holds all that a build needs, so a cloud session doesn't need the AI Brain.
@@ -855,7 +855,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - If it isn't sure who you mean, it asks with the same choices as the Assistant ("Which Jo?").
   - **Done when:** 20 spoken lines, written as tests with the stand-in, fill the right boxes. Nothing is ever sent by the mic. What you typed stays unless you said that part. Built, waiting for a look.
 
-- [ ] **T2-10. Click a time, and deals with no next meeting.** (F `apps/calendar/week.tsx` and `index.tsx`; new F `apps/calendar/no-next-meeting.tsx`; F `apps/calendar/at-a-glance.tsx`; B new `apps/companies/deals_no_meeting.py`; B `apps/companies/api_deals.py`; B `core/own_bookings.py`; B `apps/calendar/own_bookings.py`, `times.py` and `free_times.py`.) Choices 26 and 27.
+- [x] **T2-10. Click a time, and deals with no next meeting.** (F `apps/calendar/week.tsx` and `index.tsx`; new F `apps/calendar/no-next-meeting.tsx`; F `apps/calendar/at-a-glance.tsx`; B new `apps/companies/deals_no_meeting.py`; B `apps/companies/api_deals.py`; B `core/own_bookings.py`; B `apps/calendar/own_bookings.py`, `times.py` and `free_times.py`.) Choices 26 and 27.
   - A click on an empty time in Day or Week opens the form at that half hour. A time in the past doesn't open it.
   - The list reads our own copy: your open deals, minus those whose company has a meeting ahead, and those with a booking or a next activity of their own. Our copy of a meeting holds no deal, only its company.
   - One read of Outlook gives up to 5 free times, one for each deal. The hook gives 3 today, so it takes how many to give. Without Outlook, the list still shows, with "Connect Outlook" in place of "Book".
@@ -1451,3 +1451,9 @@ The build doesn't wait for these. Each step uses the answer that's there when it
   - "We'll send you a quote" stays. Any amount or price goes, and so does what a note says to keep quiet.
   - **Its limits (TBC):** we have no list of competitors, so one that isn't a company in HubSpot isn't caught. Code knows the usual ways to say "keep it quiet", not all of them. So whoever sends the email reads it first.
   - About US$1 a month (**TBC**), with a limit of US$0.50 a day.
+- 2 Jan 2027, the same cloud session: **T2-10. Click a time, and deals with no next meeting** (`2332e98` to `9f3a437`, `d55d018`, `0927840`). Built, waiting for a look. What the plan left open, and what I chose:
+  - In Month, a click on a day's empty room opens the form on that day. Each day also has its own "Book", so a keyboard and a phone can do the same.
+  - The list shows the first 5 deals and says how many there are. Close dates from today on come first, then passed ones, then deals with none (**TBC**).
+  - A deal leaves the list when anyone at Contour has a meeting ahead with its company, or when HubSpot has a next activity for it. After a cancel, it can stay off until the next morning's copy of HubSpot.
+  - **Its speed:** 34 ms in the middle and 51 ms at most, with 600 made-up deals. Outlook's own time comes on top.
+  - **For Al-khair:** free times read only Outlook. A client meeting that is only in HubSpot isn't counted as busy (**TBC**).
