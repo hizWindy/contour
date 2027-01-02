@@ -2,6 +2,7 @@
 refresh, the calendar calls, and writes that land once. No database."""
 
 import logging
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import httpx2
@@ -23,9 +24,10 @@ from apps.calendar.microsoft import (
     move_once,
     new_state,
     new_verifier,
+    read_link,
     zone_of,
 )
-from tests.calendar.microsoft_fake import CLIENT_SECRET, FakeMicrosoft
+from tests.calendar.microsoft_fake import CLIENT_SECRET, TEAMS, TEAMS_LINK, FakeMicrosoft
 
 REDIRECT = "https://hq.example.test/api/v1/calendar/connect/return"
 START = datetime(2026, 12, 8, 23, 0, tzinfo=UTC)
@@ -239,6 +241,111 @@ async def test_a_move_and_a_cancel_land_once_after_a_timeout() -> None:
         await cancel_once(client, tokens.access, event.id, "Made-up comment.")
         await cancel_once(client, tokens.access, event.id, "Made-up comment.")  # already gone
         assert fake.cancellations_sent == 1
+
+
+# --- Microsoft Teams (PLAN-V41 T2-8) -------------------------------------------------------------
+
+
+async def test_a_teams_meeting_is_asked_for_and_comes_with_its_link() -> None:
+    """The fake answers as Outlook does: a link only for an event that asked for Teams, with the
+    two fields and nothing else."""
+    fake = FakeMicrosoft()
+    async with fake.client() as client:
+        tokens = await signed_in(fake, client)
+        made = await create_once(client, tokens.access, replace(new_event(), teams=True))
+        assert (made.online, made.join_url) == (True, f"{TEAMS_LINK}{made.id}")
+        plain = await create_once(client, tokens.access, new_event("booking-2"))
+        assert (plain.online, plain.join_url) == (False, None)
+        # Every read of the calendar has it too, so a booking that is looked for finds its link.
+        found = await client.events(tokens.access, START, END)
+        assert [event.join_url for event in found] == [made.join_url, None]
+        # A move that asks for Teams gives the plain one a link. Asked again, it is the same one.
+        for _ in range(2):
+            moved = await client.move_event(
+                tokens.access, plain.id, START, END, "Microsoft Teams", teams=True
+            )
+            assert moved.join_url == f"{TEAMS_LINK}{plain.id}"
+        # A link that isn't a whole https address is never shown.
+        for odd in ("http://teams.microsoft.com/l/1", "javascript:alert(1)", ""):
+            fake.events[made.id].join_url = odd
+            shown = await client.get_event(tokens.access, made.id)
+            assert shown is not None and shown.join_url is None
+
+
+async def test_a_link_and_an_invites_text_are_never_in_a_repr() -> None:
+    fake = FakeMicrosoft()
+    async with fake.client() as client:
+        tokens = await signed_in(fake, client)
+        new = replace(new_event(), teams=True, place="Zoom: https://zoom.us/j/1")
+        made = await create_once(client, tokens.access, new)
+    assert made.join_url is not None and made.join_url not in repr(made)
+    assert "invite text" not in repr(new) and "zoom.us" not in repr(new)
+
+
+@pytest.mark.parametrize(
+    ("providers", "answer"),
+    [
+        ([TEAMS], True),
+        (["skypeForBusiness", TEAMS], True),
+        (["skypeForBusiness"], False),
+        ([], False),
+        (["unknown"], None),
+        (None, None),  # Outlook left the list out
+    ],
+)
+async def test_whether_an_account_can_make_teams_meetings(
+    providers: list[str] | None, answer: bool | None
+) -> None:
+    fake = FakeMicrosoft()
+    fake.providers = providers
+    async with fake.client() as client:
+        tokens = await signed_in(fake, client)
+        assert await client.makes_teams(tokens.access) is answer
+        assert fake.count("GET /v1.0/me/calendar") == 1
+
+
+async def test_the_second_look_for_a_link_never_raises() -> None:
+    """The meeting is made whatever this look does."""
+    fake = FakeMicrosoft()
+    fake.links = "later"
+    async with fake.client() as client:
+        tokens = await signed_in(fake, client)
+        made = await create_once(client, tokens.access, replace(new_event(), teams=True))
+        assert made.join_url is None
+        for how in (("timeout",) * 3, ("403",), ("401",), ("500",) * 3):
+            fake.fail("get", *how)
+            assert await read_link(client, tokens.access, made) == made
+            fake.failures.clear()
+        assert (await read_link(client, tokens.access, made)).join_url == f"{TEAMS_LINK}{made.id}"
+        fake.events[made.id].cancelled = True  # gone from the calendar meanwhile
+        assert await read_link(client, tokens.access, made) == made
+
+
+async def test_a_move_that_may_have_landed_is_done_only_where_it_was_going() -> None:
+    """ "Already done" is the times, the place the move sends and the platform it asks for. Else a
+    meeting moved online at its own time would be taken for done."""
+    fake = FakeMicrosoft()
+    async with fake.client() as client:
+        tokens = await signed_in(fake, client)
+        event = await create_once(client, tokens.access, new_event())
+        patch = f"PATCH /v1.0/me/events/{event.id}"
+
+        async def again(place: str | None = None, teams: bool = False) -> int:
+            """The same move once more, after one that may have landed. Says how many were sent."""
+            before = fake.count(patch)
+            await move_once(
+                client, tokens.access, event.id, START, END, place, teams=teams, look_first=True
+            )
+            return fake.count(patch) - before
+
+        assert await again() == 0  # the same times, and no place was asked for
+        assert await again("Microsoft Teams", teams=True) == 1
+        assert await again("Microsoft Teams", teams=True) == 0
+        assert await again("1 Sample Street") == 1  # the same time, another place
+        assert await again(" 1  Sample Street ") == 0  # Outlook tidies the spaces
+        fake.events[event.id].place = "Microsoft Teams"
+        fake.events[event.id].online = False
+        assert await again("Microsoft Teams", teams=True) == 1  # the place alone isn't enough
 
 
 def test_outlook_time_zone_names() -> None:

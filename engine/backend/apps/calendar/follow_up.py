@@ -540,7 +540,7 @@ class Sent:
 def note_text(row: Booking, body: BookingFollowUpSend) -> str:
     """The note for HubSpot: how it went, which meeting, what happened, and the next step."""
     zone = ZoneInfo(zone_of(row.time_zone))
-    where = place_text(row.place_kind, row.place)
+    where = place_text(row.place_kind, row.place, row.online_with)
     first = f"{WENT_WORDS[body.went]}: {row.title} ({label(row.starts_at, zone)}"
     first += f", {where})." if where else ")."
     lines = [first, clean(body.notes)]

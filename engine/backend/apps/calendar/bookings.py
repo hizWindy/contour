@@ -2,7 +2,8 @@
 
 A person sees and changes only the meetings they booked themselves, an Admin too: each invite
 goes from the booker's own Outlook calendar, so nobody else can move or cancel it. The guest is
-shown by name, never by email.
+shown by name, never by email. So the link to join an online meeting (PLAN-V41 T2-8) is only ever in
+the booker's own answers.
 """
 
 import uuid
@@ -23,6 +24,7 @@ from apps.calendar.booking_schemas import (
 from apps.calendar.free_times import label
 from apps.calendar.links import outlook_link
 from apps.calendar.microsoft import zone_of
+from apps.calendar.platforms import where_it_is
 from apps.calendar.tables import Booking
 
 
@@ -39,7 +41,9 @@ def needs_finish(row: Booking) -> bool:
 
 
 def booking_out(row: Booking) -> BookingOut:
+    """The booking, for the person who booked it and nobody else."""
     zone_name = zone_of(row.time_zone)
+    where = where_it_is(row)
     return BookingOut(
         id=row.id,
         status=row.status,
@@ -50,8 +54,13 @@ def booking_out(row: Booking) -> BookingOut:
         ends_at=row.ends_at,
         time_zone=zone_name,
         when_label=label(row.starts_at, ZoneInfo(zone_name)),
-        place_kind=row.place_kind,
-        place=row.place,
+        place_kind=where.kind,
+        place=where.place,
+        online_with=where.online_with,
+        join_url=where.join_url,
+        link_missing=row.status in booking_store.LIVE and where.wants_teams_link,
+        about=row.about,
+        about_in_invite=row.about_in_invite,
         company=(
             BookingCompany(id=row.hubspot_company_id, name=row.company_name)
             if row.hubspot_company_id

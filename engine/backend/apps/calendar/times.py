@@ -12,6 +12,7 @@ kept: they are offered to a client, so they must be free now, not 30 seconds ago
 Free: no Claude, and at most one read of Outlook a call.
 """
 
+import re
 import uuid
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Final
@@ -42,6 +43,7 @@ from apps.calendar.schemas import (
     WeekEvent,
     WeekOut,
 )
+from apps.calendar.tables import Booking
 from core.config import Settings
 
 DEFAULT_ZONE: Final = "Australia/Melbourne"
@@ -213,6 +215,15 @@ def in_week(event: Event, begins: datetime, ends: datetime, zone: ZoneInfo) -> b
     return event.start < ends and (event.start >= begins or event.end > begins)
 
 
+def shown_place(event: Event, booking: Booking | None) -> str | None:
+    """The event's place, as the week shows it. A booking's pasted Zoom or Google Meet link stays
+    out of it (PLAN-V41 T2-8): it is long, and Join opens it. So it says "Zoom"."""
+    link = booking.join_url if booking is not None else None
+    if not link or not event.place:
+        return event.place
+    return re.sub(rf":?\s*{re.escape(link)}", "", event.place).strip(" ,") or None
+
+
 async def week(
     session: AsyncSession,
     settings: Settings,
@@ -268,7 +279,7 @@ async def week(
                 starts_at=event.start,
                 ends_at=event.end,
                 all_day=event.all_day,
-                place=event.place,
+                place=shown_place(event, booking),
                 busy=kind not in NOT_BUSY,
                 tentative=kind == "tentative",
                 booked_here=booking is not None,

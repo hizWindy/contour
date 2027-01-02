@@ -1,6 +1,9 @@
 """Calendar's addresses (PLAN-V35 T6-2): where Microsoft sends a person back, and the page of
 the website they land on. Both come from the server's own settings, never from a request's Host
-header, so nobody can point a sign-in at another site."""
+header, so nobody can point a sign-in at another site.
+
+And the links a screen opens: an event's page in Outlook (`outlook_link`), and the link to join an
+online meeting (`https_link`, PLAN-V41 T2-8)."""
 
 from typing import Final, Literal
 from urllib.parse import urlencode, urlsplit
@@ -56,3 +59,22 @@ def outlook_link(link: str | None) -> str | None:
     if port not in (None, 443) or (parts.hostname or "").lower() not in OUTLOOK_HOSTS:
         return None
     return link
+
+
+def https_link(text: str | None) -> str | None:
+    """A link to join a meeting, tidied, or None when it isn't one: an https address with a site in
+    it, no spaces, and nothing that hides where it goes (a sign-in name before the site, like
+    `https://zoom.us@another.example`, or a backslash, which a browser reads as a slash)."""
+    link = (text or "").strip()
+    if len(link) > LINK_MAX or any(ord(char) <= 32 or char in "\\\x7f" for char in link):
+        return None
+    try:
+        parts = urlsplit(link)
+        port = parts.port  # one that isn't a number raises
+    except ValueError:
+        return None
+    if parts.scheme != "https" or not parts.hostname or port == 0:
+        return None
+    if parts.username is not None or parts.password is not None:
+        return None
+    return f"https://{link.split('://', 1)[1]}"  # typed as HTTPS://, it is kept as https://

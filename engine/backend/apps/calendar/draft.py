@@ -20,7 +20,13 @@ invite's text, and what still stops Book it.
   `HH:MM` ("06:30", what the card's time box sends) is the exact clock time; any other form
   is words as said, where "at 6" is 6 pm.
 - **Where.** Their office (the address from our copy, when it has one), our office, online, or
-  the person's own words.
+  the person's own words. An online meeting is on a platform (`platforms.py`, PLAN-V41 T2-8): Teams
+  when none was named. A Zoom or Google Meet link that is missing, or isn't one, stops Book it. What
+  the person should know without stopping is in `warnings`: an account that can't make Teams
+  meetings, a link that isn't on the platform's own site, a link that a move leaves behind.
+- **What it's about.** As it will be kept. The invite's text has it only with "Add it to the
+  invite", so the card shows the invite as the client will read it. A move can't change it: it
+  never sends the invite's text.
 - **Outlook isn't asked** (PLAN-V41 T1-3, choice 7), so the card is ready at once however slow
   Outlook is. Whether the person is connected comes from our own table, and "outside your hours"
   from the settings. The card asks for a clash on its own (`POST /calendar/clash`,
@@ -33,7 +39,7 @@ Free: no AI, and no HubSpot or Outlook request.
 import re
 import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Final
 from zoneinfo import ZoneInfo
@@ -50,10 +56,20 @@ from apps.calendar.booking_schemas import (
     BookingDraftIn,
     BookingDraftOut,
     BookingDraftProblem,
+    BookingDraftWarning,
 )
 from apps.calendar.connect import CONNECT_FIRST, OFF_WORDS, RECONNECT_WORDS
 from apps.calendar.free_times import label
 from apps.calendar.microsoft import zone_of
+from apps.calendar.platforms import (
+    CardWarning,
+    Where,
+    about_text,
+    kind_said,
+    warnings_for,
+    where_for,
+    where_it_is,
+)
 from apps.calendar.tables import Booking
 from core.config import Settings
 from core.hubspot.deals import active_deals
@@ -255,6 +271,27 @@ def address_of(company: HubSpotCompany | None) -> str | None:
     return ", ".join(part.strip() for part in parts if part and part.strip())[:500] or None
 
 
+def _where(
+    body: BookingDraftIn, was: Booking | None, company: HubSpotCompany | None, teams_ok: bool | None
+) -> tuple[Where, list[CardWarning]]:
+    """Where the meeting is, with what the card says about it. A move that names no new place
+    leaves the meeting where it is, with its platform and its link."""
+    now = where_it_is(was) if was is not None else None
+    said = kind_said(body.place_kind, body.online_with)
+    kind: PlaceKind = said or (now.kind if now is not None else "their_office")
+    typed = " ".join((body.place or "").split()) or None
+    place = typed
+    if place is None and said is None and now is not None:
+        place = now.place
+    if place is None and kind == "their_office":
+        place = address_of(company)
+    if now is not None and said is None and typed is None:
+        return replace(now, place=place), []
+    where = where_for(kind, place, body.online_with, body.join_url, was=was)
+    about = body.about if was is None else None
+    return where, warnings_for(where, teams_ok=teams_ok, was=was, about=about)
+
+
 def title_of(company: HubSpotCompany | None, contact: HubSpotContact | None) -> str:
     name = (company.name if company is not None else "") or (
         contact.name if contact is not None else ""
@@ -360,14 +397,11 @@ async def build(
     if in_past:
         card.stop("in_past", IN_PAST_WORDS)
 
-    place_kind: PlaceKind = body.place_kind or (
-        was.place_kind if was is not None else "their_office"  # type: ignore[assignment]
-    )
-    place = " ".join((body.place or "").split()) or None
-    if place is None and body.place_kind is None and was is not None:
-        place = was.place
-    if place is None and place_kind == "their_office":
-        place = address_of(company)
+    where, warnings = _where(body, was, company, mine.teams_ok)
+    if where.problem is not None:
+        card.stop(where.problem.code, where.problem.words)
+    about = was.about if was is not None else about_text(body.about)
+    in_invite = was.about_in_invite if was is not None else body.about_in_invite
     title = " ".join((body.title or "").split()) or (
         was.title if was is not None else title_of(company, contact)
     )
@@ -382,7 +416,9 @@ async def build(
     return BookingDraftOut(
         ready=not card.problems,
         problems=card.problems,
+        warnings=[BookingDraftWarning(code=one.code, words=one.words) for one in warnings],
         state=mine.state,
+        teams_ok=mine.teams_ok,
         time_zone=zone_name,
         company=(
             BookingCompany(id=company_id, name=company.name if company is not None else None)
@@ -396,10 +432,21 @@ async def build(
         ends_at=end,
         minutes=minutes,
         when_label=label(start, zone) if start is not None else None,
-        place_kind=place_kind,
-        place=place,
+        place_kind=where.kind,
+        place=where.place,
+        online_with=where.online_with,
+        join_url=where.join_url,
+        about=about,
+        about_in_invite=in_invite and about is not None,
         title=title,
-        invite_text=invite_text(title, place_kind, place),
+        invite_text=invite_text(
+            title,
+            where.kind,
+            where.place,
+            online_with=where.online_with,
+            join_url=where.join_url,
+            about=about if in_invite else None,
+        ),
         clashes=[],
         outside_hours=outside,
         in_past=in_past,

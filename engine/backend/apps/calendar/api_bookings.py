@@ -15,7 +15,11 @@ there.
 
 The guest is a contact's id. Their email is read from our copy of HubSpot on the server: no
 route takes one from the browser, and only the draft shows it. No route has a field for notes
-on the invite.
+on the invite. "What it's about" (PLAN-V41 T2-8) is on the invite only with `about_in_invite`.
+
+An online meeting names its platform (`online_with`): Outlook makes a Teams link, and a Zoom or
+Google Meet link is pasted (`platforms.py`). A page opened before that deploy names none, and
+books and moves as before.
 """
 
 import asyncio
@@ -182,7 +186,10 @@ def follow_up_sorter(request: Request) -> FollowUpSorter:
         "is a move, which keeps what isn't sent. Outlook isn't asked, so the answer never waits "
         "for it: whether my calendar is connected (`state`) comes from our own record, and "
         "`clashes` is always empty. `POST /calendar/clash` says what the time clashes with; a "
-        "clash never stops a booking."
+        "clash never stops a booking. An online meeting is on a platform (`online_with`), Teams "
+        "when none is named. Zoom and Google Meet need their link pasted (`join_url`): without "
+        "one, or with one that can't be read, it is a problem. `warnings` are quiet lines that "
+        "stop nothing, like an Outlook account that can't make Teams meetings."
     ),
     dependencies=WRITE,
 )
@@ -217,7 +224,14 @@ async def draft_a_booking(
         "went: the booking stands either way. 404 `contact_not_found`, 409 `guest_no_email` "
         "(nothing is booked) or `in_past`, 422 `contact_not_at_company` when our copy of "
         "HubSpot links the contact to a different company (a contact with no company in our "
-        "copy is taken). " + OUTLOOK_ERRORS + " Any of these four carries `booking_id` only when "
+        "copy is taken), 422 `link_missing` or `link_unreadable` when Zoom or Google Meet is named "
+        "with no link, or with one that can't be read (nothing is booked). An online meeting on "
+        "Teams gets its link from Outlook: when Outlook gives none, the meeting is booked and "
+        "`link_missing` is true. The link is in my answers only: HubSpot and the team see the "
+        "platform's name. \"What it's about\" (`about`) is in the invite and in HubSpot only with "
+        "`about_in_invite`. "
+        + OUTLOOK_ERRORS
+        + " Any of these four carries `booking_id` only when "
         "the booking is kept here: it waits in Calendar, and the same key or finish sends it "
         "again. Without one, nothing was kept."
     ),
@@ -291,8 +305,13 @@ async def one_booking(booking_id: BookingId, session: SessionDep, auth: MaybeAut
     description=(
         "Moves the meeting to another time: Outlook first (it tells the guest), then HubSpot. "
         '`change_key` is made by the card, once: the same key again changes nothing. "How did '
-        'it go?" is asked afresh after the new time. ' + MINE + " 409 `booking_cancelled`, "
-        "`booking_not_sent`, `in_past` or `outlook_event_gone`. " + OUTLOOK_ERRORS + CHANGE_REFUSED
+        'it go?" is asked afresh after the new time. With no `place_kind` it stays where it is, '
+        "with its platform and its link. A move to online names its platform (`online_with`), and "
+        "the same time in another place is a move too. Outlook can't take a Teams link off, so a "
+        "meeting that moves to an office keeps its old link there. "
+        + MINE
+        + " 409 `booking_cancelled`, `booking_not_sent`, `in_past` or `outlook_event_gone`, 422 "
+        "`link_missing` or `link_unreadable`. " + OUTLOOK_ERRORS + CHANGE_REFUSED
     ),
     dependencies=WRITE,
 )
@@ -352,7 +371,8 @@ async def cancel_a_booking(
         "Does only what is missing for a booking whose `needs_finish` is true: Outlook's half "
         "when Outlook never answered (it looks in the calendar first, so there is never a "
         "second invite), a move or a cancel that was on its way, then HubSpot's half and the "
-        "pre-read. Safe to press twice. " + MINE + " " + OUTLOOK_ERRORS + " Any of these four "
+        "pre-read. It ends as it was asked, on the same platform with the same link. Safe to press "
+        "twice. " + MINE + " " + OUTLOOK_ERRORS + " Any of these four "
         "carries `booking_id` when the booking still waits in Calendar."
     ),
     responses={503: {"description": OUTLOOK_DOWN}},
@@ -382,8 +402,9 @@ async def finish_a_booking(
     summary="The brief before a meeting",
     description=(
         "The brief for a meeting I booked, built by code from saved data only (no AI, and no "
-        "HubSpot request): who is coming, the last contact and what was said, the deal, the "
-        "news since, and the pre-read to open. Emails and phone numbers are left out of every "
+        "HubSpot request): what it's about, who is coming, the last contact and what was said, "
+        "the deal, the news since, and the pre-read to open. `booking` has the link to join an "
+        "online meeting (`join_url`). Emails and phone numbers are left out of every "
         "text. Today links here an hour before the meeting. " + MINE
     ),
     dependencies=READ,

@@ -14,7 +14,9 @@ is exchanged, the tokens are saved locked, and the browser lands on the Calendar
 
 **What a person gets.** The one made-up Outlook account, with its made-up fortnight: the same
 one the demo's Platform admin is connected to by the samples. Everyone who connects shares it,
-so a meeting one person books shows in the others' week too, until the next reset.
+so a meeting one person books shows in the others' week too, until the next reset. The account can
+make Teams meetings (PLAN-V41 T2-8): one booked or moved online gets a made-up link, which opens no
+real meeting.
 
 **Its tokens** are one shared made-up pair, the samples' own. A new made-up Microsoft (after a
 restart or a reset) knows that pair, so a calendar connected before still works.
