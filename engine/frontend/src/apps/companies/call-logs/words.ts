@@ -19,12 +19,19 @@ export const CALL_LOGS_DESCRIPTION =
   'Every call you logged. Check new ones, send them to HubSpot, and look back at old ones.'
 
 export const TAB_TO_CONFIRM = 'To confirm'
+/** Who to ring again, and when (PLAN-V41 T3-1). Its own lines are in `try-again-words.ts`. */
+export const TAB_TRY_AGAIN = 'Try again'
 export const TAB_HISTORY = 'History'
 export const TAB_NEEDS_LOOK = 'Needs a look'
 
 /** The serif voice of each empty tab: what it is, and what puts something there. */
 export const EMPTY = {
   to_confirm: { title: 'Nothing to confirm.', description: 'Log a call and it waits here.' },
+  // The plan's words (PLAN-V41 "Words on screen"), then why someone just rung isn't here yet.
+  try_again: {
+    title: 'Nobody to try again.',
+    description: "Someone who doesn't answer shows here once it's time to ring them again.",
+  },
   history: {
     title: 'No calls logged yet.',
     description: 'Press Log call after your next call, and it shows here.',
@@ -525,6 +532,11 @@ const MONTHS = [
   'Dec',
 ] as const
 
+/** "Mon", for a day (YYYY-MM-DD). */
+export function weekdayShort(day: string): string {
+  return WEEKDAYS[new Date(`${day}T00:00:00Z`).getUTCDay()] ?? ''
+}
+
 /**
  * A day's heading: "Today", "Yesterday", "Mon 14 Nov", or "Mon 14 Nov 2025" in another year. Both
  * days are YYYY-MM-DD, in Melbourne time.
@@ -535,7 +547,7 @@ export function dayHeading(day: string, today: string): string {
   before.setUTCDate(before.getUTCDate() - 1)
   if (day === before.toISOString().slice(0, 10)) return 'Yesterday'
   const date = new Date(`${day}T00:00:00Z`)
-  const words = `${WEEKDAYS[date.getUTCDay()] ?? ''} ${String(date.getUTCDate())} ${MONTHS[date.getUTCMonth()] ?? ''}`
+  const words = `${weekdayShort(day)} ${String(date.getUTCDate())} ${MONTHS[date.getUTCMonth()] ?? ''}`
   return day.slice(0, 4) === today.slice(0, 4) ? words : `${words} ${day.slice(0, 4)}`
 }
 
