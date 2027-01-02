@@ -14,7 +14,8 @@ import { followUpWords, preReadWords } from './view-words'
 
 function Mark({ icon: Icon, ink, children }: { icon?: LucideIcon; ink: string; children: string }) {
   return (
-    <span className={cn('inline-flex min-w-0 items-center gap-1.5', ink)}>
+    // A box of its own, not one on a line of text: that sits 2px higher than the words beside it.
+    <span className={cn('flex min-w-0 items-center gap-1.5', ink)}>
       {Icon ? <Icon aria-hidden="true" className="size-4 shrink-0" /> : null}
       <span className="min-w-0 break-words">{children}</span>
     </span>

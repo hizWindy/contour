@@ -126,7 +126,8 @@ function Company({ item }: { item: MeetingRangeItem }) {
       to={use(RowContext).hrefOf(item)}
       preventScrollReset
       title={name}
-      className="block truncate rounded-sm font-semibold underline-offset-4 hover:underline"
+      // On touch it is as tall as its row, which is no taller for it.
+      className="block truncate rounded-sm font-semibold underline-offset-4 hover:underline touch:-my-3 touch:py-3"
       // The row opens the same panel: one click is one opening.
       onClick={(event) => {
         event.stopPropagation()
@@ -137,11 +138,23 @@ function Company({ item }: { item: MeetingRangeItem }) {
   )
 }
 
+/**
+ * How the columns share the table: When, Pre-read and Follow-up are always whole, and the words that
+ * can be long share what is left and are cut short there. Under `max-w` they get no narrower, and
+ * the table scrolls sideways instead. Who and Where go first, by the table's own width: the side
+ * menu takes some of the screen's.
+ */
+const SHARE = {
+  company: 'w-[40%] max-w-30',
+  other: 'w-[30%] max-w-24 @max-[54rem]:hidden',
+  whose: 'w-[24%] max-w-24',
+}
+
 const whoseColumn = help.accessor(whoseWords, {
   id: 'whose',
   header: WHOSE,
   enableSorting: false,
-  meta: { className: 'max-w-36' },
+  meta: { className: SHARE.whose },
   cell: (info) => <Words>{info.getValue()}</Words>,
 })
 
@@ -157,21 +170,21 @@ const COLUMNS = [
     id: 'company',
     header: COMPANY,
     sortDescFirst: false,
-    meta: { className: 'max-w-64' },
+    meta: { className: SHARE.company },
     cell: (info) => <Company item={info.row.original} />,
   }),
   help.accessor(peopleWords, {
     id: 'who',
     header: WHO,
     enableSorting: false,
-    meta: { hideBelow: 'lg', className: 'max-w-48' },
+    meta: { className: SHARE.other },
     cell: (info) => <Words>{info.getValue()}</Words>,
   }),
   help.accessor(whereWords, {
     id: 'where',
     header: WHERE,
     enableSorting: false,
-    meta: { hideBelow: 'lg', className: 'max-w-48' },
+    meta: { className: SHARE.other },
     cell: (info) => <Words>{info.getValue()}</Words>,
   }),
   help.accessor('pre_read', {
@@ -386,7 +399,7 @@ export default function TableLook({
           />
         )
       ) : (
-        <div ref={table} onFocus={onFocus}>
+        <div ref={table} onFocus={onFocus} className="@container">
           <RowContext value={words}>
             <DataTable
               label={label}
