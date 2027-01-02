@@ -28,9 +28,11 @@ a second click never pays twice.
                                               still holds these words, or is empty with null here
                           "waiting": [...]},  lines kept beside a box the person changed ("Add")
                  "help": {...}, "focus": {...}},
-       "read": ["call:123", ...],             the ids of the notes it has read
+       "read": ["call:123", ...],             the ids of the notes AI has read: `contour:` and our
+                                              own id for a call note, else `call:` or `meeting:`
+                                              and HubSpot's
        "added": {"day": "2027-01-05", "lines": 2},  "AI added 2 lines today."
-       "prompt": "1"}                         the instructions' version
+       "prompt": "weekly-fill-..."}           the instructions' version
 
 `companies.call_picks`: one row a person and day (Melbourne time), the morning's first calls.
 
@@ -103,7 +105,9 @@ Calendar.
 - **`lines`** has three parts, wins, help and focus: `{"wins": [{"text", "reports": [ids]}], ...}`.
 - **`report_ids`** are the sent reports it read, and `reports_due` how many people were due one:
   "From 7 of 9 reports." A sent report that isn't in the list came late, so it is written again, an
-  hour after `written_at` at the soonest.
+  hour after Claude was last asked (`facts.asked_at`) at the soonest.
+- **Fewer than 2 sent:** the row is there with no lines, and `error` says why. So the next report
+  that is sent writes the first summary.
 
 `companies.call_tips` (T3-8, choice 40): one row a person, the tips that show now. **Only that
 person may read them.** Admin → Data shows who and when, never the words.

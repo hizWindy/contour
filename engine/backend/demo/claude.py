@@ -1,21 +1,23 @@
 """The demo's stand-in for Claude outside a run (PLAN-V39 T4-3).
 
 The made-up Claude (`tests/lead_finder/samples.py`) answers a run, a Research, a deal review and
-Why now, and Reporting's helpers have their own stand-in. Three more features ask Claude when a
-person presses a button, and the demo switches them on (`guard.RUNNER_ENV`): call prep's script,
-a pre-read's summaries and the weekly report's draft. The made-up Claude has no answer in their
-forms, so each one failed.
+Why now, and Reporting's helpers have their own stand-in. The other features that ask Claude are
+switched on in the demo too (`guard.RUNNER_ENV`): call prep's script, a pre-read's summaries, and
+the weekly report's draft, its daily lines and the team's summary. The made-up Claude has no answer
+in their forms, so each one failed.
 
-`DemoClaude` stands in front of the made-up Claude and answers those three forms. Each answer is
-made from the request's own facts, so every line names the fact it rests on, as each feature's
-checks ask:
+`DemoClaude` stands in front of the made-up Claude and answers those forms (`ANSWERS`). Each
+answer is made from the request's own facts, so every line names the fact it rests on, as each
+feature's checks ask:
 
 - **A pre-read's summaries** restate facts of the pack: the company's, its offices' and deals',
   and the calls, meetings and notes so far.
 - **A call script** has an opener, why now, three questions, two answers to pushback and a goal,
   each resting on a fact of the pack. It reads no web page: no news, and "still there" unknown.
 - **A weekly report's draft** is three short answers with no number, day or name in them, so
-  the number check keeps them.
+  the number check keeps them. **Its daily lines** (PLAN-V41 T3-6) name the weekday of the newest
+  note they were given, so each day adds its own.
+- **The team's summary** (PLAN-V41 T3-7) is one line a part, from the reports it was given.
 
 Any other form goes to the made-up Claude as before. No request leaves this process.
 
@@ -51,6 +53,8 @@ from apps.companies.prep import (
     PrepRunner,
 )
 from apps.companies.tables import MeetingForm
+from apps.companies.team_summary import SummaryAnswer, SummaryLine
+from apps.companies.weekly_fill import FillAnswer
 from apps.companies.weekly_report import WeeklyAnswer
 from core.claude.client import Reply
 from core.claude.pricing import Usage
@@ -64,6 +68,9 @@ COST_USD: Final = Decimal("0.002")
 # A fact as each facts pack writes it in the prompt: "F3 (HubSpot: deal): The deal is ..."
 FACT_LINE: Final = re.compile(r"^([FR]\d+) \(([^)\n]*)\): (.+)$", re.MULTILINE)
 COLD_CALL: Final = "A cold call:"  # in a call prep's prompt, for a company we don't know yet
+NOTE_DAY: Final = re.compile(r'"day": "([A-Z][a-z]+day) ')  # a note's weekday in a weekly report's
+# A sent report's id, as the team's summary is given it: {"id": "r1", ...
+REPORT_ID: Final = re.compile(r'^\{"id": "(r\d+)"', re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -86,7 +93,7 @@ def about(facts: Sequence[Said], *words: str, most: int) -> list[Said]:
     return found[:most]
 
 
-# --- The three answers ---------------------------------------------------------------------------
+# --- The answers ---------------------------------------------------------------------------------
 
 
 def pre_read(prompt: str) -> FormAnswer:
@@ -186,16 +193,40 @@ def weekly_report(prompt: str) -> WeeklyAnswer:
     )
 
 
+def weekly_fill(prompt: str) -> FillAnswer:
+    """A day's lines for a weekly report, each with the weekday of the newest note."""
+    days = NOTE_DAY.findall(prompt)
+    on = f" on {days[-1]}" if days else ""
+    return FillAnswer(
+        wins=[f"The notes logged{on} each say how the call went."],
+        help=[],
+        focus=[f"Follow up the next steps agreed{on}."],
+    )
+
+
+def team_summary(prompt: str) -> SummaryAnswer:
+    """The team's summary of the sent reports: what the sample reports say, with no number, day or
+    name, so the checks keep each line."""
+    reports = REPORT_ID.findall(prompt)
+    return SummaryAnswer(
+        wins=[SummaryLine(text="A meeting is booked, and an old lead rang back.", reports=reports)],
+        help=[SummaryLine(text="A price guide is missing for the next calls.", reports=reports)],
+        focus=[SummaryLine(text="Send the pre-reads, then follow up.", reports=reports)],
+    )
+
+
 ANSWERS: Final[dict[type[BaseModel], Callable[[str], BaseModel]]] = {
     FormAnswer: pre_read,
     PrepAnswer: call_script,
     WeeklyAnswer: weekly_report,
+    FillAnswer: weekly_fill,
+    SummaryAnswer: team_summary,
 }
 
 
 class DemoClaude:
-    """In front of the made-up Claude: it answers the three forms of `ANSWERS`, and passes
-    every other request on."""
+    """In front of the made-up Claude: it answers the forms of `ANSWERS`, and passes every other
+    request on."""
 
     def __init__(self, inner: Any, *, wait_seconds: float = WAIT_SECONDS) -> None:
         self.inner = inner  # the made-up Claude: every other form is its to answer

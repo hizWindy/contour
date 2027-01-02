@@ -6,7 +6,9 @@ or starts a draft. Everyone's weeks are Reporting's route, behind its BD pipelin
 (`GET /dashboards/bd/weekly-reports`, `apps/dashboards/weekly.py`).
 
 No route here waits for Claude: "Draft it now" starts the draft in the background and the page
-reads the report again until it is ready. Reading never starts a draft.
+reads the report again until it is ready. Reading never starts a draft. Sending a report that is
+late for the team's summary has it written again in the background (PLAN-V41 T3-7): the answer
+doesn't wait for it, and only Reporting's route shows it.
 """
 
 import uuid
@@ -220,6 +222,7 @@ async def edit_my_weekly_report(
     ),
 )
 async def send_my_weekly_report(
+    request: Request,
     report_id: ReportId,
     session: SessionDep,
     auth: SignedInDep,
@@ -227,4 +230,4 @@ async def send_my_weekly_report(
     body: WeeklySendIn | None = None,
 ) -> WeeklyReportOut:
     user = auth.user if auth is not None else None
-    return await service.send_report(session, user, report_id, body, now=now)
+    return await service.send_report(session, user, report_id, body, app=request.app, now=now)

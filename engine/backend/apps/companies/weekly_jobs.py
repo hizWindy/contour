@@ -1,22 +1,31 @@
-"""The weekly report's three jobs and two emails (PLAN-V35 T5-2, choice 33). All three are off
-until a person switches them on in Admin, Schedules.
+"""The weekly report's jobs and two emails (PLAN-V35 T5-2, choice 33). Each is off until a person
+switches it on in Admin, Schedules.
 
+- **The daily fill** (`companies.weekly_report_fill`, each weekday at 17:00, PLAN-V41 T3-6): AI
+  reads the notes of this week that it hasn't read yet, and adds lines to each report
+  (`weekly_fill.py`). The scheduler has no "weekdays", so it starts every day and the job itself
+  skips a weekend, as First calls does. While its helper is off or at its cap it starts nothing.
 - **Friday's draft** (`companies.weekly_report_draft`, Fridays at 12:00 Melbourne time): a report
   for everyone who gets one, one after the other. Each has code's numbers, and AI's draft of the
   three answers when the helper is on and inside its caps (`weekly_report.WeeklyRunner`). A
-  person who has a report already (sent, or with AI text) is left alone, and two starts at once
-  draft each report once. A start on time drafts this week from Thursday on, so the job can be
-  moved earlier (Friday 11:30, Thursday 16:00) and still draft the week that is ending; from
-  Monday to Wednesday it drafts last week's. "Run now" drafts this week from Friday 12:00, and
-  last week's before that.
+  person who has a report already (sent, or drafted) is left alone, and two starts at once
+  draft each report once. AI's daily lines aren't a draft. A start on time drafts this week from
+  Thursday on, so the job can be moved earlier (Friday 11:30, Thursday 16:00) and still draft the
+  week that is ending; from Monday to Wednesday it drafts last week's. "Run now" drafts this week
+  from Friday 12:00, and last week's before that.
 - **Monday's reminder** (`companies.weekly_report_nudge`, Mondays at 9:00): for each of last
   week's reports that is drafted and not sent, once: Today's item turns into the reminder, and
   one email goes to the rep with their numbers and a link. Marking the reminder is one statement
   (`weekly_store.mark_nudged`), so a second start sends nothing.
+- **The team's summary** (`companies.team_summary`, Mondays at 10:55, PLAN-V41 T3-7): AI reads the
+  reports people sent for last week and writes three short parts (`team_summary.py`). With fewer
+  than 2 sent it asks nothing and says so. While its helper is off or at its cap it starts
+  nothing. A start with no new report since the last one costs nothing.
 - **Monday's email** (`companies.weekly_report_email`, Mondays at 11:00): one email to the
   addresses in Admin, Settings ("Weekly report: who gets Monday's email"; empty as it starts, so
   nothing is sent), with each rep's numbers for last week, who has sent, and a link to
-  Reporting's BD pipeline. Once a week: the email's key stops a second copy.
+  Reporting's BD pipeline. Once a week: the email's key stops a second copy. It holds nothing of
+  the team's summary.
 - **Both emails** go to Contour addresses only (`core/email/internal.only_internal`), and hold
   numbers, staff names and a link: never a client's name, a note or an answer. Until an email
   service is set up they are written to the log and nothing is sent.
@@ -36,8 +45,10 @@ from typing import Any, Final
 from fastapi import FastAPI
 
 from apps.companies import weekly_store as store
-from apps.companies.links import bd_pipeline_link, weekly_report_link
+from apps.companies.links import BD_PIPELINE_PAGE, bd_pipeline_link, weekly_report_link
 from apps.companies.meeting_job import email_sender
+from apps.companies.team_summary import due_people, write_summary
+from apps.companies.weekly_fill import fill_all
 from apps.companies.weekly_report import (
     PAGE_LINK,
     gets_report,
@@ -70,19 +81,25 @@ from core.schedules.jobs import (
 
 log = logging.getLogger(__name__)
 
+FILL_JOB: Final = "companies.weekly_report_fill"
 DRAFT_JOB: Final = "companies.weekly_report_draft"
 NUDGE_JOB: Final = "companies.weekly_report_nudge"
+SUMMARY_JOB: Final = "companies.team_summary"
 EMAIL_JOB: Final = "companies.weekly_report_email"
 TYPICAL_DRAFT_USD: Final = Decimal("0.03")  # the plan's estimate: 2 to 3 US cents a report (TBC)
+TYPICAL_FILL_USD: Final = Decimal("0.01")  # the plan's estimate: 1 US cent a person a day (TBC)
+TYPICAL_SUMMARY_USD: Final = Decimal("0.05")  # the plan's estimate: US$0.20 a month (TBC)
+MONDAY: Final = 0
 THURSDAY: Final = 3
 FRIDAY: Final = 4
-MONDAY: Final = 0
+SATURDAY: Final = 5
 
 # What the Schedules page says (plain words, PLAN-V15 "Words for errors").
 NOBODY: Final = (
     "Nobody gets a weekly report yet. It goes to people with a HubSpot user and Call logs "
     "(Admin, People)."
 )
+WEEKEND: Final = "It's the weekend. The weekly report fills itself in on weekdays."
 STILL_RUNNING: Final = "The last start is still running."
 NO_CHOICES: Final = "This job has no choices here. Its time is set above."
 NOBODY_TO_EMAIL: Final = (
@@ -93,6 +110,7 @@ NO_CONTOUR_ADDRESS: Final = (
 )
 EMAIL_OFF: Final = "Email isn't switched on yet, so nothing can be sent. An admin can set it up."
 NOTHING_TO_REPORT: Final = "Nobody had a weekly report last week, so there is nothing to send."
+NOTHING_TO_SUM_UP: Final = "Nobody had a weekly report last week, so there is nothing to sum up."
 
 
 # --- The app's parts -----------------------------------------------------------------------------
@@ -138,6 +156,63 @@ def draft_week(now: datetime, *, by_hand: bool = False) -> Week:
     if by_hand:
         return week if now >= week.friday_noon else week.previous()
     return week if now.astimezone(MELBOURNE).weekday() >= THURSDAY else week.previous()
+
+
+# --- The daily fill ------------------------------------------------------------------------------
+
+
+async def start_fill_job(context: JobContext) -> JobResult:
+    today = context.now.astimezone(MELBOURNE)
+    if today.weekday() >= SATURDAY:
+        raise JobSkipped(WEEKEND)
+    settings = await _settings(context.app)
+    if _running(context.app, FILL_JOB):
+        raise JobSkipped(STILL_RUNNING)
+    async with sessions_of(context.app)() as session:
+        people = await reporters(session)
+        gate = await may_ask(session, settings, "weekly_fill", now=context.now)
+    if not people:
+        raise JobSkipped(NOBODY)
+    if gate.words is not None:  # switched off, or at a limit: nothing is made
+        raise JobSkipped(gate.words)
+    configure_claude(settings)  # the daily limit and the lanes as the Settings page has them
+    _state(context.app)[FILL_JOB] = asyncio.create_task(
+        fill_all(context.app, settings, context.now), name="weekly-report-fill"
+    )
+    return JobResult(ref=f"weekly-report-fill:{today.date().isoformat()}")
+
+
+async def fill_job_running(context: JobContext) -> bool:
+    return _running(context.app, FILL_JOB)
+
+
+async def estimate_fill_job(context: JobContext) -> JobEstimate:
+    settings = await _settings(context.app)
+    async with sessions_of(context.app)() as session:
+        people = len(await reporters(session))
+        gate = await may_ask(session, settings, "weekly_fill", now=context.now)
+        left = max(Decimal(0), await daily_left(session, settings))
+    return JobEstimate(
+        valid=True,
+        problem=NOBODY if not people else gate.words,
+        typical_usd=min(gate.left_usd, TYPICAL_FILL_USD * people) if gate.ok else Decimal(0),
+        worst_usd=gate.left_usd if gate.ok else Decimal(0),
+        cap_usd=settings.ai_weekly_fill_cap_usd,
+        daily_left_usd=left,
+        basis=(
+            f"About US${TYPICAL_FILL_USD:.2f} a person a day (TBC), for {people} "
+            f"{'person' if people == 1 else 'people'}, inside this helper's own limit for the "
+            "day. A person with no new notes costs nothing."
+        ),
+    )
+
+
+def describe_fill_job(settings: dict[str, Any]) -> str:
+    return (
+        "Adds the day to each rep's weekly report: AI reads the call notes and meetings it "
+        "hasn't read yet, and adds a few lines to the three answers. It never changes words the "
+        "rep wrote."
+    )
 
 
 # --- Friday's draft ------------------------------------------------------------------------------
@@ -419,6 +494,60 @@ def describe_nudge_job(settings: dict[str, Any]) -> str:
     )
 
 
+# --- The team's summary --------------------------------------------------------------------------
+
+
+async def start_summary_job(context: JobContext) -> JobResult:
+    settings = await _settings(context.app)
+    if _running(context.app, SUMMARY_JOB):
+        raise JobSkipped(STILL_RUNNING)
+    week = Week.of(context.now).previous()
+    async with sessions_of(context.app)() as session:
+        people = await due_people(session, week)
+        gate = await may_ask(session, settings, "team_summary", now=context.now)
+    if not people:
+        raise JobSkipped(NOTHING_TO_SUM_UP)
+    if gate.words is not None:  # switched off, or at a limit
+        raise JobSkipped(gate.words)
+    configure_claude(settings)  # the daily limit and the lanes as the Settings page has them
+    _state(context.app)[SUMMARY_JOB] = asyncio.create_task(
+        write_summary(context.app, settings, week, context.now), name="team-summary"
+    )
+    return JobResult(ref=f"team-summary:{week.start.isoformat()}")
+
+
+async def summary_job_running(context: JobContext) -> bool:
+    return _running(context.app, SUMMARY_JOB)
+
+
+async def estimate_summary_job(context: JobContext) -> JobEstimate:
+    settings = await _settings(context.app)
+    async with sessions_of(context.app)() as session:
+        gate = await may_ask(session, settings, "team_summary", now=context.now)
+        left = max(Decimal(0), await daily_left(session, settings))
+    return JobEstimate(
+        valid=True,
+        problem=gate.words,
+        typical_usd=min(gate.left_usd, TYPICAL_SUMMARY_USD) if gate.ok else Decimal(0),
+        worst_usd=gate.left_usd if gate.ok else Decimal(0),
+        cap_usd=settings.ai_team_summary_cap_usd,
+        daily_left_usd=left,
+        basis=(
+            f"About US${TYPICAL_SUMMARY_USD:.2f} a week (TBC): one request that reads every "
+            "report people sent, inside this helper's own limit for the day. With fewer than 2 "
+            "sent it costs nothing."
+        ),
+    )
+
+
+def describe_summary_job(settings: dict[str, Any]) -> str:
+    return (
+        "AI reads the weekly reports people sent for last week and writes three short parts: the "
+        "wins, where people need help, and this week's focus. Each line says whose report it "
+        "comes from. It needs 2 sent reports or more, and a report sent late updates it."
+    )
+
+
 # --- Monday's email ------------------------------------------------------------------------------
 
 
@@ -520,11 +649,27 @@ def describe_email_job(settings: dict[str, Any]) -> str:
     )
 
 
-# Who sees the three run, in the top bar's Running list (PLAN-V36 choice 18).
+# Who sees them run, in the top bar's Running list (PLAN-V36 choice 18).
 CALL_LOGS: Final = ("companies.call_logs",)
 PAGES: Final = (JobPage(PAGE_LINK, CALL_LOGS),)  # the Weekly report page
+BD_PIPELINE: Final = ("dashboards.bd",)  # the team's summary: only who may open everyone's weeks
 
 JOBS: Final = (
+    JobSpec(
+        key=FILL_JOB,
+        project="companies",
+        title="Weekly report: fills itself in",
+        start=start_fill_job,
+        running=fill_job_running,
+        default=DefaultSchedule(
+            cadence=Cadence(every=1, unit="days", at=time(17, 0)), enabled=False
+        ),
+        estimate=estimate_fill_job,
+        describe=describe_fill_job,
+        check_settings=_no_choices,
+        ticks=CALL_LOGS,
+        pages=PAGES,
+    ),
     JobSpec(
         key=DRAFT_JOB,
         project="companies",
@@ -556,6 +701,21 @@ JOBS: Final = (
         pages=PAGES,
     ),
     JobSpec(
+        key=SUMMARY_JOB,
+        project="companies",
+        title="Weekly report: team summary",
+        start=start_summary_job,
+        running=summary_job_running,
+        default=DefaultSchedule(
+            cadence=Cadence(every=1, unit="weeks", at=time(10, 55), weekday=MONDAY), enabled=False
+        ),
+        estimate=estimate_summary_job,
+        describe=describe_summary_job,
+        check_settings=_no_choices,
+        ticks=BD_PIPELINE,
+        pages=(JobPage(BD_PIPELINE_PAGE, BD_PIPELINE),),
+    ),
+    JobSpec(
         key=EMAIL_JOB,
         project="companies",
         title="Weekly report: Monday's email",
@@ -574,8 +734,9 @@ JOBS: Final = (
 
 
 async def stop_weekly_jobs(app: FastAPI) -> None:
-    """When the backend stops: the three jobs start nothing more. A draft being written stops
-    with the runner (`weekly_report.stop_weekly_reports`)."""
+    """When the backend stops: the jobs start nothing more. A draft being written stops with the
+    runner (`weekly_report.stop_weekly_reports`). The daily fill leaves the report it was on as it
+    was, and its notes unread. The team's summary keeps the lines it had."""
     for task in list(_state(app).values()):
         if task is not None and not task.done():
             task.cancel()

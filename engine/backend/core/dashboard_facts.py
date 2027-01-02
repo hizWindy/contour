@@ -50,7 +50,10 @@ week, for the past weeks under BD pipeline. A weekly report is written to be rea
 this one record carries its writer's name (staff, never a client), code's four numbers and, once
 it is sent, the three answers. A report that isn't sent yet has no answers here.
 With each week comes the total's change from the week before (PLAN-V41 T3-2): counts only. And when
-its reports are due, because one may be there from the Monday on (PLAN-V41 T3-6).
+its reports are due, because one may be there from the Monday on (PLAN-V41 T3-6). And the team's
+summary, which AI wrote from the sent reports only (PLAN-V41 T3-7): each of its lines carries the
+ids of the reports it comes from. A line may name a client, as the reports do, so it goes to the
+people who may read the reports and nobody else.
 
 And one for Leads that worked (PLAN-V35 T5-6, choice 37): `found_leads` gives each lead a project
 sent to HubSpot in the window (`(since, until]`, by when its send finished), with what found it:
@@ -284,6 +287,28 @@ class WeeklyTeamChange:
 
 
 @dataclass(frozen=True)
+class WeeklySummaryLine:
+    """One line of the team's summary, and where it comes from."""
+
+    text: str
+    reports: tuple[str, ...]  # the ids of the sent reports that say it: one or more
+
+
+@dataclass(frozen=True)
+class WeeklyTeamSummary:
+    """What AI wrote about a week from the reports people sent (PLAN-V41 T3-7)."""
+
+    wins: tuple[WeeklySummaryLine, ...]
+    help: tuple[WeeklySummaryLine, ...]  # where people need help
+    focus: tuple[WeeklySummaryLine, ...]  # for the week that follows
+    from_reports: int  # how many sent reports it read
+    of_reports: int  # how many people were due one
+    written_at: datetime | None  # none: nothing is written yet
+    writing: bool  # it is being written now: the lines are the ones from before
+    note: str | None  # one plain line: why there is none, or why it isn't up to date
+
+
+@dataclass(frozen=True)
 class WeeklyReportWeeks:
     """A page of weeks that have a weekly report, the newest first."""
 
@@ -292,6 +317,8 @@ class WeeklyReportWeeks:
     total: int  # how many weeks have a report
     changes: Mapping[date, WeeklyTeamChange] = field(default_factory=dict)  # by week, when fair
     due: Mapping[date, datetime] = field(default_factory=dict)  # by week: when its reports are due
+    # By week, when it has one. Empty while the helper that writes them is switched off.
+    summaries: Mapping[date, WeeklyTeamSummary] = field(default_factory=dict)
 
 
 class WeeklyReportsReader(Protocol):

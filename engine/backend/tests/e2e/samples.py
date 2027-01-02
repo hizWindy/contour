@@ -2162,6 +2162,58 @@ def sample_worked_months(now: datetime) -> list[Any]:
     return months
 
 
+# What the sample weekly reports say, as the team's summary of them (PLAN-V41 T3-7).
+TEAM_LINES = (
+    ("wins", "A first meeting with Sample Engineering is booked, and Sample Accounting rang back."),
+    ("help", "A price guide for Sample Dental Group is missing."),
+    ("focus", "Send Sample Engineering their pre-read, and follow up Sample Dental Group."),
+)
+
+
+async def add_sample_team_summary(session: Any, now: datetime) -> str | None:
+    """The team's summary in the e2e database, of the newest week that two sample people sent a
+    report for (with no demo Admin there is none). Written afresh on every start, after the weekly
+    reports. It shows under Reporting's BD pipeline while the team summary is switched on. No
+    Claude request: every word here is made up."""
+    from sqlalchemy import delete, func, select
+
+    from apps.companies.helper_models import TeamSummary, WeeklyReport
+
+    week = await session.scalar(
+        select(WeeklyReport.week_start)
+        .where(WeeklyReport.status == "sent")
+        .group_by(WeeklyReport.week_start)
+        .having(func.count() >= 2)
+        .order_by(WeeklyReport.week_start.desc())
+        .limit(1)
+    )
+    if week is None:
+        return None
+    sent = await session.scalars(
+        select(WeeklyReport.id).where(
+            WeeklyReport.week_start == week, WeeklyReport.status == "sent"
+        )
+    )
+    reports = [str(report) for report in sent]
+    await session.execute(delete(TeamSummary).where(TeamSummary.week_start == week))
+    session.add(
+        TeamSummary(
+            week_start=week,
+            status="ready",
+            lines={part: [{"text": text, "reports": reports}] for part, text in TEAM_LINES},
+            report_ids=reports,
+            reports_due=len(reports),
+            facts={"sample": True},
+            ai_written=True,
+            started_at=now,
+            finished_at=now,
+            written_at=now,
+        )
+    )
+    await session.commit()
+    return f"Added the team's summary of {len(reports)} of them, for Reporting's BD pipeline."
+
+
 async def add_sample_report_helpers(session: Any, now: datetime) -> str:
     """Reporting's AI helpers' made-up rows in the e2e database (see the module text), after the
     Dashboards' numbers: this week's What changed notes, and four months of Leads that worked.
@@ -2923,7 +2975,9 @@ async def _card(told: Fill) -> str:
 
 async def _helpers(told: Fill) -> str:
     async with told.sessions() as session:
-        return await add_sample_helpers(session, told.now, told.admin_email)
+        said = await add_sample_helpers(session, told.now, told.admin_email)
+        team = await add_sample_team_summary(session, told.now)
+        return f"{said} {team}" if team else said
 
 
 async def _report_helpers(told: Fill) -> str:

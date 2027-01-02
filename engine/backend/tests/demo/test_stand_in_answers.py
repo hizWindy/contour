@@ -2,10 +2,10 @@
 
 The samples in the database and the stand-ins' saved records are read by `test_companies.py`.
 These are the answers made on a click: a run, "Research a company" with a typed name, a Why
-now, a deal review, Reporting's helpers, and the demo's own three (call prep's script, a
-pre-read's summaries and the weekly report's draft). Each goes through the same reader
-(`tests/demo/reserved.py`): no website, email address or phone number in an answer, in a page
-it says it read or in a search it says it made can reach anyone.
+now, a deal review, Reporting's helpers, and the demo's own (call prep's script, a pre-read's
+summaries, and the weekly report's draft, daily lines and team summary). Each goes through the
+same reader (`tests/demo/reserved.py`): no website, email address or phone number in an answer, in
+a page it says it read or in a search it says it made can reach anyone.
 
 No database, no network: the stand-in answers from saved samples.
 """
@@ -13,16 +13,20 @@ No database, no network: the stand-in answers from saved samples.
 import inspect
 import re
 from collections.abc import Iterator
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
 import pytest
 from pydantic import BaseModel
 
 from apps.companies.deals.review import DealReviewAnswer
+from apps.companies.known_names import NameCandidates
 from apps.companies.meeting_form import FormAnswer
 from apps.companies.prep import PrepAnswer
+from apps.companies.team_summary import SentReport, SummaryAnswer, build_request, check_summary
+from apps.companies.weekly_fill import FillAnswer, build_fill, check_fill
 from apps.companies.weekly_report import WeeklyAnswer
+from apps.companies.weekly_week import Week, WeekNote
 from apps.dashboards.ask import NumbersPick
 from apps.dashboards.leads_worked import LeadsWorkedAnswer
 from apps.dashboards.notes import WhatChangedAnswer
@@ -249,7 +253,46 @@ def test_the_stand_in_answers_from_the_requests_own_facts() -> None:
     assert not any(char.isdigit() for line in said for char in line)
 
 
-async def test_the_demos_own_stand_in_answers_its_three_forms_and_passes_the_rest_on() -> None:
+def test_the_stand_ins_daily_lines_name_their_day_and_pass_the_checks() -> None:
+    """So each weekday adds lines of its own to a demo report (PLAN-V41 T3-6): a line that is in
+    the report already wouldn't come again."""
+    week, said = Week(date(2026, 11, 2)), []
+    for day in (3, 4):
+        at = datetime(2026, 11, day, 1, tzinfo=UTC)
+        note = WeekNote("call", at, "Sample Health", None, None, "They want 2 floors.", id="call:1")
+        request = build_fill(
+            week=week,
+            questions=[{"key": "wins", "text": "What were your wins this week?"}],
+            unread=[note],
+            notes=[note],
+            names_ok=False,
+        )
+        answer = own.weekly_fill(request.text)
+        kept = check_fill(answer, request)
+        assert kept == {"wins": answer.wins, "help": [], "focus": answer.focus}
+        said += [*answer.wins, *answer.focus]
+    assert "Tuesday" in said[0] and "Wednesday" in said[2]
+    assert len(set(said)) == 4
+
+
+def test_the_stand_ins_team_summary_names_the_reports_it_was_given_and_is_kept() -> None:
+    """PLAN-V41 T3-7: a line that names no report is thrown out, so each names them all."""
+    request = build_request(
+        week=Week(date(2026, 11, 2)),
+        reports=[
+            SentReport(f"report-{n}", {"wins": ("What were your wins?", "A lead rang back.")})
+            for n in (1, 2)
+        ],
+        candidates=NameCandidates(),
+        names_ok=False,
+    )
+    checked = check_summary(own.team_summary(request.text), request)
+    assert checked.dropped == 0
+    for lines in checked.lines.values():
+        assert [item["reports"] for item in lines] == [["report-1", "report-2"]]
+
+
+async def test_the_demos_own_stand_in_answers_its_forms_and_passes_the_rest_on() -> None:
     """Call prep, a pre-read and the weekly report are answered here (`demo/claude.py`), from
     the request's own facts. Any other form goes to the made-up Claude, as before."""
     stand_in = own.DemoClaude(demo_claude(), wait_seconds=0)
@@ -258,7 +301,13 @@ async def test_the_demos_own_stand_in_answers_its_three_forms_and_passes_the_res
         "F1 (HubSpot: company): Sample Health is a made-up clinic group in Adelaide.\n"
         "F2 (HubSpot: deal): Deal 'Sample Health - Fitout' is open.\n"
     )
-    assert set(own.ANSWERS) == {FormAnswer, PrepAnswer, WeeklyAnswer}
+    assert set(own.ANSWERS) == {
+        FormAnswer,
+        PrepAnswer,
+        WeeklyAnswer,
+        FillAnswer,
+        SummaryAnswer,
+    }
 
     texts: list[str] = []
     for form in own.ANSWERS:

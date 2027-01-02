@@ -13,9 +13,11 @@ Today item. The draft itself is `weekly_report.py`; the rows are `weekly_store.p
   person's own save (`based_on`). And the page opens on last week's report while that one isn't
   sent (`opens_on`), because this week's is always there now.
 - **Everyone's weeks** (`team_weeks`): each week with each person's numbers and whether they
-  sent, and the team's total against the week before. Reporting reads it through core's hook and
-  shows it behind its BD pipeline tick (`apps/dashboards/weekly.py`). The answers go only once a
-  report is sent: a draft is its writer's own.
+  sent, the team's total against the week before, and the team's summary (PLAN-V41 T3-7,
+  `team_summary.py`). Reporting reads it through core's hook and shows it behind its BD pipeline
+  tick (`apps/dashboards/weekly.py`). The answers go only once a report is sent: a draft is its
+  writer's own. A report sent after the week is over may be late for the summary, so the send says
+  so (`team_summary.report_sent`), and doesn't wait for it.
 - **A week in numbers** (`week_numbers`, PLAN-V41 T3-2): code's four numbers for one of a
   person's weeks, also one with no report yet, and how three of them stand against the week before
   (`weekly_compare.py`).
@@ -34,10 +36,11 @@ from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Final, Literal, cast
 
+from fastapi import FastAPI
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.companies import weekly_compare
+from apps.companies import team_summary, weekly_compare
 from apps.companies import weekly_store as store
 from apps.companies.facts import scrub
 from apps.companies.helper_models import WeeklyReport
@@ -45,7 +48,6 @@ from apps.companies.weekly_boxes import (
     ANSWER_MAX,
     KEYS,
     AnswerKey,
-    SoFar,
     answers_json,
     answers_of,
     edited,
@@ -53,13 +55,13 @@ from apps.companies.weekly_boxes import (
 from apps.companies.weekly_report import (
     CALL_LOGS,
     STEPS,
-    STUCK,
-    STUCK_MINUTES,
     WeeklyRunner,
+    fail_if_stuck,
     gets_report,
     numbers_words,
     page_of,
     recount,
+    so_far_of,
     start_draft,
     why_no_report,
 )
@@ -194,7 +196,7 @@ class WeeklyReportOut(OutModel):
     )
     daily_only: bool = Field(
         description="AI's draft of the whole week isn't written yet: the report holds AI's daily "
-        "lines only, or nothing yet. 'Draft it now' stays (with `can_draft`)"
+        "lines only, or nothing yet. 'Draft it now' stays (with `can_draft`), while `ai_enabled`"
     )
     added_today: int = Field(
         description="How many lines AI put in the boxes today: 'AI added 2 lines today.' 0: say "
@@ -205,8 +207,9 @@ class WeeklyReportOut(OutModel):
         "with 'Send my report', so a line nobody has seen is never sent"
     )
     note: str | None = Field(
-        description="One plain line on why there is no AI text (AI is off, its limit is "
-        "reached, nothing to read, or Claude failed). None when AI wrote it"
+        description="One plain line on why AI's draft of the whole week didn't come (AI is off, "
+        "its limit is reached, nothing to read, or Claude failed). Show it whenever it is there, "
+        "also with AI's daily lines in the boxes. None when there is nothing to say"
     )
     can_edit: bool = Field(description="The answers can be changed: it isn't sent or drafting")
     can_send: bool = Field(description="'Send my report' would send it now")
@@ -294,11 +297,6 @@ class WeeklyDraftIn(BaseModel):
     )
 
 
-def so_far_of(row: WeeklyReport) -> SoFar:
-    """What AI did with this report's boxes."""
-    return SoFar.of(row.so_far, row.draft)
-
-
 def _answers_out(row: WeeklyReport) -> list[WeeklyAnswerOut]:
     answers, so_far = answers_of(row.answers), so_far_of(row)
     questions = {
@@ -369,19 +367,6 @@ def _not_found() -> Problem:
     return Problem(404, NOT_FOUND_TITLE, NOT_FOUND, code="weekly_report_not_found")
 
 
-async def _fail_if_stuck(
-    session: AsyncSession, row: WeeklyReport, runner: WeeklyRunner, now: datetime
-) -> None:
-    """A draft a restart left running fails here, in plain words, so the rep isn't left waiting."""
-    if row.status == "drafting" and not runner.running(row.id):
-        failed = await store.fail_stuck(
-            session, row.id, before=store.stuck_before(now, STUCK_MINUTES), why=STUCK
-        )
-        await session.commit()
-        if failed:
-            await session.refresh(row)
-
-
 async def my_reports(
     session: AsyncSession,
     user: User | None,
@@ -409,7 +394,7 @@ async def my_reports(
         )
     rows, total = await store.mine(session, user.id, limit=limit, offset=offset)
     for row in rows:
-        await _fail_if_stuck(session, row, runner, now)
+        await fail_if_stuck(session, row, now, running=runner.running)
     gets = gets_report(user)
 
     async def of_week(start: date) -> WeeklyReport | None:
@@ -482,7 +467,7 @@ async def read_report(
     now: datetime,
 ) -> WeeklyReportOut:
     row = await _mine(session, user, report_id)
-    await _fail_if_stuck(session, row, runner, now)
+    await fail_if_stuck(session, row, now, running=runner.running)
     return report_out(row, now=now, may_draft=user is not None and gets_report(user))
 
 
@@ -527,11 +512,13 @@ async def send_report(
     report_id: uuid.UUID,
     body: WeeklySendIn | None,
     *,
+    app: FastAPI,
     now: datetime,
 ) -> WeeklyReportOut:
     """ "Send my report": sent once. A second click answers with the sent report. A report AI
     wrote in after the page was opened isn't sent: its person hasn't seen those words. `body` is
-    None from a page that doesn't say what it showed."""
+    None from a page that doesn't say what it showed. `app`: the team's summary is brought up to
+    date in its background when this report is late for it."""
     row = await _mine(session, user, report_id, change=True)
     if row.status == "drafting":
         raise _refuse_change(row)
@@ -541,9 +528,11 @@ async def send_report(
             raise Problem(409, AI_ADDED_TITLE, AI_ADDED, code="weekly_report_ai_added")
         await recount(session, row, now)  # the numbers as they are when it goes
         await session.flush()
-        await store.mark_sent(session, row.id, now)
+        sent = await store.mark_sent(session, row.id, now)
         await session.commit()
         await session.refresh(row)
+        if sent:
+            team_summary.report_sent(app, Week(row.week_start), now)
     return report_out(row, now=now, may_draft=False)
 
 
@@ -587,8 +576,9 @@ async def team_weeks(
     session: AsyncSession, now: datetime, limit: int, offset: int
 ) -> WeeklyReportWeeks:
     """Each week with a report, the newest first (this week too), with each person's numbers and
-    whether they sent, and the team's total against the week before: Reporting's reader
-    (`core/dashboard_facts.py`, `weekly_reports`). A report's answers go only once it is sent."""
+    whether they sent, the team's total against the week before, and its summary: Reporting's
+    reader (`core/dashboard_facts.py`, `weekly_reports`). A report's answers go only once it is
+    sent."""
     weeks, total = await store.weeks_page(
         session, before=Week.of(now).following().start, limit=limit, offset=offset
     )
@@ -631,6 +621,7 @@ async def team_weeks(
             for week, one in compared.items()
         },
         due={week: due_at(Week(week)) for week in weeks},
+        summaries=await team_summary.summaries_of(session, weeks, now),
     )
 
 

@@ -59,8 +59,10 @@ TICKS: dict[str, set[str]] = {
     "Read Property Daily's leases that end soon": LEAD_FINDER,
     "Read the newsletters": LEAD_FINDER,
     "Core Signal: the monthly tracking": COMPANIES | LEAD_FINDER,
+    "Weekly report: fills itself in": CALL_LOGS,  # PLAN-V41 T3-6
     "Weekly report: Friday's draft": CALL_LOGS,
     "Weekly report: Monday's reminder": CALL_LOGS,
+    "Weekly report: team summary": {"dashboards.bd"},  # PLAN-V41 T3-7
     "Weekly report: Monday's email": CALL_LOGS,
     "Call logs: calls not sent yet": CALL_LOGS,
     "First calls: who to call today": CALL_LOGS,
