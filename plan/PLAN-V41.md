@@ -1363,7 +1363,7 @@ The build doesn't wait for these. Each step uses the answer that's there when it
   - "Plan the rest of my day" works 6 times a day. A press that couldn't read the tasks doesn't count.
   - While names are hidden from AI, a task with no company goes to AI without its words.
   - It shows on Mine only, above the filters. It opens by itself the first time each day. After that it's folded, with "Next: 9:00 am, …" and how many are left.
-  - Meetings in the plan don't link to their page yet. That waits for Calendar's new address (T2-2).
+  - A meeting in the plan opens on Calendar (`a83a822`), for a person who can open that page.
   - About US$0.025 for a person a day (**TBC**).
 - 2 Jan 2027, the same cloud session: **T3-8. Call tips** (`72bf85e`, `98dc5d3`). Built, waiting for a look. What the plan left open, and what I chose:
   - It needs 20 connected calls with notes, and 2 best calls. AI reads the newest 30 best calls and 20 others.
