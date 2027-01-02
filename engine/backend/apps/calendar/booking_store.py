@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any, Final
 
-from sqlalchemy import ColumnElement, and_, func, or_, select, text
+from sqlalchemy import ColumnElement, and_, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,9 +29,12 @@ CONFIRMED: Final[dict[str, BookingWhat]] = {
 }
 
 
-async def get(session: AsyncSession, booking_id: uuid.UUID) -> Booking | None:
-    """The booking as the database has it now."""
-    return await session.get(Booking, booking_id, populate_existing=True)
+async def get(
+    session: AsyncSession, booking_id: uuid.UUID, *, lock: bool = False
+) -> Booking | None:
+    """The booking as the database has it now. `lock`: nobody else changes it until the transaction
+    ends (PLAN-V41 T2-11). Hold it for our own database only, as `take_turns`."""
+    return await session.get(Booking, booking_id, populate_existing=True, with_for_update=lock)
 
 
 async def by_send_key(session: AsyncSession, user_id: uuid.UUID, send_key: str) -> Booking | None:
@@ -122,6 +125,23 @@ async def by_events(
         )
     )
     return {row.outlook_event_id: row for row in rows if row.outlook_event_id}
+
+
+async def keep_late_link(session: AsyncSession, booking_id: uuid.UUID, link: str) -> None:
+    """Keeps a Teams link that came after the booking, only while it still stands on Teams with
+    none: another read may have kept it, or a move may have changed the place, a moment ago."""
+    await session.execute(
+        update(Booking)
+        .where(
+            Booking.id == booking_id,
+            Booking.status.in_(LIVE),
+            Booking.place_kind == "online",
+            Booking.online_with == "teams",
+            Booking.join_url.is_(None),
+        )
+        .values(join_url=link)
+        .execution_options(synchronize_session=False)
+    )
 
 
 async def between(

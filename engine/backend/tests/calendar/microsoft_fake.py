@@ -56,6 +56,7 @@ class FakeEvent:
     place: str | None = None
     show_as: str = "busy"
     all_day: bool = False
+    repeats: bool = False  # one of a series
     online: bool = False
     join_url: str | None = None  # a Teams meeting's link
     transaction_id: str | None = None
@@ -73,6 +74,7 @@ class FakeEvent:
             "showAs": self.show_as,
             "isAllDay": self.all_day,
             "isCancelled": self.cancelled,
+            "type": "occurrence" if self.repeats else "singleInstance",
             "isOnlineMeeting": self.online,
             "onlineMeetingProvider": TEAMS if self.online else "unknown",
             "onlineMeeting": {"joinUrl": self.join_url} if self.join_url else None,

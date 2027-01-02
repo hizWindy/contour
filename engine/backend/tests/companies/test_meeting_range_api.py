@@ -14,10 +14,11 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from apps.calendar.tables import Booking, Connection
-from apps.companies import api_meetings
+from apps.companies import api_meetings, meeting_booked
 from apps.companies.tables import CallNote, MeetingForm
 from core.auth import admin
 from core.auth.models import User
+from core.config import Settings
 from core.hubspot.models import (
     HubSpotCompany,
     HubSpotContact,
@@ -43,6 +44,7 @@ TODAY_10AM = datetime(2027, 1, 5, 23, 0, tzinfo=UTC)
 NORTHWIND, LOGISTICS, LABS = "101", "102", "103"
 JO, SAM, PRIYA = "901", "902", "903"  # their HubSpot owners
 LINK = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_sample"
+OTHER_LINK = "https://webex.sample.example/meet/jo"  # a service that isn't one of the three
 EMAIL = re.compile(r"[\w.+'-]+@[\w-]+(?:\.[\w-]+)+")
 LONG_NUMBER = re.compile(r"\d[\d\s().-]{6,}\d")
 NOT_A_NUMBER = re.compile(
@@ -668,6 +670,47 @@ async def test_a_meeting_moved_in_hubspot_itself_is_asked_about_at_its_new_time(
     }
 
 
+async def test_a_meeting_moved_in_outlook_itself_is_at_its_new_time_everywhere(
+    cal: Cal, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Dragged from Thursday 10:00 am to Friday 11:00 am in Outlook (PLAN-V41 T2-11). The week's
+    read sees it, and the days, the top line and the pre-read say it too, before HubSpot does."""
+
+    async def pre_reads_on(session: AsyncSession) -> Settings:
+        return Settings(_env_file=None, meeting_forms_enabled=True)
+
+    monkeypatch.setattr(meeting_booked, "effective_settings", pre_reads_on)
+    people = await a_copy(cal)
+    thursday, friday = TODAY_10AM + DAY, TODAY_10AM + 2 * DAY + HOUR
+    when = {"label": "When", "value": "Thu 7 Jan 2027, 10:00 am to 11:00 am", "source": "Typed in"}
+    form = pre_read(thursday, by=people["jo"], meeting_id="1", where="in_person", facts=[when])
+    at_hubspot = {"hubspot_meeting_id": "1", "hubspot_state": "done", "meeting_form_id": form.id}
+    await add(
+        cal,
+        meeting("1", thursday),
+        form,
+        booking(
+            people["jo"], thursday, outlook_event_id="evt-1", updated_at=NOW - DAY, **at_hubspot
+        ),
+    )
+    cal.fake.add_event("Northwind and Contour", friday, friday + HOUR, id="evt-1")
+    async with cal.signed_in("jo") as browser:
+        await cal.connect(browser)
+        before = (await browser.get(RANGE)).json()
+        [shown] = (await browser.get("/api/v1/calendar/week")).json()["events"]
+        after = (await browser.get(RANGE)).json()
+    assert [item["starts_at"] for item in before["items"]] == ["2027-01-06T23:00:00Z"]
+    new = "2027-01-08T00:00:00Z"
+    assert shown["starts_at"] == new and after["top"]["next"]["starts_at"] == new
+    assert [item["starts_at"] for item in after["items"]] == [new]
+    async with cal.factory() as db:
+        kept = await db.get(MeetingForm, form.id)
+        assert kept is not None and kept.starts_at == friday
+        said = {fact["label"]: fact["value"] for fact in kept.facts}
+    assert said["When"] == "Fri 8 Jan 2027, 11:00 am to 12:00 pm"
+    assert said["Where"] == "In person, 1 Sample Street, Melbourne"
+
+
 async def test_a_pre_read_can_be_drafted_only_where_it_can_be_started(cal: Cal) -> None:
     people = await a_copy(cal)
     unknown: dict[str, Any] = {"hubspot_company_id": "999", "company_name": "Sample Health"}
@@ -854,26 +897,33 @@ async def test_the_join_link_is_on_my_own_online_booking_only(cal: Cal) -> None:
     people = await a_copy(cal)
     jo = people["jo"]
     online: dict[str, Any] = {"place_kind": "online", "online_with": "zoom", "join_url": LINK}
+    other: dict[str, Any] = {"place_kind": "online", "place": None, "join_url": OTHER_LINK}
     await add(
         cal,
         booking(jo, TODAY_10AM, title="Mine", **online),
         booking(jo, TODAY_10AM, title="Mine, no link", place_kind="online", online_with="teams"),
+        # A call on another service names no platform (T2-11).
+        booking(jo, TODAY_10AM, title="Mine, Webex", **other),
         booking(jo, TODAY_10AM, title="Mine, cancelled", status="cancelled", **online),
         # Moved to their office, and it keeps its link (choice 24).
         booking(jo, TODAY_10AM, title="Mine, at their office", online_with="teams", join_url=LINK),
         booking(people["sam"], TODAY_10AM, title="Sam's", **online),
+        booking(people["sam"], TODAY_10AM, title="Sam's, Webex", **other),
         booking(None, TODAY_10AM, title="Someone who left", **online),
         meeting("1", TODAY_10AM, title="HubSpot's", where="online", location=LINK),
     )
     rows = by_title(await ask(cal, who="all"))
-    assert {title for title, row in rows.items() if row["join_url"]} == {"Mine"}
-    assert rows["Mine"]["join_url"] == LINK
+    links = {title: row["join_url"] for title, row in rows.items() if row["join_url"]}
+    assert links == {"Mine": LINK, "Mine, Webex": OTHER_LINK}
+    assert rows["Sam's, Webex"]["where"] == "online" and rows["Sam's, Webex"]["place"] is None
     assert {title: row["platform"] for title, row in rows.items()} == {
         "Mine": "zoom",
         "Mine, no link": "teams",
+        "Mine, Webex": None,
         "Mine, cancelled": "zoom",
         "Mine, at their office": None,
         "Sam's": "zoom",
+        "Sam's, Webex": None,
         "Someone who left": "zoom",
         "HubSpot's": "teams",
     }

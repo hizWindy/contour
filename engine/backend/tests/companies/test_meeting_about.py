@@ -1,9 +1,11 @@
 """A booked meeting's pre-read knows what the booking said (PLAN-V41 T2-8): what it's about, in the
-rep's own words, and the platform of an online one. With a fake Claude and made-up meetings.
+rep's own words, and the platform of an online one. And its day and place, for as long as HubSpot
+still has the old ones (T2-11). With a fake Claude and made-up meetings.
 
 Made-up companies and people only (Sample Logistics Pty Ltd, Jo Sample).
 """
 
+import asyncio
 import uuid
 from collections.abc import Iterator
 from dataclasses import replace
@@ -15,11 +17,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.calendar.tables import Booking
+from apps.companies import meeting_booked as hook_module
+from apps.companies import meeting_form
+from apps.companies.facts import build_facts
 from apps.companies.meeting_form import ABOUT_LABEL, MeetingFormRunner, booking_of
 from apps.companies.tables import MeetingForm
 from core.auth.models import User
-from core.booked_meetings import BookingRow, BookingsAsk, bookings_on
+from core.booked_meetings import BookedMeeting, BookingRow, BookingsAsk, bookings_on
 from core.config import Settings
+from core.hubspot.meetings import where_of
 from tests.companies.helpers import signed_in_as
 from tests.companies.test_meeting_form import (
     WALK_THROUGH,
@@ -41,6 +47,7 @@ __all__ = ["meetings", "settings"]  # the two fixtures this file takes as they a
 
 ABOUT = "The test fit Jo Sample asked for.\nThey want two options for Perth."
 LINK = "https://zoom.us/j/81234567890"
+OTHER_LINK = "https://webex.sample.example/meet/jo"  # a service that isn't one of the three
 TYPED = melbourne(6, 14)  # a meeting HubSpot doesn't have
 
 
@@ -150,6 +157,7 @@ async def test_a_redraft_and_a_colleagues_pre_read_have_it_too(
             "mia",
             WALK_THROUGH.starts_at - timedelta(days=1),  # HubSpot has it at another time
             hubspot_meeting_id=WALK_THROUGH.id,
+            hubspot_state="done",  # it had the booking as it stands: someone moved it there
             place_kind="their_office",
             online_with=None,
             join_url=None,
@@ -167,6 +175,146 @@ async def test_a_redraft_and_a_colleagues_pre_read_have_it_too(
     # HubSpot's own words still say where it is.
     where = [fact["value"] for fact in ready["facts"] if fact["label"] == "Where"]
     assert where == ["In person, Level 3, 120 Sample St, Perth"]
+
+
+@pytest.mark.parametrize("in_hubspot", [True, False])
+@pytest.mark.parametrize(
+    ("booked", "hubspots", "reads"),
+    [
+        ({"place_kind": "online", "place": "by phone"}, "by phone", "Online, by phone"),
+        ({"place_kind": "online", "place": "Webex"}, "Webex", "Online, Webex"),
+        ({"place_kind": "online", "join_url": OTHER_LINK}, "Online", "Online"),
+        ({"place_kind": "other", "place": f"Webex: {OTHER_LINK}"}, "Webex", "Online, Webex"),
+    ],
+)
+async def test_an_online_meeting_on_none_of_the_three_platforms_says_online(
+    world: World,
+    settings: dict[str, Any],
+    drafts: Drafts,
+    meetings: Meetings,
+    booked: dict[str, Any],
+    hubspots: str,
+    reads: str,
+    in_hubspot: bool,
+) -> None:
+    """T2-11: the same with HubSpot and without it. Never "Teams", and never "In person, by phone".
+    `hubspots`: what HubSpot has as its place. The link is only the booker's."""
+    await a_client(world)
+    its_place = {"location": hubspots, "where": where_of("CUSTOM", hubspots)}
+    meetings.meetings = [WALK_THROUGH.model_copy(update=its_place)]
+    row = {"online_with": None, "join_url": None} | booked
+    asked = typed_in()
+    if in_hubspot:
+        row |= {"hubspot_meeting_id": WALK_THROUGH.id, "hubspot_state": "done"}
+        asked = {"meeting_id": WALK_THROUGH.id}
+    async with signed_in_as(world, "mia", ["companies"]) as client:
+        await book(world, "mia", WALK_THROUGH.starts_at if in_hubspot else TYPED, **row)
+        form = await started(client, **asked)
+        await drafts.runner.wait()
+        ready = await form_of(client, form)
+    assert [fact["value"] for fact in ready["facts"] if fact["label"] == "Where"] == [reads]
+    [request] = drafts.claude.asked
+    assert "(Online)" in request["prompt"]  # never the words beside it
+    assert OTHER_LINK not in str(ready) and OTHER_LINK not in request["prompt"]
+
+
+def day_and_place_of(form: dict[str, Any]) -> list[tuple[str, str]]:
+    return [(f["value"], f["source"]) for f in form["facts"] if f["label"] in ("When", "Where")]
+
+
+@pytest.mark.parametrize("state", ["waiting", "failed"])
+async def test_a_redraft_keeps_a_move_that_hubspot_doesnt_have_yet(
+    world: World, settings: dict[str, Any], drafts: Drafts, state: str
+) -> None:
+    """HubSpot's meeting still has the old day and the old place. The booking is newer."""
+    await a_client(world)
+    async with signed_in_as(world, "mia", ["companies"]) as client:
+        form = await started(client, meeting_id=WALK_THROUGH.id)
+        await drafts.runner.wait()
+        before = await form_of(client, form)
+        await book(
+            world,
+            "mia",
+            WALK_THROUGH.starts_at + timedelta(days=1, hours=4),
+            status="moved",
+            hubspot_meeting_id=WALK_THROUGH.id,
+            hubspot_state=state,
+            place_kind="our_office",  # it was on Zoom once, and keeps the link for later
+        )
+        again = await client.post(f"/api/v1/companies/meetings/forms/{form['id']}/redraft")
+        assert again.status_code == 202, again.text
+        await drafts.runner.wait()
+        ready = await form_of(client, form)
+    told = "HubSpot meeting"
+    assert day_and_place_of(before) == [
+        ("Thu 5 Nov 2026, 10:00 am to 11:00 am", told),
+        ("In person, Level 3, 120 Sample St, Perth", told),
+    ]
+    assert day_and_place_of(ready) == [
+        ("Fri 6 Nov 2026, 2:00 pm to 3:00 pm", told),
+        ("In person, Our office", told),
+    ]
+    assert ready["meeting"]["starts_at"] == "2026-11-06T03:00:00Z"
+    assert "Fri 6 Nov 2026" in drafts.claude.asked[-1]["prompt"]
+
+
+async def test_a_move_that_lands_while_the_facts_are_read_still_counts(
+    world: World, settings: dict[str, Any], drafts: Drafts, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The draft has read the old day and hasn't saved its facts yet. Whichever of the two is
+    saved last, the pre-read says the new day."""
+    await a_client(world)
+    reading, go = asyncio.Event(), asyncio.Event()
+
+    async def slow(*args: Any, **more: Any) -> Any:
+        reading.set()
+        await go.wait()
+        return await build_facts(*args, **more)
+
+    async def forms_on(_: AsyncSession) -> Settings:
+        return Settings(_env_file=None, meeting_forms_enabled=True)
+
+    monkeypatch.setattr(meeting_form, "build_facts", slow)
+    monkeypatch.setattr(hook_module, "effective_settings", forms_on)
+    later = TYPED + timedelta(days=1)
+
+    async def told(form_id: str) -> None:
+        async with world.factory() as db:
+            mia = await db.scalar(select(User).where(User.email == "mia@example.test"))
+            assert mia is not None
+            moved = BookedMeeting(
+                booking_id=uuid.uuid4(),
+                user_id=mia.id,
+                title="Test fit",
+                starts_at=later,
+                ends_at=later + timedelta(hours=1),
+                place_kind="online",
+                place=None,
+                online_with="zoom",
+                company_id="201",
+                company_name="Sample Logistics Pty Ltd",
+                contact_id=None,
+                deal_id=None,
+                hubspot_meeting_id=None,
+                form_id=uuid.UUID(form_id),
+                what="moved",
+            )
+            await hook_module.meeting_booked(world.app, db, moved)
+
+    async with signed_in_as(world, "mia", ["companies"]) as client:
+        form = await started(client, **typed_in(where="in_person"))
+        await reading.wait()
+        move = asyncio.create_task(told(form["id"]))
+        await asyncio.wait({move}, timeout=1)  # it lands now, or waits for the facts
+        go.set()
+        await move
+        await drafts.runner.wait()
+        ready = await form_of(client, form)
+    assert ready["status"] == "draft"
+    assert day_and_place_of(ready) == [
+        ("Sat 7 Nov 2026, 2:00 pm to 3:00 pm", "Typed in"),
+        ("Zoom", "Typed in"),
+    ]
 
 
 async def test_a_meeting_that_was_not_booked_here_drafts_as_before(

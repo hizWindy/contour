@@ -29,6 +29,7 @@ pytestmark = pytest.mark.integration
 
 ZOOM = "https://us02web.zoom.us/j/81234567890?pwd=made-up"
 MEET = "https://meet.google.com/abc-defg-hij"
+WEBEX = "https://webex.sample.example/meet/jo"  # a service that isn't one of the three
 ABOUT = "The test fit for level 3.\nThey want to see two options."
 CREATE = "POST /v1.0/me/events"
 
@@ -329,6 +330,88 @@ async def test_a_booking_from_before_the_deploy_is_sent_again_as_it_was(cal: Cal
         assert booking_out(row).link_missing is False
 
 
+# --- A call on another service (T2-11) ------------------------------------------------------------
+
+
+async def test_a_call_on_another_service_keeps_its_link_for_the_booker(
+    cal: Cal, caplog: pytest.LogCaptureFixture
+) -> None:
+    """One link typed as the place, and nothing else. Outlook and the client have it, HubSpot says
+    "Online", and it is the booker's link to join."""
+    caplog.set_level(logging.DEBUG)
+    typed = body(place_kind="other", place=f" {WEBEX} ")
+    async with ready(cal) as (ctx, hubspot, told, _):
+        row = await booking.book(ctx, typed)
+        assert (row.place_kind, row.online_with, row.place) == ("online", None, None)
+        assert booking_out(row).join_url == WEBEX and booking_out(row).link_missing is False
+        [event] = cal.fake.live_events()
+        assert (event.place, event.online) == (f"Online: {WEBEX}", False)
+        assert f"Online: {WEBEX}" in event.body
+        place, text = in_hubspot(hubspot)
+        assert place == "Online" and "Online" in text and "https://" not in text
+        [meeting] = told.meetings
+        assert (meeting.place_kind, meeting.place, meeting.online_with) == ("online", None, None)
+        # The same card sent again, and a second card for the same meeting, are this one.
+        assert (await booking.book(ctx, typed)).id == row.id
+        second = typed.model_copy(update={"send_key": "card-key-0002"})
+        with pytest.raises(BookingProblem) as refused:
+            await booking.book(ctx, second)
+        assert refused.value.code == "already_booked" and cal.fake.count(CREATE) == 1
+    assert WEBEX not in words_of(caplog)
+
+
+async def test_a_call_on_another_service_that_was_cut_off_is_the_same_meeting_again(
+    cal: Cal,
+) -> None:
+    typed = body(place_kind="other", place=WEBEX)
+    async with ready(cal) as (ctx, _, _, _):
+        cal.fake.fail("create", "timeout_after")
+        cal.fake.fail("events", "timeout", "timeout", "timeout")
+        unsure = await booking.book(ctx, typed)
+        assert unsure.status == "sending"
+        row = await booking.book(ctx, typed)
+        assert (row.id, row.status, row.join_url) == (unsure.id, "booked", WEBEX)
+        assert cal.fake.count(CREATE) == 1 and cal.fake.invites_sent == 1
+
+
+@pytest.mark.parametrize(
+    ("place", "hubspots"),
+    [(f"Webex: {WEBEX}", "Webex"), (f"The yard, map {WEBEX}", "The yard, map")],
+)
+async def test_hubspot_gets_the_words_beside_a_link_and_never_the_link(
+    cal: Cal, place: str, hubspots: str
+) -> None:
+    async with ready(cal) as (ctx, hubspot, _, _):
+        row = await booking.book(ctx, body(place_kind="other", place=place))
+        assert (row.place_kind, row.place, row.join_url) == ("other", place, None)
+        [event] = cal.fake.live_events()
+        assert event.place == place and place in event.body  # the client has it as it was typed
+        said, text = in_hubspot(hubspot)
+        assert said == hubspots and hubspots in text and "https://" not in text
+        note = follow_up.note_text(row, BookingFollowUpSend(notes="They liked it."))
+        assert f"{hubspots})." in note and "https://" not in note
+        # Moved there from somewhere else, the same.
+        await booking.move(ctx, row.id, to("our_office"))
+        await booking.move(ctx, row.id, to("other", change_key="move-key-0002", place=place))
+        assert in_hubspot(hubspot)[0] == hubspots
+
+
+async def test_a_meeting_moves_to_another_service_and_keeps_its_link(cal: Cal) -> None:
+    async with ready(cal) as (ctx, hubspot, _, _):
+        row = await booking.book(ctx, body())
+        [event] = cal.fake.live_events()
+        moved = await booking.move(ctx, row.id, to("other", place=WEBEX))
+        assert (moved.place_kind, moved.place, moved.join_url) == ("online", None, WEBEX)
+        assert (event.place, event.online) == (f"Online: {WEBEX}", False)
+        assert in_hubspot(hubspot)[0] == "Online"
+        # The time alone leaves it, and an office keeps it here for later, as it does for Zoom.
+        later = await booking.move(ctx, row.id, to(change_key="move-key-0002"))
+        assert (later.join_url, event.place) == (WEBEX, f"Online: {WEBEX}")
+        office = await booking.move(ctx, row.id, to("our_office", change_key="move-key-0003"))
+        assert (office.place_kind, office.join_url) == ("our_office", WEBEX)
+        assert (event.place, in_hubspot(hubspot)[0]) == ("Our office", "Our office")
+
+
 # --- What it's about ------------------------------------------------------------------------------
 
 
@@ -500,6 +583,32 @@ async def test_a_cut_off_move_keeps_its_platform_and_its_link(
         assert (done.status, done.online_with, done.join_url) == ("moved", "meet", MEET)
         [event] = cal.fake.live_events()
         assert event.place == f"Google Meet: {MEET}"
+
+
+@pytest.mark.parametrize("how", CUT_OFF)
+async def test_a_cut_off_move_to_another_service_or_away_from_it_is_finished(
+    cal: Cal, how: tuple[str, ...]
+) -> None:
+    """ "Finish" asks for it again as it was typed: a link by itself names no platform, and one that
+    an office keeps isn't sent at all."""
+    same_time: dict[str, Any] = {"starts_at": START, "ends_at": END}
+    async with ready(cal) as (ctx, _, _, _):
+        row = await booking.book(ctx, body())
+        [event] = cal.fake.live_events()
+        for number, (asked, place) in enumerate(
+            (
+                ({"place_kind": "other", "place": WEBEX}, f"Online: {WEBEX}"),
+                ({"place_kind": "our_office"}, "Our office"),
+            )
+        ):
+            cal.fake.fail("move", *how)
+            cal.fake.fail("get", "timeout", "timeout", "timeout")
+            move = to(**same_time, **asked, change_key=f"move-key-000{number}")
+            unsure = await booking.move(ctx, row.id, move)
+            assert unsure.pending_change is not None
+            done = await booking.finish(ctx, row.id)
+            assert (done.status, done.pending_change, done.join_url) == ("moved", None, WEBEX)
+            assert event.place == place
 
 
 async def test_a_time_alone_never_touches_the_place(cal: Cal) -> None:

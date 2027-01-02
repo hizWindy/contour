@@ -12,6 +12,7 @@ It is Monday 4 Jan 2027. Every company and person here is made up.
 """
 
 import json
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -391,6 +392,47 @@ def test_a_companys_own_number_is_no_number() -> None:
     assert "4D Medical" in request.labels
     summary = checked(request, said("4D Medical is choosing a test fit."))
     assert summary.meetings["one"].about == "4D Medical is choosing a test fit."
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "https://northwind.example/brief",
+        "http://northwind.example",
+        "www.northwind.example",
+        "northwind.example/brief",
+        "northwind.com.au",
+        "sample-labs.com.au",
+        "ftp://files",
+    ],
+)
+@pytest.mark.parametrize("names_ok", [True, False])
+def test_a_web_address_never_shows_wherever_claude_read_it(link: str, names_ok: bool) -> None:
+    """A note or a headline can hold one, and the line may repeat it (T2-11)."""
+    note = replace(CALL, words=f"Jo says to read {link} first.")
+    request = asked(a_meeting(known=(note,)), names_ok=names_ok)
+    summary = checked(
+        request,
+        said(f"They sent {link} to us.", f"Read {link} first. Ask who signs off."),
+        week=f"Read {link} first.",
+    )
+    assert summary.week is None
+    assert summary.meetings["one"] == Lines(
+        suggestion="Ask who signs off.", suggestion_sources=("f1",)
+    )
+
+
+@pytest.mark.parametrize("names_ok", [True, False])
+def test_a_company_with_a_web_address_for_a_name_keeps_it(names_ok: bool) -> None:
+    client = a_meeting(title="First talk", company="Northwind.com.au", about=None)
+    request = asked(client, names_ok=names_ok)
+    name = "Northwind.com.au" if names_ok else "{company1}"
+    summary = checked(request, said(f"{name} is choosing a test fit."))
+    assert summary.meetings["one"].about == "Northwind.com.au is choosing a test fit."
+    # Its site isn't its name.
+    for link in ("https://Northwind.com.au", "www.Northwind.com.au", "Northwind.com.au/offer"):
+        lines = checked(request, said(f"They sent {link} to us.")).meetings["one"]
+        assert lines == Lines()
 
 
 def test_a_line_is_two_sentences_and_240_letters_at_most() -> None:

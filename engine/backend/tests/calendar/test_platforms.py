@@ -15,6 +15,7 @@ from apps.calendar.platforms import (
     PlaceKind,
     Where,
     about_text,
+    as_typed,
     is_its_own,
     kind_said,
     place_text,
@@ -29,6 +30,7 @@ from apps.calendar.tables import ABOUT_MAX_CHARS, Booking
 ZOOM = "https://us02web.zoom.us/j/81234567890?pwd=made-up"
 MEET = "https://meet.google.com/abc-defg-hij"
 TEAMS = "https://teams.microsoft.com/l/meetup-join/made-up-1"
+WEBEX = "https://webex.sample.example/meet/jo"  # a service that isn't one of the three
 
 
 def was(place_kind: str, **values: Any) -> Booking:
@@ -140,6 +142,75 @@ def test_zoom_and_google_meet_need_their_link() -> None:
     assert "https://" in unreadable.words and "Google Meet" in unreadable.words
 
 
+def test_a_call_on_another_service_is_online_with_its_own_link() -> None:
+    """T2-11: one https link typed as the place, and nothing else. It names no platform, so Outlook
+    is asked for no Teams link."""
+    call = Where("online", None, None, WEBEX)
+    assert where_for("other", f" {WEBEX} ", None, None) == call and not call.wants_teams_link
+    assert where_for("other", "HTTPS://webex.sample.example/meet/jo", None, None) == call
+    assert where_for("other", WEBEX, "zoom", ZOOM) == call  # no platform is read for "other"
+    assert where_for("online", WEBEX, None, None) == call  # said as what it is held on
+    # The card shows it as it was typed, and sends it back.
+    assert as_typed(call) == Where("other", WEBEX)
+    for other in (Where("online", None, "zoom", ZOOM), Where("online", "Webex"), Where("other")):
+        assert as_typed(other) == other
+
+
+@pytest.mark.parametrize(("link", "platform"), [(ZOOM, "zoom"), (MEET, "meet"), (TEAMS, None)])
+def test_a_link_typed_as_the_place_is_on_its_own_platform(link: str, platform: Any) -> None:
+    """As if Zoom or Google Meet was picked. Not Microsoft Teams: this one is the client's own, and
+    Outlook would put its own in the invite."""
+    assert where_for("other", link, None, None) == Where("online", None, platform, link)
+    long = f"{ZOOM}{'1' * PLACE_MAX}"  # too long for Zoom's words beside it in Outlook's place
+    assert where_for("other", long, None, None) == Where("online", None, None, long)
+
+
+def test_a_move_takes_no_link_that_the_client_would_never_get() -> None:
+    """A move sends the place, and never the invite's text, which has a new meeting's whole link."""
+    long = f"{WEBEX}?token={'1' * PLACE_MAX}"
+    assert where_for("other", long, None, None).problem is None
+    refused = where_for("other", long, None, None, was=was("their_office"))
+    assert refused.problem is not None and refused.problem.code == "link_too_long"
+    assert "too long to send with a move" in refused.problem.words
+    # Its invite has this one already.
+    for now in (was("online", join_url=long), was("our_office", join_url=long)):
+        assert where_for("other", long, None, None, was=now).problem is None
+
+
+@pytest.mark.parametrize(
+    "typed",
+    [
+        f"Webex {WEBEX}",  # words beside it: a place, as it was typed
+        f"{WEBEX} and {MEET}",
+        "webex.sample.example/meet/jo",
+        "http://webex.sample.example/meet/jo",
+        "https://jo@webex.sample.example/meet",  # it hides where it goes
+    ],
+)
+def test_anything_more_or_less_than_one_link_stays_a_place(typed: str) -> None:
+    assert where_for("other", typed, None, None) == Where("other", typed)
+
+
+def test_a_link_at_an_office_stays_part_of_its_place() -> None:
+    assert where_for("their_office", WEBEX, None, None) == Where("their_office", WEBEX)
+    # A platform that was picked keeps its own link, whatever was typed beside it.
+    assert where_for("online", WEBEX, "zoom", ZOOM) == Where("online", WEBEX, "zoom", ZOOM)
+
+
+def test_a_meeting_moves_to_another_service_and_away_from_it() -> None:
+    teams = was("online", online_with="teams", join_url=TEAMS)
+    call = where_for("other", WEBEX, None, None, was=teams)
+    assert call == Where("online", None, None, WEBEX)
+    moving = was("online", join_url=WEBEX)
+    assert where_it_is(moving) == call
+    # At an office it keeps its link, as Zoom does. Online again, with nothing named, is Teams: the
+    # card has Teams picked then.
+    office = where_for("our_office", None, None, None, was=moving)
+    assert office == Where("our_office", None, None, WEBEX) and as_typed(office) == office
+    back = where_for("online", None, None, None, was=was("our_office", join_url=WEBEX))
+    assert back == Where("online", None, "teams") and back.wants_teams_link
+
+
 def test_a_link_has_to_fit_outlooks_place() -> None:
     """Outlook cuts a long place, and a link that is cut opens nothing."""
     start = "https://zoom.us/j/"
@@ -161,6 +232,10 @@ def test_long_words_are_cut_from_the_place_and_never_the_link() -> None:
         assert (link or "") in shown and "level 3" in shown
         assert typed in where_text(kind, typed, platform, link)
     assert place_text("their_office", "1 Sample Street") == "1 Sample Street"
+    # A link too long for the place isn't cut: the place says "Online", and the invite has it whole.
+    long = f"{WEBEX}?token={'1' * PLACE_MAX}"
+    assert place_text("online", None, None, long) == "Online"
+    assert where_text("online", None, None, long) == f"Online: {long}"
 
 
 @pytest.mark.parametrize(
@@ -242,6 +317,7 @@ def test_an_office_meeting_moved_online_asks_for_a_teams_link() -> None:
             "Google Meet, Code 1234",
         ),
         (Where("online"), "Online", "Online", None),  # booked before the platforms
+        (Where("online", None, None, WEBEX), f"Online: {WEBEX}", f"Online: {WEBEX}", "Online"),
         (
             Where("online", "On our own call line"),
             "On our own call line",
@@ -323,6 +399,12 @@ def test_the_card_says_when_a_link_is_left_behind() -> None:
         where_for("online", None, "teams", None, was=zoom), teams_ok=True, was=zoom
     )
     assert text.code == "link_kept" and "Zoom" in text.words
+    call = was("online", join_url=WEBEX)
+    [text] = warnings_for(
+        where_for("our_office", None, None, None, was=call), teams_ok=True, was=call
+    )
+    assert text.words == "The invite's text still has the old meeting link."
+    assert codes(where_for("other", WEBEX, None, None, was=call), was=call) == []  # the same one
     # The same link at another time says nothing. Nor does a meeting that had none.
     assert codes(where_it_is(teams), was=teams) == []
     none = was("online", online_with="teams")

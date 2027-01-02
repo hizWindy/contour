@@ -62,9 +62,9 @@ from apps.calendar.booking import (
     APP,
     BookingProblem,
     Context,
+    hubspot_place,
     not_changeable,
     not_taken,
-    place_text,
 )
 from apps.calendar.booking_schemas import (
     FOLLOW_UP_MAX_CHARS,
@@ -556,7 +556,7 @@ class Sent:
 def note_text(row: Booking, body: BookingFollowUpSend) -> str:
     """The note for HubSpot: how it went, which meeting, what happened, and the next step."""
     zone = ZoneInfo(zone_of(row.time_zone))
-    where = place_text(row.place_kind, row.place, row.online_with)
+    where = hubspot_place(row)
     first = f"{WENT_WORDS[body.went]}: {row.title} ({label(row.starts_at, zone)}"
     first += f", {where})." if where else ")."
     lines = [first, clean(body.notes)]

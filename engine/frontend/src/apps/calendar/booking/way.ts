@@ -179,14 +179,20 @@ export function whyNotReady(check: BookingDraft): string | null {
 
 /**
  * The move the server has is the one that was sent: the same time, and where it is if that was
- * asked: the same place, on the same platform with the same link.
+ * asked: the same place, on the same platform with the same link. A link sent as "Other", like
+ * Webex, comes back as an online meeting with that link (PLAN-V41 T2-11).
  */
 function hasLanded(send: BookingSend, booking: Booking): boolean {
   if (send.kind === 'book') return booking.status === 'booked' || booking.status === 'moved'
   const { starts_at, ends_at, place_kind, place, online_with, join_url } = send.body
-  return (
+  const sameTime =
     Date.parse(booking.starts_at) === Date.parse(starts_at) &&
-    Date.parse(booking.ends_at) === Date.parse(ends_at) &&
+    Date.parse(booking.ends_at) === Date.parse(ends_at)
+  if (place_kind === 'other' && booking.place_kind === 'online') {
+    return sameTime && booking.join_url != null && booking.join_url === text(place)
+  }
+  return (
+    sameTime &&
     (place_kind === undefined || booking.place_kind === place_kind) &&
     (place === undefined || text(booking.place) === text(place)) &&
     (online_with === undefined || booking.online_with === online_with) &&

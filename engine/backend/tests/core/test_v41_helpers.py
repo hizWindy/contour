@@ -115,6 +115,15 @@ def test_the_words_say_what_each_does_what_it_costs_and_what_shows_when_it_is_of
             assert "_" not in words, f"{key} shows a setting's name: {words}"
 
 
+@pytest.mark.parametrize("key", ["week_summary", "promises", "thank_you", "weekly_fill"])
+def test_a_switch_says_that_notes_go_to_claude(key: str) -> None:
+    """Whoever turns it on knows what Claude reads (T2-11)."""
+    on, _off = TEXT[f"ai_{key}_enabled"][1].split("Off: ")
+    assert "notes" in on
+    if key == "week_summary":
+        assert "the notes of the last meeting and the last 3 calls with each company" in on
+
+
 def test_a_person_can_start_three_of_them() -> None:
     """The other four run in a job or after something a person sends, so nobody waits for them."""
     kinds = set(get_args(AiKind))

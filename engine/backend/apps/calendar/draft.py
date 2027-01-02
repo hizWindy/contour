@@ -21,7 +21,8 @@ invite's text, and what still stops Book it.
   is words as said, where "at 6" is 6 pm.
 - **Where.** Their office (the address from our copy, when it has one), our office, online, or
   the person's own words. An online meeting is on a platform (`platforms.py`, PLAN-V41 T2-8): Teams
-  when none was named. A Zoom or Google Meet link that is missing, or isn't one, stops Book it. What
+  when none was named. A call on another service is answered as it was typed, "Other" with its link
+  (T2-11). A Zoom or Google Meet link that is missing, or isn't one, stops Book it. What
   the person should know without stopping is in `warnings`: an account that can't make Teams
   meetings, a link that isn't on the platform's own site, a link that a move leaves behind.
 - **What it's about.** As it will be kept. The invite's text has it only with "Add it to the
@@ -65,6 +66,7 @@ from apps.calendar.platforms import (
     CardWarning,
     Where,
     about_text,
+    as_typed,
     kind_said,
     warnings_for,
     where_for,
@@ -278,7 +280,7 @@ def _where(
     leaves the meeting where it is, with its platform and its link."""
     now = where_it_is(was) if was is not None else None
     said = kind_said(body.place_kind, body.online_with)
-    kind: PlaceKind = said or (now.kind if now is not None else "their_office")
+    kind: PlaceKind = said or (as_typed(now).kind if now is not None else "their_office")
     typed = " ".join((body.place or "").split()) or None
     place = typed
     if place is None and said is None and now is not None:
@@ -400,6 +402,7 @@ async def build(
     where, warnings = _where(body, was, company, mine.teams_ok)
     if where.problem is not None:
         card.stop(where.problem.code, where.problem.words)
+    typed = as_typed(where)
     about = was.about if was is not None else about_text(body.about)
     in_invite = was.about_in_invite if was is not None else body.about_in_invite
     title = " ".join((body.title or "").split()) or (
@@ -432,10 +435,10 @@ async def build(
         ends_at=end,
         minutes=minutes,
         when_label=label(start, zone) if start is not None else None,
-        place_kind=where.kind,
-        place=where.place,
-        online_with=where.online_with,
-        join_url=where.join_url,
+        place_kind=typed.kind,
+        place=typed.place,
+        online_with=typed.online_with,
+        join_url=typed.join_url,
         about=about,
         about_in_invite=in_invite and about is not None,
         title=title,

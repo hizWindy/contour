@@ -119,6 +119,9 @@ async def reads(factory: Factory) -> list[HubSpotMeetingRead]:
         (None, "https://webex.com/meet/jo.sample", None, "unknown"),
         (None, "TBC", None, "unknown"),
         (None, "Online", None, "unknown"),
+        ("CUSTOM", "by phone", None, "unknown"),
+        (None, "Over the phone", None, "unknown"),
+        (None, "The boardroom, by the lift", None, "in_person"),
         (None, None, None, "unknown"),
     ],
 )
@@ -126,6 +129,22 @@ def test_where_is_a_video_call_an_address_or_neither(
     location_type: str | None, location: str | None, link: str | None, where: MeetingWhere
 ) -> None:
     assert meetings.where_of(location_type, location, link) == where
+
+
+@pytest.mark.parametrize(
+    ("place", "words"),
+    [
+        (None, ""),
+        ("https://webex.sample.example/jo", ""),
+        ("<https://webex.sample.example/jo>", ""),  # as an email writes it
+        ("Webex: https://webex.sample.example/jo", "Webex"),
+        ("Level 3 https://maps.sample.example/7 and ask for Jo", "Level 3 and ask for Jo"),
+        ("1 Sample Street, www.sample.example", "1 Sample Street"),
+        ("Level 3, 1 Sample Street", "Level 3, 1 Sample Street"),
+    ],
+)
+def test_a_place_without_its_links(place: str | None, words: str) -> None:
+    assert meetings.place_without_links(place) == words
 
 
 @pytest.mark.parametrize(

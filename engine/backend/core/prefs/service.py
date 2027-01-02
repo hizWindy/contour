@@ -1224,8 +1224,8 @@ _REP_AI: Final[dict[str, _HelperWords]] = {
         "Lets Claude write the summary on Calendar for each person with client meetings that "
         "week: one line for the week, then what each meeting is about and one suggestion, each "
         "with its source. It is written each weekday morning, and again when a meeting changes. "
-        "About US$7 a month for 10 people (estimate). Off: the summary shows what we know, with no "
-        "AI.",
+        "Claude reads the notes of the last meeting and the last 3 calls with each company. About "
+        "US$7 a month for 10 people (estimate). Off: the summary shows what we know, with no AI.",
         "the week's summaries",
         "a summary that isn't written yet shows what we know, with no AI",
         "1",
