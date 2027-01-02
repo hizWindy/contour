@@ -18,9 +18,9 @@
  *    44px on a touch screen, and no error in the browser's console;
  * 2. facts: the line at the top, Board's counts and Table's filters give the same numbers, and the
  *    words on them are readable (4.5 to 1);
- * 3. switch: from one look to another asks for nothing, and takes 0.1 seconds at most. The time is
- *    checked only with DIST, because the site as Vite serves it here is slower, and it needs a
- *    computer with nothing else to do;
+ * 3. switch: from one look to another asks for nothing, and takes 0.1 seconds at most, the first
+ *    time in a visit too. The time is checked only with DIST, because the site as Vite serves it
+ *    here is slower, and it needs a computer with nothing else to do;
  * 4. keys: N, T, D, W and M, then J, K and Enter in Table and on Board, and Escape back to where
  *    the focus was;
  * 5. panels: a meeting and the Summary open over each look. Back closes the panel and stays on the
@@ -499,10 +499,10 @@ async function switches() {
   const page = await newPage(LAPTOP, { state })
   await open(page)
   await settled(page, 'Calendar')
-  for (const look of ['Table', 'Board', 'Calendar']) {
-    await choose(page, look)
-    await settled(page, look)
-  }
+  // The other looks' code comes while the page is quiet. None of them has been drawn yet, so the
+  // first time of each is its first in this visit.
+  await page.waitForLoadState('networkidle')
+  await page.waitForTimeout(500)
   const before = state.calls
   const times = { Table: [], Board: [], Calendar: [] }
   for (let round = 0; round < 3; round += 1) {

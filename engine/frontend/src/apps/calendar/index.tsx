@@ -94,7 +94,7 @@ import { CalendarLook } from './calendar-look'
 import type { ClientListProps } from './client-list'
 import { withClientMeetings } from './client-meetings'
 import { ConnectButton } from './connect'
-import { BoardLook, TableLook } from './late'
+import { ClientLook } from './late'
 import { Line } from './line'
 import { MeetingActionsContext } from './meeting-actions'
 import { useOverlays } from './overlays'
@@ -467,7 +467,7 @@ function Calendar() {
       // One of its own for each, so a look whose code isn't here yet shows that at once, and the one
       // before it doesn't stay until it comes.
       <Suspense key={look} fallback={<LookPending />}>
-        {look === 'table' ? <TableLook {...clientList} /> : <BoardLook {...clientList} />}
+        <ClientLook look={look} {...clientList} />
       </Suspense>
     )
   } else {
