@@ -1,8 +1,8 @@
 /**
- * The booking card's browser check (PLAN-V35 T6-4 to T6-8, PLAN-V41 T1-2, T1-3 and T2-8 to T2-10):
- * "Book it" and the message that follows a booking to its end, Move and Cancel, the brief before a
- * meeting and "How did it go?" after it, on a laptop by keyboard and on a phone by touch. And how fast
- * it is.
+ * The booking card's browser check (PLAN-V35 T6-4 to T6-8, PLAN-V41 T1-2, T1-3, T1-6 and T2-8 to
+ * T2-11): "Book it" and the message that follows a booking to its end, Move and Cancel, the brief
+ * before a meeting and "How did it go?" after it, on a laptop by keyboard and on a phone by touch. And
+ * how fast it is.
  *
  *   node scripts/calendar-booking.js                      # from engine/frontend
  *   SHOTS=/some/folder node scripts/calendar-booking.js   # and a screenshot of each step there
@@ -19,9 +19,9 @@
  *   it, marked "Booking…". The focus goes back to the page's button. Esc, and the message's own
  *   Undo, bring the card back with everything typed, and nothing is sent. Move sends one move, with
  *   the focus back on the event. Cancel asks once, with the focus on "Keep it".
- * - **focus** (T2-11): Tab, and Shift+Tab, through the whole card and "How did it go?" at 1440, 1280
- *   and 390 wide: what has the focus is never under the row of buttons. In Platform an arrow picks,
- *   as it does in Where.
+ * - **focus** (T2-11): Tab, and Shift+Tab, through the whole card, with the small box of "Speak it"
+ *   open, and "How did it go?", at 1440, 1280, 390 and 844 by 390: what has the focus is never under
+ *   the row of buttons. In Platform an arrow picks, as it does in Where.
  * - **ends**: how a booking can end. Something to fix brings the card back with its reason. On
  *   another page the message says it, with "Open". A page change in the 5 seconds doesn't stop a
  *   booking. A lost answer says "Not confirmed yet.", and "Try again" books once. A move that
@@ -57,23 +57,24 @@
  *   What is said fills the boxes, and the button stays where it was. Nothing can be booked while the
  *   words are read, and a late Enter opens the mic again and books nothing. "Which Jo?" is answered
  *   with one press, and then Enter books. On a phone the small box opens with the focus in it, also
- *   on a double tap, and words that can't be read come back in it. Then the small box, and the
- *   question, at every size, in light and dark.
+ *   on a double tap, with the button where it was, and words that can't be read come back in it. Then
+ *   the small box, and the question, at every size, in light and dark.
  * - **dark**: the words on the card, in the message and on the week are readable (4.5 to 1).
  * - **still**: with reduced motion, the message has no moving bar, and counts in numbers.
  * - **phone** (390 by 844, by touch): the card, the brief and the follow-up are sheets from the
  *   bottom, every control is at least 44px each way, and the message is above the menu. A tap on
  *   Undo sends nothing, a double tap books once, and a toast takes a tap while a sheet is open.
  * - **turned** (T2-11): a phone that is turned on its side, and back, keeps what was typed in the
- *   card and in "How did it go?". Each stays the box it opened as, and fits both ways.
+ *   card, in the small box of "Speak it" and in "How did it go?". Each stays the box it opened as,
+ *   and fits both ways.
  * - **sizes**: the card, the message and the message with two buttons at 1280, 768, 375 and 360
  *   wide, in light and dark: nothing scrolls sideways and nothing is cut off.
  * - **assistant**: the Assistant's meeting card, from a command typed into the voice bar (V, then
  *   "Type instead"): the same press, message and Undo, with the platform and what it's about as the
  *   words gave them (T2-9). A move that named no single meeting lists the choices. A cancel has its
  *   own hold in the card. Outlook not connected has no Send. While one booking counts, its message
- *   covers no part of the next card's "Book it" (at 390, 375 and 360 wide too), and a press on it,
- *   or on its Undo, leaves that card open.
+ *   covers no part of the next card's buttons (at 390, 375 and 360 wide too), and a press on it, or
+ *   on its Undo, leaves that card open.
  * - **speed** (1440 by 900): with a server that answers at once, one that takes 0.3 seconds to
  *   check and 2 seconds to book (both of 2 Jan 2027), and one where Outlook takes 2 seconds: from
  *   the press until the card starts to leave (0.05 at most) and is gone (0.25 at most), from
@@ -1132,11 +1133,15 @@ async function clearOfTheButtons(browser) {
     [LAPTOP, false],
     [{ width: 1280, height: 800 }, false],
     [PHONE, true],
+    [{ width: PHONE.height, height: PHONE.width }, true],
   ]) {
     const at = `Tab at ${String(size.width)}`
-    const page = await newPage(browser, size, { phone, state: newState() })
+    const state = newState({ options: cardFx.options({ voice_tool: 'typing' }) })
+    const page = await newPage(browser, size, { phone, state })
     await openCalendar(page, 'calendar?book=1')
     const card = await cardReady(page)
+    await speakOf(card).click()
+    await speakBox(card).fill('On Zoom')
     await card.getByRole('radio', { name: 'Online' }).click()
     // By arrow: to Google Meet, and back to Zoom.
     await card.getByRole('radio', { name: 'Microsoft Teams' }).focus()
@@ -1157,7 +1162,7 @@ async function clearOfTheButtons(browser) {
     await card.locator('[data-slot=booking-flow]').focus()
     const inCard = await tabThrough(page, '[data-slot=booking-actions]')
     check(
-      inCard.stops > 12 && inCard.under.length === 0,
+      inCard.stops > 15 && inCard.under.length === 0,
       `${at}: in the card, none of the ${inCard.stops} stops is under "Book it" ${inCard.under.join('; ')}`,
     )
     // To the title, as a person gets there.
@@ -2845,6 +2850,22 @@ async function spokenByKeyboard(browser) {
   await closeAll(page)
 }
 
+/** Where the button is on each frame from now on, in `window.__tops`: one place when it stays. */
+function followButton(button, ms) {
+  return button.evaluate((button, ms) => {
+    window.__tops = new Promise((done) => {
+      const tops = new Set()
+      const from = performance.now()
+      const look = () => {
+        tops.add(Math.round(button.getBoundingClientRect().top))
+        if (performance.now() - from > ms) done([...tops])
+        else requestAnimationFrame(look)
+      }
+      look()
+    })
+  }, ms)
+}
+
 async function spokenByTouch(browser) {
   const at = '"Speak it" on a phone'
   const all = spokenAs('Book Jo Sample')
@@ -2854,13 +2875,22 @@ async function spokenByTouch(browser) {
   await opener(page).tap()
   const card = await cardReady(page)
   await page.waitForTimeout(400)
-  await speakOf(card).tap()
-  await speakOf(card).tap()
+  const where = await speakOf(card).boundingBox()
+  await followButton(speakOf(card), 600)
+  // A finger's double tap: in one place, and it waits for nothing.
+  for (let tap = 0; tap < 2; tap += 1) {
+    await page.touchscreen.tap(where.x + where.width / 2, where.y + where.height / 2)
+  }
   await page.waitForTimeout(600)
   check(
     (await speakBox(card).count()) === 1 &&
       (await speakBox(card).evaluate((box) => box === document.activeElement)),
     `${at}: a double tap opens the small box, which stays with the focus in it`,
+  )
+  const places = await page.evaluate(() => window.__tops)
+  check(
+    places.length === 1,
+    `${at}: the button stays where it was as the small box opens (${places.join(', ')}px)`,
   )
   // The command step has no answer yet: the words come back, with why.
   await page.keyboard.insertText(all.words)
@@ -3324,7 +3354,13 @@ async function turned(browser) {
     [side, PHONE],
   ]) {
     const at = `opened at ${String(first.width)} and turned to ${String(then.width)}`
-    const state = newState()
+    const all = spokenAs('Book Jo Sample')
+    const state = newState({
+      draft: sx.spokenDraft,
+      command: all.answer,
+      // Opened on its side it is a laptop's card, which has the small box only where voice is typed.
+      options: cardFx.options(first === PHONE ? {} : { voice_tool: 'typing' }),
+    })
     const page = await newPage(browser, first, { phone: true, state })
     const turnAndMeasure = async (box, field, typed, name) => {
       const kind = await box.getAttribute('data-slot')
@@ -3343,6 +3379,19 @@ async function turned(browser) {
 
     await openCalendar(page, 'calendar?book=1')
     const card = await cardReady(page)
+    await speakOf(card).tap()
+    await speakBox(card).fill(all.words)
+    await turnAndMeasure(card, speakBox(card), all.words, 'the small box')
+    check(
+      await speakBox(card).evaluate((one) => one === document.activeElement),
+      `${at}, the small box: the focus stays in it`,
+    )
+    await fillItIn(card).tap()
+    await speakLine(page).getByText(all.says).waitFor(LONG)
+    const held = await heldBy(card)
+    check(sameAs(held, ALL_OF_IT), `${at}: its words fill the card there (${JSON.stringify(held)})`)
+    await page.setViewportSize(first)
+    await page.waitForTimeout(400)
     const title = card.getByLabel('Title')
     await title.fill('Ideas for level 3')
     await turnAndMeasure(card, title, 'Ideas for level 3', 'the card')
@@ -3839,8 +3888,10 @@ async function besideAMessage(browser) {
     const next = await cardReady(page, NEXT_WORDS)
     const message = toastOf(page, 'Booking Northwind')
     check(
-      (await undoOf(page).isVisible()) && (await isFree(bookIt(next))),
-      `${at}: the message with its Undo covers no part of "Book it"`,
+      (await undoOf(page).isVisible()) &&
+        (await isFree(bookIt(next))) &&
+        (await isFree(next.getByRole('button', { name: 'Cancel' }))),
+      `${at}: the message with its Undo covers no part of "Cancel" and "Book it"`,
     )
     await shot(page, `assistant-next-${String(size.width)}`)
     const words = await message.boundingBox()
