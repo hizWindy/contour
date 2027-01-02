@@ -3,8 +3,9 @@
 The made-up Claude (`tests/lead_finder/samples.py`) answers a run, a Research, a deal review and
 Why now, and Reporting's helpers have their own stand-in. The other features that ask Claude are
 switched on in the demo too (`guard.RUNNER_ENV`): call prep's script, a pre-read's summaries, the
-weekly report's draft and its daily lines, Call tips and Plan my day. The made-up Claude has no
-answer in their forms, so each one failed.
+weekly report's draft, its daily lines and the team's summary, Call tips, Plan my day, What we
+promised, the week's summary and the thank-you email. The made-up Claude has no answer in their
+forms, so each one failed.
 
 `DemoClaude` stands in front of the made-up Claude and answers those forms (`ANSWERS`). Each
 answer is made from the request's own facts, so every line names the fact it rests on, as each
@@ -17,10 +18,16 @@ feature's checks ask:
 - **A weekly report's draft** is three short answers with no number, day or name in them, so
   the number check keeps them. **Its daily lines** (PLAN-V41 T3-6) name the weekday of the newest
   note they were given, so each day adds its own.
+- **The team's summary** (PLAN-V41 T3-7) is one line a part, from the reports it was given.
 - **Call tips** (T3-8) are two habits, each with ids of best calls the request lists, so code finds
   the calls and counts them.
 - **A day plan** (T3-5) puts the promises first, then what is before a meeting, then what is late,
   each with a reason from the task's own line.
+- **What we promised** (T3-3) is each "I'll ..." of the note, in the note's own words.
+- **A thank-you email** (T3-4) has what they want and each "I'll ..." of the meeting's notes, said
+  to them.
+- **The week's summary** (T2-6) says of each meeting who it is with, and one thing to do that the
+  first fact saved about them asks for.
 
 Any other form goes to the made-up Claude as before. No request leaves this process.
 
@@ -50,6 +57,7 @@ from apps.companies.call_tips import CallTipsAnswer, HabitAnswer
 from apps.companies.day_plan import DayPlanAnswer, TaskPlace
 from apps.companies.meeting_form import FormAnswer, FormSentence, MeetingFormRunner
 from apps.companies.meeting_store import MeetingSource
+from apps.companies.note_words import CURLY, day_marks
 from apps.companies.prep import (
     AnswerFollowUp,
     AnswerLine,
@@ -58,9 +66,14 @@ from apps.companies.prep import (
     PrepAnswer,
     PrepRunner,
 )
+from apps.companies.promises import PromiseAnswer, PromisesAnswer
 from apps.companies.tables import MeetingForm
+from apps.companies.team_summary import SummaryAnswer, SummaryLine
+from apps.companies.thank_you import EmailLine, ThankYouAnswer
+from apps.companies.week_summary import MeetingLines, WeekSummaryAnswer
 from apps.companies.weekly_fill import FillAnswer
 from apps.companies.weekly_report import WeeklyAnswer
+from core.booked_meetings import bookings_on
 from core.claude.client import Reply
 from core.claude.pricing import Usage
 from demo.hubspot import SESSIONS
@@ -74,6 +87,8 @@ COST_USD: Final = Decimal("0.002")
 FACT_LINE: Final = re.compile(r"^([FR]\d+) \(([^)\n]*)\): (.+)$", re.MULTILINE)
 COLD_CALL: Final = "A cold call:"  # in a call prep's prompt, for a company we don't know yet
 NOTE_DAY: Final = re.compile(r'"day": "([A-Z][a-z]+day) ')  # a note's weekday in a weekly report's
+# A sent report's id, as the team's summary is given it: {"id": "r1", ...
+REPORT_ID: Final = re.compile(r'^\{"id": "(r\d+)"', re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -207,6 +222,17 @@ def weekly_fill(prompt: str) -> FillAnswer:
     )
 
 
+def team_summary(prompt: str) -> SummaryAnswer:
+    """The team's summary of the sent reports: what the sample reports say, with no number, day or
+    name, so the checks keep each line."""
+    reports = REPORT_ID.findall(prompt)
+    return SummaryAnswer(
+        wins=[SummaryLine(text="A meeting is booked, and an old lead rang back.", reports=reports)],
+        help=[SummaryLine(text="A price guide is missing for the next calls.", reports=reports)],
+        focus=[SummaryLine(text="Send the pre-reads, then follow up.", reports=reports)],
+    )
+
+
 BEST_CALL: Final = re.compile(r'^\{"id": "(b\d+)"', re.MULTILINE)  # a best call in the request
 
 
@@ -251,6 +277,100 @@ def day_plan(prompt: str) -> DayPlanAnswer:
     )
 
 
+# What a note says Contour will do, and the words that end it when they say by when. "To do:" is
+# how code gives a task that went with the note.
+WILL_DO: Final = re.compile(r"(?:\b(?:I|we)(?:'ll| will)|\bTo do:)\s+([^,.!?;\n]+)", re.IGNORECASE)
+BY_WHEN: Final = re.compile(r"\s+((?:by|on|this|next|today|tonight|tomorrow)\b.*)$", re.IGNORECASE)
+
+
+def promises(prompt: str) -> PromisesAnswer:
+    """Each "I'll ..." of the request's note, in its own words, with the day it ends on."""
+    note = json.loads(prompt.splitlines()[1])["note"].replace(CURLY, "'")
+    found: list[PromiseAnswer] = []
+    for said in WILL_DO.finditer(note):
+        what, when = said.group(1).strip(), BY_WHEN.search(said.group(1).strip())
+        dated = when is not None and bool(day_marks(when.group(1)))
+        found.append(
+            PromiseAnswer(
+                what=what[: when.start()] if when is not None and dated else what,
+                whose="ours",
+                quote=said.group(0).strip(),
+                by_when=when.group(1) if when is not None and dated else "",
+            )
+        )
+    return PromisesAnswer(promises=found)
+
+
+# One meeting of the week's request is one line. `<week>` counts them, those that are over too.
+WEEK_MEETING: Final = re.compile(r'^\{"id": "m\d+", .*$', re.MULTILINE)
+WEEK_COUNT: Final = re.compile(r"It has (\d+ client meetings?)\.")
+# What a fact saved about a client asks of their next meeting, by how code says what the fact is.
+WEEK_ASKS: Final = (
+    ("a promise", "Bring what we promised them."),
+    ("an open deal", "Ask what has to happen before they can choose."),
+    ("the last meeting", "Start from where your last meeting ended."),
+    ("a call", "Start from what they said on the phone."),
+    ("an open task", "Finish your open task with them before you meet."),
+    ("news", "Ask them about their news."),
+)
+
+
+def week_summary(prompt: str) -> WeekSummaryAnswer:
+    """The week, and each meeting the request lists: who it is with, and what the first fact saved
+    about them asks for. With no fact there is nothing to suggest."""
+    lines = []
+    for meeting in (json.loads(line) for line in WEEK_MEETING.findall(prompt)):
+        known, who = meeting["known"], meeting.get("company", "them")
+        ask = next(
+            (
+                (fact["id"], words)
+                for fact in known
+                for start, words in WEEK_ASKS
+                if fact["is"].startswith(start)
+            ),
+            None,
+        )
+        lines.append(
+            MeetingLines(
+                id=meeting["id"],
+                about=f"Your next talk with {who}." if known else f"Your first talk with {who}.",
+                about_sources=[],
+                suggestion=ask[1] if ask else "",
+                suggestion_sources=[ask[0]] if ask else [],
+            )
+        )
+    count = WEEK_COUNT.search(prompt)
+    return WeekSummaryAnswer(week=f"A week with {count.group(1)}." if count else "", meetings=lines)
+
+
+THEY_WANT: Final = re.compile(
+    r"\b(?:they|she|he)(?:'d\s+like|\s+would\s+like|\s+wants?)\s+([^,.!?;\n]+)", re.IGNORECASE
+)
+
+
+def thank_you(prompt: str) -> ThankYouAnswer:
+    """What they want, and what we'll do next, from each note of the request in its own words."""
+    notes = [
+        json.loads(line)["note"].replace(CURLY, "'")
+        for line in prompt.splitlines()
+        if line.startswith("{")
+    ]
+
+    def lines(said: re.Pattern[str], start: str) -> list[EmailLine]:
+        found = [one for note in notes for one in said.finditer(note)]
+        whats = [(one.group(1).strip(), one.group(0).strip()) for one in found]
+        return [
+            EmailLine(text=f"{start} {what[:1].lower()}{what[1:]}", quote=quote)
+            for what, quote in whats
+        ]
+
+    return ThankYouAnswer(
+        thanks=EmailLine(text="", quote=""),
+        agreed=lines(THEY_WANT, "You'd like"),
+        next_steps=lines(WILL_DO, "We'll"),
+    )
+
+
 ANSWERS: Final[dict[type[BaseModel], Callable[[str], BaseModel]]] = {
     FormAnswer: pre_read,
     PrepAnswer: call_script,
@@ -258,6 +378,10 @@ ANSWERS: Final[dict[type[BaseModel], Callable[[str], BaseModel]]] = {
     CallTipsAnswer: call_tips,
     DayPlanAnswer: day_plan,
     FillAnswer: weekly_fill,
+    SummaryAnswer: team_summary,
+    PromisesAnswer: promises,
+    WeekSummaryAnswer: week_summary,
+    ThankYouAnswer: thank_you,
 }
 
 
@@ -312,7 +436,7 @@ def wire(app: Any, inner: Any, *, wait_seconds: float | None = None) -> DemoClau
     app.state.prep_runner = PrepRunner(sessions=SESSIONS, claude=claude, embedder=get_embedder)
     app.state.meeting_source = source
     app.state.meeting_form_runner = MeetingFormRunner(
-        sessions=SESSIONS, claude=claude, meetings=source
+        sessions=SESSIONS, claude=claude, meetings=source, bookings=bookings_on(app)
     )
     return stand_in
 

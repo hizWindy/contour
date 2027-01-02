@@ -7,8 +7,9 @@ those out for anyone else: hiding them in the browser would not be enough (PLAN-
 This file has the reads. The call prep routes are in api_preps.py, the script edits and style
 notes (PLAN-V14) in api_script.py, the call notes (PLAN-V17) in api_notes.py, Meetings
 (PLAN-V17) in api_meetings.py, the Assistant (PLAN-V22) in api_assistant.py, Deals (PLAN-V29)
-in api_deals.py, and Try again, call tips and Plan my day (PLAN-V41) in api_try_again.py,
-api_call_tips.py and api_day_plan.py.
+in api_deals.py, and Try again, call tips, Plan my day, what we promised and the week's summary
+(PLAN-V41) in api_try_again.py, api_call_tips.py, api_day_plan.py, api_promises.py and
+api_week_summary.py.
 """
 
 from typing import Annotated, Final
@@ -23,8 +24,10 @@ from apps.companies import (
     api_meetings,
     api_notes,
     api_preps,
+    api_promises,
     api_script,
     api_try_again,
+    api_week_summary,
     api_weekly,
     meeting_store,
     store,
@@ -190,6 +193,8 @@ router.include_router(api_weekly.router)  # PLAN-V35 T5-2: the weekly report
 router.include_router(api_try_again.router)  # PLAN-V41 T3-1: who to ring again
 router.include_router(api_call_tips.router)  # PLAN-V41 T3-8: what my best calls share
 router.include_router(api_day_plan.router)  # PLAN-V41 T3-5: Plan my day
+router.include_router(api_promises.router)  # PLAN-V41 T3-3: what we promised
+router.include_router(api_week_summary.router)  # PLAN-V41 T2-6: my week, summed up
 
 
 @router.get(

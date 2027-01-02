@@ -62,6 +62,7 @@ TICKS: dict[str, set[str]] = {
     "Weekly report: fills itself in": CALL_LOGS,  # PLAN-V41 T3-6
     "Weekly report: Friday's draft": CALL_LOGS,
     "Weekly report: Monday's reminder": CALL_LOGS,
+    "Weekly report: team summary": {"dashboards.bd"},  # PLAN-V41 T3-7
     "Weekly report: Monday's email": CALL_LOGS,
     "Call logs: calls not sent yet": CALL_LOGS,
     "First calls: who to call today": CALL_LOGS,
@@ -70,6 +71,8 @@ TICKS: dict[str, set[str]] = {
         "companies.call_logs",
         "companies.meetings",
     },
+    "What we promised: promises in your notes": {"companies.meetings"},  # PLAN-V41 T3-3
+    "Your week: each person's client meetings, summed up": {"companies.meetings"},  # T2-6
     "Call prep: search ahead": {"companies.call_prep"},
     "Meetings: morning pre-reads": {"companies.meetings"},
     "Deals: morning reviews": {"companies.deals"},
@@ -131,6 +134,7 @@ OPENS: dict[str, set[str]] = {
     "/assistant/tasks": {"companies.call_logs", "companies.meetings"},  # PLAN-V41 T3-5
     "/assistant/call-logs": CALL_LOGS,
     "/assistant/weekly-report": CALL_LOGS,
+    "/calendar": {"calendar.book"},  # PLAN-V41 T2-6
     "/research": {"companies.research"},
     "/ops/jobs": {"ops.jobs"},
     "/reporting": REPORTING,

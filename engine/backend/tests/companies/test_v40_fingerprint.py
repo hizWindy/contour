@@ -326,13 +326,14 @@ async def test_a_viewer_still_never_starts_one_with_anyway(
 
 
 @pytest.fixture
-def told() -> list[str]:
+def told() -> list[tuple[str, uuid.UUID]]:
     return []
 
 
 @pytest.fixture
-def sender(world: World, told: list[str]) -> NoteSender:
-    """The backend's call note sender with a fake writer, telling `told` each changed company."""
+def sender(world: World, told: list[tuple[str, uuid.UUID]]) -> NoteSender:
+    """The backend's call note sender with a fake writer, telling `told` each changed company and
+    the note that changed it."""
     world.app.dependency_overrides[settings_dependency] = lambda: notes_settings(
         hubspot_write_enabled=True
     )
@@ -344,14 +345,14 @@ def sender(world: World, told: list[str]) -> NoteSender:
         hubspot=a_hubspot,
         writer=fake.writer(),
         clock=lambda: world.clock.now,
-        changed=told.append,
+        changed=lambda company, note: told.append((company, note)),
     )
     world.app.state.note_sender = made
     return made
 
 
 async def test_a_landed_call_tells_its_company_and_a_refused_one_doesnt(
-    world: World, sender: NoteSender, told: list[str]
+    world: World, sender: NoteSender, told: list[tuple[str, uuid.UUID]]
 ) -> None:
     await a_company(world)
     fake: FakeWriter = world.app.state.fake_writer
@@ -361,7 +362,8 @@ async def test_a_landed_call_tells_its_company_and_a_refused_one_doesnt(
         await confirm(client, landed, refused)
         await sender.wait()
     assert fake.written == [f"call_note:{landed['id']}", f"call_note:{refused['id']}"]
-    assert told == ["201"]  # once, for the call that landed: Sample Logistics Pty Ltd
+    # Once, for the call that landed: Sample Logistics Pty Ltd, and the note's own id.
+    assert told == [("201", uuid.UUID(landed["id"]))]
 
 
 def an_app(sessions: async_sessionmaker[AsyncSession], fake: FakeClaude) -> FastAPI:

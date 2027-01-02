@@ -14,6 +14,9 @@
  *   left, never while it is being typed in.
  * - **The box follows the server** while nothing in it is unsaved and it isn't in use: a draft
  *   that arrives writes AI's words in.
+ * - **A save says what the box showed** before the person changed it (PLAN-V41 T3-6). AI may have
+ *   added a line on the server since, which they never saw: it then waits beside the box.
+ * - **`add`** puts one of those waiting lines under the person's own words, and saves at once.
  * - **`flush`** saves what isn't saved and says whether the server has it all: "Send my report"
  *   waits for it, and sends nothing when it fails.
  */
@@ -25,8 +28,8 @@ import {
   type WeeklyReport,
 } from '@/api/hooks/weekly-reports'
 import { notSavedWords } from '@/apps/companies/meetings/pre-read/words'
-import { forgetText, keepText, keptText } from './kept'
-import { ANSWER_MAX_CHARS } from './rules'
+import { forgetText, keepText, keptAnswer } from './kept'
+import { ANSWER_MAX_CHARS, withLine } from './rules'
 import { leftNotSavedWords } from './words'
 
 export type SaveState = 'idle' | 'saving' | 'saved' | 'failed'
@@ -44,6 +47,8 @@ export interface AnswerBox {
   leave: () => void
   /** Save it again after a failure. */
   retry: () => void
+  /** One of AI's waiting lines goes under the words, and the box is saved at once. */
+  add: (line: string) => void
   state: SaveState
   /** Why the last save didn't go, in plain words. */
   problem: string | null
@@ -73,7 +78,8 @@ export function useAnswer(
   const edit = useEditWeeklyReport(report.id)
   const serverText = serverTextOf(report, key)
   // Words the server never got on an earlier visit come back, as not saved.
-  const [text, setText] = useState(() => (editable ? keptText(report.id, key) : null) ?? serverText)
+  const [kept] = useState(() => (editable ? keptAnswer(report.id, key) : null))
+  const [text, setText] = useState(kept?.text ?? serverText)
   // The words that need no save: the server's, or the ones it last took as they were typed.
   const [base, setBase] = useState(serverText)
   // The server's words as last seen, to tell when they change.
@@ -85,6 +91,8 @@ export function useAnswer(
   // What the saving loop reads: it outlives a render, and the page.
   const textNow = useRef(text)
   const baseNow = useRef(base)
+  // What the box showed before words from an earlier visit, until the server has those words.
+  const keptFrom = useRef(kept && !same(kept.text, serverText) ? kept.from : null)
   const focusedNow = useRef(false)
   const shownNow = useRef(true)
   const running = useRef<Promise<boolean> | null>(null)
@@ -130,8 +138,10 @@ export function useAnswer(
           setProblem(null)
         }
         try {
-          const answer = await editNow.current({ key, text: value })
+          const basedOn = keptFrom.current ?? baseNow.current
+          const answer = await editNow.current({ key, text: value, basedOn })
           saved = true
+          keptFrom.current = null
           baseNow.current = value
           if (shownNow.current) setBase(value)
           if (textNow.current !== value) continue // typed on since: save the newer words too
@@ -140,11 +150,11 @@ export function useAnswer(
             setState('saved')
             if (!focusedNow.current) {
               // Out of use: show what the server keeps.
-              const kept = serverTextOf(answer, key)
-              textNow.current = kept
-              baseNow.current = kept
-              setText(kept)
-              setBase(kept)
+              const tidied = serverTextOf(answer, key)
+              textNow.current = tidied
+              baseNow.current = tidied
+              setText(tidied)
+              setBase(tidied)
             }
           }
           return true
@@ -199,7 +209,12 @@ export function useAnswer(
     setText(value)
     if (state === 'saved') setState('idle')
     if (same(value, baseNow.current)) forgetText(report.id, key)
-    else keepText(report.id, key, value)
+    else keepText(report.id, key, value, keptFrom.current ?? baseNow.current)
+  }
+
+  const add = (line: string): void => {
+    change(withLine(textNow.current, line))
+    void drain()
   }
 
   const enter = (): void => {
@@ -242,6 +257,7 @@ export function useAnswer(
     retry: () => {
       void drain()
     },
+    add,
     state,
     problem,
     tooLong,

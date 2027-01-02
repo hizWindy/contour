@@ -1,119 +1,129 @@
 /**
- * The Calendar tab (PLAN-V35 T6-9, choices 44 and 47): a person's own week in Outlook, with the
- * client meetings booked here marked. Behind the "Book meetings in Outlook" tick.
+ * The Calendar tab (PLAN-V35 T6-9, choices 44 and 47; PLAN-V41 T2-2, choices 10 to 13, 16 and 28):
+ * a person's own events in Outlook and their client meetings, for a day, a week or a month. Behind
+ * the "Book meetings in Outlook" tick.
  *
- * One read decides the page (`GET /calendar/week`), and it says its state in plain words:
+ * **The view** is in the address (`params.ts`, `use-view.ts`), so a link or a reload shows the same
+ * one, and the last choice is kept in the browser. `views.tsx` has the controls, and
+ * `calendar-look.tsx` draws the days.
  *
- * - **connected:** the week view (`week.tsx`), with Previous week, This week and Next week, and
- *   Sync with when it was last read. The week is in the address (`?week=2026-12-14`, a Monday;
- *   this week has none), so a link or a reload shows the same week. A change replaces the address,
- *   so Back leaves the page.
- * - **not connected:** the Connect prompt, with the page's one Navy button.
- * - **reconnect:** Microsoft refused the saved sign-in, so the person signs in again.
- * - **off:** Calendar isn't set up yet. Plain words, and no button, since none could work.
- * - **Outlook didn't answer** (503): the server's words, with Try again. The week's buttons stay,
- *   so another week can be tried.
- * - **no access:** the shared "Not open to you" page, for someone without the tick.
+ * **Two reads fill it** (`use-days.ts`): Outlook's own events, and client meetings from our own
+ * copy, for someone with the Meetings tick too. One meeting is one box (`client-meetings.ts`). Both
+ * are waited for, so the days fill once. One of ours that fails is not waited for.
  *
- * While the week is on its way the grid's own shape shows, so nothing jumps when it comes. If the
- * frame already knows the person isn't connected (`frame.tsx` reads that once a visit), the
- * prompt shows at once instead of a grid that would only be swapped out.
+ * **Each state has its own words:**
+ *
+ * - **Not connected, or Microsoft refused the saved sign-in:** client meetings and one line, with
+ *   "Connect Outlook" where "Book a meeting" would be. Without the Meetings tick there is nothing
+ *   to show yet, so it is the Connect prompt.
+ * - **Off** (Contour's Microsoft app isn't there yet): client meetings and one line, with no
+ *   button, since none could work. Without the tick, "Calendar isn't set up yet."
+ * - **Outlook didn't answer** (503): client meetings and one line with Try again. Without the tick,
+ *   the server's words with Try again. The days' buttons stay, so others can be tried.
+ * - **Our own read failed:** Outlook's events and one line with Try again.
+ * - **No access:** the shared "Not open to you" page, for someone without the tick.
+ *
+ * While the days are on their way the grid's own shape shows, so nothing jumps when they come. If
+ * the frame already knows the person isn't connected (`frame.tsx` reads that once a visit), the
+ * page opens that way at once.
  *
  * Times are the person's Outlook time zone's. When that isn't the browser's clock, the page says
  * which zone it is. A Viewer may look, but can't connect: connecting changes something.
  *
- * Booking (PLAN-V35 T6-4, T6-7 and T6-8), each part loaded only when it is opened (`booking/`):
+ * **Booking** (PLAN-V35 T6-4, T6-7 and T6-8): "Book a meeting" is the page's one Navy button, for
+ * someone connected who may change things (the key N). What opens over the page is in
+ * `overlays.tsx`. Bookings to finish (Outlook never confirmed, or HubSpot's half is missing) sit
+ * above the days until they are done. A booking on its way (PLAN-V41 T1-2) is on its day from the
+ * moment the server's check has its time, marked "Booking…".
  *
- * - **"Book a meeting"** is the page's one Navy button, for someone connected who may change
- *   things. It opens the booking card, and so does the address `?book=1` (Home's quick action and
- *   Ctrl+K). Not connected, the Connect prompt is the page's next step instead.
- * - **A booked event** has Brief, Move and Cancel (`event-box.tsx`). Move opens the booking card
- *   on that booking; Cancel asks once. The focus goes back to the event after.
- * - **`?booking=<id>`** opens the brief before a meeting, and **`?follow_up=<id>`** opens "How did
- *   it go?": Today's two items link here. Closing one cleans the address, so a reload doesn't
- *   open it again.
- * - **Bookings to finish** (Outlook never confirmed, or HubSpot's half is missing) sit above the
- *   week until they are done.
- * - **A booking on its way** (PLAN-V41 T1-2) is on the week from the moment the server's check has
- *   its time, marked "Booking…". Its card has closed: the message at the foot of the page follows
- *   it, on every page (`booking/on-its-way.ts`).
+ * **Summary** (T2-7, choice 18) is in the header, before "Book a meeting", for someone with the
+ * Meetings tick: what this week's client meetings are about, written before anyone asks
+ * (`week-summary.tsx`). On another week it opens that one.
+ *
+ * **Room for what comes next:** a click on an empty time opens the booking form (T2-10, `week.tsx`
+ * and `month.tsx`).
  */
 import { useQueryClient } from '@tanstack/react-query'
-import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
-import {
-  Suspense,
-  useCallback,
-  useDeferredValue,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react'
-import { useSearchParams } from 'react-router'
+import { AlignLeft, CalendarDays, CalendarPlus, Info, TriangleAlert } from 'lucide-react'
+import { useDeferredValue, useMemo, useRef, useState, type ReactNode } from 'react'
 import { outlookReadAgain } from '@/api/hooks/bookings'
-import {
-  syncWeek,
-  useCalendarWeek,
-  useOutlookConnection,
-  type CalendarWeek,
-  type OutlookState,
-} from '@/api/hooks/calendar'
+import { syncWeek, useOutlookConnection, type OutlookState } from '@/api/hooks/calendar'
+import { isMeetingFormsOff, useSyncMeetings, type MeetingRangeItem } from '@/api/hooks/meetings'
 import { useCan, useCanWrite, usePlatformAdminName, viewerReadOnlyWords } from '@/auth/can'
 import { FeatureGuard } from '@/auth/guard'
 import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
 import { PageHeader } from '@/components/page-header'
 import { Button } from '@/components/ui/button'
+import { Kbd } from '@/components/ui/kbd'
 import { toastProblem } from '@/lib/problems'
+import { useMediaQuery } from '@/lib/use-media-query'
 import { useMinute } from '@/lib/use-minute'
-import { eventButton, EventActionsContext, type EventActions } from './booking/event-actions'
-import { BookingDialog, BriefPanel, CancelDialog, FollowUpPanel } from './booking/late'
-import { openAgain, useOnItsWay, wayOf } from './booking/on-its-way'
+import { cn } from '@/lib/utils'
+import { EventActionsContext } from './booking/event-actions'
+import { useOnItsWay } from './booking/on-its-way'
 import { withOnItsWay } from './booking/on-the-week'
-import type { BookingStart } from './booking/start'
 import { UnfinishedBookings } from './booking/unfinished'
 import { warmBooking } from './booking/warm'
-import { isUnderway, offWords } from './booking/way'
+import { CalendarLook } from './calendar-look'
+import { withClientMeetings } from './client-meetings'
 import { ConnectButton } from './connect'
-import { bookingIdFrom, BRIEF_PARAM, FOLLOW_UP_PARAM, WEEK_PARAM, weekFrom } from './params'
+import { MeetingActionsContext } from './meeting-actions'
+import { useOverlays } from './overlays'
+import { usePageKeys } from './page-keys'
 import { ReturnNote } from './return-note'
 import {
-  addDays,
   browserZone,
   clockMinutes,
-  mondayOf,
+  nowIn,
   safeZone,
   sameClock,
   timeWords,
   wallTime,
-  weekDays,
-  weekWords,
   zoneWords,
 } from './time'
+import { useClientDays, useOutlookDays } from './use-days'
 import { useReturnWords } from './use-return-words'
-import { WeekView } from './week'
+import { useSummaryAhead } from './use-summary'
+import { useCalendarView } from './use-view'
+import { askedDays, GRID, weekToSumUp, type Look, type Span } from './view'
+import {
+  CONNECT_OUTLOOK,
+  connectLine,
+  MEETINGS_FAILED_LINE,
+  OFF_LINE,
+  OUTLOOK_DOWN_LINE,
+  reconnectLine,
+  SUMMARY,
+  TRY_AGAIN,
+  zoneLine,
+} from './view-words'
+import { Views } from './views'
 import {
   BOOK_A_MEETING,
-  BOOK_PARAM,
   CALENDAR,
-  CALENDAR_PATH,
-  CHANGE_WEEK,
   checkedWords,
   CONNECT_TITLE,
   CONNECT_WORDS,
-  NEXT_WEEK,
   OFF_TITLE,
   PAGE_DESCRIPTION,
-  PREVIOUS_WEEK,
   RECONNECT_TITLE,
   RECONNECT_WORDS,
-  SYNC,
-  SYNCING,
-  THIS_WEEK,
   underTitle,
   WEEK_FAILED,
   zoneNote,
 } from './words'
+
+/** The looks there are. */
+const LOOKS: readonly Look[] = ['calendar']
+
+/**
+ * The Calendar look and the rows over it stay on one screen on a laptop: the height is the
+ * window's, less the top bar, the page's header and the page's own margin. A line that comes over
+ * the grid (Outlook isn't connected, the times are another zone's) takes its room from the grid, and
+ * the page doesn't scroll. `scripts/calendar-week.js` checks it at 1440 by 900 and 1280 by 800.
+ */
+const ONE_SCREEN = 'lg:max-h-[max(26rem,calc(100dvh-13.5rem))]'
 
 /** The Connect prompt, also for signing in again. A Viewer gets the words and no button. */
 function ConnectPrompt({ title, words }: { title: string; words: string }) {
@@ -129,7 +139,7 @@ function ConnectPrompt({ title, words }: { title: string; words: string }) {
   )
 }
 
-/** What the page shows for a state that has no week: off, not connected, or sign in again. */
+/** What shows for someone with nothing of Outlook and no client meetings: off, or Connect. */
 function NoWeek({
   state,
   words,
@@ -152,389 +162,330 @@ function NoWeek({
   return <ConnectPrompt title={CONNECT_TITLE} words={CONNECT_WORDS} />
 }
 
+/** One quiet line over the days: what isn't there, and what to do about it. */
+function Line({
+  trouble,
+  again,
+  children,
+}: {
+  trouble?: boolean
+  again?: () => void
+  children: string
+}) {
+  const Icon = trouble ? TriangleAlert : Info
+  return (
+    <div
+      role="status"
+      data-slot="calendar-line"
+      className="flex flex-wrap items-center gap-x-3 gap-y-1"
+    >
+      <p className="flex min-w-0 items-start gap-2 text-ui text-muted-foreground">
+        <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+        {children}
+      </p>
+      {again ? (
+        <Button type="button" variant="outline" size="sm" onClick={again}>
+          {TRY_AGAIN}
+        </Button>
+      ) : null}
+    </div>
+  )
+}
+
+/** What shows while Outlook's events can't: why, in one line. */
+function missingLine(state: Exclude<OutlookState, 'connected'>, span: Span): string {
+  return state === 'off'
+    ? OFF_LINE
+    : state === 'reconnect'
+      ? reconnectLine(span)
+      : connectLine(span)
+}
+
+/** What Outlook said last, kept while the next days are on their way. */
+interface Heard {
+  zone: string | null
+  state: OutlookState | null
+}
+
 function Calendar() {
   const client = useQueryClient()
   const back = useReturnWords()
-  const note = back.note ? <ReturnNote result={back.note} onClose={back.close} /> : null
-  const [params, setParams] = useSearchParams()
-  const asked = weekFrom(params)
   const now = useMinute()
+  const allowed = useCan('calendar.book')
+  const canWrite = useCanWrite('calendar.book')
+  const hasMeetings = useCan('companies.meetings')
+  const maySyncMeetings = useCanWrite('companies.meetings')
+  const adminName = usePlatformAdminName()
   // What the frame already read, if it did: no request from here.
   const known = useOutlookConnection(false).data
 
+  const [heard, setHeard] = useState<Heard>({ zone: null, state: null })
+  const zone = safeZone(heard.zone ?? known?.time_zone ?? browserZone())
+  const wall = nowIn(now, zone)
+
+  const view = useCalendarView(wall.day, LOOKS)
+  const { period } = view
   // Asked for only once the tick is known, so someone without it sends nothing.
-  const allowed = useCan('calendar.book')
+  const outlook = useOutlookDays(period, wall.day, allowed)
+  const mine = useClientDays(period, wall.day, { enabled: allowed && hasMeetings })
+  const week = outlook.query
+  const data = week.data
+  // Outlook's own zone wins. Our copy's is the same one, or Contour's while nobody knows.
+  const zoneNow = data?.time_zone ?? heard.zone ?? mine.latest?.time_zone ?? null
+  const stateNow = data?.state ?? heard.state
+  if (zoneNow !== heard.zone || stateNow !== heard.state) {
+    setHeard({ zone: zoneNow, state: stateNow })
+  }
+  const state = stateNow ?? known?.state
+  const without = state === undefined || state === 'connected' ? null : state
 
-  // With no week in the address, the server says which week this is, in the person's own zone.
-  const served = useCalendarWeek(null, allowed && asked === null)
-  // A page left open past Sunday night still holds last week under "this week". Then today's own
-  // week is asked for by its Monday, so the week on screen is never the wrong one.
-  const servedZone = served.data ? safeZone(served.data.time_zone) : null
-  const servedFirst =
-    served.data && servedZone ? (wallTime(served.data.starts_at, servedZone)?.day ?? null) : null
-  const servedToday = servedZone ? wallTime(now, servedZone) : null
-  const moved =
-    asked === null &&
-    served.data?.state === 'connected' &&
-    servedFirst !== null &&
-    servedToday !== null &&
-    mondayOf(servedToday.day) !== servedFirst
-  const target = asked ?? (moved ? mondayOf(servedToday.day) : null)
-  const named = useCalendarWeek(target, allowed && target !== null)
-  const week = target === null ? served : named
-
-  const data: CalendarWeek | undefined = week.data
-  const state: OutlookState | undefined = data?.state ?? known?.state
-  const zone = safeZone(data?.time_zone ?? known?.time_zone ?? browserZone())
-  const today = wallTime(now, zone)
-  const thisMonday = today ? mondayOf(today.day) : null
-  // The week on screen: the one asked for, else the one the server sent, else this week by the
-  // clock here until the server says.
-  const answered = data && target === null ? (wallTime(data.starts_at, zone)?.day ?? null) : null
-  const first = target ?? answered ?? thisMonday
-  const days = first === null ? [] : weekDays(first)
-  const label = first === null ? '' : weekWords(first)
-  const onThisWeek = first !== null && first === thisMonday
-
-  const show = (target: string | null): void => {
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current)
-        if (target === null || target === thisMonday) next.delete(WEEK_PARAM)
-        else next.set(WEEK_PARAM, target)
-        return next
-      },
-      { replace: true },
-    )
-  }
-  // Outlook itself is asked again, and so is what else came from it: free times, and a clash.
-  const sync = (): void => {
-    void syncWeek(client, target)
-      .catch((error: unknown) => {
-        toastProblem(error)
-      })
-      .finally(() => {
-        outlookReadAgain(client)
-      })
-  }
-
-  // --- Booking: the card, a booked event's Move and Cancel, the brief and "How did it go?" -------
-  const canWrite = useCanWrite('calendar.book')
-  const bookButton = useRef<HTMLButtonElement>(null)
-  const heading = useRef<HTMLHeadingElement>(null)
-  // The event whose Move or Cancel was pressed last, or null when it came from the brief or the
-  // page's own button: where the focus goes back to.
-  const lastEvent = useRef<string | null>(null)
-  // The card opened from a booked event (a move): which booking, and which event gets the focus.
-  const [moving, setMoving] = useState<{ bookingId: string; eventId: string | null } | null>(null)
-  const [cancelling, setCancelling] = useState<{
-    bookingId: string
-    eventId: string | null
-  } | null>(null)
-  const booking = allowed && canWrite && params.get(BOOK_PARAM) !== null
-  const briefId = allowed ? bookingIdFrom(params, BRIEF_PARAM) : null
-  const followUpId = allowed ? bookingIdFrom(params, FOLLOW_UP_PARAM) : null
-  const setParam = (name: string, value: string | null): void => {
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current)
-        if (value === null) next.delete(name)
-        else next.set(name, value)
-        return next
-      },
-      { replace: true },
-    )
-  }
-  // One start per opening, so the card keeps its key, fields and draft while the page redraws.
-  const start = useMemo<BookingStart | null>(
-    () =>
-      moving
-        ? { source: 'calendar', bookingId: moving.bookingId }
-        : booking
-          ? { source: 'calendar' }
-          : null,
-    [moving, booking],
-  )
-  // A part's code is asked for the first time it is opened, and it stays for its closing.
-  const [wanted, setWanted] = useState({
-    card: false,
-    cancel: false,
-    brief: false,
-    followUp: false,
-  })
-  const want = {
-    card: wanted.card || start !== null,
-    cancel: wanted.cancel || cancelling !== null,
-    brief: wanted.brief || briefId !== null,
-    followUp: wanted.followUp || followUpId !== null,
-  }
-  if (
-    want.card !== wanted.card ||
-    want.cancel !== wanted.cancel ||
-    want.brief !== wanted.brief ||
-    want.followUp !== wanted.followUp
-  ) {
-    setWanted(want)
-  }
-  const openMove = useCallback((bookingId: string, eventId: string | null): void => {
-    lastEvent.current = eventId
-    // Its new time waits to be fixed: that card opens, with what was typed and its key.
-    const waits = wayOf((way) => way.bookingId === bookingId && way.phase === 'fix')
-    if (waits) openAgain(waits.key)
-    else setMoving({ bookingId, eventId })
-  }, [])
   // The bookings on their way, drawn a moment after the press: the card starts to leave first.
   const ways = useDeferredValue(useOnItsWay())
-  const offFor = useCallback(
-    (bookingId: string): string | null =>
-      offWords(ways.find((way) => way.bookingId === bookingId && isUnderway(way)) ?? null),
-    [ways],
-  )
-  const actions = useMemo<EventActions>(
-    () => ({
-      canWrite,
-      now: now.getTime(),
-      offWords: offFor,
-      briefHref: (bookingId) => {
-        const next = new URLSearchParams(params)
-        next.delete(BOOK_PARAM)
-        next.delete(FOLLOW_UP_PARAM)
-        next.set(BRIEF_PARAM, bookingId)
-        return `${CALENDAR_PATH}?${next.toString()}`
-      },
-      move: openMove,
-      cancel: (bookingId, eventId) => {
-        lastEvent.current = eventId
-        setCancelling({ bookingId, eventId })
-      },
-    }),
-    [canWrite, now, params, openMove, offFor],
-  )
-  // Where the focus goes after a box closes: the event it was about, else the page's own button,
-  // else the week's heading (Today's link opened it, so nothing on this page did).
-  // The event is read as the box closes, from the last Move or Cancel: by then the page's own
-  // state has already let go of it.
-  const focusOnPage = useCallback(
-    (): HTMLElement | null => bookButton.current ?? heading.current,
-    [],
-  )
-  const focusOnEvent = useCallback(
-    (): HTMLElement | null =>
-      (lastEvent.current ? eventButton(lastEvent.current) : null) ??
-      bookButton.current ??
-      heading.current,
-    [],
-  )
-  // Keyed, and under the same parent on every branch below, so an open card stays the same card
-  // (its fields, its key, the focus) when the page goes from loading to a week, or to Connect.
-  const overlays = (
-    <Suspense key="overlays" fallback={null}>
-      {want.card ? (
-        <BookingDialog
-          start={start}
-          returnFocus={focusOnEvent}
-          onClose={() => {
-            if (moving) setMoving(null)
-            else setParam(BOOK_PARAM, null)
-          }}
-        />
-      ) : null}
-      {want.cancel ? (
-        <CancelDialog
-          bookingId={cancelling?.bookingId ?? null}
-          returnFocus={focusOnEvent}
-          onClose={() => {
-            setCancelling(null)
-          }}
-        />
-      ) : null}
-      {want.brief ? (
-        <BriefPanel
-          bookingId={briefId}
-          returnFocus={focusOnPage}
-          onClose={() => {
-            setParam(BRIEF_PARAM, null)
-          }}
-          onMove={(booked) => {
-            setParam(BRIEF_PARAM, null)
-            openMove(booked.id, null)
-          }}
-          onCancel={(booked) => {
-            setParam(BRIEF_PARAM, null)
-            lastEvent.current = null
-            setCancelling({ bookingId: booked.id, eventId: null })
-          }}
-          off={briefId === null ? null : offFor(briefId)}
-        />
-      ) : null}
-      {want.followUp ? (
-        <FollowUpPanel
-          bookingId={followUpId}
-          returnFocus={focusOnPage}
-          onClose={() => {
-            setParam(FOLLOW_UP_PARAM, null)
-          }}
-        />
-      ) : null}
-    </Suspense>
+  const range = mine.range
+  const events = useMemo(
+    () =>
+      withOnItsWay(
+        withClientMeetings(data?.events ?? [], range?.items ?? []),
+        ways,
+        askedDays(period),
+        zone,
+      ),
+    // The period is made again on each draw: its first day and how many say which one it is.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [data, range, ways, period.from, period.asked, zone],
   )
 
-  // The page's one Navy button, kept from the first paint so nothing moves when the week comes.
-  const showBook = canWrite && (state === undefined || state === 'connected')
-  const header = (
-    <PageHeader
-      title={CALENDAR}
-      icon={CalendarDays}
-      description={PAGE_DESCRIPTION}
-      actions={
-        showBook ? (
-          <Button
-            ref={bookButton}
-            type="button"
-            onPointerEnter={warmBooking}
-            onFocus={warmBooking}
-            onClick={() => {
-              lastEvent.current = null
-              setParam(BOOK_PARAM, '1')
-            }}
-          >
-            <CalendarPlus aria-hidden="true" />
-            {BOOK_A_MEETING}
-          </Button>
-        ) : undefined
-      }
-    />
-  )
-
-  if (state !== undefined && state !== 'connected') {
-    return (
-      <EventActionsContext value={actions}>
-        {header}
-        {note}
-        <NoWeek state={state} words={data?.error ?? known?.error ?? null} />
-        {overlays}
-      </EventActionsContext>
-    )
+  // "Today" on a list of days brings today to the top, also when it is somewhere in the list.
+  const inList = !useMediaQuery(GRID) && period.span !== 'day' && events.length > 0
+  const [toToday, setToToday] = useState(0)
+  const atToday = period.hasToday && !inList
+  const goToday = (): void => {
+    view.goToday()
+    setToToday((times) => times + 1)
   }
 
-  const failed = week.isError && data === undefined
-  const pending = data === undefined && !failed
-  const todayHere = today !== null && days.includes(today.day)
-  // Say the zone only when its clock isn't this browser's during the week shown. Before the week
-  // comes, the frame's read says the zone, so the note's line is there from the start.
-  const zoneKnown = data !== undefined || Boolean(known?.time_zone)
+  const bookButton = useRef<HTMLButtonElement>(null)
+  const summaryButton = useRef<HTMLButtonElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const findMeeting = (key: string): MeetingRangeItem | undefined => {
+    const on = mine.latest
+    const all = on ? [...on.items, ...on.follow_ups, ...(on.top.next ? [on.top.next] : [])] : []
+    return all.find((item) => item.key === key)
+  }
+  const over = useOverlays({
+    zone,
+    now,
+    ways,
+    known: findMeeting,
+    focus: { bookButton, summaryButton, heading },
+  })
+
+  const showBook = canWrite && without === null
+  usePageKeys({
+    n: showBook ? over.book : null,
+    t: atToday ? null : goToday,
+    d: () => {
+      view.setSpan('day')
+    },
+    w: () => {
+      view.setSpan('week')
+    },
+    m: () => {
+      view.setSpan('month')
+    },
+  })
+
+  // --- What is missing ---------------------------------------------------------------------------
+  const outlookFailed = without === null && week.isError && data === undefined
+  const meetingsOff = isMeetingFormsOff(mine.query.error)
+  const meetingsFailed = hasMeetings && !meetingsOff && mine.query.isError && range === undefined
+  // Client meetings are there, or on their way.
+  const withMeetings = hasMeetings && !meetingsOff && !meetingsFailed
+  const pending =
+    (without === null && !outlookFailed && data === undefined) ||
+    // One of ours that failed once is asked again behind what Outlook has.
+    (withMeetings && range === undefined && (mine.query.failureCount === 0 || without !== null))
+  const again = (): void => {
+    if (outlookFailed) void week.refetch()
+    if (meetingsFailed) void mine.query.refetch()
+  }
+
+  // Nothing of Outlook's and nothing of ours: there are no days to show, only what to do about it.
+  const nothing = without !== null && !withMeetings && !meetingsFailed
+  // The page's one Navy button, kept from the first paint so nothing moves when the days come.
+  const showConnect =
+    canWrite && !nothing && (without === 'not_connected' || without === 'reconnect')
+
+  // What this week's client meetings are about, got ready while the page is quiet.
+  const showSummary = hasMeetings && !meetingsOff
+  const weekNow = weekToSumUp(period, wall.day)
+  const warmSummary = useSummaryAhead(showSummary && !pending ? weekNow : null)
+
+  // Outlook itself is asked again, and so is what else came from it: free times, and a clash. And
+  // HubSpot's meetings, for someone who may ask for them.
+  const syncMeetings = useSyncMeetings()
+  const askHubSpot = withMeetings && maySyncMeetings
+  const sync = (): void => {
+    if (without === null) {
+      void syncWeek(client, outlook.start, period.asked)
+        .catch((error: unknown) => {
+          toastProblem(error)
+        })
+        .finally(() => {
+          outlookReadAgain(client)
+        })
+    }
+    if (askHubSpot) syncMeetings.mutate(undefined, { onError: toastProblem })
+  }
+  const readAt =
+    without === null
+      ? week.dataUpdatedAt > 0
+        ? week.dataUpdatedAt
+        : null
+      : (mine.latest?.checked_at ?? null)
+  const checked = readAt === null ? null : wallTime(readAt, zone)
+
+  // Say the zone only when its clock isn't this browser's during the days shown. Before they come,
+  // the frame's read says the zone, so the note's line is there from the start.
+  const zoneKnown = heard.zone !== null || Boolean(known?.time_zone)
+  const shownFrom = data ?? range
   const ownClock =
-    !zoneKnown || sameClock(zone, browserZone(), data ? [data.starts_at, data.ends_at] : [now])
-  const checked = week.dataUpdatedAt > 0 ? wallTime(week.dataUpdatedAt, zone) : null
+    !zoneKnown ||
+    sameClock(zone, browserZone(), shownFrom ? [shownFrom.starts_at, shownFrom.ends_at] : [now])
 
   let body: ReactNode
-  if (failed) {
+  if (nothing) {
+    body = <NoWeek state={without} words={data?.error ?? known?.error ?? null} />
+  } else if ((outlookFailed || without !== null) && !withMeetings) {
     body = (
       <ErrorState
-        error={week.error}
+        error={outlookFailed ? week.error : mine.query.error}
         context={WEEK_FAILED}
-        onRetry={() => {
-          void week.refetch()
-        }}
+        onRetry={again}
       />
     )
   } else {
     body = (
-      <WeekView
-        days={days}
-        events={data ? withOnItsWay(data.events, ways, days, zone) : []}
+      <CalendarLook
+        period={period}
+        // Both reads are waited for, so the days fill once.
+        events={pending ? [] : events}
         zone={zone}
         dayStart={data ? clockMinutes(data.day_start) : null}
         dayEnd={data ? clockMinutes(data.day_end) : null}
-        today={todayHere ? today.day : null}
-        nowMinutes={todayHere ? today.minutes : null}
+        today={wall.day}
+        nowMinutes={wall.minutes}
         pending={pending}
-        label={label}
+        outlook={without === null && !outlookFailed}
+        toToday={toToday}
+        onOpenDay={view.openDay}
       />
     )
   }
 
   return (
-    <EventActionsContext value={actions}>
-      {header}
-      {note}
-      <UnfinishedBookings enabled={allowed && state === 'connected'} canWrite={canWrite} />
-      <section aria-labelledby="calendar-week" className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <h2
-            ref={heading}
-            tabIndex={-1}
-            id="calendar-week"
-            aria-live="polite"
-            className="rounded-sm text-section font-semibold text-foreground tabular-nums"
+    <EventActionsContext value={over.events}>
+      <MeetingActionsContext value={over.meetings}>
+        <PageHeader
+          title={CALENDAR}
+          icon={CalendarDays}
+          description={PAGE_DESCRIPTION}
+          actions={
+            showSummary || showBook || showConnect ? (
+              <>
+                {showSummary ? (
+                  <Button
+                    ref={summaryButton}
+                    type="button"
+                    variant="outline"
+                    onPointerEnter={warmSummary}
+                    onFocus={warmSummary}
+                    onClick={() => {
+                      over.sumUp(weekNow)
+                    }}
+                  >
+                    <AlignLeft aria-hidden="true" />
+                    {SUMMARY}
+                  </Button>
+                ) : null}
+                {showBook ? (
+                  <Button
+                    ref={bookButton}
+                    type="button"
+                    aria-keyshortcuts="N"
+                    onPointerEnter={warmBooking}
+                    onFocus={warmBooking}
+                    onClick={over.book}
+                  >
+                    <CalendarPlus aria-hidden="true" />
+                    {BOOK_A_MEETING}
+                    <Kbd aria-hidden="true" className="touch:hidden">
+                      N
+                    </Kbd>
+                  </Button>
+                ) : showConnect ? (
+                  <ConnectButton label={CONNECT_OUTLOOK} />
+                ) : null}
+              </>
+            ) : undefined
+          }
+        />
+        {back.note ? <ReturnNote result={back.note} onClose={back.close} /> : null}
+        <UnfinishedBookings enabled={allowed && state === 'connected'} canWrite={canWrite} />
+        {nothing ? (
+          body
+        ) : (
+          <section
+            aria-labelledby="calendar-days"
+            className={cn('flex flex-col gap-3', ONE_SCREEN)}
+            onFocus={over.onFocus}
           >
-            {label}
-          </h2>
-          <div role="group" aria-label={CHANGE_WEEK} className="flex items-center gap-1">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              aria-label={PREVIOUS_WEEK}
-              title={PREVIOUS_WEEK}
-              disabled={first === null}
-              onClick={() => {
-                if (first !== null) show(addDays(first, -7))
-              }}
-            >
-              <ChevronLeft aria-hidden="true" />
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={onThisWeek}
-              onClick={() => {
-                show(null)
-              }}
-            >
-              {THIS_WEEK}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              aria-label={NEXT_WEEK}
-              title={NEXT_WEEK}
-              disabled={first === null}
-              onClick={() => {
-                if (first !== null) show(addDays(first, 7))
-              }}
-            >
-              <ChevronRight aria-hidden="true" />
-            </Button>
-          </div>
-          <div className="ml-auto flex items-center gap-3">
-            {checked ? (
-              <span className="text-caption text-muted-foreground tabular-nums">
-                {checkedWords(timeWords(checked.minutes))}
-              </span>
+            <Views
+              view={view}
+              looks={LOOKS}
+              today={wall.day}
+              onToday={atToday ? null : goToday}
+              heading={heading}
+              sync={
+                // Someone with no Outlook who may not ask HubSpot has nothing to sync.
+                without === null || askHubSpot
+                  ? {
+                      busy:
+                        week.isFetching || syncMeetings.isPending || mine.latest?.syncing === true,
+                      loading: pending,
+                      press: sync,
+                      checked: checked ? checkedWords(timeWords(checked.minutes)) : null,
+                    }
+                  : null
+              }
+            />
+            {ownClock ? null : (
+              <p data-slot="zone-note" className="text-caption text-muted-foreground">
+                {(without === null ? zoneNote : zoneLine)(
+                  zoneWords(zone, shownFrom?.starts_at ?? now),
+                )}
+              </p>
+            )}
+            {without !== null ? (
+              <Line>
+                {canWrite || without === 'off'
+                  ? missingLine(without, period.span)
+                  : `${missingLine(without, period.span)} ${viewerReadOnlyWords(adminName)}`}
+              </Line>
+            ) : outlookFailed && withMeetings ? (
+              <Line trouble again={again}>
+                {OUTLOOK_DOWN_LINE}
+              </Line>
+            ) : meetingsFailed && !outlookFailed ? (
+              <Line trouble again={again}>
+                {MEETINGS_FAILED_LINE}
+              </Line>
             ) : null}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={week.isFetching}
-              onClick={sync}
-            >
-              <RefreshCw aria-hidden="true" />
-              {week.isFetching && !pending ? SYNCING : SYNC}
-            </Button>
-          </div>
-        </div>
-        {ownClock ? null : (
-          <p data-slot="zone-note" className="text-caption text-muted-foreground">
-            {zoneNote(zoneWords(zone, data?.starts_at ?? now))}
-          </p>
+            {body}
+          </section>
         )}
-        {body}
-      </section>
-      {overlays}
+        {over.boxes}
+      </MeetingActionsContext>
     </EventActionsContext>
   )
 }

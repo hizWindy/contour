@@ -41,18 +41,32 @@ than the one sent is refused (`contact_not_at_company`); a contact with no compa
 is let through, because a thin copy mustn't stop a real booking.
 
 The invite's text is built by code from the title, the place and one fixed line. It never
-carries notes.
+carries notes. "What it's about" (`about`, PLAN-V41 T2-8) is added to it, and to HubSpot's meeting,
+only when the person said so (`about_in_invite`): otherwise it stays inside Contour.
 
-Words a person reads are plain: no setting, file or command.
+**Online** (PLAN-V41 T2-8; the rules are in `platforms.py`). An online meeting is on Microsoft
+Teams, Zoom or Google Meet, and one that names none gets Teams:
+
+- **A Teams link** comes from Outlook, with the event. None came back: the event is read once more.
+  Still none, or the account can't make them: the meeting is booked all the same, with `join_url`
+  empty, and the screen says so. So is one that Outlook takes only without Teams (`_written`).
+- **A Zoom or Google Meet link** is pasted. It goes into Outlook's place and the invite's text, and
+  never to HubSpot.
+- **A move** sends the time and the place, never the invite's text. Moved online to Teams, it asks
+  for a link. Moved to an office, the meeting keeps the link it had. The change that waits
+  (`pending_change`) holds the platform and the link too, so one that was cut off ends the same way.
+
+Words a person reads are plain: no setting, file or command. A link and "What it's about" are never
+logged.
 """
 
 import asyncio
 import logging
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
-from typing import Any, Final, Literal
+from typing import Any, Final, Literal, Self
 
 from fastapi import FastAPI
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -68,14 +82,28 @@ from apps.calendar.microsoft import (
     Microsoft,
     MicrosoftError,
     MicrosoftNotFound,
+    MicrosoftRejected,
     MicrosoftUncertain,
     NewEvent,
     cancel_once,
     create_once,
     move_once,
+    read_link,
 )
-from apps.calendar.tables import Booking
-from core.api.models import SafeText
+from apps.calendar.platforms import (
+    OnlineWith,
+    Where,
+    about_text,
+    kind_said,
+    tidy,
+    where_for,
+    where_it_is,
+    where_text,
+)
+from apps.calendar.platforms import PlaceKind as PlaceKind  # these two also for who imports
+from apps.calendar.platforms import place_text as place_text  # them from here
+from apps.calendar.tables import ABOUT_MAX_CHARS, Booking
+from core.api.models import SafeText, no_default_in_types
 from core.apps import AppSpec
 from core.booked_meetings import BookedMeeting, tell_projects
 from core.config import Settings
@@ -89,19 +117,15 @@ log = logging.getLogger(__name__)
 
 APP: Final = "calendar"
 Source = Literal["assistant", "call_prep", "call_note", "calendar"]
-PlaceKind = Literal["their_office", "our_office", "online", "other"]
 Pause = Callable[[float], Awaitable[None]]
 
 # The invite's fixed line (choice 42: the invite never carries private notes).
 INVITE_LINE: Final = "If this time doesn't suit, reply to this invite and we'll find another."
-PLACE_WORDS: Final = {
-    "their_office": "At your office",
-    "our_office": "At our office",
-    "online": "Online",
-    "other": "",
-}
+ABOUT_LABEL: Final = "What it's about:"
 CANCEL_COMMENT: Final = "This meeting has been cancelled."
 LONGEST: Final = timedelta(hours=8)
+LINK_WAIT_SECONDS: Final = 1.0  # Teams makes a meeting's link a moment after the meeting (TBC)
+PASTED_MAX: Final = 2_000  # a longer one is no link. Plain words say when it is too long to use
 
 # What a person reads.
 UNSURE_WORDS: Final = "Outlook didn't answer in time. Send it again: it can't be booked twice."
@@ -174,6 +198,15 @@ def in_the_past() -> BookingProblem:
     return BookingProblem("in_past", "That time has passed", "Pick a later time.")
 
 
+def checked(where: Where) -> Where:
+    """Where the meeting is, or the refusal when its pasted link can't be used."""
+    problem = where.problem
+    if problem is None:
+        return where
+    title = "No link yet" if problem.code == "link_missing" else "That link can't be used"
+    raise BookingProblem(problem.code, title, problem.words, 422)
+
+
 def no_such_booking() -> BookingProblem:
     return BookingProblem(
         "booking_not_found", "No such booking", "This meeting wasn't booked here.", 404
@@ -192,7 +225,33 @@ def not_changeable(row: Booking) -> BookingProblem:
     )
 
 
-class BookIn(BaseModel):
+class OnlineIn(BaseModel):
+    """Where an online meeting is held. Both parts may be left out, so a page opened before
+    PLAN-V41 can still book."""
+
+    online_with: OnlineWith | None = Field(
+        None,
+        description="The platform of an online meeting. With no `place_kind` it means online, and "
+        "with any other kind it isn't read. teams: Outlook makes the link. zoom and meet (Google "
+        "Meet): their link is pasted, in `join_url`. Left out, an online meeting gets teams, "
+        "unless a `place` was typed: then it stays as typed",
+    )
+    join_url: SafeText | None = Field(
+        None,
+        max_length=PASTED_MAX,
+        description="The pasted link for zoom or meet: it starts with https://. Never read for "
+        "teams. Send it with `online_with`",
+        examples=["https://zoom.us/j/81234567890"],
+    )
+
+    @model_validator(mode="after")
+    def _link_has_its_platform(self) -> Self:
+        if tidy(self.join_url) is not None and self.online_with is None:
+            raise ValueError("a link needs its platform")
+        return self
+
+
+class BookIn(OnlineIn):
     """A meeting to book. The contact, company and deal are HubSpot's ids."""
 
     model_config = ConfigDict(extra="forbid")
@@ -218,6 +277,24 @@ class BookIn(BaseModel):
     log_to_hubspot: bool | None = Field(
         None, description='"Also log in HubSpot". null: as the Calendar setting says'
     )
+    about: SafeText | None = Field(
+        None,
+        max_length=ABOUT_MAX_CHARS,
+        description="\"What it's about\". It stays inside Contour: the brief, the pre-read's draft "
+        "and the week's summary. An email address or a phone number in it is left out",
+    )
+    about_in_invite: bool = Field(
+        False,
+        description="\"Add it to the invite\": then it is in the invite's text, and in HubSpot's "
+        "meeting. Off, or left out, the client never sees it",
+        json_schema_extra=no_default_in_types,
+    )
+
+    @model_validator(mode="after")
+    def _a_platform_means_online(self) -> Self:
+        if "place_kind" not in self.model_fields_set and self.online_with is not None:
+            self.place_kind = "online"
+        return self
 
     @model_validator(mode="after")
     def _checked(self) -> "BookIn":
@@ -230,13 +307,17 @@ class BookIn(BaseModel):
         return self
 
 
-class MoveIn(BaseModel):
+class MoveIn(OnlineIn):
     model_config = ConfigDict(extra="forbid")
 
     change_key: str = Field(min_length=8, max_length=80, pattern=r"^[A-Za-z0-9_.:-]+$")
     starts_at: datetime = Field(description="With its time zone")
     ends_at: datetime
-    place_kind: PlaceKind | None = Field(None, description="null: the place stays")
+    place_kind: PlaceKind | None = Field(
+        None,
+        description="null: the place stays, with its platform and its link. A platform "
+        "(`online_with`) with no `place_kind` means online",
+    )
     place: SafeText | None = Field(None, max_length=500)
 
     @model_validator(mode="after")
@@ -274,21 +355,37 @@ class Context:
     pause: Pause = asyncio.sleep
 
 
-def invite_text(title: str, place_kind: str, place: str | None) -> str:
-    """The invite's text: the title, where, and one fixed line. Built by code only."""
-    where = " ".join(part for part in (PLACE_WORDS.get(place_kind, ""), place or "") if part)
-    if place_kind in ("their_office", "our_office") and place:
-        where = f"{PLACE_WORDS[place_kind]}: {place}"
-    lines = [title.strip(), where.strip(), INVITE_LINE]
+def invite_text(
+    title: str,
+    place_kind: str,
+    place: str | None,
+    *,
+    online_with: str | None = None,
+    join_url: str | None = None,
+    about: str | None = None,
+) -> str:
+    """The invite's text: the title, where, and one fixed line. Built by code only. `about` is
+    given only when the person adds "What it's about" to the invite, and `join_url` only for
+    Outlook's copy."""
+    gap = "\n" if "\n" in (about or "") else " "
+    lines = [
+        title.strip(),
+        where_text(place_kind, place, online_with, join_url),
+        f"{ABOUT_LABEL}{gap}{about}" if about else "",
+        INVITE_LINE,
+    ]
     return "\n\n".join(line for line in lines if line)
 
 
-def place_text(place_kind: str, place: str | None) -> str | None:
-    """What Outlook shows as the place."""
-    if place and place.strip():
-        return place.strip()
-    return {"online": "Online", "our_office": "Our office", "their_office": "Their office"}.get(
-        place_kind
+def _text_of(row: Booking, *, link: bool) -> str:
+    """The booking's invite text. `link`: with the link that was pasted, for Outlook only."""
+    return invite_text(
+        row.title,
+        row.place_kind,
+        row.place,
+        online_with=row.online_with,
+        join_url=row.join_url if link else None,
+        about=row.about if row.about_in_invite else None,
     )
 
 
@@ -326,15 +423,16 @@ async def _company_name(session: AsyncSession, company_id: str | None) -> str | 
     return found
 
 
-def _new_event(row: Booking, guest: Guest | None) -> NewEvent:
+def _new_event(row: Booking, guest: Guest | None, *, teams: bool) -> NewEvent:
     return NewEvent(
         transaction_id=str(row.id),
         title=row.title,
         start=row.starts_at,
         end=row.ends_at,
-        body=invite_text(row.title, row.place_kind, row.place),
-        place=place_text(row.place_kind, row.place),
+        body=_text_of(row, link=True),
+        place=place_text(row.place_kind, row.place, row.online_with, row.join_url),
         guests=(guest,) if guest is not None else (),
+        teams=teams,
     )
 
 
@@ -356,13 +454,22 @@ UNSENT: Final = ("sending", "failed")  # saved here, and not known to be in Outl
 
 def same_details(row: Booking, body: BookIn) -> bool:
     """Whether this send asks for the meeting the row already holds: the same time, title,
-    place and people. A company left out matches (the row took the contact's own)."""
+    place and people, on the same platform with the same link, about the same. A company left out
+    matches (the row took the contact's own). So does a platform left out, when the row has none: it
+    was saved before online meetings had one."""
+    where = where_for(body.place_kind, body.place, body.online_with, body.join_url)
+    about = about_text(body.about)
+    unnamed = row.online_with is None and body.online_with is None
     return (
         row.starts_at == body.starts_at.astimezone(UTC)
         and row.ends_at == body.ends_at.astimezone(UTC)
         and row.title == body.title.strip()
         and row.place_kind == body.place_kind
-        and row.place == ((body.place or "").strip() or None)
+        and row.place == where.place
+        and (row.online_with == where.online_with or unnamed)
+        and row.join_url == where.join_url
+        and row.about == about
+        and row.about_in_invite == (body.about_in_invite and about is not None)
         and row.hubspot_contact_id == body.contact_id
         and body.company_id in (None, row.hubspot_company_id)
         and row.hubspot_deal_id == body.deal_id
@@ -375,7 +482,10 @@ async def book(ctx: Context, body: BookIn) -> Booking:
     `BookingProblem` (plain words), `CalendarOff`, `NotConnected`, `NeedsReconnect`, or a
     `MicrosoftError` when Outlook refused: then nothing is booked."""
     session = ctx.session
+    where = where_for(body.place_kind, body.place, body.online_with, body.join_url)
     row = await store.by_send_key(session, ctx.user_id, body.send_key)
+    if row is None or row.status in UNSENT:
+        checked(where)  # before the row of a refused send makes room for this one
     if row is not None and row.status == "failed" and not same_details(row, body):
         # Outlook refused the first send, so no invite went. Other details are another
         # meeting: the refused row goes, and this one starts afresh (a new id for Outlook).
@@ -394,6 +504,7 @@ async def book(ctx: Context, body: BookIn) -> Booking:
         if body.log_to_hubspot is not None
         else ctx.settings.calendar_log_to_hubspot
     )
+    about = about_text(body.about)
     new_id = uuid.uuid4()
     row = await store.add(
         session,
@@ -407,8 +518,12 @@ async def book(ctx: Context, body: BookIn) -> Booking:
         starts_at=body.starts_at.astimezone(UTC),
         ends_at=body.ends_at.astimezone(UTC),
         time_zone=await ctx.outlook.time_zone(session, ctx.user_id),
-        place_kind=body.place_kind,
-        place=(body.place or "").strip() or None,
+        place_kind=where.kind,
+        place=where.place,
+        online_with=where.online_with,
+        join_url=where.join_url,
+        about=about,
+        about_in_invite=body.about_in_invite and about is not None,
         hubspot_company_id=company_id,
         hubspot_deal_id=body.deal_id,
         hubspot_contact_id=body.contact_id,
@@ -447,11 +562,17 @@ async def _send(ctx: Context, row: Booking, guest: Guest | None, *, fresh: bool)
     so nothing can be in Outlook yet. Otherwise an earlier send may have landed: the calendar
     is looked at first, and the event is posted only when it isn't there."""
     session = ctx.session
-    new = _new_event(row, guest)
+    where = where_it_is(row)
+    teams = await _asks_for_a_link(ctx, where)
+    new = _new_event(row, guest, teams=teams)
     attempt = Attempt()
 
     async def make(client: Microsoft, access: str) -> Event:
-        return await create_once(client, access, new, look_first=not fresh, attempt=attempt)
+        async def write(asks: bool) -> Event:
+            this = replace(new, teams=asks)
+            return await create_once(client, access, this, look_first=not fresh, attempt=attempt)
+
+        return await _written(ctx, client, access, write, teams=teams)
 
     try:
         event = await ctx.outlook.change(session, ctx.settings, ctx.user_id, ctx.now, make)
@@ -474,10 +595,59 @@ async def _send(ctx: Context, row: Booking, guest: Guest | None, *, fresh: bool)
         await _save(ctx, row, status="failed", error=_words(error))
         raise
     await _save(
-        ctx, row, status="booked", outlook_event_id=event.id, outlook_link=event.link, error=None
+        ctx,
+        row,
+        status="booked",
+        outlook_event_id=event.id,
+        outlook_link=event.link,
+        join_url=_link_of(row, where, event),
+        error=None,
     )
     log.info("calendar_booked", extra={"booking_id": str(row.id), "source": row.source})
     return await _after_outlook(ctx, row)
+
+
+async def _asks_for_a_link(ctx: Context, where: Where) -> bool:
+    """Whether Outlook is asked for a Teams link: the meeting is on Teams with none yet, and the
+    account can make them, as far as we know. One that can't is booked without asking, because
+    Outlook could refuse the whole meeting."""
+    return where.wants_teams_link and await ctx.outlook.makes_teams(ctx.session, ctx.user_id)
+
+
+async def _written(
+    ctx: Context,
+    client: Microsoft,
+    access: str,
+    write: Callable[[bool], Awaitable[Event]],
+    *,
+    teams: bool,
+) -> Event:
+    """What Outlook made of a booking or a move. `write` sends it, told whether to ask for a Teams
+    link, and lands once however often it is called.
+
+    Refused while asking for one, nothing was made or changed, and it may be only about Teams (an
+    account that lost it today). The meeting matters more than its link, so it is sent once more
+    without. No link came with it: it is read once more, a moment later."""
+    if not teams:
+        return await write(False)
+    try:
+        event = await write(True)
+    except MicrosoftRejected:
+        return await write(False)
+    if event.join_url is not None:
+        return event
+    await ctx.pause(LINK_WAIT_SECONDS)
+    return await read_link(client, access, event)
+
+
+def _link_of(row: Booking, where: Where, event: Event) -> str | None:
+    """The link to join it from now on: the one it had, or the one Outlook made. A Teams meeting
+    with none still stands, and the log counts it."""
+    if not where.wants_teams_link:
+        return where.join_url
+    if event.join_url is None:
+        log.warning("calendar_no_teams_link", extra={"booking_id": str(row.id)})
+    return event.join_url
 
 
 async def _save(ctx: Context, row: Booking, **values: Any) -> None:
@@ -554,8 +724,8 @@ async def _hubspot_half(ctx: Context, row: Booking) -> None:
                     title=row.title,
                     start=row.starts_at,
                     end=row.ends_at,
-                    place=place_text(row.place_kind, row.place),
-                    body=invite_text(row.title, row.place_kind, row.place),
+                    place=place_text(row.place_kind, row.place, row.online_with),
+                    body=_text_of(row, link=False),
                 ),
             )
             out = await _write(ctx, hubspot, request)
@@ -577,7 +747,11 @@ async def _hubspot_half(ctx: Context, row: Booking) -> None:
                 kind=kind,
                 start=row.starts_at if kind == "move" else None,
                 end=row.ends_at if kind == "move" else None,
-                place=place_text(row.place_kind, row.place) if kind == "move" else None,
+                place=(
+                    place_text(row.place_kind, row.place, row.online_with)
+                    if kind == "move"
+                    else None
+                ),
             )
             request = ActivityRequest(
                 **base, subject=f"booking:{row.id}:{kind}:{row.last_change_key}", change=change
@@ -640,6 +814,13 @@ async def _mine(ctx: Context, booking_id: uuid.UUID) -> Booking:
     return row
 
 
+def moving_to(row: Booking, body: MoveIn, kind: PlaceKind | None) -> Where:
+    """Where the meeting is once it has moved. With no new place it stays where it is."""
+    if kind is None:
+        return where_it_is(row)
+    return where_for(kind, body.place, body.online_with, body.join_url, was=row)
+
+
 async def move(ctx: Context, booking_id: uuid.UUID, body: MoveIn) -> Booking:
     """Moves the meeting: Outlook first (it tells the guest), then HubSpot. The same
     `change_key` again changes nothing. Raises as `book` does."""
@@ -653,25 +834,37 @@ async def move(ctx: Context, booking_id: uuid.UUID, body: MoveIn) -> Booking:
     before = (row.pending_change or {}).get("key") == body.change_key
     if start <= ctx.now and not before:
         raise in_the_past()
-    place_kind = body.place_kind or row.place_kind
-    place = ((body.place or "").strip() or None) if body.place_kind else row.place
+    kind = kind_said(body.place_kind, body.online_with)
+    where = checked(moving_to(row, body, kind))
     pending = {
         "key": body.change_key,
         "kind": "move",
         "starts_at": start.isoformat(),
         "ends_at": end.isoformat(),
-        "place_kind": place_kind,
-        "place": place,
+        "place_kind": kind,  # None: the place stays, so a finish leaves it alone too
+        "place": where.place,
+        "online_with": where.online_with,
+        "join_url": where.join_url,
     }
     await _save(ctx, row, pending_change=pending)
     event_id = row.outlook_event_id
-    shown = place_text(place_kind, place) if body.place_kind else None
+    teams = kind is not None and await _asks_for_a_link(ctx, where)
+    shown = (
+        place_text(where.kind, where.place, where.online_with, where.join_url)
+        if kind is not None
+        else None
+    )
 
     async def change(client: Microsoft, access: str) -> Event:
-        return await move_once(client, access, event_id, start, end, shown, look_first=before)
+        async def write(asks: bool) -> Event:
+            return await move_once(
+                client, access, event_id, start, end, shown, teams=asks, look_first=before
+            )
+
+        return await _written(ctx, client, access, write, teams=teams)
 
     try:
-        await ctx.outlook.change(ctx.session, ctx.settings, ctx.user_id, ctx.now, change)
+        event = await ctx.outlook.change(ctx.session, ctx.settings, ctx.user_id, ctx.now, change)
     except MicrosoftUncertain:
         await _save(ctx, row, error=CHANGE_UNSURE_WORDS)
         return row
@@ -687,8 +880,10 @@ async def move(ctx: Context, booking_id: uuid.UUID, body: MoveIn) -> Booking:
         status="moved",
         starts_at=start,
         ends_at=end,
-        place_kind=place_kind,
-        place=place,
+        place_kind=where.kind,
+        place=where.place,
+        online_with=where.online_with,
+        join_url=_link_of(row, where, event),
         pending_change=None,
         last_change_key=body.change_key,
         hubspot_state="off" if row.hubspot_state == "off" else "waiting",
@@ -752,15 +947,22 @@ async def finish(ctx: Context, booking_id: uuid.UUID) -> Booking:
     if isinstance(key, str) and pending.get("kind") == "cancel":
         return await cancel(ctx, booking_id, CancelIn(change_key=key))
     if isinstance(key, str) and pending.get("kind") == "move":
-        return await move(
-            ctx,
-            booking_id,
-            MoveIn(
-                change_key=key,
-                starts_at=datetime.fromisoformat(pending["starts_at"]),
-                ends_at=datetime.fromisoformat(pending["ends_at"]),
-                place_kind=pending.get("place_kind"),
-                place=pending.get("place"),
-            ),
-        )
+        return await move(ctx, booking_id, _as_asked(row, key, pending))
     return await _after_outlook(ctx, row)
+
+
+def _as_asked(row: Booking, key: str, pending: dict[str, Any]) -> MoveIn:
+    """The move that was cut off, as the person asked for it."""
+    place_kind, place = pending.get("place_kind"), pending.get("place")
+    if "online_with" not in pending and (place_kind, place) == (row.place_kind, row.place):
+        place_kind = None  # saved before PLAN-V41, which wrote the old place for one that stays
+    stays = place_kind is None
+    return MoveIn(
+        change_key=key,
+        starts_at=datetime.fromisoformat(pending["starts_at"]),
+        ends_at=datetime.fromisoformat(pending["ends_at"]),
+        place_kind=place_kind,
+        place=place,
+        online_with=None if stays else pending.get("online_with"),
+        join_url=None if stays else pending.get("join_url"),
+    )

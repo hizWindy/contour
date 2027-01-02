@@ -240,6 +240,47 @@ async def test_free_times_and_one_booking_for_another_projects_button(cal: Cal) 
     assert GUEST not in repr((made, again, mine))
 
 
+@pytest.mark.parametrize("unsure", [False, True])
+async def test_an_online_booking_from_another_project_gets_teams_and_books_once(
+    cal: Cal, unsure: bool
+) -> None:
+    """PLAN-V41 T2-8: the Strategy meeting's "A head start" names no platform, so its online
+    meeting gets Teams. That is filled in before the same-booking check, so a second click finds
+    the first one, even when Outlook never answered it."""
+    jo = await cal.person()
+    await seed(cal)
+    app, specs, now = cal.world.app, [APP], cal.world.clock.now
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+    ask = BookAsk(
+        send_key="strategy-action:0002",
+        source_ref="strategy-action:0002",
+        title="Sample Logistics Pty Ltd and Contour: Catch-up",
+        starts_at=START,
+        ends_at=END,
+        place_kind="online",
+        place=None,
+        company_id=COMPANY,
+        contact_id=PAT,
+        deal_id=DEAL,
+    )
+    if unsure:
+        cal.fake.fail("create", "timeout_after")
+        cal.fake.fail("events", "timeout", "timeout", "timeout")
+    async with cal.factory() as db:
+        first = await book(db, specs, app, cal.settings, jo.id, now, ask)
+        again = await book(db, specs, app, cal.settings, jo.id, now, ask)
+    assert first is not None and again is not None
+    assert (again.booked, again.booking_id) == (True, first.booking_id)
+    [event] = cal.fake.live_events()
+    assert (event.place, event.online) == ("Microsoft Teams", True) and cal.fake.invites_sent == 1
+    assert cal.fake.count("POST /v1.0/me/events") == 1
+    async with cal.signed_in() as browser:
+        mine = (await browser.get(f"{BOOKINGS}/{first.booking_id}")).json()
+    assert (mine["online_with"], mine["join_url"]) == ("teams", event.join_url)
+    assert event.join_url and event.join_url not in repr((first, again))  # only the booker's
+
+
 # --- When a person is busy (PLAN-V41 T3-5) -------------------------------------------------------
 
 

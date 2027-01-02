@@ -15,8 +15,9 @@ ConnectionState = Literal["off", "not_connected", "connected", "reconnect"]
 class ConnectionOut(OutModel):
     """One person's Outlook calendar, as a screen shows it."""
 
-    # Added with PLAN-V35 T6-4: the API always sends it; the website's types leave it optional.
-    model_config = ConfigDict(json_schema_extra=optional_in_types("saved"))
+    # Added later (PLAN-V35 T6-4, PLAN-V41 T2-8): the API always sends them; the website's types
+    # leave them optional.
+    model_config = ConfigDict(json_schema_extra=optional_in_types("saved", "teams_ok"))
 
     state: ConnectionState = Field(
         description=(
@@ -42,6 +43,16 @@ class ConnectionOut(OutModel):
             "was switched off (then `email` and `connected_at` say whose and since when). False "
             "for reconnect: Microsoft refused the saved sign-in, so it was deleted. Show "
             "Disconnect while it is true: it deletes the saved sign-in for good"
+        ),
+        examples=[True],
+    )
+    teams_ok: bool | None = Field(
+        None,
+        description=(
+            "Whether this Outlook account can make Microsoft Teams meetings. false: it can't, so "
+            "the booking card says so before the person picks Teams, and they can still book, with "
+            "no link. null: not known yet, so say nothing. Outlook is asked when the person "
+            "connects and once a day after that, in the background"
         ),
         examples=[True],
     )

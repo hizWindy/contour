@@ -35,7 +35,9 @@ the end of the meeting's internal notes while that switch is on, and the meeting
 the first write back and adds nothing. A write that landed part way is finished by sending
 again: only what is missing is written, as it was first confirmed. Once HubSpot has it all, the
 follow-up is `done` and the Today item goes. The deal's own Next step field isn't changed
-(PLAN-V35: Calendar writes meetings, outcomes and tasks only).
+(PLAN-V35: Calendar writes meetings, outcomes and tasks only). Once HubSpot has it all, the other
+projects are told how the meeting went, with the rep's words (`core/booked_meetings.tell_went`,
+PLAN-V41 T3-3): Companies reads what we promised, and drafts the thank-you email.
 """
 
 import asyncio
@@ -72,6 +74,7 @@ from apps.calendar.microsoft import zone_of
 from apps.calendar.tables import Booking
 from core.ai_tasks import AITaskSettings, ai_task_settings
 from core.auth.models import User
+from core.booked_meetings import WENT_WORDS, MeetingWent, follow_up_subject, tell_went
 from core.claude.budget import Budget, BudgetSpent
 from core.claude.client import Claude, ClaudeError, Reply, SecondTry, after_cut_off
 from core.config import Settings
@@ -104,7 +107,6 @@ CLOSED_OUTCOMES: Final = frozenset({"COMPLETED", "NO_SHOW", "CANCELED"})
 # HubSpot's copy starts this far from the booking: someone moved it in HubSpot itself.
 MOVED_BY: Final = timedelta(minutes=1)
 WENT: Final[dict[str, MeetingOutcome]] = {"held": "COMPLETED", "no_show": "NO_SHOW"}
-WENT_WORDS: Final = {"held": "Meeting held", "no_show": "No-show"}
 SUMMARY_LINES: Final = 3
 SUMMARY_LINE_CHARS: Final = 200
 UNSURE_CHARS: Final = 300
@@ -141,16 +143,11 @@ def _due(now: datetime) -> Select[Booking]:
     )
 
 
-def subject_of(booking_id: uuid.UUID) -> str:
-    """The one HubSpot write a booking's follow-up goes in."""
-    return f"booking:{booking_id}:follow_up"
-
-
 async def _part_way(session: AsyncSession, rows: Sequence[Booking]) -> set[uuid.UUID]:
     """The bookings whose follow-up is part-way into HubSpot: sent, and not all of it landed.
     Their outcome may be in HubSpot already, from our own write, with a task or the note still
     missing: the rep is still asked, so they can send it again."""
-    subjects = {subject_of(row.id): row.id for row in rows}
+    subjects = {follow_up_subject(row.id): row.id for row in rows}
     found = await session.scalars(
         select(HubSpotWrite.subject).where(
             HubSpotWrite.app == APP,
@@ -543,7 +540,7 @@ class Sent:
 def note_text(row: Booking, body: BookingFollowUpSend) -> str:
     """The note for HubSpot: how it went, which meeting, what happened, and the next step."""
     zone = ZoneInfo(zone_of(row.time_zone))
-    where = place_text(row.place_kind, row.place)
+    where = place_text(row.place_kind, row.place, row.online_with)
     first = f"{WENT_WORDS[body.went]}: {row.title} ({label(row.starts_at, zone)}"
     first += f", {where})." if where else ")."
     lines = [first, clean(body.notes)]
@@ -563,7 +560,7 @@ def follow_up_request(
     meeting_id = row.hubspot_meeting_id
     return ActivityRequest(
         app=APP,
-        subject=subject_of(row.id),
+        subject=follow_up_subject(row.id),
         company_id=company,
         contact_id=row.hubspot_contact_id,
         deal_id=row.hubspot_deal_id,
@@ -651,9 +648,30 @@ async def send(ctx: Context, row: Booking, body: BookingFollowUpSend) -> Sent:
     if out.status == "done":
         await _close(ctx, row)
         log.info("calendar_followed_up", extra={"booking_id": str(booking_id)})
+        if ctx.app is not None:  # once: a second click ends at the top of this function
+            tell_went(ctx.app, ctx.specs, went_of(row, body, request.company_id))
         return Sent(row, "done")
     status: Literal["partial", "failed"] = "failed" if out.status == "failed" else "partial"
     return Sent(row, status, _detail(out))
+
+
+def went_of(row: Booking, body: BookingFollowUpSend, company_id: str) -> MeetingWent:
+    """What the other projects are told (PLAN-V41 T3-3): how it went, in the person's own words."""
+    return MeetingWent(
+        booking_id=row.id,
+        user_id=row.user_id,
+        went=body.went,
+        title=row.title,
+        starts_at=row.starts_at,
+        ends_at=row.ends_at,
+        company_id=company_id,
+        company_name=row.company_name,
+        contact_id=row.hubspot_contact_id,
+        contact_name=row.contact_name,
+        hubspot_meeting_id=row.hubspot_meeting_id,
+        notes=clean(body.notes),
+        next_step=" ".join(clean(body.next_step or "").split()) or None,
+    )
 
 
 async def _again(ctx: Context, booking_id: uuid.UUID) -> Booking:

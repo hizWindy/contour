@@ -7,10 +7,14 @@
  * The focus goes to the panel as it opens, so a stray Enter does nothing and a screen reader
  * starts at its title. As it closes it goes back to what opened it, or to `returnFocus` (Today's
  * link is on another page, so the Calendar tab gives its own heading).
+ *
+ * The address keeps which one is open, so on a phone it is `PanelFrame`'s sheet (PLAN-V41 T2-7):
+ * the sheet's own Back step goes before the page hears that it closed. Changed sooner, the address
+ * would leave the panel in the entry under it, and Back would open it again.
  */
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { BottomSheet } from '@/components/bottom-sheet/bottom-sheet'
+import { PanelFrame } from '@/components/panel-frame'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 
@@ -46,23 +50,18 @@ export function PanelShell({
   const onPhone = useMediaQuery(PHONE)
   if (onPhone) {
     return (
-      <BottomSheet
+      <PanelFrame
         open={open}
-        onOpenChange={(next) => {
-          if (!next) onClose()
-        }}
+        onClose={onClose}
         title={title}
         description={description}
         returnFocus={returnFocus}
+        slot={`${slot}-panel`}
+        // The sheet's own padding, for a button row that stays in view (`follow-up-panel.tsx`).
+        sheetClassName="pb-0 [--card-pad-b:0.5rem] [--card-pad-x:1rem]"
       >
-        <div
-          // The sheet's own padding, for a button row that stays in view (`follow-up-panel.tsx`).
-          className="pt-2 [--card-pad-b:0.5rem] [--card-pad-x:1rem]"
-          data-slot={`${slot}-panel`}
-        >
-          {children}
-        </div>
-      </BottomSheet>
+        {children}
+      </PanelFrame>
     )
   }
   return (

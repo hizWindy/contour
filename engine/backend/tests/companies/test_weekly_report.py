@@ -40,6 +40,7 @@ from apps.companies.weekly_jobs import (
     JOBS,
     NOBODY_TO_EMAIL,
     NUDGE_JOB,
+    SUMMARY_JOB,
     draft_all,
     draft_week,
     email_team,
@@ -1043,11 +1044,12 @@ async def test_the_job_moved_to_thursday_drafts_the_week_that_is_ending(
 
 def test_the_jobs_are_off_with_their_times() -> None:
     by_key = {job.key: job for job in JOBS}
-    assert list(by_key) == [FILL_JOB, DRAFT_JOB, NUDGE_JOB, EMAIL_JOB]
+    assert list(by_key) == [FILL_JOB, DRAFT_JOB, NUDGE_JOB, SUMMARY_JOB, EMAIL_JOB]
     assert not {job.key for job in OLD_JOBS} & set(by_key)
     for key, weekday, at in (
         (DRAFT_JOB, 4, time(12, 0)),
         (NUDGE_JOB, 0, time(9, 0)),
+        (SUMMARY_JOB, 0, time(10, 55)),
         (EMAIL_JOB, 0, time(11, 0)),
     ):
         default = by_key[key].default

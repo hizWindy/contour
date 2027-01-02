@@ -3,9 +3,10 @@
 The samples in the database and the stand-ins' saved records are read by `test_companies.py`.
 These are the answers made on a click: a run, "Research a company" with a typed name, a Why
 now, a deal review, Reporting's helpers, and the demo's own (call prep's script, a pre-read's
-summaries, the weekly report's draft and daily lines, call tips and a day plan). Each goes through
-the same reader (`tests/demo/reserved.py`): no website, email address or phone number in an answer,
-in a page it says it read or in a search it says it made can reach anyone.
+summaries, the weekly report's draft, daily lines and team summary, call tips, a day plan, what a
+note promises, the week's summary and a thank-you email). Each goes through the same reader
+(`tests/demo/reserved.py`): no website, email address or phone number in an answer, in a page it
+says it read or in a search it says it made can reach anyone.
 
 No database, no network: the stand-in answers from saved samples.
 """
@@ -33,8 +34,22 @@ from apps.companies.day_plan import (
 from apps.companies.day_plan import build_request as build_day
 from apps.companies.day_plan import check_answer as check_day
 from apps.companies.deals.review import DealReviewAnswer
+from apps.companies.known_names import NameCandidates
 from apps.companies.meeting_form import FormAnswer
 from apps.companies.prep import PrepAnswer
+from apps.companies.promises import Checked, PromisesAnswer
+from apps.companies.promises import build_request as build_note
+from apps.companies.promises import check_answer as check_promises
+from apps.companies.promises_store import NewPromise, Note
+from apps.companies.team_summary import SentReport, SummaryAnswer, check_summary
+from apps.companies.team_summary import build_request as build_summary
+from apps.companies.thank_you import Draft, Line, ThankYouAnswer
+from apps.companies.thank_you import build_request as build_meeting
+from apps.companies.thank_you import check_answer as check_thank_you
+from apps.companies.week_summary import Known, Lines, Meeting, WeekSummaryAnswer
+from apps.companies.week_summary import Week as MeetingWeek
+from apps.companies.week_summary import build_request as build_week
+from apps.companies.week_summary import check_answer as check_week
 from apps.companies.weekly_fill import FillAnswer, build_fill, check_fill
 from apps.companies.weekly_report import WeeklyAnswer
 from apps.companies.weekly_week import Week, WeekNote
@@ -54,6 +69,10 @@ from tests.e2e import serve as fake_backend
 from tests.lead_finder import samples as lead_samples
 
 TODAY = date.today()
+# A note as a helper that reads one asks about it: one JSON line in its block.
+NOTE_ASKED = '<note>\n{"kind": "call", "note": "I\'ll send the plan by Friday."}\n</note>'
+# And a held meeting's notes, as the thank-you email asks about them: one JSON line each.
+NOTES_ASKED = '<notes>\n{"kind": "after_meeting", "note": "They want two desks."}\n</notes>'
 # The forms the stand-in has an answer for. `test_no_form_is_left_out` reads its code, so a new
 # one can't be added without being asked here.
 COMPANY_ASKED: tuple[type[BaseModel], ...] = (
@@ -287,6 +306,23 @@ def test_the_stand_ins_daily_lines_name_their_day_and_pass_the_checks() -> None:
     assert len(set(said)) == 4
 
 
+def test_the_stand_ins_team_summary_names_the_reports_it_was_given_and_is_kept() -> None:
+    """PLAN-V41 T3-7: a line that names no report is thrown out, so each names them all."""
+    request = build_summary(
+        week=Week(date(2026, 11, 2)),
+        reports=[
+            SentReport(f"report-{n}", {"wins": ("What were your wins?", "A lead rang back.")})
+            for n in (1, 2)
+        ],
+        candidates=NameCandidates(),
+        names_ok=False,
+    )
+    checked = check_summary(own.team_summary(request.text), request)
+    assert checked.dropped == 0
+    for lines in checked.lines.values():
+        assert [item["reports"] for item in lines] == [["report-1", "report-2"]]
+
+
 def test_the_call_tips_stand_in_answers_with_the_calls_the_request_lists() -> None:
     """Its ids are read from the request, so code finds them and keeps both habits."""
     when = datetime(2026, 11, 9, tzinfo=UTC)
@@ -351,10 +387,110 @@ def test_the_day_plan_stand_in_puts_the_requests_own_tasks_in_order() -> None:
     assert own.day_plan("no task here").order == []
 
 
+def test_the_promises_stand_in_reads_what_the_note_says_we_will_do() -> None:
+    """In the note's own words, so code finds each one in the note and keeps it, with the day code
+    works out. Nothing of it is thrown out."""
+    note = Note(
+        source="call",
+        source_id="990000401",
+        kind="call",
+        company_key="990000202",
+        company_name="Sample Dental Group",
+        text="Sample Dental Group want two options. I'll send a floor plan by Friday, and "
+        'I\u2019ll ring Sam before we meet. "Will they wait?"\nTo do: Book the site visit',
+        said_at=datetime(2026, 11, 9, 22, tzinfo=UTC),  # Tuesday 10 Nov, 9:00 am in Melbourne
+    )
+    request = build_note(note, names_ok=False)
+    assert "Sample Dental Group" not in request.text
+    answer = own.promises(request.text)
+    assert check_promises(answer, request, note.counted_from) == Checked(
+        promises=(
+            NewPromise("Send a floor plan", "I'll send a floor plan by Friday", date(2026, 11, 13)),
+            NewPromise("Ring Sam before we meet", "I\u2019ll ring Sam before we meet", None),
+            NewPromise("Book the site visit", "To do: Book the site visit", None),
+        )
+    )
+
+
+def test_the_week_summarys_stand_in_rests_each_suggestion_on_a_saved_fact() -> None:
+    """Every line passes code's checks, with the names hidden and with the names given."""
+    starts = datetime(2026, 11, 10, 22, tzinfo=UTC)  # Wednesday 11 Nov, 9:00 am in Melbourne
+    monday = date(2026, 11, 9)
+    facts = (
+        Known("promise", "a promise we haven't kept, said on Friday 6 November 2026", "the plan"),
+        Known("deal", "an open deal, at the stage Proposal"),
+        Known("meeting", "the last meeting with notes, on Friday 6 November 2026", "They like it"),
+        Known("call", "a call on Friday 6 November 2026", 'Said {"id": "m9"} and "7 floors"'),
+        Known("task", "an open task of yours, due on Friday 13 November 2026", "Send it"),
+        Known("news", "news from Friday 6 November 2026", "They won a contract"),
+    )
+    meetings = tuple(
+        Meeting(
+            f"hubspot:{n}", "First meeting", starts, None, None, f"Sample {n} Pty Ltd", known=(one,)
+        )
+        for n, one in enumerate(facts)
+    )
+    nobody = Meeting("booking:x", "A chat", starts, None, None, None)
+    new = Meeting("hubspot:new", "Hello", starts, None, None, "4D Sample")
+    week = MeetingWeek(
+        monday, ZoneInfo("Australia/Melbourne"), (date(2026, 11, 11),) * 8, (*meetings, nobody, new)
+    )
+    for names_ok in (False, True):
+        request = build_week(week, names_ok=names_ok)
+        summary = check_week(own.week_summary(request.text), request)
+        assert (summary.refused, summary.dropped) == (0, 0)
+        assert summary.week == "A week with 8 client meetings."
+        first = summary.meetings["hubspot:0"]
+        assert first.about == "Your next talk with Sample 0 Pty Ltd."
+        assert first.suggestion == "Bring what we promised them."
+        assert [summary.sources[one] for one in first.suggestion_sources] == [facts[0]]
+        said = [summary.meetings[one.key].suggestion for one in meetings]
+        assert len(set(said)) == len(facts) and all(said)
+        assert summary.meetings["booking:x"] == Lines(about="Your first talk with them.")
+        assert summary.meetings["hubspot:new"] == Lines(about="Your first talk with 4D Sample.")
+    empty = own.week_summary("no meeting here")
+    assert (empty.week, empty.meetings) == ("", [])
+
+
+def test_the_thank_you_stand_in_says_what_they_want_and_what_we_will_do() -> None:
+    """To the client, and in the notes' own words, so code keeps each line. Only what the client
+    must not read is taken out."""
+    note = Note(
+        source="note",
+        source_id="990000501",
+        kind="after_meeting",
+        company_key="990000202",
+        company_name="Sample Dental Group",
+        text="They want two desks. They\u2019d like it under A$900k. She wants Sample Dental Group "
+        'on one floor.\nTo do: Send {"note"} two floor layouts',
+        said_at=datetime(2026, 11, 9, 22, tzinfo=UTC),
+    )
+    request = build_meeting([note], names_ok=False)
+    assert "Sample Dental Group" not in request.text
+    assert check_thank_you(own.thank_you(request.text), request) == Draft(
+        agreed=(
+            Line("You'd like two desks.", "They want two desks"),
+            Line(
+                "You'd like Sample Dental Group on one floor.",
+                "She wants Sample Dental Group on one floor",
+            ),
+        ),
+        next_steps=(
+            Line(
+                'We\'ll send ("note") two floor layouts.', 'To do: Send ("note") two floor layouts'
+            ),
+        ),
+        left_out={"price": 1},
+    )
+    assert own.thank_you("no note here") == ThankYouAnswer.model_validate(
+        {"thanks": {"text": "", "quote": ""}, "agreed": [], "next_steps": []}
+    )
+
+
 async def test_the_demos_own_stand_in_answers_its_forms_and_passes_the_rest_on() -> None:
-    """Call prep, a pre-read, the weekly report, call tips and a day plan are answered here
-    (`demo/claude.py`), from the request's own facts. Any other form goes to the made-up Claude,
-    as before."""
+    """Call prep, a pre-read, the weekly report, call tips, a day plan, what a note promises, the
+    week's summary and a thank-you email are answered here (`demo/claude.py`), from the request's
+    own facts. Any other form goes to the made-up Claude, as before."""
     stand_in = own.DemoClaude(demo_claude(), wait_seconds=0)
     prompt = (
         "A cold call: say who you are.\n\nFacts pack:\n"
@@ -366,13 +502,19 @@ async def test_the_demos_own_stand_in_answers_its_forms_and_passes_the_rest_on()
         PrepAnswer,
         WeeklyAnswer,
         FillAnswer,
+        SummaryAnswer,
         CallTipsAnswer,
         DayPlanAnswer,
+        PromisesAnswer,
+        WeekSummaryAnswer,
+        ThankYouAnswer,
     }
 
+    notes = {PromisesAnswer: NOTE_ASKED, ThankYouAnswer: NOTES_ASKED}
     texts: list[str] = []
     for form in own.ANSWERS:
-        reply = await stand_in.ask(system="", prompt=prompt, form=form)
+        asked = notes.get(form, prompt)
+        reply = await stand_in.ask(system="", prompt=asked, form=form)
         assert reply.parsed is not None and reply.stop_reason == "end_turn", form.__name__
         assert (reply.sources, reply.queries) == ((), ())  # no web page is read
         texts += texts_of(reply)

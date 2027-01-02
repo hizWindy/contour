@@ -459,8 +459,8 @@ class MeetingForm(Base):
         DateTime(timezone=True), server_default=_now(), onupdate=func.now()
     )
     drafted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # "What it's about" from the booking (PLAN-V41 T2-8), copied here because a draft reads its
-    # own row, never the booking. None: nothing was written, or it wasn't booked in Calendar.
+    # "What it's about" from the booking (PLAN-V41 T2-8), copied here each time the pre-read is
+    # drafted. None: nothing was written, or it wasn't booked in Calendar.
     about: Mapped[str | None] = mapped_column(Text)
 
 
