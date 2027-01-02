@@ -49,7 +49,8 @@ Another reader, with words (PLAN-V35 T5-2): `weekly_reports` gives everyone's we
 week, for the past weeks under BD pipeline. A weekly report is written to be read by the team, so
 this one record carries its writer's name (staff, never a client), code's four numbers and, once
 it is sent, the three answers. A report that isn't sent yet has no answers here.
-With each week comes the total's change from the week before (PLAN-V41 T3-2): counts only.
+With each week comes the total's change from the week before (PLAN-V41 T3-2): counts only. And when
+its reports are due, because one may be there from the Monday on (PLAN-V41 T3-6).
 
 And one for Leads that worked (PLAN-V35 T5-6, choice 37): `found_leads` gives each lead a project
 sent to HubSpot in the window (`(since, until]`, by when its send finished), with what found it:
@@ -290,6 +291,7 @@ class WeeklyReportWeeks:
     reports: Sequence[WeeklyReportRecord]  # every report of those weeks: by week, then by name
     total: int  # how many weeks have a report
     changes: Mapping[date, WeeklyTeamChange] = field(default_factory=dict)  # by week, when fair
+    due: Mapping[date, datetime] = field(default_factory=dict)  # by week: when its reports are due
 
 
 class WeeklyReportsReader(Protocol):

@@ -2153,7 +2153,7 @@ export interface paths {
         };
         /**
          * My weekly reports, this week first
-         * @description The signed-in person's own weekly reports, the newest week first, paged with `limit` (1 to 52) and `offset`. Each has code's four numbers (calls, first meetings, pre-reads sent, deals moved), the three answers, whether AI wrote part of it (`ai_written`), and `note`, one plain line on why there is no AI text. `week_start` and `week_end` are this week's (Melbourne time); `can_draft` says whether 'Draft it now' would start this week's draft, and `ai_enabled` whether AI would write it (false: the draft has code's numbers only). `gets_report` is false, with `why_not` in plain words, for someone with no HubSpot user or whose weekly report an admin switched off. With sign-in off the list is empty. A draft a restart left running fails here, in plain words. Free: it reads saved rows only and never asks Claude. Behind the Call logs tick (403 `feature_not_allowed`); a Viewer may read it.
+         * @description The signed-in person's own weekly reports, the newest week first, paged with `limit` (1 to 52) and `offset`. Each has code's four numbers (calls, first meetings, pre-reads sent, deals moved), the three answers, whether AI wrote part of it (`ai_written`), and `note`, one plain line on why there is no AI text. `week_start` and `week_end` are this week's (Melbourne time), and `opens_on` is the week the page opens on: last week's while that report isn't sent. With AI's daily fill on, this week's report is there from Monday 5:00 pm: AI adds a few lines each weekday to the boxes that still hold its own last words, and for the others they wait in `waiting`. `can_draft` says whether 'Draft it now' would start this week's draft, and `ai_enabled` whether AI would write it (false: the draft has code's numbers only). `gets_report` is false, with `why_not` in plain words, for someone with no HubSpot user or whose weekly report an admin switched off. With sign-in off the list is empty. A draft a restart left running fails here, in plain words. Free: it reads saved rows only and never asks Claude. Behind the Call logs tick (403 `feature_not_allowed`); a Viewer may read it.
          */
         get: operations["list_my_weekly_reports"];
         put?: never;
@@ -2175,7 +2175,7 @@ export interface paths {
         put?: never;
         /**
          * Draft it now
-         * @description Starts the signed-in person's own draft for this week, or with `week_start` for last week: 202, `status` `drafting`. Read it every 2 seconds with GET /weekly-reports/{report_id} until it is `ready` or `failed`. Code counts the numbers first; then AI drafts the three answers from the person's own call notes and meetings, inside the weekly report's switch, its own limit for the day and the daily limit. While AI is off or at a limit the report is still made, with the numbers, empty answers and `note` saying why. AI text only fills answers the person left empty. 200 with the report as it is when there is nothing to draft: it is sent, has AI text already, or is being drafted now. One small Claude request, about US$0.03 (TBC). 409 `weekly_report_not_for_you` for someone who gets no weekly report (no HubSpot user, or switched off by an admin); 422 `weekly_report_week` for any other week. Behind the Call logs tick; a Viewer gets 403 `viewer_read_only`.
+         * @description Starts the signed-in person's own draft for this week, or with `week_start` for last week: 202, `status` `drafting`. Read it every 2 seconds with GET /weekly-reports/{report_id} until it is `ready` or `failed`. Code counts the numbers first; then AI drafts the three answers from the person's own call notes and meetings, inside the weekly report's switch, its own limit for the day and the daily limit. While AI is off or at a limit the report is still made, with the numbers, empty answers and `note` saying why. AI text only goes in a box that still holds AI's own last words, or that is empty and AI never filled. 200 with the report as it is when there is nothing to draft: it is sent, has AI text already, or is being drafted now. One small Claude request, about US$0.03 (TBC). 409 `weekly_report_not_for_you` for someone who gets no weekly report (no HubSpot user, or switched off by an admin); 422 `weekly_report_week` for any other week. Behind the Call logs tick; a Viewer gets 403 `viewer_read_only`.
          */
         post: operations["draft_my_weekly_report"];
         delete?: never;
@@ -2223,7 +2223,7 @@ export interface paths {
         head?: never;
         /**
          * Edit my answers
-         * @description Saves the answers given (`wins`, `help`, `focus`); one left out stays as it is. An email address or a phone number typed in is blanked. 409 `weekly_report_sent` once it is sent (a sent report can't be changed), `weekly_report_drafting` while AI writes it. 404 `weekly_report_not_found`. Behind the Call logs tick; a Viewer gets 403 `viewer_read_only`.
+         * @description Saves the answers given (`wins`, `help`, `focus`); one left out stays as it is. An email address or a phone number typed in is blanked. A box saved with other words than AI's is the person's from then on: AI's next lines wait beside it (`waiting`). 'Add' is a save too: the box's words with the waiting line under them. Give `based_on`, the words the page showed, so a line AI added in the meantime waits instead of being lost. 409 `weekly_report_sent` once it is sent (a sent report can't be changed), `weekly_report_drafting` while AI writes it. 404 `weekly_report_not_found`. Behind the Call logs tick; a Viewer gets 403 `viewer_read_only`.
          */
         patch: operations["edit_my_weekly_report"];
         trace?: never;
@@ -2239,7 +2239,7 @@ export interface paths {
         put?: never;
         /**
          * Send my report
-         * @description Sends the report: its numbers are counted once more, and it is marked sent. It then shows under Reporting's BD pipeline and in Monday's email as sent. Sent once: a second click answers with the sent report and changes nothing. There is no approval step. 409 `weekly_report_drafting` while AI writes it. 404 `weekly_report_not_found`. Behind the Call logs tick; a Viewer gets 403 `viewer_read_only`.
+         * @description Sends the report: its numbers are counted once more, and it is marked sent. It then shows under Reporting's BD pipeline and in Monday's email as sent. Sent once: a second click answers with the sent report and changes nothing. There is no approval step. Lines that wait beside a box aren't sent. Give the report's `ai_at` as the page showed it: 409 `weekly_report_ai_added` when AI has written in the report since, and nothing is sent, so nobody sends words they haven't seen. Before `due_at` the page asks first; the server sends it all the same. 409 `weekly_report_drafting` while AI writes it. 404 `weekly_report_not_found`. Behind the Call logs tick; a Viewer gets 403 `viewer_read_only`.
          */
         post: operations["send_my_weekly_report"];
         delete?: never;
@@ -2401,7 +2401,7 @@ export interface paths {
         };
         /**
          * Everyone's weekly reports, by week
-         * @description For the past weeks under BD pipeline (PLAN-V35): each week that has a weekly report, the newest first (this week too), paged by week with `limit` (1 to 26) and `offset`. Each week lists each person's name, code's four numbers (calls, first meetings, pre-reads sent, deals moved) and whether they sent it. A report's answers show only once it is sent; before that `answers` is empty. Free: saved rows only, never Claude or HubSpot. 403 `feature_not_allowed` without the BD pipeline tick.
+         * @description For the past weeks under BD pipeline (PLAN-V35): each week that has a weekly report, the newest first (this week too), paged by week with `limit` (1 to 26) and `offset`. Each week lists each person's name, code's four numbers (calls, first meetings, pre-reads sent, deals moved) and whether they sent it. A report's answers show only once it is sent; before that `answers` is empty. This week's reports may be there from the Monday on: one that isn't sent is 'Not due yet' until the week's `due_at`, and 'Not sent' from then on. Free: saved rows only, never Claude or HubSpot. 403 `feature_not_allowed` without the BD pipeline tick.
          */
         get: operations["list_team_weekly_reports"];
         put?: never;
@@ -30884,6 +30884,11 @@ export interface components {
             /** @description The team's total against the week before. None when there is nothing fair to compare: on a Monday, before our first copy of HubSpot, or when everybody is new */
             change: components["schemas"]["TeamChangeOut"] | null;
             /**
+             * Due At
+             * @description When the week's reports are due: Friday 12:00 (Melbourne time). A report that isn't sent says 'Not due yet' before it, and 'Not sent' from then on
+             */
+            due_at?: string | null;
+            /**
              * People
              * @description How many people have a report for the week
              */
@@ -33318,6 +33323,11 @@ export interface components {
         /** WeeklyAnswerIn */
         WeeklyAnswerIn: {
             /**
+             * Based On
+             * @description The box's words as the server last gave them to this page, before the person changed them. If AI has added a line since, it then waits beside the box. Without this, such a line is lost under the save
+             */
+            based_on?: string | null;
+            /**
              * Key
              * @enum {string}
              */
@@ -33329,7 +33339,7 @@ export interface components {
         WeeklyAnswerOut: {
             /**
              * Ai Lines
-             * @description AI's checked lines for this answer, as they came. Empty when AI wrote none
+             * @description AI's own lines in this box as it last left them, oldest first: its daily lines, or the week's draft. The box is still AI's while `text` is these lines and nothing else. Empty: AI never wrote in it
              */
             ai_lines: string[];
             /**
@@ -33345,9 +33355,14 @@ export interface components {
             question: string;
             /**
              * Text
-             * @description The answer as it stands: AI's draft, then the rep's edits
+             * @description The box as it stands: AI's words, the person's own, or AI's with their edits
              */
             text: string;
+            /**
+             * Waiting
+             * @description AI's newer lines that wait beside the box, oldest first, each with 'Add', because the person changed or cleared it. AI never writes in such a box. To add one, save the box with the line under its words: it then stops waiting. Empty once sent
+             */
+            waiting?: string[];
         };
         /** WeeklyDraftIn */
         WeeklyDraftIn: {
@@ -33367,12 +33382,23 @@ export interface components {
         };
         /**
          * WeeklyReportOut
-         * @description One person's weekly report for one week.
+         * @description One person's weekly report for one week. With AI's daily fill switched on it is there from
+         *     Monday 5:00 pm (PLAN-V41 T3-6).
          */
         WeeklyReportOut: {
             /**
+             * Added Today
+             * @description How many lines AI put in the boxes today: 'AI added 2 lines today.' 0: say nothing. Lines that wait beside a box aren't counted. 0 once it is sent
+             */
+            added_today?: number;
+            /**
+             * Ai At
+             * @description When AI last wrote in the boxes. None: never. Give the one on screen back with 'Send my report', so a line nobody has seen is never sent
+             */
+            ai_at?: string | null;
+            /**
              * Ai Written
-             * @description AI wrote part of it: show 'Written by AI. Check it before you send it.'
+             * @description AI wrote part of it, in its daily lines or in the week's draft: show 'Written by AI. Check it before you send it.'
              */
             ai_written: boolean;
             /**
@@ -33382,7 +33408,7 @@ export interface components {
             answers: components["schemas"]["WeeklyAnswerOut"][];
             /**
              * Can Draft
-             * @description 'Draft it now' would start an AI draft: it isn't sent and has no AI text
+             * @description 'Draft it now' would start AI's draft of the whole week: it isn't sent, and that draft isn't written yet. AI's daily lines don't use it up
              */
             can_draft: boolean;
             /**
@@ -33400,8 +33426,22 @@ export interface components {
              * @description When the numbers were last counted
              */
             counted_at: string | null;
-            /** Drafted At */
+            /**
+             * Daily Only
+             * @description AI's draft of the whole week isn't written yet: the report holds AI's daily lines only, or nothing yet. 'Draft it now' stays (with `can_draft`)
+             */
+            daily_only?: boolean;
+            /**
+             * Drafted At
+             * @description When the week's draft was last written, or failed. None: not drafted yet
+             */
             drafted_at: string | null;
+            /**
+             * Due At
+             * Format: date-time
+             * @description Friday 12:00 of its week (Melbourne time), when it is due. Before it, 'Send my report' asks once: 'The week isn't over. Send it now?'
+             */
+            due_at?: string;
             /** Edited At */
             edited_at: string | null;
             /**
@@ -33463,7 +33503,7 @@ export interface components {
             ai_enabled?: boolean;
             /**
              * Can Draft
-             * @description 'Draft it now' would start this week's draft: there is no report for this week yet, or it has no AI text and isn't sent
+             * @description 'Draft it now' would start this week's draft: there is no report for this week yet, or it isn't sent and holds no draft of the whole week (AI's daily lines don't count)
              */
             can_draft: boolean;
             /**
@@ -33475,6 +33515,12 @@ export interface components {
             limit: number;
             /** Offset */
             offset: number;
+            /**
+             * Opens On
+             * Format: date
+             * @description The Monday of the week the page opens on when its address names none: last week while its report is there and isn't sent, else this week
+             */
+            opens_on?: string;
             /**
              * Reports
              * @description The newest week first
@@ -33498,6 +33544,17 @@ export interface components {
              * @description Why not, in plain words. None when they get one
              */
             why_not: string | null;
+        };
+        /**
+         * WeeklySendIn
+         * @description What the person saw when they pressed Send.
+         */
+        WeeklySendIn: {
+            /**
+             * Ai At
+             * @description The report's `ai_at` on the page when Send was pressed, null and all. If AI wrote in the report after that, nothing is sent: 409 `weekly_report_ai_added`
+             */
+            ai_at: string | null;
         };
         /** WelcomeCodeIn */
         WelcomeCodeIn: {
@@ -49168,7 +49225,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["WeeklySendIn"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

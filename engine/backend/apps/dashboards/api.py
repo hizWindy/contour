@@ -237,7 +237,9 @@ async def read_dashboard(
         "the newest first (this week too), paged by week with `limit` (1 to 26) and `offset`. "
         "Each week lists each person's name, code's four numbers (calls, first meetings, "
         "pre-reads sent, deals moved) and whether they sent it. A report's answers show only "
-        "once it is sent; before that `answers` is empty. Free: saved rows only, never Claude "
+        "once it is sent; before that `answers` is empty. This week's reports may be there from "
+        "the Monday on: one that isn't sent is 'Not due yet' until the week's `due_at`, and 'Not "
+        "sent' from then on. Free: saved rows only, never Claude "
         "or HubSpot. 403 `feature_not_allowed` without the BD pipeline tick."
     ),
 )
