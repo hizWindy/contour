@@ -23,10 +23,10 @@ import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
 import { Pending, SkeletonLines } from '@/components/skeletons'
 import type { MeetingKey } from './address'
-import { PanelShell } from './booking/panel-shell'
 import { asEvent } from './client-meetings'
 import { BookedActions } from './event-box'
 import { whenWords } from './event-words'
+import { KeptPanel } from './kept-panel'
 import { NextStep } from './next-step'
 import { hasNextStep, isDrafting, useDraftHere } from './use-next-step'
 import { useMeetingActions } from './meeting-actions'
@@ -164,7 +164,7 @@ export default function MeetingPanel({
     )
   }
   return (
-    <PanelShell
+    <KeptPanel
       open={meeting !== null}
       onClose={onClose}
       slot="meeting"
@@ -174,6 +174,6 @@ export default function MeetingPanel({
       returnFocus={returnFocus}
     >
       {body}
-    </PanelShell>
+    </KeptPanel>
   )
 }

@@ -44,7 +44,7 @@ import { Button } from '@/components/ui/button'
 import { toastProblem } from '@/lib/problems'
 import { useMinute } from '@/lib/use-minute'
 import { useOpenable } from '@/shell/can-open'
-import { PanelShell } from './booking/panel-shell'
+import { KeptPanel } from './kept-panel'
 import { useMeetingActions } from './meeting-actions'
 import { NextStep } from './next-step'
 import { mondayOf, nowIn, safeZone } from './time'
@@ -354,7 +354,7 @@ export default function WeekSummaryPanel({
     )
   }
   return (
-    <PanelShell
+    <KeptPanel
       open={week !== null}
       onClose={onClose}
       slot="summary"
@@ -364,6 +364,6 @@ export default function WeekSummaryPanel({
     >
       {body}
       <Said state={summary?.state} />
-    </PanelShell>
+    </KeptPanel>
   )
 }
