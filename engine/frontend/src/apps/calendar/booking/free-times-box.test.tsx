@@ -16,7 +16,16 @@ import { outlookDown, refused, sentTo, START_PATH } from '../fake-server'
 import { MICROSOFT_ADDRESS, NOW } from '../fixtures'
 import { connectingDone, outside } from '../use-connect'
 import { bookingServer, forgetBookings, FREE_TIMES_PATH } from './fake-server'
-import { COMPANY, freeTimesOut, JO, noFreeTimes, WED_10, WED_11, WED_LABEL } from './fixtures'
+import {
+  COMPANY,
+  freeTimesOut,
+  JO,
+  noFreeTimes,
+  UNDER_WHEN,
+  WED_10,
+  WED_11,
+  WED_LABEL,
+} from './fixtures'
 import { FreeTimesBox } from './free-times-box'
 import { UNDO_GUARD_MS } from './hold-undo'
 import { InFrame } from './in-frame'
@@ -101,7 +110,7 @@ describe('Free times in call prep', () => {
       { name: 'Book a meeting: Northwind' },
       { timeout: LAZY },
     )
-    expect(await within(dialog).findByText(WED_LABEL)).toBeVisible()
+    expect(await within(dialog).findByText(WED_LABEL, UNDER_WHEN)).toBeVisible()
     expect(within(dialog).getByText('Jo Sample')).toBeVisible()
     // What the card asked: ids and the time, never a name's email.
     expect(server.drafts()).toEqual([
@@ -146,7 +155,7 @@ describe('Free times in call prep', () => {
       within(times).getByRole('button', { name: /Wed 9 Dec, 10:00 am$/ })
     await user.click(wednesday())
     const dialog = await screen.findByRole('dialog', {}, { timeout: LAZY })
-    await within(dialog).findByText(WED_LABEL)
+    await within(dialog).findByText(WED_LABEL, UNDER_WHEN)
     await user.click(within(dialog).getByRole('button', { name: 'Book it' }))
 
     expect(wednesday()).toHaveAttribute('aria-disabled', 'true')

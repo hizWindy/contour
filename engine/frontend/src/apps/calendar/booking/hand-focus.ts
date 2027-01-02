@@ -1,6 +1,14 @@
 import { useCallback, useLayoutEffect, useRef, type RefCallback } from 'react'
 
 /**
+ * The focus on the whole booking card. It is taller than its box on most laptops, and the browser
+ * would scroll down to it, so the box's own title would open out of view.
+ */
+export function focusCard(card: HTMLElement | null): void {
+  card?.focus({ preventScroll: true })
+}
+
+/**
  * For a button that goes once its booking has ended, like a call note's "Book it" or the message's
  * "Try again" (PLAN-V41 T1-2): when it goes while it has the focus, the focus goes to `next`, and
  * not back to the top of the page. `own` gets the element too, for a part that needs it.

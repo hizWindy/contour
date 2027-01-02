@@ -97,7 +97,10 @@ const button = (name: string | RegExp): HTMLElement => within(card()).getByRole(
 const calendarSays = (): string =>
   card().querySelector('[data-slot="booking-calendar"]')?.textContent ?? ''
 const message = (): string =>
-  document.querySelector('[data-sonner-toast]:not([data-removed="true"])')?.textContent ?? ''
+  // "10:00 am" has a space that never breaks.
+  (
+    document.querySelector('[data-sonner-toast]:not([data-removed="true"])')?.textContent ?? ''
+  ).replaceAll('\u00a0', ' ')
 
 function pick(day: string, time: string): void {
   fireEvent.change(within(card()).getByLabelText('Day'), { target: { value: day } })
@@ -248,7 +251,9 @@ describe('a clash that arrives after the press', () => {
     expect(message()).toContain(`Booking Northwind, ${whenLabel(WED_10)}`)
     expect(message()).not.toContain('another meeting')
     await pass(OUTLOOK_MS - 1000)
-    expect(message()).toContain('You have another meeting at 10:30 am.')
+    // With the sign it has on the card: never by its colour alone.
+    const clash = screen.getByText('You have another meeting at 10:30 am.')
+    expect(clash.parentElement?.querySelector('svg')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Undo' })).toBeVisible()
     // The card had asked already: the answer is the one that was on its way.
     expect(server.clashes()).toHaveLength(1)

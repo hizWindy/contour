@@ -65,6 +65,13 @@ function lines(...given: (string | null)[]): string[] {
   return given.filter((line): line is string => Boolean(line))
 }
 
+/** "Tue 5 Jan" and "10:00 am" each stay on one line, however narrow the message is. */
+export function keepTimes(words: string): string {
+  return words
+    .replace(/\b([A-Z][a-z]{2}) (\d{1,2}) ([A-Z][a-z]{2})\b/g, '$1\u00a0$2\u00a0$3')
+    .replace(/(\d) (am|pm)\b/g, '$1\u00a0$2')
+}
+
 /** "Northwind, Tue 5 Jan, 10:00 am". */
 function whoAndWhen(way: OnItsWay): string | null {
   return lines(way.name, way.when).join(', ') || null

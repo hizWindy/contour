@@ -329,9 +329,7 @@ describe.each([
     // The card closes at once. The message counts, with Undo, and nothing has gone.
     expect(openedCard()).toBeNull()
     await gone()
-    expect(
-      await screen.findByText('Booking Northwind, Wed 9 Dec, 10:00 am to 11:00 am'),
-    ).toBeVisible()
+    expect(await screen.findByText('Booking Northwind, Wed 9 Dec, 10:00 am')).toBeVisible()
     expect(await undoButton()).toBeVisible()
     expect(server.booked()).toEqual([])
     await wait(HOLD_MS)

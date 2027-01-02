@@ -17,7 +17,7 @@ const MAX_KEPT = 200
 export interface NoteBooking {
   /** The booking's id, for its brief. */
   id: string
-  /** "Tue 8 Dec, 10:00 am to 11:00 am", as the server said it. */
+  /** "Tue 8 Dec, 10:00 am", as the server said it. */
   when: string
   /** When it was remembered (ms), so the oldest go first. */
   at: number
