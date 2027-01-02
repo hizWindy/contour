@@ -565,7 +565,8 @@ async def test_with_the_ai_off_or_failing_the_card_is_the_reps_own_words(cal: Ca
     await seed(cal)
     made, _ = await ended(cal)
     one = f"{BOOKINGS}/{made['id']}"
-    said = f"Went well. Pat's mobile is 0412 345 678, email {GUEST}."
+    link = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_x"
+    said = f"Went well. Pat's mobile is 0412 345 678, email {GUEST}. Next time: {link}"
     claude = use_claude(cal, ClaudeError("Claude had a problem", "It answered 500."))
     async with cal.signed_in() as browser:
         # Off (as it starts): no request is made.
@@ -574,12 +575,14 @@ async def test_with_the_ai_off_or_failing_the_card_is_the_reps_own_words(cal: Ca
         assert (off["sorted_by"], off["tasks"], off["unsure"]) == ("person", [], None)
         assert off["notes"].startswith("Went well.")
         assert not EMAIL.search(off["notes"]) and not LONG_NUMBER.search(off["notes"])
+        assert off["notes"].endswith(link)  # a link they typed stays, but never goes to Claude
         # On, and Claude fails: the words come back, with one plain sentence.
         cal.use(**MS_SETTINGS, call_notes_ai_enabled=True)
         failed = (await browser.post(f"{one}/follow-up/sort", json={"text": said})).json()
         assert (failed["sorted_by"], failed["unsure"]) == ("person", SORT_FAILED)
         [asked] = claude.asked
         assert not EMAIL.search(asked["prompt"]) and not LONG_NUMBER.search(asked["prompt"])
+        assert "Next time: [link left out]" in asked["prompt"] and link not in asked["prompt"]
         # Before the meeting has been, there is nothing to answer.
         cal.world.clock.now -= timedelta(hours=2)
         early = await browser.post(f"{one}/follow-up/sort", json={"text": said})

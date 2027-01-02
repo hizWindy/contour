@@ -536,13 +536,17 @@ async def test_a_changed_draft_is_never_written_over(cal: Cal, claude: FakeClaud
         cal,
         "PATCH",
         f"/{draft['id']}",
-        json={"body": f"Hi Priya,\n\nMy own words. Ring 0400 000 000 or {ADDRESS}.\n\nJo  "},
+        json={
+            "body": f"Hi Priya,\n\nMy own words. Ring 0400 000 000 or {ADDRESS}.\n"
+            "Join on https://zoom.us/j/12345678901.\n\nJo  "
+        },
     )
     assert answer.status_code == 200, answer.text
     mine = answer.json()
     assert (mine["edited"], mine["subject"]) == (True, draft["subject"])
     assert mine["body"] == (
-        "Hi Priya,\n\nMy own words. Ring [number left out] or [email left out].\n\nJo"
+        "Hi Priya,\n\nMy own words. Ring [number left out] or [email left out].\n"
+        "Join on https://zoom.us/j/12345678901.\n\nJo"
     )
     # More notes about the same meeting: the email stays as Jo left it, and Claude isn't asked.
     await answered_again(cal, jo, row, "They want a kitchen.")

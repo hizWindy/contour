@@ -296,9 +296,9 @@ async def change(
         raise still_writing() if row.status == "drafting" else not_found()
     subject, body = row.subject, row.body
     if words.subject is not None:  # what stands in for a contact detail can be longer than it
-        subject = " ".join(scrub(words.subject).split())[:SUBJECT_MAX].rstrip()
+        subject = " ".join(scrub(words.subject, keep_links=True).split())[:SUBJECT_MAX].rstrip()
     if words.body is not None:
-        body = scrub(words.body)[:BODY_MAX].strip()
+        body = scrub(words.body, keep_links=True)[:BODY_MAX].strip()
     if (subject, body) != (row.subject, row.body):
         row.subject, row.body, row.edited_at = subject, body, now
         if row.status == "failed":  # the newest notes aren't in it, and now that is their choice
