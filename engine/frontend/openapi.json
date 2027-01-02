@@ -26847,6 +26847,483 @@
         "title": "MeetingPage",
         "type": "object"
       },
+      "MeetingPreRead": {
+        "description": "A meeting's pre-read, in short. Who got it is left out.",
+        "properties": {
+          "id": {
+            "description": "Opens it: GET /companies/meetings/forms/{form_id}",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was last sent, or none",
+            "title": "Sent At"
+          },
+          "status": {
+            "description": "drafting (being written now), draft (ready to check), sent, or failed",
+            "enum": [
+              "drafting",
+              "draft",
+              "sent",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "sent_at"
+        ],
+        "title": "MeetingPreRead",
+        "type": "object"
+      },
+      "MeetingRange": {
+        "description": "Client meetings for any days, with each one's step, and the line at the top.",
+        "properties": {
+          "checked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the last good read of HubSpot's meetings finished, or none",
+            "title": "Checked At"
+          },
+          "days": {
+            "description": "How many days, from 1 to 42",
+            "title": "Days",
+            "type": "integer"
+          },
+          "done_this_week": {
+            "description": "How many of this week's meetings are done, for the same `who`, whatever days were asked for. Under Board's third list: '3 done this week.'",
+            "title": "Done This Week",
+            "type": "integer"
+          },
+          "ends_at": {
+            "description": "When the last day ends",
+            "format": "date-time",
+            "title": "Ends At",
+            "type": "string"
+          },
+          "follow_ups": {
+            "description": "Every meeting that needs a follow-up, for the same `who`: the last 7 days, whatever days were asked for. The soonest first. Board's third list",
+            "items": {
+              "$ref": "#/components/schemas/MeetingRangeItem"
+            },
+            "title": "Follow Ups",
+            "type": "array"
+          },
+          "held_from": {
+            "description": "The first day our copy of HubSpot holds: 90 days back. Before it, only bookings and typed pre-reads can show",
+            "format": "date",
+            "title": "Held From",
+            "type": "string"
+          },
+          "held_to": {
+            "description": "The last day our copy of HubSpot holds: 60 days ahead. After it, only bookings and typed pre-reads can show",
+            "format": "date",
+            "title": "Held To",
+            "type": "string"
+          },
+          "items": {
+            "description": "The client meetings that start in these days, the soonest first, the cancelled ones too",
+            "items": {
+              "$ref": "#/components/schemas/MeetingRangeItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "linked": {
+            "description": "My account is linked to a HubSpot owner. False with sign-in off",
+            "title": "Linked",
+            "type": "boolean"
+          },
+          "meetings_state": {
+            "description": "ready, waiting (HubSpot's meetings aren't read yet) or off. The ones booked or typed in Contour HQ show in any state",
+            "enum": [
+              "ready",
+              "waiting",
+              "off"
+            ],
+            "title": "Meetings State",
+            "type": "string"
+          },
+          "sentence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One plain sentence when this can't show everything asked for: HubSpot's meetings aren't ready, or My meetings or My team can't pick them out (my account isn't linked to a HubSpot owner, I'm in no HubSpot team, or nobody is signed in)",
+            "title": "Sentence"
+          },
+          "start": {
+            "description": "The first day",
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          },
+          "starts_at": {
+            "description": "When the first day begins",
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          },
+          "sync_problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One plain sentence when the newest read of HubSpot's meetings failed or is waiting for a permission, or none",
+            "title": "Sync Problem"
+          },
+          "syncing": {
+            "description": "A read of HubSpot's meetings is running: ask again until it is false",
+            "title": "Syncing",
+            "type": "boolean"
+          },
+          "team_names": {
+            "description": "My HubSpot teams' names, by name, or an empty list",
+            "items": {
+              "type": "string"
+            },
+            "title": "Team Names",
+            "type": "array"
+          },
+          "team_state": {
+            "description": "ready (I'm in a HubSpot team), not_linked (my account has no HubSpot owner, or nobody is signed in), no_team (I'm in none) or none_in_hubspot (HubSpot has no teams: hide My team)",
+            "enum": [
+              "ready",
+              "not_linked",
+              "no_team",
+              "none_in_hubspot"
+            ],
+            "title": "Team State",
+            "type": "string"
+          },
+          "time_zone": {
+            "description": "The time zone the days are in: mine, like Australia/Perth",
+            "title": "Time Zone",
+            "type": "string"
+          },
+          "top": {
+            "$ref": "#/components/schemas/MeetingTopLine"
+          },
+          "who": {
+            "description": "Whose meetings: mine, team or all",
+            "enum": [
+              "all",
+              "mine",
+              "team"
+            ],
+            "title": "Who",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "days",
+          "time_zone",
+          "starts_at",
+          "ends_at",
+          "who",
+          "items",
+          "follow_ups",
+          "done_this_week",
+          "top",
+          "held_from",
+          "held_to",
+          "meetings_state",
+          "sentence",
+          "linked",
+          "team_state",
+          "team_names",
+          "checked_at",
+          "syncing",
+          "sync_problem"
+        ],
+        "title": "MeetingRange",
+        "type": "object"
+      },
+      "MeetingRangeItem": {
+        "description": "One client meeting, once, wherever it comes from: our copy of HubSpot, a booking made in\nContour HQ, or a pre-read typed by hand. No email address and no phone number is ever in it.",
+        "properties": {
+          "booked_here": {
+            "description": "It was booked in Contour HQ, by me or by a teammate",
+            "title": "Booked Here",
+            "type": "boolean"
+          },
+          "booking_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "My own booking of it: the same id as `booking_id` in GET /calendar/week, and the one a brief, a move, a cancel and 'How did it go?' take. None when someone else booked it, or when it wasn't booked in Contour HQ",
+            "title": "Booking Id"
+          },
+          "button": {
+            "anyOf": [
+              {
+                "enum": [
+                  "draft_it",
+                  "open_pre_read",
+                  "how_did_it_go",
+                  "log_meeting"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The one button, for a person who may make changes. draft_it: POST /companies/meetings/forms with `meeting_id`, or when that is none with `company_key`, `title`, `starts_at`, `ends_at` and `where` from here. open_pre_read: its page. how_did_it_go: with `booking_id`. log_meeting: 'Log meeting', with `meeting_id`. None: there is nothing to do, or only a teammate can (they know how it went)",
+            "title": "Button"
+          },
+          "company_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The company's HubSpot id, or lead:<id> for a typed pre-read on a lead. None: my own booking with no company",
+            "title": "Company Key"
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The company's name. None with no company",
+            "title": "Company Name"
+          },
+          "ends_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None: no end time was given. Its step counts it as one hour long",
+            "title": "Ends At"
+          },
+          "follow_up": {
+            "description": "What was written about it. not_yet: it hasn't ended. waiting: it ended in the last 7 days, and nothing is written. notes: notes are logged. answered: 'How did it go?' was answered. held or no_show: HubSpot says so. skipped: 'How did it go?' was skipped. missed: it ended more than 7 days ago, and nothing was written. none: there is nothing to follow up (cancelled, typed by hand, or a booking with no company)",
+            "enum": [
+              "not_yet",
+              "waiting",
+              "notes",
+              "answered",
+              "held",
+              "no_show",
+              "skipped",
+              "missed",
+              "none"
+            ],
+            "title": "Follow Up",
+            "type": "string"
+          },
+          "join_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The link that joins it, https only. Only on my own online booking that isn't cancelled, and only when it has a link",
+            "title": "Join Url"
+          },
+          "key": {
+            "description": "Names the meeting on the page: one key, one meeting. A booking keeps its key when it moves, is cancelled or gets its HubSpot copy. Not for showing",
+            "title": "Key",
+            "type": "string"
+          },
+          "meeting_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "HubSpot's id for it, to start its pre-read or log it. None: it isn't in HubSpot, isn't there yet, or has no client company there",
+            "title": "Meeting Id"
+          },
+          "mine": {
+            "description": "I own it or am on it in HubSpot, I booked it, or I typed its pre-read",
+            "title": "Mine",
+            "type": "boolean"
+          },
+          "more_people": {
+            "description": "How many more of the client's people are on it, for '+2 more'. It also counts those whose name we don't have",
+            "title": "More People",
+            "type": "integer"
+          },
+          "owner_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whose it is: its owner in HubSpot, or who booked it. None when we don't know",
+            "title": "Owner Name"
+          },
+          "people": {
+            "description": "The client's people on it, by name: 3 at most, in HubSpot's order",
+            "items": {
+              "type": "string"
+            },
+            "title": "People",
+            "type": "array"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where, in words: the address, or what was typed. Never a link. None for an online one (`platform` says it), and when nobody said",
+            "title": "Place"
+          },
+          "platform": {
+            "anyOf": [
+              {
+                "enum": [
+                  "teams",
+                  "zoom",
+                  "meet"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For an online one: teams, zoom or meet. None for any other, and for an online booking that doesn't say which: show 'Online'",
+            "title": "Platform"
+          },
+          "pre_read": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MeetingPreRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its pre-read, or none yet"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          },
+          "step": {
+            "description": "Its one step, decided here only. to_prepare: still to come or under way, and its pre-read isn't ready. ready: still to come or under way, with a pre-read that is ready or sent. needs_follow_up: it ended in the last 7 days, and nothing is written. done: it ended, and it is written up. no_notes: it ended more than 7 days ago, with nothing written. cancelled: in Contour HQ or in HubSpot. It can change as time passes, so ask again",
+            "enum": [
+              "to_prepare",
+              "ready",
+              "needs_follow_up",
+              "done",
+              "no_notes",
+              "cancelled"
+            ],
+            "title": "Step",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "typed": {
+            "description": "A pre-read typed by hand, with no meeting in HubSpot and no booking. Only my own are here",
+            "title": "Typed",
+            "type": "boolean"
+          },
+          "where": {
+            "description": "online (a video call), in_person (an office or another address), or unknown",
+            "enum": [
+              "online",
+              "in_person",
+              "unknown"
+            ],
+            "title": "Where",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "meeting_id",
+          "booking_id",
+          "title",
+          "starts_at",
+          "ends_at",
+          "company_key",
+          "company_name",
+          "where",
+          "platform",
+          "place",
+          "people",
+          "more_people",
+          "pre_read",
+          "follow_up",
+          "step",
+          "button",
+          "owner_name",
+          "mine",
+          "booked_here",
+          "typed",
+          "join_url"
+        ],
+        "title": "MeetingRangeItem",
+        "type": "object"
+      },
       "MeetingSummary": {
         "properties": {
           "draft_ready": {
@@ -26865,6 +27342,52 @@
           "draft_ready"
         ],
         "title": "MeetingSummary",
+        "type": "object"
+      },
+      "MeetingTopLine": {
+        "description": "The line at the top of Calendar (choice 17): always about me and about now, whatever days\nor people were asked for. Each number is the one Board and Table show for this week and My\nmeetings.",
+        "properties": {
+          "follow_ups_waiting": {
+            "description": "My meetings of the last 7 days whose step is needs_follow_up",
+            "title": "Follow Ups Waiting",
+            "type": "integer"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MeetingRangeItem"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "My next meeting that hasn't started and isn't cancelled, or none"
+          },
+          "pre_reads_missing": {
+            "description": "My meetings this week whose step is to_prepare",
+            "title": "Pre Reads Missing",
+            "type": "integer"
+          },
+          "this_week": {
+            "description": "My client meetings this week, without the cancelled ones",
+            "title": "This Week",
+            "type": "integer"
+          },
+          "week_start": {
+            "description": "This week's Monday, in my time zone",
+            "format": "date",
+            "title": "Week Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "week_start",
+          "next",
+          "this_week",
+          "pre_reads_missing",
+          "follow_ups_waiting"
+        ],
+        "title": "MeetingTopLine",
         "type": "object"
       },
       "MeetingTranscriptIn": {
@@ -63406,7 +63929,7 @@
     },
     "/calendar/week": {
       "get": {
-        "description": "My own Outlook events for 7 days from `start` (a day in my time zone; left out: this week's Monday), for the week view: each event's start, end, title and place, whether it holds the time, and whether it is a client meeting booked here (with its booking and the client's name). Never an event's text or its guests. What is read from Outlook is kept in memory for 30 seconds. A booking, a move, a cancel or a finish made here empties it, and so does `fresh=true` (Sync), which then reads Outlook again. `state` says why there are none: off, not_connected or reconnect. 503 `outlook_unavailable` when Outlook doesn't answer.",
+        "description": "My own Outlook events for a week, or for `days` days (1 to 42, for a day or a month), from `start` (a day in my time zone; left out: this week's Monday): each event's start, end, title and place, whether it holds the time, and whether it is a client meeting booked here (with its booking and the client's name). Never an event's text or its guests. What is read from Outlook is kept in memory for 30 seconds. A booking, a move, a cancel or a finish made here empties it, and so does `fresh=true` (Sync), which then reads Outlook again. `state` says why there are none: off, not_connected or reconnect. 503 `outlook_unavailable` when Outlook doesn't answer.",
         "operationId": "my_week",
         "parameters": [
           {
@@ -63429,6 +63952,20 @@
                 "2026-12-07"
               ],
               "title": "Start"
+            }
+          },
+          {
+            "description": "How many days, from 1 to 42",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 7,
+              "description": "How many days, from 1 to 42",
+              "maximum": 42,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
             }
           },
           {
@@ -73337,6 +73874,198 @@
           }
         ],
         "summary": "Retry failed HubSpot tasks for a sent pre-read",
+        "tags": [
+          "Companies"
+        ]
+      }
+    },
+    "/companies/meetings/range": {
+      "get": {
+        "description": "Client meetings for 1 to 42 days from `start` (a day in my time zone; left out: this week's Monday), each with its one step, for Calendar's three looks. They come from our copy of HubSpot, from the bookings made in Contour HQ and from my own pre-reads typed by hand, and one meeting shows once. `who`: `mine` (the default: the ones I own, am on, booked or typed), `team` (my HubSpot team's) or `all`. A booking with no company shows only to whoever booked it. `step` is decided here and nowhere else, and it can change as time passes. `top` is the line at the top: always about me and now, whatever days or people were asked for. `follow_ups` and `done_this_week` are always about the last 7 days and this week. No email address, phone number or anyone else's join link is ever in it. No AI, and no wait for HubSpot: opening it asks HubSpot for changed meetings in the background (at most every 15 minutes), and `syncing` is true while that runs. 409 `meeting_forms_off`.",
+        "operationId": "meeting_range_of",
+        "parameters": [
+          {
+            "description": "The first day, like 2027-01-04",
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The first day, like 2027-01-04",
+              "examples": [
+                "2027-01-04"
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "description": "How many days, from 1 to 42",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 7,
+              "description": "How many days, from 1 to 42",
+              "maximum": 42,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Whose meetings: mine, team or all",
+            "in": "query",
+            "name": "who",
+            "required": false,
+            "schema": {
+              "default": "mine",
+              "description": "Whose meetings: mine, team or all",
+              "enum": [
+                "all",
+                "mine",
+                "team"
+              ],
+              "title": "Who",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeetingRange"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Client meetings for any days",
         "tags": [
           "Companies"
         ]

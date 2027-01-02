@@ -3,7 +3,8 @@ T6-3, choices 41 and 47).
 
 - `GET /free-times`: the best 3 free times over the next 5 working days, picked by code.
 - `GET /week`: the week's Outlook events (start, end, title, place, and whether each is a
-  client meeting booked here), for the week view. Sync sends `fresh=true`.
+  client meeting booked here), for the week view. `days` asks for a day or a month instead (1 to
+  42, PLAN-V41 T2-1). Sync sends `fresh=true`.
 - `POST /clash`: whether one time is free, for the booking card, which asks it on its own
   (PLAN-V41 T1-3).
 
@@ -28,6 +29,7 @@ from apps.calendar.schemas import ClashIn, ClashOut, FreeTimesOut, WeekOut
 from core.api.access import need
 from core.api.deps import SessionDep, SettingsDep
 from core.api.errors import Problem
+from core.api.models import FIRST_DAY, LAST_DAY
 from core.api.signin import MaybeAuthDep, NowDep
 
 router = APIRouter()
@@ -94,8 +96,9 @@ async def free_times_for_me(
     response_model=WeekOut,
     summary="My week in Outlook",
     description=(
-        "My own Outlook events for 7 days from `start` (a day in my time zone; left out: this "
-        "week's Monday), for the week view: each event's start, end, title and place, whether "
+        "My own Outlook events for a week, or for `days` days (1 to 42, for a day or a month), "
+        "from `start` (a day in my time zone; left out: this week's Monday): each event's "
+        "start, end, title and place, whether "
         "it holds the time, and whether it is a client meeting booked here (with its booking "
         "and the client's name). Never an event's text or its guests. What is read from Outlook "
         "is kept in memory for 30 seconds. A booking, a move, a cancel or a finish made here "
@@ -112,15 +115,26 @@ async def my_week(
     auth: MaybeAuthDep,
     now: NowDep,
     start: Annotated[
-        date | None, Query(description="The first day, like 2026-12-07", examples=["2026-12-07"])
+        date | None,
+        Query(
+            ge=FIRST_DAY,
+            le=LAST_DAY,
+            description="The first day, like 2026-12-07",
+            examples=["2026-12-07"],
+        ),
     ] = None,
+    days: Annotated[
+        int, Query(ge=1, le=times.MOST_DAYS, description="How many days, from 1 to 42")
+    ] = times.WEEK_DAYS,
     fresh: Annotated[
         bool, Query(description="Sync: empty what is kept of my events, and read Outlook again")
     ] = False,
 ) -> WeekOut:
     try:
         if auth is None:
-            found = await times.week(session, settings, None, uuid.UUID(int=0), now, start=start)
+            found = await times.week(
+                session, settings, None, uuid.UUID(int=0), now, start=start, days=days
+            )
             words = connect.OFF_WORDS if settings.calendar_missing else SIGN_IN_FIRST
             return found.model_copy(update={"error": words})
         return await times.week(
@@ -130,6 +144,7 @@ async def my_week(
             auth.user.id,
             now,
             start=start,
+            days=days,
             fresh=fresh,
         )
     except MicrosoftError as error:

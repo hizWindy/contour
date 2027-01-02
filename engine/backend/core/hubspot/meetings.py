@@ -28,9 +28,9 @@ title, the location or the notes is blanked before it is saved. Log lines carry 
   hold across restarts. Saves take turns (`MEETINGS_LOCK`), and no database connection is held
   while HubSpot answers.
 
-**The reads** (`upcoming`, `past`, `for_company`, `get`, `status`) only read our copy. `status`
-also says when the newest good read finished (`checked_at`), whether a read runs now
-(`syncing`), and how the newest read ended (`last_read`).
+**The reads** (`upcoming`, `past`, `between`, `for_company`, `get`, `status`) only read our
+copy. `status` also says when the newest good read finished (`checked_at`), whether a read runs
+now (`syncing`), and how the newest read ended (`last_read`).
 """
 
 import asyncio
@@ -48,6 +48,7 @@ from sqlalchemy import (
     BindParameter,
     ColumnElement,
     all_,
+    and_,
     any_,
     bindparam,
     delete,
@@ -60,6 +61,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import defer
 from sqlalchemy.types import String
 
 from core.config import get_settings
@@ -496,7 +498,7 @@ async def keep_changed(
 # --- The reads: our copy only -------------------------------------------------------------------
 
 
-def _out(row: HubSpotMeeting) -> Meeting:
+def _out(row: HubSpotMeeting, *, notes: bool = True) -> Meeting:
     return Meeting.model_validate(
         {
             "id": row.hubspot_id,
@@ -509,7 +511,7 @@ def _out(row: HubSpotMeeting) -> Meeting:
             "where": row.where,  # the table's check keeps it to the list
             "location": row.location,
             "outcome": row.outcome,
-            "notes": row.notes,
+            "notes": row.notes if notes else None,
             "hubspot_url": row.hubspot_url,
             "attendee_owner_ids": list(row.attendee_owner_ids or []),
             "more_companies": row.more_companies,
@@ -561,6 +563,41 @@ async def past(
         query.order_by(HubSpotMeeting.starts_at.desc(), HubSpotMeeting.hubspot_id).limit(LIST_CAP)
     )
     return [_out(row) for row in rows]
+
+
+async def between(
+    session: AsyncSession,
+    windows: Sequence[tuple[datetime, datetime]] = (),
+    *,
+    owner_id: str | None = None,
+    ids: Collection[str] = (),
+) -> list[Meeting]:
+    """The meetings that start in one of the `windows` (from each start, up to but not at its
+    end), soonest first (PLAN-V41 T2-1). With `owner_id`, only those that owner owns or is on;
+    None: the team's. `ids` adds these meetings, whoever owns them and whenever they start. At
+    most `LIST_CAP`. Their notes are left out: many days of them are long, and no list shows
+    them."""
+    wanted: list[ColumnElement[bool]] = []
+    if windows:
+        inside = or_(
+            *(
+                and_(HubSpotMeeting.starts_at >= start, HubSpotMeeting.starts_at < end)
+                for start, end in windows
+            )
+        )
+        wanted.append(inside if owner_id is None else and_(inside, _theirs(owner_id)))
+    if ids:
+        wanted.append(HubSpotMeeting.hubspot_id == any_(_id_array("ids", ids)))
+    if not wanted:
+        return []
+    rows = await session.scalars(
+        select(HubSpotMeeting)
+        .options(defer(HubSpotMeeting.notes))
+        .where(or_(*wanted))
+        .order_by(HubSpotMeeting.starts_at, HubSpotMeeting.hubspot_id)
+        .limit(LIST_CAP)
+    )
+    return [_out(row, notes=False) for row in rows]
 
 
 async def for_company(session: AsyncSession, company_id: str) -> list[Meeting]:

@@ -22,13 +22,13 @@ routes are in api_meetings.py.
 import logging
 import re
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Final, Protocol
 
 from fastapi import FastAPI
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.companies.notes import MELBOURNE
@@ -151,6 +151,17 @@ class Window(Protocol):
     ) -> list[Meeting]: ...
 
 
+class Between(Protocol):
+    async def __call__(
+        self,
+        session: AsyncSession,
+        windows: Sequence[tuple[datetime, datetime]] = (),
+        *,
+        owner_id: str | None = None,
+        ids: Collection[str] = (),
+    ) -> list[Meeting]: ...
+
+
 class ForCompany(Protocol):
     async def __call__(self, session: AsyncSession, company_id: str) -> list[Meeting]: ...
 
@@ -195,6 +206,7 @@ class MeetingSource:
     owner_of: OwnerOf = activities.owner_of
     rep_of_owner: RepOf = hubspot_owners.rep_of_owner  # the account linked to the owner
     teams_of: TeamsOfRead = hubspot_owners.teams_of  # an owner's teams and the owners in them
+    between: Between = hubspot_meetings.between  # any days (PLAN-V41 T2-1, `meeting_range.py`)
 
 
 # --- Groups and the search ------------------------------------------------------------------------
@@ -502,6 +514,101 @@ async def typed_meetings(
         )
         for form in forms
     ]
+
+
+# --- For any days (PLAN-V41 T2-1, `meeting_range.py`) --------------------------------------------
+
+
+@dataclass(frozen=True)
+class ShortForm:
+    """A pre-read without its text: which meeting it is for, and where it stands."""
+
+    id: uuid.UUID
+    meeting_id: str | None  # None: typed by hand, or for a booking HubSpot doesn't have
+    company_key: str
+    company_name: str
+    title: str
+    starts_at: datetime
+    ends_at: datetime | None
+    where: str
+    status: str
+    sent_at: datetime | None
+
+
+async def _short_forms(session: AsyncSession, wanted: ColumnElement[bool]) -> list[ShortForm]:
+    rows = await session.execute(
+        select(
+            MeetingForm.id,
+            MeetingForm.meeting_id,
+            MeetingForm.company_key,
+            MeetingForm.company_name,
+            MeetingForm.title,
+            MeetingForm.starts_at,
+            MeetingForm.ends_at,
+            MeetingForm.where,
+            MeetingForm.status,
+            MeetingForm.sent_at,
+        )
+        .where(wanted)
+        .order_by(MeetingForm.starts_at, MeetingForm.id)
+    )
+    return [ShortForm(**row) for row in rows.mappings()]
+
+
+async def typed_between(
+    session: AsyncSession,
+    maker: uuid.UUID | None,
+    windows: Sequence[tuple[datetime, datetime]],
+) -> list[ShortForm]:
+    """One person's own pre-reads with no HubSpot meeting, for a meeting that starts in one of
+    the `windows`. With nobody signed in (None): the ones nobody signed in made."""
+    if not windows:
+        return []
+    return await _short_forms(
+        session,
+        and_(
+            MeetingForm.meeting_id.is_(None),
+            MeetingForm.made_by == maker if maker is not None else MeetingForm.made_by.is_(None),
+            or_(
+                *(
+                    and_(MeetingForm.starts_at >= start, MeetingForm.starts_at < end)
+                    for start, end in windows
+                )
+            ),
+        ),
+    )
+
+
+async def forms_for(
+    session: AsyncSession, meeting_ids: Collection[str], form_ids: Collection[uuid.UUID]
+) -> list[ShortForm]:
+    """The pre-reads of these HubSpot meetings, and the ones with these ids."""
+    wanted: list[ColumnElement[bool]] = []
+    if meeting_ids:
+        wanted.append(MeetingForm.meeting_id.in_(list(meeting_ids)))
+    if form_ids:
+        wanted.append(MeetingForm.id.in_(list(form_ids)))
+    return await _short_forms(session, or_(*wanted)) if wanted else []
+
+
+@dataclass(frozen=True)
+class Person:
+    """An account, as a meeting needs it: its name, and its HubSpot owner."""
+
+    name: str
+    owner_id: str | None
+
+
+async def people_by_id(
+    session: AsyncSession, user_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, Person]:
+    """These accounts, for whose meeting a booking is."""
+    if not user_ids:
+        return {}
+    rows = await session.execute(
+        select(User.id, User.name, User.hubspot_owner_id).where(User.id.in_(list(user_ids)))
+    )
+    return {user_id: Person(name, owner_id) for user_id, name, owner_id in rows.all()}
 
 
 def team_state_of(me: str | None, teams: TeamsOf) -> TeamState:

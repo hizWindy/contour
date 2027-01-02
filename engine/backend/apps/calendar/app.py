@@ -8,7 +8,8 @@ and "How did it go?" after one. It calls Claude for one thing only: sorting a re
 aren't set, every route answers in plain words that Calendar isn't set up.
 
 It never imports another project, and none imports it. The core's hooks join them: the
-pre-read starts through `meeting_booked`, Meetings' "Booked here" mark reads `booked_here`,
+pre-read starts through `meeting_booked`, Meetings' "Booked here" mark reads `booked_here`, the
+client meetings of any days read the bookings through `bookings` (PLAN-V41 T2-1),
 "How did it go?" is marked after each meetings refresh through `meetings_refreshed`, a call
 note reads the rep's time zone through `person_zone`, and the Assistant's book, move and cancel
 cards read whether a person can book and their own bookings through `own_bookings`. A deleted
@@ -112,6 +113,7 @@ APP = AppSpec(
     spend_kinds=SPEND_KINDS,
     today_items=today.today_items,  # the brief before, and "How did it go?" after
     booked_here=booking_store.by_hubspot_meetings,  # Meetings' "Booked here" mark
+    bookings=booking_store.asked_for,  # the client meetings of any days (PLAN-V41 T2-1)
     meetings_refreshed=meetings_refreshed,  # with the 15-minute meetings refresh
     person_zone=person_zone,
     own_bookings=own_bookings.DESK,  # the Assistant's book, move and cancel cards (T6-4)

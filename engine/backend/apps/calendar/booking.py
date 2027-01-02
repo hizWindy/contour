@@ -489,13 +489,14 @@ async def _save(ctx: Context, row: Booking, **values: Any) -> None:
 
 async def _after_outlook(ctx: Context, row: Booking, *, changed: bool = False) -> Booking:
     """What follows Outlook, each part only while it is missing: HubSpot's half, then the
-    pre-read. The projects are told again when the meeting changed (`changed`: it moved) or
-    when its HubSpot meeting arrived after the pre-read had started."""
+    pre-read. The projects are told again when the meeting changed (`changed`: it moved or was
+    cancelled) or when its HubSpot meeting arrived after the pre-read had started."""
     had_meeting = row.hubspot_meeting_id is not None
     if row.status in store.LIVE or row.status == "cancelled":
         await _hubspot_half(ctx, row)
     arrived = not had_meeting and row.hubspot_meeting_id is not None
-    if row.status in store.LIVE and (row.meeting_form_id is None or changed or arrived):
+    missing = row.status in store.LIVE and (row.meeting_form_id is None or arrived)
+    if changed or missing:
         await _pre_read(ctx, row)
     return row
 
@@ -604,7 +605,8 @@ async def _hubspot_half(ctx: Context, row: Booking) -> None:
 
 
 async def _pre_read(ctx: Context, row: Booking) -> None:
-    """Tells the other projects (Companies starts the pre-read). Never raises."""
+    """Tells the other projects what happened (Companies starts the pre-read, unless it was
+    cancelled). Never raises."""
     if ctx.app is None or not ctx.specs or row.user_id is None:
         return
     booked = BookedMeeting(
@@ -621,6 +623,7 @@ async def _pre_read(ctx: Context, row: Booking) -> None:
         deal_id=row.hubspot_deal_id,
         hubspot_meeting_id=row.hubspot_meeting_id,
         form_id=row.meeting_form_id,
+        what=store.CONFIRMED[row.status],
     )
     form_id = await tell_projects(ctx.app, ctx.session, ctx.specs, booked)
     if form_id is not None and form_id != row.meeting_form_id:
@@ -732,7 +735,7 @@ async def cancel(ctx: Context, booking_id: uuid.UUID, body: CancelIn) -> Booking
         error=None,
     )
     log.info("calendar_cancelled", extra={"booking_id": str(row.id)})
-    return await _after_outlook(ctx, row)
+    return await _after_outlook(ctx, row, changed=True)
 
 
 async def finish(ctx: Context, booking_id: uuid.UUID) -> Booking:
