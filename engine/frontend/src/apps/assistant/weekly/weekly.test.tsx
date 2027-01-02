@@ -3,14 +3,15 @@
  * each state: no report yet, "Draft it now", AI writing it, AI switched off (no dead Draft
  * button), a draft that failed (code's numbers stay), saving as you go (a failed save keeps the
  * words and says so), Send (once, after a real question), a sent report (read-only, with when),
- * past weeks, not on the list, loading, an error, no access and a Viewer. Made-up names only.
+ * past weeks, not on the list, loading, an error, no access and a Viewer. Then the comparison with
+ * the week before (PLAN-V41 T3-2). Made-up names only.
  */
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
 import { todayKey } from '@/api/hooks/assistant'
-import type { WeeklyReport, WeeklyReports } from '@/api/hooks/weekly-reports'
+import type { WeeklyReport, WeeklyReports, WeekNumbersNow } from '@/api/hooks/weekly-reports'
 import { queryKeys } from '@/api/query'
 import type { Feature } from '@/auth/can'
 import { followAiWork } from '@/test/ai-work'
@@ -30,6 +31,7 @@ import {
   reportId,
   sentReport,
   THIS_WEEK,
+  weekNumbersNow,
   weeks,
 } from './fixtures'
 import WeeklyReportPage from './index'
@@ -43,6 +45,7 @@ beforeEach(() => {
 
 const LIST = '/api/v1/companies/weekly-reports'
 const DRAFT = `${LIST}/draft`
+const NUMBERS = `${LIST}/numbers`
 const EARLIER = '2026-11-16'
 const ID = reportId(THIS_WEEK)
 
@@ -78,6 +81,8 @@ interface ServerOptions {
   /** A save's own answer: a Response wins over the server's. */
   onSave?: (call: Call) => Response | undefined
   onSend?: (call: Call) => Response | undefined
+  /** A week in numbers, and against the week before. */
+  numbers?: (weekStart: string) => WeekNumbersNow | Response
 }
 
 /**
@@ -100,6 +105,11 @@ function server(start: WeeklyReports, options: ServerOptions = {}) {
     [LIST]: (call: Call) => {
       const limit = Number(new URLSearchParams(call.search).get('limit') ?? '10')
       return Response.json({ ...list, reports: list.reports.slice(0, limit), limit })
+    },
+    [NUMBERS]: (call: Call) => {
+      const weekStart = new URLSearchParams(call.search).get('week_start') ?? ''
+      const now = options.numbers?.(weekStart) ?? weekNumbersNow({ week_start: weekStart })
+      return now instanceof Response ? now : Response.json(now)
     },
     [DRAFT]: (call: Call) => {
       const weekStart = (call.body as { week_start?: string }).week_start ?? THIS_WEEK
@@ -250,6 +260,84 @@ describe('the weekly report: this week', () => {
     expect(
       await screen.findByRole('heading', { level: 2, name: 'Last week, 30 Nov to 6 Dec' }),
     ).toBeInTheDocument()
+  })
+})
+
+describe('the weekly report: against the week before', () => {
+  const under = (label: string): string[] => {
+    const group = screen.getByText(label, { selector: 'dt' }).parentElement as HTMLElement
+    return within(group)
+      .getAllByRole('definition')
+      .map((line) => line.textContent)
+  }
+
+  it('says it under three of the numbers, and never under Deals moved', async () => {
+    const { sent } = openPage()
+    await screen.findByText('8 more than last week, up to this morning.')
+    expect(under('Calls')).toEqual(['12', '8 more than last week, up to this morning.'])
+    expect(under('First meetings')).toEqual(['2', 'The same as last week, up to this morning.'])
+    expect(under('Pre-reads sent')).toEqual(['1', '1 fewer than last week, up to this morning.'])
+    expect(under('Deals moved')).toEqual(['3'])
+    // Asked once, for the week on screen.
+    expect(sent('GET', NUMBERS).map((call) => call.search)).toEqual([`?week_start=${THIS_WEEK}`])
+  })
+
+  it('compares a finished week with the week before it', async () => {
+    openPage({
+      start: weeks({ reports: [sentReport({ week_start: EARLIER })] }),
+      route: `/assistant/weekly-report?week=${EARLIER}`,
+      options: {
+        numbers: (week) =>
+          weekNumbersNow({
+            week_start: week,
+            change: { calls: -3, first_meetings: 1, pre_reads_sent: 0, until: null },
+          }),
+      },
+    })
+    await screen.findByText('3 fewer than the week before.')
+    expect(under('First meetings')).toEqual(['2', '1 more than the week before.'])
+    expect(under('Pre-reads sent')).toEqual(['1', 'The same as the week before.'])
+  })
+
+  it('says nothing when there is nothing fair to compare, or the answer never comes', async () => {
+    const { sent, unmount } = openPage({
+      options: { numbers: (week) => weekNumbersNow({ week_start: week, change: null }) },
+    })
+    await waitFor(() => {
+      expect(sent('GET', NUMBERS)).toHaveLength(1)
+    })
+    expect(await screen.findByText('Calls')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.queryByText('Comparing with the week before.')).not.toBeInTheDocument()
+    })
+    expect(screen.queryByText(/last week, up to|the week before/)).not.toBeInTheDocument()
+    unmount()
+
+    openPage({ options: { numbers: () => refusal(500, 'server_error') } })
+    expect(await screen.findByText('Calls')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.queryByText('Comparing with the week before.')).not.toBeInTheDocument()
+    })
+    // The report's own numbers stay, and so does the rest of the page.
+    expect(under('Calls')).toEqual(['12'])
+    expect(screen.getByRole('button', { name: 'Send my report' })).toBeEnabled()
+  })
+
+  it('a week with no report yet has its numbers and its comparison too', async () => {
+    openPage({
+      start: weeks({ reports: [] }),
+      options: {
+        numbers: (week) =>
+          weekNumbersNow({
+            week_start: week,
+            numbers: { calls: 5, first_meetings: 0, pre_reads_sent: 1, deals_moved: 0 },
+          }),
+      },
+    })
+    expect(await screen.findByText('No report for this week yet.')).toBeInTheDocument()
+    expect(await screen.findByText('Your week in numbers')).toBeInTheDocument()
+    expect(under('Calls')).toEqual(['5', '8 more than last week, up to this morning.'])
+    expect(screen.getByRole('button', { name: 'Draft it now' })).toBeEnabled()
   })
 })
 

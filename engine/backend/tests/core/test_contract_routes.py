@@ -297,6 +297,7 @@ ROUTES = [
     # The weekly report (PLAN-V35 T5-2): a rep's own, and everyone's weeks under BD pipeline.
     ("GET", f"{API}/companies/weekly-reports"),
     ("POST", f"{API}/companies/weekly-reports/draft"),
+    ("GET", f"{API}/companies/weekly-reports/numbers"),  # against last week (PLAN-V41 T3-2)
     ("GET", f"{API}/companies/weekly-reports/{{report_id}}"),
     ("PATCH", f"{API}/companies/weekly-reports/{{report_id}}"),
     ("POST", f"{API}/companies/weekly-reports/{{report_id}}/send"),

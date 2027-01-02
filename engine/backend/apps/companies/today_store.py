@@ -246,16 +246,16 @@ async def leads_found(
 async def copied_calls(
     session: AsyncSession,
     *,
-    owner_id: str,
+    owners: Collection[str],
     since: datetime,
     until: datetime,
     ids: Collection[str],
 ) -> list[CopiedCall]:
-    """The calls in our HubSpot copy that this HubSpot user made from `since` up to `until`, and
+    """The calls in our HubSpot copy that these HubSpot users made from `since` up to `until`, and
     the calls with these ids whenever they were made (the ones Contour's call logs became), in
     one query."""
     mine = and_(
-        HubSpotCall.owner_id == owner_id,
+        HubSpotCall.owner_id.in_(sorted(set(owners))),
         HubSpotCall.called_at >= since,
         HubSpotCall.called_at <= until,
     )
@@ -277,13 +277,13 @@ async def copied_calls(
 
 
 async def first_meeting_facts(
-    session: AsyncSession, *, owner_id: str, since: datetime, until: datetime
+    session: AsyncSession, *, owners: Collection[str], since: datetime, until: datetime
 ) -> tuple[list[Meeting], list[Deal]]:
-    """Every meeting in our copy, and every deal, of the companies where this HubSpot user has a
-    meeting from `since` up to `until`: what the first meeting rules need (`core/bd_counts.py`).
-    Two queries."""
+    """Every meeting in our copy, and every deal, of the companies where one of these HubSpot
+    users has a meeting from `since` up to `until`: what the first meeting rules need
+    (`core/bd_counts.py`). Two queries."""
     mine = select(HubSpotMeeting.hubspot_company_id).where(
-        HubSpotMeeting.owner_id == owner_id,
+        HubSpotMeeting.owner_id.in_(sorted(set(owners))),
         HubSpotMeeting.starts_at >= since,
         HubSpotMeeting.starts_at <= until,
         HubSpotMeeting.hubspot_company_id.is_not(None),

@@ -8,14 +8,14 @@
   waiting for its company, has no HubSpot company.
 - **Pre-reads** (`pre_reads`): each pre-read (`companies.meeting_forms`) by its meeting's start,
   with when it was sent (none while it is drafting, a draft or failed).
-- **One person's calls** (`calls_logged_by`, PLAN-V33 T4-1): the same records, of the accounts
-  linked to one HubSpot user, for Today's My week. Reporting counts them the same way
-  (`core/bd_counts.py`).
+- **Some people's calls** (`calls_logged_by`, PLAN-V33 T4-1): the same records, of the accounts
+  linked to these HubSpot users: one for Today's My week, and the team for the weekly reports'
+  comparison (PLAN-V41 T3-2). Reporting counts them the same way (`core/bd_counts.py`).
 
 Ids, times and states only: never a note's text, a name, an email address or a phone number.
 """
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import datetime
 from typing import Any, Final
 
@@ -96,16 +96,16 @@ async def logged_calls(
 
 
 async def calls_logged_by(
-    session: AsyncSession, owner_id: str, since: datetime, until: datetime
+    session: AsyncSession, owners: Collection[str], since: datetime, until: datetime
 ) -> list[LoggedCall]:
-    """The calls logged in Contour by the accounts linked to this HubSpot user, from `since` up
-    to and including `until`, oldest first (PLAN-V33 T4-1): their owner is that user, as
-    Reporting counts a call log's owner (its maker's link)."""
+    """The calls logged in Contour by the accounts linked to these HubSpot users, from `since` up
+    to and including `until`, oldest first (PLAN-V33 T4-1): a call's owner is its maker's HubSpot
+    user, as Reporting counts a call log's owner."""
     rows = await session.execute(
         _calls()
         .join(User, User.id == CallNote.made_by)
         .where(
-            User.hubspot_owner_id == owner_id,
+            User.hubspot_owner_id.in_(sorted(set(owners))),
             CallNote.called_at >= since,
             CallNote.called_at <= until,
         )

@@ -8,12 +8,14 @@
  * the Home card's other words (`../today/words`).
  */
 import { toApiProblem } from '@/api/client'
-import type { WeeklyAnswer, WeekNumbers } from '@/api/hooks/weekly-reports'
+import type { TeamChange, WeekChange, WeeklyAnswer, WeekNumbers } from '@/api/hooks/weekly-reports'
 import {
   formatDateTime,
   formatNumber,
   formatShortDate,
   formatShortRange,
+  formatTime,
+  melbourneDate,
   pluralise,
 } from '@/lib/format'
 import type { DraftKind, SendBlock, WeekState, WeekWhich } from './rules'
@@ -94,6 +96,58 @@ export function numbersLine(numbers: WeekNumbers): string {
     `${pluralise(numbers.deals_moved, 'deal')} moved`,
   ].join(', ')
 }
+
+// --- Against the week before (PLAN-V41 T3-2, choice 34) -------------------------------------------
+
+/** The three numbers that can be compared. Our copy of HubSpot can't say when a deal moved twice. */
+export type ComparedKey = Exclude<keyof WeekNumbers, 'deals_moved'>
+
+/**
+ * "up to this morning": the moment both weeks were counted to, which is our last copy of HubSpot.
+ * Null for two whole weeks. Pass `today` (`YYYY-MM-DD`) in a test.
+ */
+export function upToWords(until: string | null, today: string = melbourneDate()): string | null {
+  if (until === null) return null
+  const time = formatTime(until)
+  if (melbourneDate(until) !== today) return `up to ${formatShortDate(until, today)}, ${time}`
+  return time.endsWith('am') ? 'up to this morning' : `up to ${time} today`
+}
+
+/** "8 more than last week, up to this morning." or "3 fewer than the week before." */
+export function changeWords(by: number, until: string | null, today?: string): string {
+  const than = until === null ? 'the week before' : 'last week'
+  const upTo = upToWords(until, today)
+  const words =
+    by === 0
+      ? `The same as ${than}`
+      : `${formatNumber(Math.abs(by))} ${by > 0 ? 'more' : 'fewer'} than ${than}`
+  return upTo === null ? `${words}.` : `${words}, ${upTo}.`
+}
+
+const COMPARED: readonly { key: keyof WeekChange & ComparedKey; one: string; many: string }[] = [
+  { key: 'calls', one: 'call', many: 'calls' },
+  { key: 'first_meetings', one: 'first meeting', many: 'first meetings' },
+  { key: 'pre_reads_sent', one: 'pre-read sent', many: 'pre-reads sent' },
+]
+
+/**
+ * The team's total in one line: "The team against last week, up to this morning: 8 more calls, 1
+ * fewer first meeting, the same number of pre-reads sent." It never ranks people.
+ */
+export function teamChangeWords(change: TeamChange, today?: string): string {
+  const upTo = upToWords(change.until, today)
+  const parts = COMPARED.map(({ key, one, many }) => {
+    const by = change[key]
+    if (by === 0) return `the same number of ${many}`
+    const size = Math.abs(by)
+    return `${formatNumber(size)} ${by > 0 ? 'more' : 'fewer'} ${size === 1 ? one : many}`
+  })
+  const against = upTo === null ? 'the week before' : `last week, ${upTo}`
+  return `The team against ${against}: ${parts.join(', ')}.`
+}
+
+/** For a screen reader while the comparison is on its way. */
+export const LOADING_CHANGE = 'Comparing with the week before.'
 
 // --- The three answers ---------------------------------------------------------------------------
 

@@ -2124,6 +2124,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/weekly-reports/numbers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One of my weeks in numbers, against the week before
+         * @description The signed-in person's own week (`week_start`, a Monday: this week, or one of the 52 before it), also one with no report yet. `numbers` are code's four, up to now. `change` says how three of them stand against the week before. A week that is still going is counted up to our last copy of HubSpot (`until`), and the week before up to the same weekday and time. A finished week compares two whole weeks. `change` is null when there is nothing fair to compare. Free: it reads our own tables, never HubSpot or Claude, and saves nothing. 422 `weekly_report_week` for any other day; 409 `weekly_report_not_for_you` with sign-in off. Behind the Call logs tick; a Viewer may read it.
+         */
+        get: operations["count_my_week"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/weekly-reports/{report_id}": {
         parameters: {
             query?: never;
@@ -30618,6 +30638,25 @@ export interface components {
             text: string;
         };
         /**
+         * TeamChangeOut
+         * @description The team's total against the week before, of the people with a report that week: 8 is 8
+         *     more, -3 is 3 fewer, and 0 is the same. "Deals moved" can't be compared: our copy of HubSpot
+         *     keeps only a deal's newest stage.
+         */
+        TeamChangeOut: {
+            /** Calls */
+            calls: number;
+            /** First Meetings */
+            first_meetings: number;
+            /** Pre Reads Sent */
+            pre_reads_sent: number;
+            /**
+             * Until
+             * @description While the week runs: our last copy of HubSpot. The week is counted up to this moment, and the week before up to the same weekday and time. None: two whole weeks
+             */
+            until: string | null;
+        };
+        /**
          * TeamEmail
          * @description The team email as it goes (a preview), or as it went (a send).
          */
@@ -30762,6 +30801,8 @@ export interface components {
         };
         /** TeamWeekOut */
         TeamWeekOut: {
+            /** @description The team's total against the week before. None when there is nothing fair to compare: on a Monday, before our first copy of HubSpot, or when everybody is new */
+            change: components["schemas"]["TeamChangeOut"] | null;
             /**
              * People
              * @description How many people have a report for the week
@@ -32812,6 +32853,34 @@ export interface components {
             tbc: components["schemas"]["TbcNote"][];
         };
         /**
+         * WeekChangeOut
+         * @description How three of a week's numbers stand against the week before: 8 is 8 more, -3 is 3 fewer,
+         *     and 0 is the same. "Deals moved" has none: our copy of HubSpot keeps only a deal's newest
+         *     stage, so a deal that moved in both weeks would count only for the later one.
+         */
+        WeekChangeOut: {
+            /**
+             * Calls
+             * @description This week's calls less the week before's
+             */
+            calls: number;
+            /**
+             * First Meetings
+             * @description First meetings, this week less the week before
+             */
+            first_meetings: number;
+            /**
+             * Pre Reads Sent
+             * @description Pre-reads sent, this week less the week before
+             */
+            pre_reads_sent: number;
+            /**
+             * Until
+             * @description While the week runs: our last copy of HubSpot. This week is counted up to this moment, and the week before up to the same weekday and time. None: two whole weeks
+             */
+            until: string | null;
+        };
+        /**
          * WeekEvent
          * @description One event of the week view: only what the view needs.
          */
@@ -32899,6 +32968,28 @@ export interface components {
             stage: "design_approvals" | "ordering" | "on_site" | "handover" | "done";
             /** Stage Label */
             stage_label: string;
+        };
+        /**
+         * WeekNumbersNowOut
+         * @description One of a person's weeks in numbers, counted when it is asked for.
+         */
+        WeekNumbersNowOut: {
+            /** @description Against the week before. None when there is nothing fair to compare: on a Monday (our copy of HubSpot has no whole day of the week yet), before our first copy, in the person's first week, and without a HubSpot user */
+            change: components["schemas"]["WeekChangeOut"] | null;
+            /** @description Code's four numbers up to now, or of the whole week once it is over. A week with a report shows the report's own numbers instead */
+            numbers: components["schemas"]["WeekNumbersOut"];
+            /**
+             * Week End
+             * Format: date
+             * @description The week's Sunday
+             */
+            week_end: string;
+            /**
+             * Week Start
+             * Format: date
+             * @description The week's Monday (Melbourne time)
+             */
+            week_start: string;
         };
         /**
          * WeekNumbersOut
@@ -48005,6 +48096,128 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WeeklyReportOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    count_my_week: {
+        parameters: {
+            query: {
+                /** @description The week's Monday (Melbourne time) */
+                week_start: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeekNumbersNowOut"];
                 };
             };
             /** @description The request can't be understood */

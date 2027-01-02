@@ -52065,6 +52065,44 @@
         "title": "TeamAnswerOut",
         "type": "object"
       },
+      "TeamChangeOut": {
+        "description": "The team's total against the week before, of the people with a report that week: 8 is 8\nmore, -3 is 3 fewer, and 0 is the same. \"Deals moved\" can't be compared: our copy of HubSpot\nkeeps only a deal's newest stage.",
+        "properties": {
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "first_meetings": {
+            "title": "First Meetings",
+            "type": "integer"
+          },
+          "pre_reads_sent": {
+            "title": "Pre Reads Sent",
+            "type": "integer"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "While the week runs: our last copy of HubSpot. The week is counted up to this moment, and the week before up to the same weekday and time. None: two whole weeks",
+            "title": "Until"
+          }
+        },
+        "required": [
+          "calls",
+          "first_meetings",
+          "pre_reads_sent",
+          "until"
+        ],
+        "title": "TeamChangeOut",
+        "type": "object"
+      },
       "TeamEmail": {
         "description": "The team email as it goes (a preview), or as it went (a send).",
         "properties": {
@@ -52332,6 +52370,17 @@
       },
       "TeamWeekOut": {
         "properties": {
+          "change": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamChangeOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The team's total against the week before. None when there is nothing fair to compare: on a Monday, before our first copy of HubSpot, or when everybody is new"
+          },
           "people": {
             "description": "How many people have a report for the week",
             "title": "People",
@@ -52368,6 +52417,7 @@
           "week_end",
           "people",
           "sent",
+          "change",
           "reports"
         ],
         "title": "TeamWeekOut",
@@ -56422,6 +56472,47 @@
         "title": "WatchlistRules",
         "type": "object"
       },
+      "WeekChangeOut": {
+        "description": "How three of a week's numbers stand against the week before: 8 is 8 more, -3 is 3 fewer,\nand 0 is the same. \"Deals moved\" has none: our copy of HubSpot keeps only a deal's newest\nstage, so a deal that moved in both weeks would count only for the later one.",
+        "properties": {
+          "calls": {
+            "description": "This week's calls less the week before's",
+            "title": "Calls",
+            "type": "integer"
+          },
+          "first_meetings": {
+            "description": "First meetings, this week less the week before",
+            "title": "First Meetings",
+            "type": "integer"
+          },
+          "pre_reads_sent": {
+            "description": "Pre-reads sent, this week less the week before",
+            "title": "Pre Reads Sent",
+            "type": "integer"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "While the week runs: our last copy of HubSpot. This week is counted up to this moment, and the week before up to the same weekday and time. None: two whole weeks",
+            "title": "Until"
+          }
+        },
+        "required": [
+          "calls",
+          "first_meetings",
+          "pre_reads_sent",
+          "until"
+        ],
+        "title": "WeekChangeOut",
+        "type": "object"
+      },
       "WeekEvent": {
         "description": "One event of the week view: only what the view needs.",
         "properties": {
@@ -56609,6 +56700,46 @@
           "line"
         ],
         "title": "WeekJob",
+        "type": "object"
+      },
+      "WeekNumbersNowOut": {
+        "description": "One of a person's weeks in numbers, counted when it is asked for.",
+        "properties": {
+          "change": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeekChangeOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Against the week before. None when there is nothing fair to compare: on a Monday (our copy of HubSpot has no whole day of the week yet), before our first copy, in the person's first week, and without a HubSpot user"
+          },
+          "numbers": {
+            "$ref": "#/components/schemas/WeekNumbersOut",
+            "description": "Code's four numbers up to now, or of the whole week once it is over. A week with a report shows the report's own numbers instead"
+          },
+          "week_end": {
+            "description": "The week's Sunday",
+            "format": "date",
+            "title": "Week End",
+            "type": "string"
+          },
+          "week_start": {
+            "description": "The week's Monday (Melbourne time)",
+            "format": "date",
+            "title": "Week Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "week_start",
+          "week_end",
+          "numbers",
+          "change"
+        ],
+        "title": "WeekNumbersNowOut",
         "type": "object"
       },
       "WeekNumbersOut": {
@@ -76708,6 +76839,157 @@
           }
         ],
         "summary": "Draft it now",
+        "tags": [
+          "Companies"
+        ]
+      }
+    },
+    "/companies/weekly-reports/numbers": {
+      "get": {
+        "description": "The signed-in person's own week (`week_start`, a Monday: this week, or one of the 52 before it), also one with no report yet. `numbers` are code's four, up to now. `change` says how three of them stand against the week before. A week that is still going is counted up to our last copy of HubSpot (`until`), and the week before up to the same weekday and time. A finished week compares two whole weeks. `change` is null when there is nothing fair to compare. Free: it reads our own tables, never HubSpot or Claude, and saves nothing. 422 `weekly_report_week` for any other day; 409 `weekly_report_not_for_you` with sign-in off. Behind the Call logs tick; a Viewer may read it.",
+        "operationId": "count_my_week",
+        "parameters": [
+          {
+            "description": "The week's Monday (Melbourne time)",
+            "in": "query",
+            "name": "week_start",
+            "required": true,
+            "schema": {
+              "description": "The week's Monday (Melbourne time)",
+              "format": "date",
+              "title": "Week Start",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeekNumbersNowOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "One of my weeks in numbers, against the week before",
         "tags": [
           "Companies"
         ]

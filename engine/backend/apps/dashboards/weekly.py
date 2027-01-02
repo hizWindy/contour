@@ -1,6 +1,7 @@
 """Everyone's weekly reports under BD pipeline (PLAN-V35 T5-2, choice 33): each week with a
 report, the newest first, with each person's numbers, whether they sent it, and the three answers
-of the ones that are sent.
+of the ones that are sent. PLAN-V41 T3-2 adds the team's total against the week before. It doesn't
+rank people.
 
 Reporting never imports a project: the Companies project hands the weeks over through core's
 hook (`core/dashboard_facts.py`, `weekly_reports`). It reads saved rows only: no Claude and no
@@ -17,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.api.models import OutModel
 from core.apps import AppSpec
-from core.dashboard_facts import WeeklyReportRecord
+from core.dashboard_facts import WeeklyReportRecord, WeeklyTeamChange
 
 WEEKS: Final = 4
 WEEKS_MAX: Final = 26
@@ -51,11 +52,29 @@ class TeamReportOut(OutModel):
     )
 
 
+class TeamChangeOut(OutModel):
+    """The team's total against the week before, of the people with a report that week: 8 is 8
+    more, -3 is 3 fewer, and 0 is the same. "Deals moved" can't be compared: our copy of HubSpot
+    keeps only a deal's newest stage."""
+
+    calls: int
+    first_meetings: int
+    pre_reads_sent: int
+    until: datetime | None = Field(
+        description="While the week runs: our last copy of HubSpot. The week is counted up to "
+        "this moment, and the week before up to the same weekday and time. None: two whole weeks"
+    )
+
+
 class TeamWeekOut(OutModel):
     week_start: date = Field(description="The week's Monday (Melbourne time)")
     week_end: date = Field(description="The week's Sunday")
     people: int = Field(description="How many people have a report for the week")
     sent: int = Field(description="How many of them sent it")
+    change: TeamChangeOut | None = Field(
+        description="The team's total against the week before. None when there is nothing fair to "
+        "compare: on a Monday, before our first copy of HubSpot, or when everybody is new"
+    )
     reports: list[TeamReportOut] = Field(description="By the person's name")
 
 
@@ -87,6 +106,17 @@ def _report(record: WeeklyReportRecord) -> TeamReportOut:
     )
 
 
+def _change(change: WeeklyTeamChange | None) -> TeamChangeOut | None:
+    if change is None:
+        return None
+    return TeamChangeOut(
+        calls=change.calls,
+        first_meetings=change.first_meetings,
+        pre_reads_sent=change.pre_reads_sent,
+        until=change.until,
+    )
+
+
 async def team_weeks(
     session: AsyncSession, specs: Sequence[AppSpec], *, now: datetime, limit: int, offset: int
 ) -> TeamWeeksOut:
@@ -107,6 +137,7 @@ async def team_weeks(
                     week_end=week + timedelta(days=6),
                     people=len(reports),
                     sent=sum(report.sent for report in reports),
+                    change=_change(page.changes.get(week)),
                     reports=reports,
                 )
                 for week, reports in by_week.items()

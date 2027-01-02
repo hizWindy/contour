@@ -77,6 +77,44 @@ describe("the BD pipeline's past weekly reports", () => {
     ).toBeInTheDocument()
   })
 
+  it("says how the team's total stands against the week before, and ranks nobody", async () => {
+    const { box } = await openNarrow({
+      weeks: teamWeeks({
+        weeks: [
+          teamWeek({
+            change: {
+              calls: 8,
+              first_meetings: -1,
+              pre_reads_sent: 0,
+              until: '2026-12-10T19:04:00Z',
+            },
+          }),
+          teamWeek({
+            week_start: LAST_WEEK,
+            change: { calls: 1, first_meetings: 2, pre_reads_sent: -2, until: null },
+          }),
+        ],
+      }),
+    })
+    await waitFor(() => {
+      expect(box.querySelectorAll('[data-slot="team-change"]')).toHaveLength(2)
+    })
+    const lines = [...box.querySelectorAll('[data-slot="team-change"]')]
+    expect(lines.map((line) => line.textContent)).toEqual([
+      'The team against last week, up to this morning: 8 more calls, 1 fewer first meeting, the same number of pre-reads sent.',
+      'The team against the week before: 1 more call, 2 more first meetings, 2 fewer pre-reads sent.',
+    ])
+    for (const row of box.querySelectorAll('[data-slot="team-report"]')) {
+      expect(row).not.toHaveTextContent(/than last week|than the week before/)
+    }
+  })
+
+  it('says nothing for a week with nothing fair to compare', async () => {
+    const { card, box } = await openNarrow()
+    await card.findAllByRole('heading', { level: 4 })
+    expect(box.querySelector('[data-slot="team-change"]')).toBeNull()
+  })
+
   it("shows each person's numbers, and opens a sent report to its answers", async () => {
     const { card, user } = await openNarrow({ weeks: teamWeeks({ weeks: [teamWeek()] }) })
     const jo = await card.findByRole('button', { name: /Jo Sample/ })
