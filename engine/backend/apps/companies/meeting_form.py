@@ -475,18 +475,24 @@ def day_and_place(
     return said + [fact for fact in facts if fact.get("label") not in (WHEN, WHERE)]
 
 
-async def attendees_of(session: AsyncSession, meeting: Meeting | None) -> list[Attendee]:
+async def attendees_of(
+    session: AsyncSession, meeting: Meeting | None, booking: BookingRow | None = None
+) -> list[Attendee]:
     """Who we meet: the meeting's contacts in our copy, by name and job title. Never an
-    address."""
-    if meeting is None or not meeting.contact_ids:
+    address. A meeting that isn't in HubSpot has the guest of its booking (PLAN-V41 T2-11)."""
+    if meeting is not None:
+        ids = list(meeting.contact_ids)
+    else:
+        ids = [booking.contact_id] if booking is not None and booking.contact_id else []
+    if not ids:
         return []
     rows = await session.execute(
         select(HubSpotContact.hubspot_id, HubSpotContact.name, HubSpotContact.job_title).where(
-            HubSpotContact.hubspot_id.in_(meeting.contact_ids)
+            HubSpotContact.hubspot_id.in_(ids)
         )
     )
     found = {key: Attendee(name, title) for key, name, title in rows.all() if name}
-    return [found[key] for key in meeting.contact_ids if key in found]
+    return [found[key] for key in ids if key in found]
 
 
 async def contour_people(
@@ -797,7 +803,7 @@ class MeetingFormRunner:
             pack = await build_facts(session, form.company_key, None, hooks, now)
             if pack is None:
                 raise _Plain(COMPANY_GONE, code="company_gone")
-            attendees = await attendees_of(session, meeting)
+            attendees = await attendees_of(session, meeting, booking)
             contour = await contour_people(session, meeting, form)
             facts = form_facts(form, meeting, attendees, contour, pack.company, booking)
             form.facts = [fact.model_dump(mode="json") for fact in facts]
