@@ -449,13 +449,15 @@ async function facts() {
     )
     await choose(page, 'Table')
     await settled(page, 'Table')
-    await page.getByRole('button', { name: 'Needs a pre-read' }).click()
-    await page.waitForTimeout(300)
-    const rows = await page.locator('[data-slot=table-view] tbody tr').count()
-    check(
-      rows === top.pre_reads_missing,
-      `${at}: Table's "Needs a pre-read" has ${rows.toString()} rows`,
-    )
+    for (const [filter, count] of [
+      ['Needs a pre-read', top.pre_reads_missing],
+      ['Needs follow-up', top.follow_ups_waiting],
+    ]) {
+      await page.getByRole('button', { name: filter }).click()
+      await page.waitForTimeout(300)
+      const rows = await page.locator('[data-slot=table-view] tbody tr').count()
+      check(rows === count, `${at}: Table's "${filter}" has ${rows.toString()} rows`)
+    }
     const words = await contrastOf(page, [
       '[data-slot=at-a-glance] *',
       '[data-slot=table-view] td',

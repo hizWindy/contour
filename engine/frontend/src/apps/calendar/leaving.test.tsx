@@ -24,6 +24,9 @@ import { MELBOURNE, NOW, THIS_MONDAY } from './fixtures'
 import { dealsToMeet } from './fixtures-deals'
 import CalendarPage from './index'
 
+/** Each panel's code is fetched the first time it opens. */
+const LAZY = { timeout: 5_000 }
+
 /** Every dialog has one animation as it comes and another as it goes, as the site's styles give it. */
 function slowToLeave(): void {
   const real = window.getComputedStyle.bind(window)
@@ -98,7 +101,7 @@ describe.each([
     ['the deals', '?deals=no-next-meeting', /^Deals/, 'Head office fit-out'],
   ])('%s keeps its words', async (_name, address, title, words) => {
     const { user } = open(`/calendar${address}`)
-    const box = await screen.findByRole('dialog', { name: title })
+    const box = await screen.findByRole('dialog', { name: title }, LAZY)
     await waitFor(() => {
       expect(box).toHaveTextContent(words)
     })
@@ -117,7 +120,7 @@ describe('the Summary', () => {
     const { user } = open(`/calendar?summary=${THIS_MONDAY}`, {
       summary: () => refused(403, 'no_access', 'Not for you', 'The summary isn’t here.'),
     })
-    const box = await screen.findByRole('dialog')
+    const box = await screen.findByRole('dialog', {}, LAZY)
     await within(box).findByText("We couldn't load your summary.")
     await leaving(user, box)
     expect(box).toHaveTextContent("We couldn't load your summary.")
@@ -125,7 +128,7 @@ describe('the Summary', () => {
 
   it('is read no more once it is closed', async () => {
     const { user, server } = open(`/calendar?summary=${THIS_MONDAY}`)
-    const box = await screen.findByRole('dialog')
+    const box = await screen.findByRole('dialog', {}, LAZY)
     await within(box).findByText(/^4 client meetings/)
     await leaving(user, box)
     // The page itself reads it ahead once, as it goes quiet.
