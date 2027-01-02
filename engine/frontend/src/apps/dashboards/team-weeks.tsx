@@ -6,6 +6,8 @@
  *   left empty says "No answer.".
  * - **A report that isn't sent** says "Not sent", with an icon and words, never a colour alone,
  *   and never as empty answers: the server sends none until it is sent, and the row can't open.
+ * - **The team's total** has one line a week, against the week before (PLAN-V41 T3-2): the calls,
+ *   first meetings and pre-reads sent of the people on that week's list. Nobody is ranked.
  * - **Paged:** four weeks at first, "Show earlier weeks" for four more, up to half a year.
  * - **Where it sits:** on one screen it is a tab of the report's chart card, asked for only when
  *   its tab opens, and it scrolls inside the card. On a narrower screen it is a card of its own,
@@ -38,6 +40,7 @@ import {
   teamCutWords,
   TEAM_FAILED,
   TEAM_HOW,
+  teamChangeWords,
   TEAM_TITLE,
   weekRange,
 } from '@/apps/assistant/weekly/words'
@@ -144,6 +147,11 @@ function Week({ week }: { week: TeamWeek }) {
           {sentOfWords(week.sent, week.people)}
         </p>
       </div>
+      {week.change ? (
+        <p data-slot="team-change" className="text-caption text-pretty text-muted-foreground">
+          {teamChangeWords(week.change)}
+        </p>
+      ) : null}
       <ul
         aria-labelledby={titleId}
         className="flex flex-col divide-y overflow-hidden rounded-lg border"

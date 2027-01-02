@@ -117,6 +117,104 @@ FIRST_CALLS = AITask(
     think_first="think_first_first_calls",
     max_tokens="max_tokens_first_calls",
 )
+# PLAN-V41 choice 29: the seven helpers of a rep's own week. Each is a text-only request with no
+# web search, starts on Claude Sonnet 5.5, and follows the call notes' model when blank. The
+# summary and the tips start at medium effort, and the rest at low.
+WEEK_SUMMARY = AITask(
+    app=APP,
+    key="week_summary",
+    name="The week's summary",
+    about="Sums up a person's client meetings of the week on Calendar: one line for the week, then "
+    "what each meeting is about and one suggestion, each with its source.",
+    steps=("week_summary",),
+    model=("model_week_summary", "model_notes"),
+    effort=("effort_week_summary",),
+    think_first="think_first_week_summary",
+    max_tokens="max_tokens_week_summary",
+)
+PROMISES = AITask(
+    app=APP,
+    key="promises",
+    name="What we promised",
+    about="Reads the notes of a call or a meeting once, and lists what Contour said it would do, "
+    "each with the words that show it.",
+    steps=("promises",),
+    model=("model_promises", "model_notes"),
+    effort=("effort_promises",),
+    think_first="think_first_promises",
+    max_tokens="max_tokens_promises",
+)
+THANK_YOU = AITask(
+    app=APP,
+    key="thank_you",
+    name="Thank-you email",
+    about="Drafts the thank-you email after a meeting from that meeting's notes, for the rep to "
+    "check and send from Outlook.",
+    steps=("thank_you",),
+    model=("model_thank_you", "model_notes"),
+    effort=("effort_thank_you",),
+    think_first="think_first_thank_you",
+    max_tokens="max_tokens_thank_you",
+)
+DAY_PLAN = AITask(
+    app=APP,
+    key="day_plan",
+    name="Plan my day",
+    about="Puts a person's tasks for the day in order, each with a short reason. Code finds the "
+    "gaps between their meetings and how long each task takes.",
+    steps=("day_plan",),
+    model=("model_day_plan", "model_notes"),
+    effort=("effort_day_plan",),
+    think_first="think_first_day_plan",
+    max_tokens="max_tokens_day_plan",
+)
+WEEKLY_FILL = AITask(
+    app=APP,
+    key="weekly_fill",
+    name="Weekly report fills itself in",
+    about="Adds each weekday's wins, help and focus to a rep's weekly report, from the notes it "
+    "hasn't read yet.",
+    steps=("weekly_fill",),
+    model=("model_weekly_fill", "model_notes"),
+    effort=("effort_weekly_fill",),
+    think_first="think_first_weekly_fill",
+    max_tokens="max_tokens_weekly_fill",
+)
+TEAM_SUMMARY = AITask(
+    app=APP,
+    key="team_summary",
+    name="Team summary",
+    about="Sums up the weekly reports people sent: the wins, where people need help, and the "
+    "week's focus. Each line says whose report it comes from.",
+    steps=("team_summary",),
+    model=("model_team_summary", "model_notes"),
+    effort=("effort_team_summary",),
+    think_first="think_first_team_summary",
+    max_tokens="max_tokens_team_summary",
+)
+CALL_TIPS = AITask(
+    app=APP,
+    key="call_tips",
+    name="Call tips",
+    about="Names up to 3 things a person's best calls share, each with the calls that show it. "
+    "Only that person can read their tips.",
+    steps=("call_tips",),
+    model=("model_call_tips", "model_notes"),
+    effort=("effort_call_tips",),
+    think_first="think_first_call_tips",
+    max_tokens="max_tokens_call_tips",
+)
+
+# The seven in the page's order, which is `REP_AI_TASKS`' (core/config.py).
+REP_TASKS: tuple[AITask, ...] = (
+    WEEK_SUMMARY,
+    PROMISES,
+    THANK_YOU,
+    DAY_PLAN,
+    WEEKLY_FILL,
+    TEAM_SUMMARY,
+    CALL_TIPS,
+)
 
 TASKS: tuple[AITask, ...] = (
     DEAL_REVIEW,
@@ -128,4 +226,5 @@ TASKS: tuple[AITask, ...] = (
     ACCOUNT_NEWS,
     WEEKLY_REPORT,
     FIRST_CALLS,
+    *REP_TASKS,
 )

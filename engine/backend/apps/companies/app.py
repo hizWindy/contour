@@ -31,6 +31,7 @@ from apps.companies.meeting_form import MeetingFormRunner
 from apps.companies.note_batch import NoteSender
 from apps.companies.note_fields import check_note_fields
 from apps.companies.notes import NoteSorter
+from apps.companies.person_deleted import person_deleted
 from apps.companies.prep import PrepRunner
 from apps.companies.research.hook import RESEARCH_REPORTS
 from apps.companies.research.service import run_finished as fill_research_reports
@@ -202,4 +203,6 @@ APP = AppSpec(
     meeting_booked=meeting_booked,
     # A company's current Research report, for the Strategy meeting's win plan (PLAN-V38 T6-1)
     research_reports=RESEARCH_REPORTS,
+    # A deleted person's day plans, call tips and week summaries go (PLAN-V41 T1-5)
+    person_deleted=person_deleted,
 )

@@ -14,10 +14,10 @@ This plan makes the pages people open every day faster and clearer, then adds a 
 
 **TBC** means to be confirmed.
 
-- **Status:** planned on 2 Jan 2027, at the laptop. Nothing is built. It waits for `implement v41`.
+- **Status:** planned on 2 Jan 2027, at the laptop. Al-khair said to implement it the same day, and a cloud session is building Stage A. Nothing is merged.
 - **Built by:** one Claude Code session, one stage at a time. Best in a cloud session (claude.ai/code), as PLAN-V31 to PLAN-V38 and PLAN-V40 were, with the laptop for the merge, the paid checks and the deploy. It can also be built at the laptop, in the one folder. **Signed off by:** Al-khair, for the code and every screen.
 - **Last updated:** 2 Jan 2027.
-- **Progress:** Stage A: before the build 0 of 2, Parts 1 to 3 0 of 26, M1 to M4 0 of 4. Stage B: Parts 4 to 7 0 of 24, M5 to M8 0 of 4.
+- **Progress:** Stage A: before the build 1 of 2, Parts 1 to 3 0 of 26, M1 to M4 0 of 4. Stage B: Parts 4 to 7 0 of 24, M5 to M8 0 of 4.
 - **Sources:**
   - Al-khair's list of 1 Jan 2027. Its first screenshot shows a real company and staff, so the file stays off GitHub. Its asks are copied below.
   - The chat of 2 Jan 2027 (see "Decided in chat"). The AI Brain holds the same decisions, with the links to the pages read for ideas. This plan holds all that a build needs, so a cloud session doesn't need the AI Brain.
@@ -648,12 +648,13 @@ One session builds a stage from top to bottom. It hands each step to the right a
 
 ## Before the build starts
 
-- [ ] **S0. The branch and the computer** (the session that builds).
+- [x] **S0. The branch and the computer** (the session that builds).
   - `git fetch origin`, then `git switch plan-v41`. If `master` has moved, take it in first: `git merge origin/master` (at the laptop, `git merge master`).
   - Set up the computer: `uv sync` in `engine/backend`, and `npm ci` in `engine/frontend`.
   - Check that the newest migration is still `0057_user_department`. If it isn't, move this plan's `0058` and `0059` up, and say so in the Log.
   - Run the baseline: Ruff and mypy, the fast backend tests, the website's lint, types and tests. Write the counts in the Log.
   - **Done when:** everything passes, and the Log has the counts.
+  - **Done** on 2 Jan 2027, in the cloud. The counts are in the Log.
 - [ ] **S1. At the laptop, or by email (Al-khair, any time).** The build doesn't wait for any of these. Going live does, where it says so.
   - **First, PLAN-V40's open checks** (its M1's laptop half and M2's checks), so a problem traces back to one plan.
   - **Contour's Microsoft app** (PLAN-V35's A4): register it and have the Microsoft 365 admin approve it. It has the same three permissions as before. Real bookings and Teams links wait for this. Table, Board, the summary and all of Part 3 don't.
@@ -880,7 +881,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - J, K and Enter work as on the other lists. Call logs now has four tabs: on a 360px phone they wrap to two rows, and don't slide sideways.
   - **Done when:** the made-up calls give the expected list, in order, for a morning in Melbourne and the same moment in Perth. A connected call, a booked meeting and a wrong number each take a person off. The page answers within 0.3 seconds on the big made-up database (**TBC**). Built, waiting for a look.
 
-- [ ] **T3-2. Compare with last week (no AI).** (B `apps/companies/weekly_week.py`, `weekly_service.py` and `api_weekly.py`; B `core/dashboard_facts.py` and `apps/dashboards/weekly.py`; F `api/hooks/weekly-reports.ts`; F `apps/assistant/weekly/report.tsx` and `words.ts`; F `apps/dashboards/team-weeks.tsx`.) Choice 34.
+- [x] **T3-2. Compare with last week (no AI).** (B `apps/companies/weekly_week.py`, `weekly_service.py` and `api_weekly.py`; B `core/dashboard_facts.py` and `apps/dashboards/weekly.py`; F `api/hooks/weekly-reports.ts`; F `apps/assistant/weekly/report.tsx` and `words.ts`; F `apps/dashboards/team-weeks.tsx`.) Choice 34.
   - **A week that is still going:** count both weeks up to our last copy of HubSpot (`count_week` twice, with a "now" 7 days apart). Calls logged in HubSpot after that copy aren't here yet. Counting up to this minute would look like a drop.
   - **A finished week:** compare the two whole weeks.
   - **"Deals moved" isn't compared.** Our copy keeps only a deal's newest stage. So a deal that moved last week, and again this week, counts only for this week.
@@ -1313,3 +1314,18 @@ The build doesn't wait for these. Each step uses the answer that's there when it
     - Going back after a deploy needs a commit of its own (M2).
   - **No test, build or server was run** on this plan's own steps. Only the measurements above were run.
   - **Nothing is built.** This plan and its line in the root `AGENTS.md` are on `plan-v41`. `master` isn't touched.
+- 2 Jan 2027, in a cloud session: **S0**, on `claude/optimistic-fermat-sr95nc`, which starts from `plan-v41` (`6969e16`). `master` was still at `12cfe1b`, and the newest migration is still `0057_user_department`, so `0058` and `0059` stand.
+  - **The baseline, before any change:** Ruff and its format check pass. mypy passes on 1,194 files. The fast backend tests: 7,340 passed, 46 skipped, 1 failed. The website's lint and types pass. Its tests: 8,176 passed, 18 failed.
+  - **The 1 backend failure is this cloud's proxy,** not our code: `tests/demo/test_block.py::test_a_blocking_web_request_is_refused_too` passes with the proxy variables unset.
+  - **The 18 website failures came with the new year.** A date of another year shows its year ("Sent 4 Dec 2026"), and these 7 files read the real clock. So they fail on `master` too since 1 Jan. They now pin the date, and all 381 tests in those files pass.
+- 2 Jan 2027, the same cloud session: **T3-2 and the backend of T3-1**, built beside Part 1 in a lane of their own.
+  - **T3-2. Compare with last week:** `GET /companies/weekly-reports/numbers?week_start=` counts both weeks when the page opens and saves nothing (B `apps/companies/weekly_compare.py`). A week with no report shows its numbers above "Draft it now". The team's page has one line for the team's total. `node scripts/weekly-report.js` passes at 1440, 1280 and phone size, in light and dark. Built, waiting for a look.
+  - **T3-1. Try again, what the plan left open.** These are my choices:
+    - 5 calls that someone answered in one part of the day are enough to say "that's when they picked up before" (**TBC**).
+    - My last 90 days count for the tries in a row and for when people pick up.
+    - A try before 9 am or after 5 pm counts as a try, but in no part of the day.
+    - A meeting since my newest try takes a person off too, not only one ahead. So does a call where a teammate got through, or found a wrong number.
+    - A call by anyone in the last 24 hours rests them, mine or a teammate's.
+    - A call that names nobody is a row for the company. It goes once I ring a named person there.
+    - "Stop trying" lasts until I ring them again and nobody answers.
+  - **Its speed:** 48 ms in the middle and 179 ms at most, for 9 made-up people with 100 to 128 people on their list, on the big made-up database. The limit is 0.3 seconds.

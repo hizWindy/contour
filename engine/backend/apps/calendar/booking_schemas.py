@@ -179,8 +179,8 @@ class BookingDraftIn(BaseModel):
     title: SafeText | None = Field(None, max_length=300, description="Left out: code writes one")
     booking_id: uuid.UUID | None = Field(
         None,
-        description="A move: my booking this draft changes. Its own event never clashes with "
-        "it, and its people, place and title are kept unless sent",
+        description="A move: my booking this draft changes. Its people, place and title are "
+        "kept unless sent",
     )
 
 
@@ -214,14 +214,16 @@ class BookingDraftProblem(OutModel):
 
 
 class BookingDraftOut(OutModel):
-    """The booking card, checked by code: who, when (with any clash), where, the title and the
-    invite's text. Nothing is saved or sent."""
+    """The booking card, checked by code: who, when, where, the title and the invite's text.
+    Nothing is saved or sent, and Outlook isn't asked."""
 
-    ready: bool = Field(description="Nothing stops Book it. A clash doesn't: it is shown")
+    ready: bool = Field(
+        description="Nothing stops Book it. A clash never does: `POST /calendar/clash` says it"
+    )
     problems: list[BookingDraftProblem] = Field(description="What stops Book it, if anything")
     state: ConnectionState = Field(
-        description="My Outlook calendar: anything but connected means the clash couldn't be "
-        "checked, and nothing can be booked yet"
+        description="My Outlook calendar, as our own record of the connection has it: anything "
+        "but connected means nothing can be booked yet"
     )
     time_zone: str = Field(description="My own, from Outlook, else Melbourne's")
     company: BookingCompany | None
@@ -245,8 +247,11 @@ class BookingDraftOut(OutModel):
         description="The invite's text, as the guest will read it: the title, where, and one "
         "fixed line. Built by code: never notes"
     )
-    clashes: list[Clash] = Field(description="What the time clashes with. Empty: it is free")
-    outside_hours: bool
+    clashes: list[Clash] = Field(
+        description="Always empty: ask `POST /calendar/clash`. It stays so a page opened before "
+        "this changed still works"
+    )
+    outside_hours: bool = Field(description="The time is outside the working day")
     in_past: bool
     log_to_hubspot: bool = Field(description='"Also log in HubSpot", as the setting has it')
 

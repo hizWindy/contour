@@ -19,6 +19,12 @@ one (`app.state.outlook`), with the Microsoft client inside.
   deletes the tokens, and nothing asks Microsoft again until the person connects again.
 - **A call** (`call`): runs one calendar call with the person's token. A token Microsoft
   suddenly refuses is renewed once and the call run once more (a refused call did nothing).
+- **A change** (`change`): a call that writes to the calendar. Every one goes through it, because
+  it empties the person's kept events after.
+- **Kept events** (`kept`, `kept_events.py`, PLAN-V41 T1-3): what was read from a person's
+  calendar stays in memory for 30 seconds, so a second look asks Microsoft nothing. Connecting
+  and disconnecting empty them. `sign_in_of` says which sign-in is the person's now, from our own
+  table: kept events answer only for the sign-in that read them.
 
 No database connection is held while Microsoft answers: each step commits first. No token, code
 or state is ever logged, returned or put in an error.
@@ -38,6 +44,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.calendar import connection_store as store
 from apps.calendar import lock
+from apps.calendar.kept_events import KeptEvents
 from apps.calendar.links import return_address
 from apps.calendar.microsoft import (
     Microsoft,
@@ -208,6 +215,7 @@ class Outlook:
 
     def __init__(self, client: Microsoft) -> None:
         self.client = client
+        self.kept = KeptEvents()  # each person's events, for 30 seconds
         self._locks: dict[uuid.UUID, asyncio.Lock] = {}
 
     async def aclose(self) -> None:
@@ -314,6 +322,7 @@ class Outlook:
             now=now,
         )
         await session.commit()
+        self.kept.drop(pending.user_id)  # it may be another account than before
         log.info("outlook_connected", extra={"user_id": str(pending.user_id)})
         return pending.user_id
 
@@ -328,10 +337,12 @@ class Outlook:
 
     async def disconnect(self, session: AsyncSession, user_id: uuid.UUID) -> bool:
         """Deletes the person's saved tokens for good (our copy: Microsoft's own list of the
-        apps a person allowed is theirs to change). True when they were connected. The caller
-        records it and commits."""
+        apps a person allowed is theirs to change), and their kept events. True when they were
+        connected. The caller records it and commits."""
         async with self._lock(user_id):  # never while a renewal is saving new tokens
-            return await forget(session, user_id)
+            gone = await forget(session, user_id)
+        self.kept.drop(user_id)
+        return gone
 
     # --- Using the calendar ----------------------------------------------------------------------
 
@@ -393,16 +404,33 @@ class Outlook:
             await session.commit()
             return tokens.access
 
+    async def sign_in_of(
+        self, session: AsyncSession, settings: Settings, user_id: uuid.UUID
+    ) -> tuple[str | None, datetime | None]:
+        """Which sign-in is this person's now: Microsoft's id for the account, and when they
+        connected it. From our own table, so Microsoft isn't asked. Raises `CalendarOff`,
+        `NotConnected` or `NeedsReconnect`."""
+        if settings.calendar_missing:
+            raise CalendarOff
+        row = self._connected(await store.get(session, user_id))
+        return row.microsoft_id, row.connected_at
+
+    @staticmethod
+    def _connected(row: Connection | None) -> Connection:
+        """The person's row, when they are connected. Raises when they aren't."""
+        if row is None or row.status == "connecting":
+            raise NotConnected
+        if row.status != "connected":
+            raise NeedsReconnect
+        return row
+
     @staticmethod
     def _usable(
         row: Connection | None, settings: Settings, now: datetime, failed: str | None
     ) -> str | None:
         """The saved access token when it still has time left and isn't the one Microsoft just
         refused. None: renew it. Raises when the person isn't connected."""
-        if row is None or row.status == "connecting":
-            raise NotConnected
-        if row.status != "connected":
-            raise NeedsReconnect
+        row = Outlook._connected(row)
         if row.expires_at is None or row.expires_at - now <= RENEW_MARGIN:
             return None
         access = lock.unseal(row.access_token, settings)
@@ -435,6 +463,22 @@ class Outlook:
             await session.commit()
             log.warning("outlook_needs_reconnect", extra={"user_id": str(user_id)})
             raise NeedsReconnect from None
+
+    async def change[T](
+        self,
+        session: AsyncSession,
+        settings: Settings,
+        user_id: uuid.UUID,
+        now: datetime,
+        run: Callable[[Microsoft, str], Awaitable[T]],
+    ) -> T:
+        """`call`, for a change to the calendar (an event made, moved or cancelled). The person's
+        kept events go after it, however it ended: a change Outlook never answered may have
+        landed."""
+        try:
+            return await self.call(session, settings, user_id, now, run)
+        finally:
+            self.kept.drop(user_id)
 
     async def time_zone(self, session: AsyncSession, user_id: uuid.UUID) -> str:
         """The person's time zone as saved when they connected, else Melbourne."""

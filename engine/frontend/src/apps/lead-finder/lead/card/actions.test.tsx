@@ -11,7 +11,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router'
 import { toast } from 'sonner'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LeadDetail } from '@/api/types'
 import { makeWrite } from '@/components/hubspot/test-write'
 import { mockApi, type Call } from '@/test/mock-api'
@@ -19,6 +19,11 @@ import { renderWithProviders } from '@/test/render'
 import { LeadPanel } from '../../results/lead-panel'
 import LeadPage from '../index'
 import { FULL_LEAD_ID, fullLead } from '../full-lead'
+
+/** Today, for every test here: a date of another year shows its year, and this data is from 2026. */
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-06T03:00:00Z') })
+})
 
 const BASE = `/api/v1/lead-finder/leads/${FULL_LEAD_ID}`
 const RECORD = 'https://app.hubspot.com/contacts/1/record/0-2/9001'

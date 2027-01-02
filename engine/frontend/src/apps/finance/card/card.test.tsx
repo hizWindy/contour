@@ -9,7 +9,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import type { UserEvent } from '@testing-library/user-event'
 import { useLocation } from 'react-router'
 import { toast } from 'sonner'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
 import { queryKeys } from '@/api/query'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
@@ -46,6 +46,11 @@ import {
 } from './fixtures'
 import CardCodingPage from './index'
 import { forgetNoteDrafts } from './note-drafts'
+
+/** Today, for every test here: a date of another year shows its year, and this data is from 2026. */
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-04T03:00:00Z') })
+})
 
 const LINES = '/finance/card/lines'
 const CONFIRM = `${LINES}/confirm`

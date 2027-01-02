@@ -664,17 +664,19 @@ async def _email_test(to: str) -> tuple[str, bool]:
 
 def _ai_check(args: argparse.Namespace) -> tuple[str, bool]:
     """`engine ai-check` (PLAN-V31 T1-6, core/ai_check.py): the free part, the paid part only with
-    --yes, or the score."""
+    --yes, or the score. `--own` (PLAN-V41 T3-9): the AI helpers, each with its own setup."""
     from core import ai_check
     from core.apps import load_apps
 
     folder = args.folder or ai_check.FOLDER
     specs = load_apps(get_settings().apps)
+    if args.score and args.own:
+        return f"There is nothing to grade with --own: read {ai_check.OWN_ANSWERS_FILE}.", False
     if args.score:
-        names = {check.task: check.name for check in ai_check.checks_of(specs)}
-        return ai_check.score_folder(folder, names)
+        return ai_check.score_folder(folder, ai_check.names_of(specs))
+    count = args.samples or (ai_check.OWN_SAMPLES if args.own else ai_check.SAMPLES)
     return asyncio.run(
-        _ai_check_send(folder, args.samples, paid=args.yes, specs=specs, task=args.task),
+        _ai_check_send(folder, count, paid=args.yes, specs=specs, task=args.task, own=args.own),
         loop_factory=loop_factory(),
     )
 
@@ -686,6 +688,7 @@ async def _ai_check_send(
     paid: bool,
     specs: "Sequence[AppSpec]",
     task: str | None = None,
+    own: bool = False,
 ) -> tuple[str, bool]:
     from core import ai_check
     from core.claude.client import ClaudeUnavailable, close_claude, configure_claude, get_claude
@@ -700,7 +703,13 @@ async def _ai_check_send(
             settings = await effective_settings(session)
         if not paid:
             return await ai_check.free(
-                folder, count, sessions=sessions, settings=settings, specs=specs, task=task
+                folder,
+                count,
+                sessions=sessions,
+                settings=settings,
+                specs=specs,
+                task=task,
+                own=own,
             )
         configure_claude(settings)
         try:
@@ -716,6 +725,7 @@ async def _ai_check_send(
                 specs=specs,
                 claude=claude,
                 task=task,
+                own=own,
             )
         finally:
             await close_claude()
@@ -864,7 +874,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Print each setup's grade, median time, cost and cut-offs (free).",
     )
     check_cmd.add_argument(
-        "--samples", type=_positive_count, default=10, help="Samples for each task (default 10)"
+        "--own",
+        action="store_true",
+        help=(
+            "Try the AI helpers, each with its own setup from Admin's AI tasks, instead of the "
+            "five setups. There is nothing to grade: read the answers."
+        ),
+    )
+    check_cmd.add_argument(
+        "--samples",
+        type=_positive_count,
+        default=None,
+        help="Samples for each task (default 10, and 5 with --own)",
     )
     check_cmd.add_argument(
         "--task",

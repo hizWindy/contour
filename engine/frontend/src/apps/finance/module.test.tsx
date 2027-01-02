@@ -7,7 +7,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { Suspense } from 'react'
 import { createMemoryRouter, matchRoutes, RouterProvider } from 'react-router'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
 import type { CardMonth } from '@/api/hooks/finance-card'
 import { queryKeys } from '@/api/query'
@@ -38,6 +38,11 @@ import { FinanceCommands } from './links'
 import { FINANCE_MODULE } from './module'
 import { prefetchApprove, prefetchCard, prefetchFinanceHome, prefetchMyClaims } from './prefetch'
 import FinanceSummary from './summary'
+
+/** Today, for every test here: a date of another year shows its year, and this data is from 2026. */
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-04T03:00:00Z') })
+})
 
 const LAZY = 5000
 const MINE = '/api/v1/finance/claims'

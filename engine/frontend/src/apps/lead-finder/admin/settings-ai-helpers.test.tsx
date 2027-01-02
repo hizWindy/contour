@@ -3,6 +3,8 @@
  * (1440 px) and a phone's (390 px): each helper's switch beside its cap for one day, the weekly
  * report's three questions and who gets Monday's email, all under "AI helpers". Every helper is
  * off until the Platform admin switches it on. The two new AI task rows keep to AI tasks.
+ *
+ * PLAN-V41 T1-5 adds seven helpers of a rep's own week, in the same group, and six plain settings.
  */
 import { screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
@@ -11,7 +13,7 @@ import { renderWithProviders } from '@/test/render'
 import { openSettingsEntry, settingsEntries } from '@/test/settings-groups'
 import { asLaptop, asPhone } from '@/test/screen'
 import AdminSettingsTab from './settings'
-import { groupOf, GROUPS } from './settings-groups'
+import { groupOf, GROUPS, REP_AI_TASKS } from './settings-groups'
 
 const RUN_CAP = {
   key: 'run_cap_usd',
@@ -28,6 +30,24 @@ const RUN_CAP = {
 }
 
 const HELPERS = ['weekly_report', 'first_calls', 'what_changed', 'ask_numbers', 'leads_worked']
+
+/** PLAN-V41's seven: each one's key, its switch, its limit's name and what it starts with. */
+const REP_HELPERS = [
+  ['week_summary', "AI writes the week's summary", "The week's summary", '1.00'],
+  ['promises', 'AI finds what we promised', 'What we promised', '1.00'],
+  ['thank_you', 'AI drafts the thank-you email', 'Thank-you email', '0.50'],
+  ['day_plan', "AI plans the day's tasks", 'Plan my day', '1.00'],
+  [
+    'weekly_fill',
+    'AI fills in the weekly report each day',
+    'Weekly report fills itself in',
+    '0.50',
+  ],
+  ['team_summary', 'AI writes the team summary', 'Team summary', '0.50'],
+  ['call_tips', 'AI writes call tips', 'Call tips', '0.50'],
+] as const
+
+const limitWords = (name: string) => `${name}: AI limit for one day (US$)`
 
 function switchOf(helper: string, label: string) {
   return {
@@ -117,6 +137,27 @@ describe.each([
     // Only read: nothing is saved by looking.
     expect(calls.filter((call) => call.method !== 'GET')).toEqual([])
   })
+
+  it("shows the seven helpers of a rep's own week, all off, each beside its limit", async () => {
+    width()
+    const fields = REP_HELPERS.flatMap(([key, label, name, limit]) => [
+      switchOf(key, label),
+      { ...capOf(key, limitWords(name)), default: limit, value: limit },
+    ])
+    mockApi({
+      '/api/v1/settings': () =>
+        Response.json({ daily_left_usd: '48.50', fields: [RUN_CAP, ...fields] }),
+    })
+    const { user } = renderWithProviders(<AdminSettingsTab />)
+    await screen.findByLabelText('Cap for one run (US$)')
+    await openSettingsEntry(user, 'AI helpers')
+    const helpers = within(await screen.findByRole('list', { name: 'AI helpers' }))
+    expect(helpers.getAllByRole('switch')).toHaveLength(7)
+    for (const [, label, name, limit] of REP_HELPERS) {
+      expect(helpers.getByRole('switch', { name: label }), label).not.toBeChecked()
+      expect(helpers.getByLabelText(limitWords(name)), name).toHaveValue(limit)
+    }
+  })
 })
 
 describe('the AI helpers group', () => {
@@ -137,8 +178,25 @@ describe('the AI helpers group', () => {
     expect(groupOf('weekly_report_to')).toBe('ai_helpers')
   })
 
-  it("leaves the two new tasks' model, effort, Think first and output limit to AI tasks", () => {
-    for (const task of ['weekly_report', 'first_calls']) {
+  it("holds the seven of a rep's own week, and how long Plan my day keeps for a task", () => {
+    expect(REP_HELPERS.map(([key]) => key)).toEqual(REP_AI_TASKS)
+    for (const helper of REP_AI_TASKS) {
+      expect(groupOf(`ai_${helper}_enabled`), helper).toBe('ai_helpers')
+      expect(groupOf(`ai_${helper}_cap_usd`), helper).toBe('ai_helpers')
+    }
+    for (const kind of ['call', 'email', 'task']) {
+      expect(groupOf(`plan_${kind}_minutes`), kind).toBe('ai_helpers')
+    }
+  })
+
+  it("leaves Try again's three numbers to Call notes: it asks no AI", () => {
+    for (const key of ['try_again_days', 'try_again_most', 'try_again_gap_hours']) {
+      expect(groupOf(key), key).toBe('notes')
+    }
+  })
+
+  it("leaves each new task's model, effort, Think first and output limit to AI tasks", () => {
+    for (const task of ['weekly_report', 'first_calls', ...REP_AI_TASKS]) {
       for (const part of ['model', 'effort', 'think_first', 'max_tokens']) {
         expect(groupOf(`${part}_${task}`), `${part}_${task}`).toBe('ai_tasks')
       }

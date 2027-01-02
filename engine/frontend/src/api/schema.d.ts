@@ -299,7 +299,7 @@ export interface paths {
         put?: never;
         /**
          * Check a booking before it is sent
-         * @description The booking card, checked by code (no AI, and nothing is saved or sent): who, when, where, the title and the invite's text, any clash in my Outlook calendar, and what still stops Book it (`problems`). Send what the card knows so far: ids, or words as they were said (`who`, `day`, `time`), which code reads in my own time zone against `said_at`. The guest comes from our copy of HubSpot, with their email for me to see: the browser never sends an email back. A name that fits nobody, or more than one person, gives up to 5 people to pick from. A day with no time is `time_missing`: code never picks one. With `booking_id` it is a move: that booking's own event never clashes with it. A clash doesn't stop the booking. 503 `outlook_unavailable` when Outlook doesn't answer.
+         * @description The booking card, checked by code (no AI, and nothing is saved or sent): who, when, where, the title and the invite's text, and what still stops Book it (`problems`). Send what the card knows so far: ids, or words as they were said (`who`, `day`, `time`), which code reads in my own time zone against `said_at`. The guest comes from our copy of HubSpot, with their email for me to see: the browser never sends an email back. A name that fits nobody, or more than one person, gives up to 5 people to pick from. A day with no time is `time_missing`: code never picks one. With `booking_id` it is a move, which keeps what isn't sent. Outlook isn't asked, so the answer never waits for it: whether my calendar is connected (`state`) comes from our own record, and `clashes` is always empty. `POST /calendar/clash` says what the time clashes with; a clash never stops a booking.
          */
         post: operations["draft_a_booking"];
         delete?: never;
@@ -479,7 +479,7 @@ export interface paths {
         put?: never;
         /**
          * Is this time free?
-         * @description Checks one time against my Outlook calendar, for the booking card: the events it overlaps, and the events whose travel time it cuts into (`travel`: true). Also says whether it is outside the working day, or in the past. Nothing is changed. `ignore_event_id`: the event being moved. `state` says why it couldn't check: off, not_connected or reconnect. 503 `outlook_unavailable` when Outlook doesn't answer.
+         * @description Checks one time against my Outlook calendar, for the booking card: the events it overlaps, and the events whose travel time it cuts into (`travel`: true). Also says whether it is outside the working day, or in the past. Nothing is changed, and a clash never stops a booking. For a move, `booking_id` is my booking being moved: its own event is left out. The whole week that holds the time is read, and kept in memory for 30 seconds, so trying a few times in one week reads Outlook once. `state` says why it couldn't check: off, not_connected or reconnect (Microsoft refused the saved sign-in). 503 `outlook_unavailable` when Outlook doesn't answer.
          */
         post: operations["check_clash"];
         delete?: never;
@@ -605,7 +605,7 @@ export interface paths {
         };
         /**
          * My week in Outlook
-         * @description My own Outlook events for 7 days from `start` (a day in my time zone; left out: this week's Monday), for the week view: each event's start, end, title and place, whether it holds the time, and whether it is a client meeting booked here (with its booking and the client's name). Never an event's text or its guests. `state` says why there are none: off, not_connected or reconnect. 503 `outlook_unavailable` when Outlook doesn't answer.
+         * @description My own Outlook events for 7 days from `start` (a day in my time zone; left out: this week's Monday), for the week view: each event's start, end, title and place, whether it holds the time, and whether it is a client meeting booked here (with its booking and the client's name). Never an event's text or its guests. What is read from Outlook is kept in memory for 30 seconds. A booking, a move, a cancel or a finish made here empties it, and so does `fresh=true` (Sync), which then reads Outlook again. `state` says why there are none: off, not_connected or reconnect. 503 `outlook_unavailable` when Outlook doesn't answer.
          */
         get: operations["my_week"];
         put?: never;
@@ -2084,6 +2084,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/try-again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who to ring again
+         * @description The people whose newest call from me was No answer, Left voicemail, Left live message or Busy in the last `try_again_days` days, and nobody got through since. Each comes with the part of the day to try next, in the client's own city, and one line that says why. First the ones that are good to ring right now (`good_now`), then people at a company with an open deal or on my newest My accounts list, then the newest call. Not on it: a wrong number, someone we meet or met since, someone rung in the last `try_again_gap_hours` hours, and someone I pressed Stop trying for. Nobody at a weekend (`weekend`). After `try_again_most` tries in a row it suggests an email. A call logged in Contour counts at once, also before it is sent; HubSpot's own calls are in it up to `copied_until`. `total` is the tab's count. Always my own calls, for an Admin too: with no linked HubSpot user, `state` and `sentence` say so. Free: our own tables only.
+         */
+        get: operations["list_try_again"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/try-again/stops": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop trying
+         * @description Takes someone off my Try again list: the row's contact, or its company when the row has no contact. Only my own list changes, and nothing goes to HubSpot. They come back when I ring them again and nobody answers. Pressed twice, it is one row. Undo is DELETE with the `id` it gives. 422 `try_again_who` with neither a contact nor a company; 409 `try_again_signed_out` while sign-in is off; 403 `viewer_read_only` for a Viewer.
+         */
+        post: operations["stop_trying"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/try-again/stops/{stop_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Undo Stop trying
+         * @description Puts them back on my list, when the rules still have them on it. Twice is fine.
+         */
+        delete: operations["undo_stop_trying"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/weekly-reports": {
         parameters: {
             query?: never;
@@ -2118,6 +2178,26 @@ export interface paths {
          * @description Starts the signed-in person's own draft for this week, or with `week_start` for last week: 202, `status` `drafting`. Read it every 2 seconds with GET /weekly-reports/{report_id} until it is `ready` or `failed`. Code counts the numbers first; then AI drafts the three answers from the person's own call notes and meetings, inside the weekly report's switch, its own limit for the day and the daily limit. While AI is off or at a limit the report is still made, with the numbers, empty answers and `note` saying why. AI text only fills answers the person left empty. 200 with the report as it is when there is nothing to draft: it is sent, has AI text already, or is being drafted now. One small Claude request, about US$0.03 (TBC). 409 `weekly_report_not_for_you` for someone who gets no weekly report (no HubSpot user, or switched off by an admin); 422 `weekly_report_week` for any other week. Behind the Call logs tick; a Viewer gets 403 `viewer_read_only`.
          */
         post: operations["draft_my_weekly_report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/weekly-reports/numbers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One of my weeks in numbers, against the week before
+         * @description The signed-in person's own week (`week_start`, a Monday: this week, or one of the 52 before it), also one with no report yet. `numbers` are code's four, up to now. `change` says how three of them stand against the week before. A week that is still going is counted up to our last copy of HubSpot (`until`), and the week before up to the same weekday and time. A finished week compares two whole weeks. `change` is null when there is nothing fair to compare. Free: it reads our own tables, never HubSpot or Claude, and saves nothing. 422 `weekly_report_week` for any other day; 409 `weekly_report_not_for_you` with sign-in off. Behind the Call logs tick; a Viewer may read it.
+         */
+        get: operations["count_my_week"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4647,7 +4727,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a person
-         * @description Deletes a person and keeps the record (PLAN-V37 choices 9 to 11), in one step: they are signed out everywhere and can't sign in (`active` false), their HubSpot user is cleared so it's free for someone else, their invite link stops, and their Outlook calendar is disconnected (its keys deleted). Their calls, notes, claims and runs stay, with their name. Nothing is written to HubSpot. The sign-in log gets 'account deleted' with what it changed. Answers the person, with `deleted_at`. A person already deleted is answered as they are. 409 `cannot_delete` for your own account or the Platform admin's. Platform admin only.
+         * @description Deletes a person and keeps the record (PLAN-V37 choices 9 to 11), in one step: they are signed out everywhere and can't sign in (`active` false), their HubSpot user is cleared so it's free for someone else, their invite link stops, and their Outlook calendar is disconnected (its keys deleted). What AI wrote for them alone goes too: their day plans, call tips and week summaries. Their calls, notes, claims and runs stay, with their name. Nothing is written to HubSpot. The sign-in log gets 'account deleted' with what it changed. Answers the person, with `deleted_at`. A person already deleted is answered as they are. 409 `cannot_delete` for your own account or the Platform admin's. Platform admin only.
          */
         delete: operations["delete_person"];
         options?: never;
@@ -6857,15 +6937,15 @@ export interface components {
             /**
              * Id
              * Format: uuid
-             * @description Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's or the run's
+             * @description Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's, the run's, and so on
              */
             id: string;
             /**
              * Kind
-             * @description What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), or a Lead Finder run
+             * @description What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), a Lead Finder run, a weekly report's draft, a card statement's codes, the week's summary on Calendar, a thank-you email, or a day's plan
              * @enum {string}
              */
-            kind: "deal_review" | "call_prep" | "pre_read" | "call_notes" | "research" | "lead_finder_run" | "weekly_report" | "card_coding";
+            kind: "deal_review" | "call_prep" | "pre_read" | "call_notes" | "research" | "lead_finder_run" | "weekly_report" | "card_coding" | "week_summary" | "thank_you" | "day_plan";
             /**
              * Link
              * @description The website page that shows it, like '/deals/501'
@@ -6892,7 +6972,7 @@ export interface components {
             status: "running" | "ready" | "failed";
             /**
              * Steps
-             * @description How many steps it has: 3, or 2 for call notes
+             * @description How many steps it has: 3, or 2 for the shorter kinds, like call notes
              * @example 3
              */
             steps: number | null;
@@ -8877,7 +8957,7 @@ export interface components {
         BookingDraftIn: {
             /**
              * Booking Id
-             * @description A move: my booking this draft changes. Its own event never clashes with it, and its people, place and title are kept unless sent
+             * @description A move: my booking this draft changes. Its people, place and title are kept unless sent
              */
             booking_id?: string | null;
             /** Company Id */
@@ -8934,13 +9014,13 @@ export interface components {
         };
         /**
          * BookingDraftOut
-         * @description The booking card, checked by code: who, when (with any clash), where, the title and the
-         *     invite's text. Nothing is saved or sent.
+         * @description The booking card, checked by code: who, when, where, the title and the invite's text.
+         *     Nothing is saved or sent, and Outlook isn't asked.
          */
         BookingDraftOut: {
             /**
              * Clashes
-             * @description What the time clashes with. Empty: it is free
+             * @description Always empty: ask `POST /calendar/clash`. It stays so a page opened before this changed still works
              */
             clashes: components["schemas"]["Clash"][];
             company: components["schemas"]["BookingCompany"] | null;
@@ -8969,7 +9049,10 @@ export interface components {
             log_to_hubspot: boolean;
             /** Minutes */
             minutes: number;
-            /** Outside Hours */
+            /**
+             * Outside Hours
+             * @description The time is outside the working day
+             */
             outside_hours: boolean;
             /** Place */
             place: string | null;
@@ -8985,7 +9068,7 @@ export interface components {
             problems: components["schemas"]["BookingDraftProblem"][];
             /**
              * Ready
-             * @description Nothing stops Book it. A clash doesn't: it is shown
+             * @description Nothing stops Book it. A clash never does: `POST /calendar/clash` says it
              */
             ready: boolean;
             /**
@@ -8995,7 +9078,7 @@ export interface components {
             starts_at: string | null;
             /**
              * State
-             * @description My Outlook calendar: anything but connected means the clash couldn't be checked, and nothing can be booked yet
+             * @description My Outlook calendar, as our own record of the connection has it: anything but connected means nothing can be booked yet
              * @enum {string}
              */
             state: "off" | "not_connected" | "connected" | "reconnect";
@@ -11372,6 +11455,11 @@ export interface components {
         /** ClashIn */
         ClashIn: {
             /**
+             * Booking Id
+             * @description A move: my booking being moved, so its own event never clashes with it. One that isn't mine, or isn't there, changes nothing in the answer
+             */
+            booking_id?: string | null;
+            /**
              * Ends At
              * Format: date-time
              * @example 2026-12-09T00:00:00Z
@@ -11379,7 +11467,7 @@ export interface components {
             ends_at: string;
             /**
              * Ignore Event Id
-             * @description The event being moved, so it never clashes with itself
+             * @description Outlook's id for an event to leave out, where the booking isn't known
              */
             ignore_event_id?: string | null;
             /**
@@ -11401,7 +11489,7 @@ export interface components {
         ClashOut: {
             /**
              * Clashes
-             * @description Empty: the time is free
+             * @description Empty, with `state` connected: the time is free
              */
             clashes: components["schemas"]["Clash"][];
             /** Error */
@@ -11415,6 +11503,7 @@ export interface components {
             outside_hours: boolean;
             /**
              * State
+             * @description Anything but connected: the time couldn't be checked, and `error` says why. reconnect: Microsoft refused the saved sign-in, so the person connects again
              * @enum {string}
              */
             state: "off" | "not_connected" | "connected" | "reconnect";
@@ -25501,6 +25590,26 @@ export interface components {
             web_searches: number;
         };
         /**
+         * StopTryingIn
+         * @description Who to stop ringing, as the list names them: the contact, or the company when the row has
+         *     no contact.
+         */
+        StopTryingIn: {
+            /** Company Key */
+            company_key?: string | null;
+            /** Contact Id */
+            contact_id?: string | null;
+        };
+        /** StoppedTrying */
+        StoppedTrying: {
+            /**
+             * Id
+             * Format: uuid
+             * @description For Undo: DELETE it, and they're on the list again
+             */
+            id: string;
+        };
+        /**
          * StrategyActionChangeItemOut
          * @description One action of several: changed, or why not, in plain words.
          */
@@ -30618,6 +30727,25 @@ export interface components {
             text: string;
         };
         /**
+         * TeamChangeOut
+         * @description The team's total against the week before, of the people with a report that week: 8 is 8
+         *     more, -3 is 3 fewer, and 0 is the same. "Deals moved" can't be compared: our copy of HubSpot
+         *     keeps only a deal's newest stage.
+         */
+        TeamChangeOut: {
+            /** Calls */
+            calls: number;
+            /** First Meetings */
+            first_meetings: number;
+            /** Pre Reads Sent */
+            pre_reads_sent: number;
+            /**
+             * Until
+             * @description While the week runs: our last copy of HubSpot. The week is counted up to this moment, and the week before up to the same weekday and time. None: two whole weeks
+             */
+            until: string | null;
+        };
+        /**
          * TeamEmail
          * @description The team email as it goes (a preview), or as it went (a send).
          */
@@ -30762,6 +30890,8 @@ export interface components {
         };
         /** TeamWeekOut */
         TeamWeekOut: {
+            /** @description The team's total against the week before. None when there is nothing fair to compare: on a Monday, before our first copy of HubSpot, or when everybody is new */
+            change: components["schemas"]["TeamChangeOut"] | null;
             /**
              * People
              * @description How many people have a report for the week
@@ -30950,15 +31080,15 @@ export interface components {
             /**
              * Id
              * Format: uuid
-             * @description Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's or the run's
+             * @description Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's, the run's, and so on
              */
             id: string;
             /**
              * Kind
-             * @description What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), or a Lead Finder run
+             * @description What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), a Lead Finder run, a weekly report's draft, a card statement's codes, the week's summary on Calendar, a thank-you email, or a day's plan
              * @enum {string}
              */
-            kind: "deal_review" | "call_prep" | "pre_read" | "call_notes" | "research" | "lead_finder_run" | "weekly_report" | "card_coding";
+            kind: "deal_review" | "call_prep" | "pre_read" | "call_notes" | "research" | "lead_finder_run" | "weekly_report" | "card_coding" | "week_summary" | "thank_you" | "day_plan";
             /**
              * Link
              * @description The website page that shows it, like '/deals/501'
@@ -30985,7 +31115,7 @@ export interface components {
             status: "running" | "ready" | "failed";
             /**
              * Steps
-             * @description How many steps it has: 3, or 2 for call notes
+             * @description How many steps it has: 3, or 2 for the shorter kinds, like call notes
              * @example 3
              */
             steps: number | null;
@@ -32093,6 +32223,150 @@ export interface components {
             /** Window Years */
             window_years: number;
         };
+        /** TryAgain */
+        TryAgain: {
+            /**
+             * Copied Until
+             * @description HubSpot's own calls are in the list up to this moment (UTC). A call logged in Contour counts at once. null: HubSpot was never copied
+             */
+            copied_until: string | null;
+            /**
+             * Good Now
+             * @description How many of them are good to ring right now: the first ones
+             */
+            good_now: number;
+            /** Items */
+            items: components["schemas"]["TryAgainItem"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /**
+             * Sentence
+             * @description Why there is no list, in plain words
+             */
+            sentence: string | null;
+            /**
+             * State
+             * @description `ready`; or there is no list: nobody is signed in, my account isn't linked to HubSpot yet, or it has no HubSpot user
+             * @enum {string}
+             */
+            state: "ready" | "signed_out" | "not_linked" | "no_hubspot_user";
+            /**
+             * Total
+             * @description Everyone on the list now
+             */
+            total: number;
+            /**
+             * Weekend
+             * @description It's a weekend in Melbourne, so nobody is on the list
+             */
+            weekend: boolean;
+        };
+        /**
+         * TryAgainItem
+         * @description Someone to ring again. Never an email address or a phone number.
+         */
+        TryAgainItem: {
+            /**
+             * City
+             * @description The capital whose clock counts, like Perth: the company's city, or its state's. null: HubSpot doesn't say, so it's Melbourne time, and the row says so
+             */
+            city: string | null;
+            /**
+             * Company Key
+             * @description Their company's HubSpot id, or `lead:<id>`: what Log a call and Prep open with. null: HubSpot doesn't say where they work
+             * @example 201
+             */
+            company_key: string | null;
+            /**
+             * Company Name
+             * @example Sample Logistics
+             */
+            company_name: string | null;
+            /**
+             * Contact Id
+             * @description Their HubSpot contact. null: my call names nobody
+             */
+            contact_id: string | null;
+            /**
+             * Good Now
+             * @description It is that part of the day there right now. These rows come first
+             */
+            good_now: boolean;
+            /**
+             * Key
+             * @description This row's own key, steady while the list changes: `contact:<HubSpot id>`, or `company:<company key>` when my call names nobody
+             * @example contact:501
+             */
+            key: string;
+            /**
+             * Last At
+             * Format: date-time
+             * @description When my newest call was (UTC)
+             */
+            last_at: string;
+            /**
+             * Last Note
+             * @description That call's note on one line, at most 140 characters, with email addresses and phone numbers left out. null: no note
+             */
+            last_note: string | null;
+            /**
+             * Last Outcome
+             * @description How it went: No answer, Left voicemail, Left live message or Busy
+             * @example No answer
+             */
+            last_outcome: string;
+            /**
+             * My Account
+             * @description Their company is on my newest My accounts list
+             */
+            my_account: boolean;
+            /**
+             * Open Deal
+             * @description Their company has an open deal
+             */
+            open_deal: boolean;
+            /**
+             * Part
+             * @description The part of the client's day to try next: morning (9 to 12), midday (12 to 2) or afternoon (2 to 5)
+             */
+            part: ("morning" | "midday" | "afternoon") | null;
+            /**
+             * Person Name
+             * @description null: my call names nobody
+             * @example Jo Sample
+             */
+            person_name: string | null;
+            /**
+             * Person Title
+             * @example Office manager
+             */
+            person_title: string | null;
+            /**
+             * Suggestion
+             * @description `email` after `try_again_most` tries in a row (a setting): `part` is then null
+             * @enum {string}
+             */
+            suggestion: "call" | "email";
+            /**
+             * Time Zone
+             * @description That clock
+             * @example Australia/Perth
+             */
+            time_zone: string;
+            /**
+             * Tries
+             * @description My tries in a row since anyone last got through
+             */
+            tries: number;
+            /**
+             * Words
+             * @description Why, in one line, ready to show
+             * @example You tried twice in the afternoon. Try a morning.
+             */
+            words: string;
+        };
         /** UserOut */
         UserOut: {
             /**
@@ -32842,6 +33116,34 @@ export interface components {
             tbc: components["schemas"]["TbcNote"][];
         };
         /**
+         * WeekChangeOut
+         * @description How three of a week's numbers stand against the week before: 8 is 8 more, -3 is 3 fewer,
+         *     and 0 is the same. "Deals moved" has none: our copy of HubSpot keeps only a deal's newest
+         *     stage, so a deal that moved in both weeks would count only for the later one.
+         */
+        WeekChangeOut: {
+            /**
+             * Calls
+             * @description This week's calls less the week before's
+             */
+            calls: number;
+            /**
+             * First Meetings
+             * @description First meetings, this week less the week before
+             */
+            first_meetings: number;
+            /**
+             * Pre Reads Sent
+             * @description Pre-reads sent, this week less the week before
+             */
+            pre_reads_sent: number;
+            /**
+             * Until
+             * @description While the week runs: our last copy of HubSpot. This week is counted up to this moment, and the week before up to the same weekday and time. None: two whole weeks
+             */
+            until: string | null;
+        };
+        /**
          * WeekEvent
          * @description One event of the week view: only what the view needs.
          */
@@ -32929,6 +33231,28 @@ export interface components {
             stage: "design_approvals" | "ordering" | "on_site" | "handover" | "done";
             /** Stage Label */
             stage_label: string;
+        };
+        /**
+         * WeekNumbersNowOut
+         * @description One of a person's weeks in numbers, counted when it is asked for.
+         */
+        WeekNumbersNowOut: {
+            /** @description Against the week before. None when there is nothing fair to compare: on a Monday (our copy of HubSpot has no whole day of the week yet), before our first copy, in the person's first week, and without a HubSpot user */
+            change: components["schemas"]["WeekChangeOut"] | null;
+            /** @description Code's four numbers up to now, or of the whole week once it is over. A week with a report shows the report's own numbers instead */
+            numbers: components["schemas"]["WeekNumbersOut"];
+            /**
+             * Week End
+             * Format: date
+             * @description The week's Sunday
+             */
+            week_end: string;
+            /**
+             * Week Start
+             * Format: date
+             * @description The week's Monday (Melbourne time)
+             */
+            week_start: string;
         };
         /**
          * WeekNumbersOut
@@ -33569,15 +33893,15 @@ export interface components {
             /**
              * Id
              * Format: uuid
-             * @description Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's or the run's
+             * @description Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's, the run's, and so on
              */
             id: string;
             /**
              * Kind
-             * @description What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), or a Lead Finder run
+             * @description What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), a Lead Finder run, a weekly report's draft, a card statement's codes, the week's summary on Calendar, a thank-you email, or a day's plan
              * @enum {string}
              */
-            kind: "deal_review" | "call_prep" | "pre_read" | "call_notes" | "research" | "lead_finder_run" | "weekly_report" | "card_coding";
+            kind: "deal_review" | "call_prep" | "pre_read" | "call_notes" | "research" | "lead_finder_run" | "weekly_report" | "card_coding" | "week_summary" | "thank_you" | "day_plan";
             /**
              * Link
              * @description The website page that shows it, like '/deals/501'
@@ -33604,7 +33928,7 @@ export interface components {
             status: "running" | "ready" | "failed";
             /**
              * Steps
-             * @description How many steps it has: 3, or 2 for call notes
+             * @description How many steps it has: 3, or 2 for the shorter kinds, like call notes
              * @example 3
              */
             steps: number | null;
@@ -37431,6 +37755,8 @@ export interface operations {
             query?: {
                 /** @description The first day, like 2026-12-07 */
                 start?: string | null;
+                /** @description Sync: empty what is kept of my events, and read Outlook again */
+                fresh?: boolean;
             };
             header?: never;
             path?: never;
@@ -47884,6 +48210,371 @@ export interface operations {
             };
         };
     };
+    list_try_again: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TryAgain"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    stop_trying: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StopTryingIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoppedTrying"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    undo_stop_trying: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description What Stop trying gave back */
+                stop_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     list_my_weekly_reports: {
         parameters: {
             query?: {
@@ -48035,6 +48726,128 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WeeklyReportOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    count_my_week: {
+        parameters: {
+            query: {
+                /** @description The week's Monday (Melbourne time) */
+                week_start: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeekNumbersNowOut"];
                 };
             };
             /** @description The request can't be understood */

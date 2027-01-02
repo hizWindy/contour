@@ -11,6 +11,8 @@
  *   never shows two versions of it.
  * - **While AI drafts,** the page reads that one report every 2 seconds (`useDraftingReport`), as
  *   the API's own words say. Nothing polls otherwise.
+ * - **A week in numbers** (`useWeekNumbers`, PLAN-V41 T3-2): code's numbers for the week on screen,
+ *   also with no report yet, and how three of them stand against the week before.
  * - **After Send,** Today's item goes: Today and Home ask again (`todayItemsChanged`), and
  *   Reporting's past weeks do too.
  */
@@ -32,9 +34,12 @@ export type WeeklyReports = Schemas['WeeklyReportsOut']
 export type WeeklyAnswer = Schemas['WeeklyAnswerOut']
 export type WeeklyAnswerKey = WeeklyAnswer['key']
 export type WeekNumbers = Schemas['WeekNumbersOut']
+export type WeekNumbersNow = Schemas['WeekNumbersNowOut']
+export type WeekChange = Schemas['WeekChangeOut']
 export type TeamWeeks = Schemas['TeamWeeksOut']
 export type TeamWeek = Schemas['TeamWeekOut']
 export type TeamReport = Schemas['TeamReportOut']
+export type TeamChange = Schemas['TeamChangeOut']
 
 /** How many weeks the page asks for at first, and each "Show earlier weeks" adds. */
 export const WEEKS_PAGE = 10
@@ -72,6 +77,24 @@ export function useWeeklyReports(limit: number = WEEKS_PAGE, enabled = true) {
     enabled,
     placeholderData: keepPreviousData,
   })
+}
+
+/** One of my weeks in numbers, by its Monday, and against the week before. */
+export function weekNumbersQueryOptions(weekStart: string) {
+  return queryOptions({
+    queryKey: [...weeklyReportsKey(), 'numbers', weekStart] as const,
+    queryFn: async ({ signal }): Promise<WeekNumbersNow> =>
+      unwrap(
+        await api.GET('/companies/weekly-reports/numbers', {
+          params: { query: { week_start: weekStart } },
+          signal,
+        }),
+      ),
+  })
+}
+
+export function useWeekNumbers(weekStart: string) {
+  return useQuery(weekNumbersQueryOptions(weekStart))
 }
 
 /**

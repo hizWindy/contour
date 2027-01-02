@@ -6,7 +6,7 @@
  * none yet, and a read that fails. Made-up names only: Jo Sample and Pat Sample.
  */
 import { screen, waitFor, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AI_LINES,
   LAST_WEEK,
@@ -19,6 +19,11 @@ import { asLaptop, asPhone } from '@/test/screen'
 import { asked, problem } from './fake-server'
 import { BD, BD_MODULE, listOf, OVERVIEW_MODULE, SALES_MODULE } from './fixtures'
 import { ADMIN, renderAt, shown } from './test-page'
+
+/** Today, for every test here: a date of another year shows its year, and this data is from 2026. */
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-11T03:00:00Z') })
+})
 
 const ALL = listOf([OVERVIEW_MODULE, BD_MODULE, SALES_MODULE])
 const WEEKS = '/dashboards/bd/weekly-reports'
@@ -70,6 +75,44 @@ describe("the BD pipeline's past weekly reports", () => {
     expect(
       card.getByText("Each person's report, by week. Open a sent one to read its answers."),
     ).toBeInTheDocument()
+  })
+
+  it("says how the team's total stands against the week before, and ranks nobody", async () => {
+    const { box } = await openNarrow({
+      weeks: teamWeeks({
+        weeks: [
+          teamWeek({
+            change: {
+              calls: 8,
+              first_meetings: -1,
+              pre_reads_sent: 0,
+              until: '2026-12-10T19:04:00Z',
+            },
+          }),
+          teamWeek({
+            week_start: LAST_WEEK,
+            change: { calls: 1, first_meetings: 2, pre_reads_sent: -2, until: null },
+          }),
+        ],
+      }),
+    })
+    await waitFor(() => {
+      expect(box.querySelectorAll('[data-slot="team-change"]')).toHaveLength(2)
+    })
+    const lines = [...box.querySelectorAll('[data-slot="team-change"]')]
+    expect(lines.map((line) => line.textContent)).toEqual([
+      'The team against last week, up to this morning: 8 more calls, 1 fewer first meeting, the same number of pre-reads sent.',
+      'The team against the week before: 1 more call, 2 more first meetings, 2 fewer pre-reads sent.',
+    ])
+    for (const row of box.querySelectorAll('[data-slot="team-report"]')) {
+      expect(row).not.toHaveTextContent(/than last week|than the week before/)
+    }
+  })
+
+  it('says nothing for a week with nothing fair to compare', async () => {
+    const { card, box } = await openNarrow()
+    await card.findAllByRole('heading', { level: 4 })
+    expect(box.querySelector('[data-slot="team-change"]')).toBeNull()
   })
 
   it("shows each person's numbers, and opens a sent report to its answers", async () => {

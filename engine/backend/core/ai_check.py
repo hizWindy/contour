@@ -20,6 +20,12 @@ grades the answers with the setup hidden. The fifth, "Claude Opus 5.5, high", is
   `grades.csv` has a row for each answer, to fill with a grade from 1 to 5.
 - **Score** (`engine ai-check --score`). Each task's setups with their mean grade, median time,
   cost and cut-offs. It prints no company or person name, so it can go in the Log.
+- **Its own setup** (`engine ai-check --own`, PLAN-V41 T3-9): for the AI helpers, which aren't
+  compared with each other. Each sample goes once, with the setup the task has in Admin's AI tasks
+  now, 5 samples for each helper: 7 helpers are 35 requests, not 350. A person reads the answers
+  in `own-answers.md`: there is nothing to hide, so nothing to grade. A helper's switch can be off
+  for this. The five setups leave the helpers out, unless `--task` names one. Its files have names
+  of their own, so a test that is being graded stays as it is.
 """
 
 import asyncio
@@ -29,7 +35,7 @@ import json
 import math
 import random
 import statistics
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -38,6 +44,7 @@ from typing import TYPE_CHECKING, Any, Final
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from core.ai_tasks import ai_task_settings, tasks_of
 from core.claude.client import (
     Claude,
     ClaudeError,
@@ -55,6 +62,8 @@ if TYPE_CHECKING:
     from core.apps import AppSpec
 
 SAMPLES: Final = 10  # for each task
+OWN_SAMPLES: Final = 5  # for each task with its own setup
+AT_ONCE: Final = 5  # requests side by side with a task's own setup, as many as the five setups send
 FOLDER: Final = BACKEND_DIR / "ai-check"  # git ignores it (engine/.gitignore)
 STEP_PREFIX: Final = "ai_check:"  # the request log's step: "ai_check:deal_review"
 NOTE: Final = "ai-check"
@@ -65,6 +74,9 @@ RESULTS_FILE: Final = "results.json"
 ANSWERS_FILE: Final = "answers.md"
 KEY_FILE: Final = "key.json"
 GRADES_FILE: Final = "grades.csv"
+OWN_SAMPLES_FILE: Final = "own-samples.json"
+OWN_RESULTS_FILE: Final = "own-results.json"
+OWN_ANSWERS_FILE: Final = "own-answers.md"
 GRADES_HEADER: Final = ("task", "sample", "label", "grade")
 LOWEST_GRADE, HIGHEST_GRADE = 1, 5
 
@@ -78,6 +90,12 @@ class Setup:
     model: str
     effort: str
     thinking: Thinking | None  # between_tools: Think first off. None: as Claude likes
+    max_tokens: int | None = None  # its own output limit. None: the effort's
+
+    @property
+    def most_tokens(self) -> int:
+        """The most output one request can come back with."""
+        return self.max_tokens or output_limit(self.effort)
 
 
 SETUPS: Final[tuple[Setup, ...]] = (
@@ -101,6 +119,7 @@ SETUPS: Final[tuple[Setup, ...]] = (
     Setup("opus-high", "Claude Opus 5.5, high", "claude-opus-5-5", "high", None),
 )
 LABELS: Final[tuple[str, ...]] = ("A", "B", "C", "D", "E")  # one for each setup
+OWN: Final = "own"  # the key of a task's own setup
 
 
 @dataclass(frozen=True)
@@ -125,6 +144,8 @@ class AICheck:
     form: type[BaseModel]  # the answer's form, as the task asks for it
     max_continues: int  # as the task sends it
     samples: SampleMaker  # at most `count` requests, built free from the local copy
+    # An AI helper: `--own` tries every one of these, and the five setups only one that is named.
+    helper: bool = False
 
 
 @dataclass(frozen=True)
@@ -160,17 +181,44 @@ class UnknownTask(Exception):
     """`--task` named a task no project's AI check has. Its text is for the person."""
 
 
-def checks_of(specs: "Sequence[AppSpec]", task: str | None = None) -> list[AICheck]:
-    """Every project's AI checks, or with `task` (PLAN-V40 T2-4) only that one, like
-    "deal_review". Raises `UnknownTask`, in plain words, for a task there is none of."""
+def checks_of(
+    specs: "Sequence[AppSpec]", task: str | None = None, *, own: bool = False
+) -> list[AICheck]:
+    """The AI checks to run: the AI helpers' with `own` (PLAN-V41 T3-9), the other tasks' without.
+    With `task` (PLAN-V40 T2-4) only that one, like "deal_review", whichever it is. Raises
+    `UnknownTask`, in plain words, for a task there is none of."""
     checks = [check for spec in specs for check in spec.ai_checks]
     if task is None:
-        return checks
+        return [check for check in checks if check.helper is own]
     chosen = [check for check in checks if check.task == task]
     if not chosen:
         known = ", ".join(check.task for check in checks) or "none"
         raise UnknownTask(f"No AI task is called {task!r}. Use one of: {known}.")
     return chosen
+
+
+def names_of(specs: "Sequence[AppSpec]") -> dict[str, str]:
+    """Every task's name in words, for the score."""
+    return {check.task: check.name for spec in specs for check in spec.ai_checks}
+
+
+def own_setups(
+    settings: Settings, specs: "Sequence[AppSpec]", checks: Sequence[AICheck]
+) -> dict[str, Setup]:
+    """Each task's own setup, by the task: what its row in Admin's AI tasks says now."""
+    rows = {row.key: row for row in tasks_of(specs)}
+    setups: dict[str, Setup] = {}
+    for check in checks:
+        now = ai_task_settings(settings, rows[check.task])
+        setups[check.task] = Setup(
+            key=OWN,
+            name=f"{now.model}, {now.effort}",
+            model=now.model,
+            effort=now.effort,
+            thinking=now.thinking,
+            max_tokens=now.max_tokens,
+        )
+    return setups
 
 
 # --- The free part ------------------------------------------------------------------------------
@@ -202,7 +250,7 @@ def most_cost(samples: Sequence[Sample], setups: Sequence[Setup] = SETUPS) -> De
     for sample in samples:
         tokens = math.ceil((len(sample.system) + len(sample.prompt)) / CHARS_PER_TOKEN)
         for setup in setups:
-            usage = Usage(cache_write_tokens=tokens, output_tokens=output_limit(setup.effort))
+            usage = Usage(cache_write_tokens=tokens, output_tokens=setup.most_tokens)
             total += cost_usd(setup.model, usage)
     return total
 
@@ -216,12 +264,28 @@ def setup_lines(samples: Sequence[Sample], setups: Sequence[Setup] = SETUPS) -> 
     ]
 
 
+def own_lines(
+    samples: Sequence[Sample], checks: Sequence[AICheck], setups: Mapping[str, Setup]
+) -> list[str]:
+    """One line a task: its own setup, its requests and the most they could cost. No company or
+    person name, so it can go in the Log."""
+    lines: list[str] = []
+    for check in checks:
+        mine, setup = [one for one in samples if one.task == check.task], setups[check.task]
+        most = most_cost(mine, [setup])
+        lines.append(
+            f"  {check.name} ({setup.name}): {_plural(len(mine), 'request')}, at most US${most:.2f}"
+        )
+    return lines
+
+
 def _plural(count: int, word: str) -> str:
     return f"{count} {word}{'' if count == 1 else 's'}"
 
 
-def _command(task: str | None, option: str) -> str:
-    return f"engine ai-check{f' --task {task}' if task else ''} {option}"
+def _command(task: str | None, option: str, *, own: bool = False) -> str:
+    chosen = f"{' --own' if own else ''}{f' --task {task}' if task else ''}"
+    return f"engine ai-check{chosen} {option}"
 
 
 def _counts(samples: Sequence[Sample], checks: Sequence[AICheck]) -> str:
@@ -231,10 +295,10 @@ def _counts(samples: Sequence[Sample], checks: Sequence[AICheck]) -> str:
     return ", ".join(f"{made[check.task]} for {check.name}" for check in checks)
 
 
-def write_samples(folder: Path, samples: Sequence[Sample]) -> None:
+def write_samples(folder: Path, samples: Sequence[Sample], name: str = SAMPLES_FILE) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     rows = [asdict(sample) for sample in samples]
-    (folder / SAMPLES_FILE).write_text(json.dumps(rows, indent=2), encoding="utf-8")
+    (folder / name).write_text(json.dumps(rows, indent=2), encoding="utf-8")
 
 
 async def free(
@@ -245,11 +309,13 @@ async def free(
     settings: Settings,
     specs: "Sequence[AppSpec]",
     task: str | None = None,
+    own: bool = False,
 ) -> tuple[str, bool]:
     """Builds the samples and saves them, and says what the paid part would send and cost, each
-    setup on its own line. It sends nothing. `task`: only this task's samples."""
+    setup on its own line. It sends nothing. `task`: only this task's samples. `own`: each task
+    with its own setup, a line for each task."""
     try:
-        checks = checks_of(specs, task)
+        checks = checks_of(specs, task, own=own)
     except UnknownTask as error:
         return f"{error} Nothing was built or sent.", False
     samples = await build_samples(sessions, settings, checks, count)
@@ -258,6 +324,10 @@ async def free(
             "No samples: the HubSpot copy has no open deals or companies yet. Copy HubSpot first "
             "(engine hubspot-sync).",
             False,
+        )
+    if own:
+        return await _free_own(
+            folder, count, settings=settings, specs=specs, checks=checks, samples=samples, task=task
         )
     await asyncio.to_thread(write_samples, folder, samples)
     requests = len(samples) * len(SETUPS)
@@ -269,6 +339,32 @@ async def free(
         "It counts in the daily limit for all Claude spending.",
         *setup_lines(samples),
         f"Nothing was sent. To send them: {_command(task, '--yes')}",
+    ]
+    return "\n".join(lines), True
+
+
+async def _free_own(
+    folder: Path,
+    count: int,
+    *,
+    settings: Settings,
+    specs: "Sequence[AppSpec]",
+    checks: Sequence[AICheck],
+    samples: Sequence[Sample],
+    task: str | None,
+) -> tuple[str, bool]:
+    """The free part with each task's own setup."""
+    await asyncio.to_thread(write_samples, folder, samples, OWN_SAMPLES_FILE)
+    setups = own_setups(settings, specs, checks)
+    most = sum((most_cost([one], [setups[one.task]]) for one in samples), Decimal(0))
+    lines = [
+        f"Built the samples from the HubSpot copy: {_counts(samples, checks)}.",
+        f"Saved in {folder} (git ignores it: the samples hold company names).",
+        f"The paid part sends {_plural(len(samples), 'request')} ({_plural(len(checks), 'task')}, "
+        f"each with its own setup, x up to {count} samples), at most US${most:.2f}. "
+        "It counts in the daily limit for all Claude spending.",
+        *own_lines(samples, checks, setups),
+        f"Nothing was sent. To send them: {_command(task, '--yes', own=True)}",
     ]
     return "\n".join(lines), True
 
@@ -306,6 +402,7 @@ async def _send(
             model=setup.model,
             effort=setup.effort,
             max_continues=check.max_continues,
+            max_tokens=setup.max_tokens,
             thinking=setup.thinking,
         )
     except (DailyLimitReached, ClaudeUnavailable):
@@ -355,14 +452,40 @@ async def send_all(
     samples: Sequence[Sample],
     setups: Sequence[Setup] = SETUPS,
 ) -> tuple[list[Result], str | None]:
-    """Each sample to each setup: one sample at a time, its setups side by side. Gives the results
-    and why it stopped early, or None. Whatever was answered before a stop is kept: it was paid."""
+    """Each sample to each setup: one sample at a time, its setups side by side."""
+    groups = [[(sample, setup) for setup in setups] for sample in samples]
+    return await _send_groups(claude, sessions, checks, groups)
+
+
+async def send_own(
+    claude: Claude,
+    sessions: async_sessionmaker[AsyncSession],
+    checks: Sequence[AICheck],
+    samples: Sequence[Sample],
+    setups: Mapping[str, Setup],
+) -> tuple[list[Result], str | None]:
+    """Each sample once, with its task's own setup, a few side by side."""
+    asks = [(sample, setups[sample.task]) for sample in samples]
+    groups = [asks[start : start + AT_ONCE] for start in range(0, len(asks), AT_ONCE)]
+    return await _send_groups(claude, sessions, checks, groups)
+
+
+async def _send_groups(
+    claude: Claude,
+    sessions: async_sessionmaker[AsyncSession],
+    checks: Sequence[AICheck],
+    groups: Sequence[Sequence[tuple[Sample, Setup]]],
+) -> tuple[list[Result], str | None]:
+    """One group after another, each group's requests side by side. Gives the results and why it
+    stopped early, or None. Whatever was answered before a stop is kept: it was paid."""
     by_task = {check.task: check for check in checks}
     results: list[Result] = []
-    for sample in samples:
-        check = by_task[sample.task]
+    for group in groups:
         done = await asyncio.gather(
-            *(_send(claude, sessions, check, sample, setup) for setup in setups),
+            *(
+                _send(claude, sessions, by_task[sample.task], sample, setup)
+                for sample, setup in group
+            ),
             return_exceptions=True,
         )
         stop: BaseException | None = None
@@ -422,6 +545,31 @@ def answers_page(
     return "\n".join(parts) + "\n"
 
 
+def own_page(
+    samples: Sequence[Sample],
+    results: Sequence[Result],
+    checks: Sequence[AICheck],
+    setups: Mapping[str, Setup],
+) -> str:
+    """The answers of the tasks' own setups, to read: each with its time and its cost."""
+    names = {check.task: check.name for check in checks}
+    found = {(r.task, r.number): r for r in results}
+    parts = [
+        "# The answers to read",
+        "",
+        "Each sample went to Claude once, with the setup its task has in Admin's AI tasks.",
+    ]
+    for sample in samples:
+        result = found.get((sample.task, sample.number))
+        parts += ["", f"## {names[sample.task]}, sample {sample.number}: {sample.subject}", ""]
+        if result is not None and result.ms is not None:
+            seconds = Decimal(result.ms) / 1000
+            setup = setups[sample.task].name
+            parts += [f"{setup}: {seconds:.1f} seconds, US${result.cost_usd:.4f}", ""]
+        parts.append(_answer_text(result))
+    return "\n".join(parts) + "\n"
+
+
 def grades_sheet(samples: Sequence[Sample]) -> str:
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
@@ -464,11 +612,12 @@ async def paid(
     claude: Claude,
     rng: random.Random | None = None,
     task: str | None = None,
+    own: bool = False,
 ) -> tuple[str, bool]:
     """Builds the samples again, sends each to each setup, and writes the files to grade.
-    `task`: only this task's samples."""
+    `task`: only this task's samples. `own`: each once, with its task's own setup, to read."""
     try:
-        checks = checks_of(specs, task)
+        checks = checks_of(specs, task, own=own)
     except UnknownTask as error:
         return f"{error} Nothing was sent.", False
     samples = await build_samples(sessions, settings, checks, count)
@@ -477,19 +626,71 @@ async def paid(
             "No samples: the HubSpot copy has no open deals or companies yet. Nothing was sent.",
             False,
         )
+    if own:
+        setups = own_setups(settings, specs, checks)
+        return await _paid_own(
+            folder, sessions=sessions, claude=claude, checks=checks, samples=samples, setups=setups
+        )
     await asyncio.to_thread(write_samples, folder, samples)
     key = hide_setups(samples, SETUPS, rng or random.SystemRandom())
     results, stopped = await send_all(claude, sessions, checks, samples)
     await asyncio.to_thread(write_results, folder, samples, results, key, checks)
-    spent = sum((result.cost_usd for result in results), Decimal(0))
-    cut = sum(result.cut_off for result in results)
-    failed = sum(result.error is not None for result in results)
     lines = [
-        f"Sent {len(results)} requests: US${spent:.2f}, {cut} cut off, {failed} failed.",
+        f"Sent {len(results)} requests: {_spent(results)}.",
         f"Saved in {folder}. Grade each answer from {LOWEST_GRADE} to {HIGHEST_GRADE} in "
         f"{GRADES_FILE} ({ANSWERS_FILE} shows them, the setup hidden), then run: "
         "engine ai-check --score",
     ]
+    if stopped is not None:
+        lines.insert(0, f"Stopped early: {stopped}.")
+    return "\n".join(lines), stopped is None
+
+
+def _spent(results: Sequence[Result]) -> str:
+    """What these requests cost, and how many were cut off or failed."""
+    cost = sum((result.cost_usd for result in results), Decimal(0))
+    cut = sum(result.cut_off for result in results)
+    failed = sum(result.error is not None for result in results)
+    return f"US${cost:.2f}, {cut} cut off, {failed} failed"
+
+
+def write_own(
+    folder: Path,
+    samples: Sequence[Sample],
+    results: Sequence[Result],
+    checks: Sequence[AICheck],
+    setups: Mapping[str, Setup],
+) -> None:
+    write_samples(folder, samples, OWN_SAMPLES_FILE)
+    rows = [_result_row(result) for result in results]
+    (folder / OWN_RESULTS_FILE).write_text(json.dumps(rows, indent=2), encoding="utf-8")
+    page = own_page(samples, results, checks, setups)
+    (folder / OWN_ANSWERS_FILE).write_text(page, encoding="utf-8")
+
+
+async def _paid_own(
+    folder: Path,
+    *,
+    sessions: async_sessionmaker[AsyncSession],
+    claude: Claude,
+    checks: Sequence[AICheck],
+    samples: Sequence[Sample],
+    setups: Mapping[str, Setup],
+) -> tuple[str, bool]:
+    """The paid part with each task's own setup: a line for each task, for the Log and for the
+    plan's "What it costs", with no company or person name."""
+    results, stopped = await send_own(claude, sessions, checks, samples, setups)
+    await asyncio.to_thread(write_own, folder, samples, results, checks, setups)
+    lines = [f"Sent {len(results)} requests: {_spent(results)}."]
+    for check in checks:
+        mine = [result for result in results if result.task == check.task]
+        times = [result.ms for result in mine if result.ms is not None]
+        median = f", median {Decimal(statistics.median(times)) / 1000:.1f} s" if times else ""
+        lines.append(
+            f"  {check.name} ({setups[check.task].name}): {_plural(len(mine), 'request')}, "
+            f"{_spent(mine)}{median}"
+        )
+    lines.append(f"Read the answers in {folder / OWN_ANSWERS_FILE}.")
     if stopped is not None:
         lines.insert(0, f"Stopped early: {stopped}.")
     return "\n".join(lines), stopped is None
