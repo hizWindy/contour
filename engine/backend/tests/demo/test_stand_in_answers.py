@@ -3,9 +3,9 @@
 The samples in the database and the stand-ins' saved records are read by `test_companies.py`.
 These are the answers made on a click: a run, "Research a company" with a typed name, a Why
 now, a deal review, Reporting's helpers, and the demo's own (call prep's script, a pre-read's
-summaries, the weekly report's draft, call tips and a day plan). Each goes through the same reader
-(`tests/demo/reserved.py`): no website, email address or phone number in an answer, in a page
-it says it read or in a search it says it made can reach anyone.
+summaries, the weekly report's draft and daily lines, call tips and a day plan). Each goes through
+the same reader (`tests/demo/reserved.py`): no website, email address or phone number in an answer,
+in a page it says it read or in a search it says it made can reach anyone.
 
 No database, no network: the stand-in answers from saved samples.
 """
@@ -35,7 +35,9 @@ from apps.companies.day_plan import check_answer as check_day
 from apps.companies.deals.review import DealReviewAnswer
 from apps.companies.meeting_form import FormAnswer
 from apps.companies.prep import PrepAnswer
+from apps.companies.weekly_fill import FillAnswer, build_fill, check_fill
 from apps.companies.weekly_report import WeeklyAnswer
+from apps.companies.weekly_week import Week, WeekNote
 from apps.dashboards.ask import NumbersPick
 from apps.dashboards.leads_worked import LeadsWorkedAnswer
 from apps.dashboards.notes import WhatChangedAnswer
@@ -263,6 +265,28 @@ def test_the_stand_in_answers_from_the_requests_own_facts() -> None:
     assert not any(char.isdigit() for line in said for char in line)
 
 
+def test_the_stand_ins_daily_lines_name_their_day_and_pass_the_checks() -> None:
+    """So each weekday adds lines of its own to a demo report (PLAN-V41 T3-6): a line that is in
+    the report already wouldn't come again."""
+    week, said = Week(date(2026, 11, 2)), []
+    for day in (3, 4):
+        at = datetime(2026, 11, day, 1, tzinfo=UTC)
+        note = WeekNote("call", at, "Sample Health", None, None, "They want 2 floors.", id="call:1")
+        request = build_fill(
+            week=week,
+            questions=[{"key": "wins", "text": "What were your wins this week?"}],
+            unread=[note],
+            notes=[note],
+            names_ok=False,
+        )
+        answer = own.weekly_fill(request.text)
+        kept = check_fill(answer, request)
+        assert kept == {"wins": answer.wins, "help": [], "focus": answer.focus}
+        said += [*answer.wins, *answer.focus]
+    assert "Tuesday" in said[0] and "Wednesday" in said[2]
+    assert len(set(said)) == 4
+
+
 def test_the_call_tips_stand_in_answers_with_the_calls_the_request_lists() -> None:
     """Its ids are read from the request, so code finds them and keeps both habits."""
     when = datetime(2026, 11, 9, tzinfo=UTC)
@@ -341,6 +365,7 @@ async def test_the_demos_own_stand_in_answers_its_forms_and_passes_the_rest_on()
         FormAnswer,
         PrepAnswer,
         WeeklyAnswer,
+        FillAnswer,
         CallTipsAnswer,
         DayPlanAnswer,
     }

@@ -1,25 +1,26 @@
 """The demo's stand-in for Claude outside a run (PLAN-V39 T4-3).
 
 The made-up Claude (`tests/lead_finder/samples.py`) answers a run, a Research, a deal review and
-Why now, and Reporting's helpers have their own stand-in. Three more features ask Claude when a
-person presses a button, and the demo switches them on (`guard.RUNNER_ENV`): call prep's script,
-a pre-read's summaries and the weekly report's draft. So do two helpers of PLAN-V41: Call tips
-(T3-8) and Plan my day (T3-5). The made-up Claude has no answer in their forms, so each one failed.
+Why now, and Reporting's helpers have their own stand-in. The other features that ask Claude are
+switched on in the demo too (`guard.RUNNER_ENV`): call prep's script, a pre-read's summaries, the
+weekly report's draft and its daily lines, Call tips and Plan my day. The made-up Claude has no
+answer in their forms, so each one failed.
 
-`DemoClaude` stands in front of the made-up Claude and answers those forms. Each answer is made
-from the request's own facts, so every line names the fact it rests on, as each feature's checks
-ask:
+`DemoClaude` stands in front of the made-up Claude and answers those forms (`ANSWERS`). Each
+answer is made from the request's own facts, so every line names the fact it rests on, as each
+feature's checks ask:
 
 - **A pre-read's summaries** restate facts of the pack: the company's, its offices' and deals',
   and the calls, meetings and notes so far.
 - **A call script** has an opener, why now, three questions, two answers to pushback and a goal,
   each resting on a fact of the pack. It reads no web page: no news, and "still there" unknown.
 - **A weekly report's draft** is three short answers with no number, day or name in them, so
-  the number check keeps them.
-- **Call tips** are two habits, each with ids of best calls the request lists, so code finds the
-  calls and counts them.
-- **A day plan** puts the promises first, then what is before a meeting, then what is late, each
-  with a reason from the task's own line.
+  the number check keeps them. **Its daily lines** (PLAN-V41 T3-6) name the weekday of the newest
+  note they were given, so each day adds its own.
+- **Call tips** (T3-8) are two habits, each with ids of best calls the request lists, so code finds
+  the calls and counts them.
+- **A day plan** (T3-5) puts the promises first, then what is before a meeting, then what is late,
+  each with a reason from the task's own line.
 
 Any other form goes to the made-up Claude as before. No request leaves this process.
 
@@ -58,6 +59,7 @@ from apps.companies.prep import (
     PrepRunner,
 )
 from apps.companies.tables import MeetingForm
+from apps.companies.weekly_fill import FillAnswer
 from apps.companies.weekly_report import WeeklyAnswer
 from core.claude.client import Reply
 from core.claude.pricing import Usage
@@ -71,6 +73,7 @@ COST_USD: Final = Decimal("0.002")
 # A fact as each facts pack writes it in the prompt: "F3 (HubSpot: deal): The deal is ..."
 FACT_LINE: Final = re.compile(r"^([FR]\d+) \(([^)\n]*)\): (.+)$", re.MULTILINE)
 COLD_CALL: Final = "A cold call:"  # in a call prep's prompt, for a company we don't know yet
+NOTE_DAY: Final = re.compile(r'"day": "([A-Z][a-z]+day) ')  # a note's weekday in a weekly report's
 
 
 @dataclass(frozen=True)
@@ -93,7 +96,7 @@ def about(facts: Sequence[Said], *words: str, most: int) -> list[Said]:
     return found[:most]
 
 
-# --- The three answers ---------------------------------------------------------------------------
+# --- The answers ---------------------------------------------------------------------------------
 
 
 def pre_read(prompt: str) -> FormAnswer:
@@ -193,6 +196,17 @@ def weekly_report(prompt: str) -> WeeklyAnswer:
     )
 
 
+def weekly_fill(prompt: str) -> FillAnswer:
+    """A day's lines for a weekly report, each with the weekday of the newest note."""
+    days = NOTE_DAY.findall(prompt)
+    on = f" on {days[-1]}" if days else ""
+    return FillAnswer(
+        wins=[f"The notes logged{on} each say how the call went."],
+        help=[],
+        focus=[f"Follow up the next steps agreed{on}."],
+    )
+
+
 BEST_CALL: Final = re.compile(r'^\{"id": "(b\d+)"', re.MULTILINE)  # a best call in the request
 
 
@@ -243,6 +257,7 @@ ANSWERS: Final[dict[type[BaseModel], Callable[[str], BaseModel]]] = {
     WeeklyAnswer: weekly_report,
     CallTipsAnswer: call_tips,
     DayPlanAnswer: day_plan,
+    FillAnswer: weekly_fill,
 }
 
 
