@@ -216,7 +216,8 @@ async def test_hubspot_failing_half_way_keeps_the_booking_and_is_finished_later(
         # Outlook is done and stays done; HubSpot's half is marked, in plain words.
         assert row.status == "booked" and row.hubspot_state == "failed"
         assert row.outlook_event_id and row.hubspot_meeting_id is None
-        assert "HubSpot" in (row.error or "")
+        # HubSpot's own words, with no step's code name in front ("book: ...").
+        assert (row.error or "").startswith("HubSpot")
         assert cal.fake.invites_sent == 1 and not hubspot.meetings
         done = await booking.finish(ctx, row.id)
         assert (done.hubspot_state, done.error) == ("done", None)
@@ -366,6 +367,7 @@ async def test_a_cancelled_booking_finished_in_hubspot_later_is_not_told_again(c
         ]
         gone = await booking.cancel(ctx, row.id, CancelIn(change_key="cancel-key-01"))
         assert (gone.status, gone.hubspot_state) == ("cancelled", "failed")
+        assert (gone.error or "").startswith("HubSpot")
         done = await booking.finish(ctx, row.id)
         assert done.hubspot_state == "done"
         assert [one.what for one in told.meetings] == ["booked", "cancelled"]
