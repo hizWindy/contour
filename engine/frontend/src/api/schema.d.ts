@@ -6857,15 +6857,15 @@ export interface components {
             /**
              * Id
              * Format: uuid
-             * @description Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's or the run's
+             * @description Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's, the run's, and so on
              */
             id: string;
             /**
              * Kind
-             * @description What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), or a Lead Finder run
+             * @description What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), a Lead Finder run, a weekly report's draft, a card statement's codes, the week's summary on Calendar, a thank-you email, or a day's plan
              * @enum {string}
              */
-            kind: "deal_review" | "call_prep" | "pre_read" | "call_notes" | "research" | "lead_finder_run" | "weekly_report" | "card_coding";
+            kind: "deal_review" | "call_prep" | "pre_read" | "call_notes" | "research" | "lead_finder_run" | "weekly_report" | "card_coding" | "week_summary" | "thank_you" | "day_plan";
             /**
              * Link
              * @description The website page that shows it, like '/deals/501'
@@ -6892,7 +6892,7 @@ export interface components {
             status: "running" | "ready" | "failed";
             /**
              * Steps
-             * @description How many steps it has: 3, or 2 for call notes
+             * @description How many steps it has: 3, or 2 for the shorter kinds, like call notes
              * @example 3
              */
             steps: number | null;
@@ -30950,15 +30950,15 @@ export interface components {
             /**
              * Id
              * Format: uuid
-             * @description Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's or the run's
+             * @description Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's, the run's, and so on
              */
             id: string;
             /**
              * Kind
-             * @description What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), or a Lead Finder run
+             * @description What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), a Lead Finder run, a weekly report's draft, a card statement's codes, the week's summary on Calendar, a thank-you email, or a day's plan
              * @enum {string}
              */
-            kind: "deal_review" | "call_prep" | "pre_read" | "call_notes" | "research" | "lead_finder_run" | "weekly_report" | "card_coding";
+            kind: "deal_review" | "call_prep" | "pre_read" | "call_notes" | "research" | "lead_finder_run" | "weekly_report" | "card_coding" | "week_summary" | "thank_you" | "day_plan";
             /**
              * Link
              * @description The website page that shows it, like '/deals/501'
@@ -30985,7 +30985,7 @@ export interface components {
             status: "running" | "ready" | "failed";
             /**
              * Steps
-             * @description How many steps it has: 3, or 2 for call notes
+             * @description How many steps it has: 3, or 2 for the shorter kinds, like call notes
              * @example 3
              */
             steps: number | null;
@@ -33539,15 +33539,15 @@ export interface components {
             /**
              * Id
              * Format: uuid
-             * @description Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's or the run's
+             * @description Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's, the run's, and so on
              */
             id: string;
             /**
              * Kind
-             * @description What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), or a Lead Finder run
+             * @description What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), a Lead Finder run, a weekly report's draft, a card statement's codes, the week's summary on Calendar, a thank-you email, or a day's plan
              * @enum {string}
              */
-            kind: "deal_review" | "call_prep" | "pre_read" | "call_notes" | "research" | "lead_finder_run" | "weekly_report" | "card_coding";
+            kind: "deal_review" | "call_prep" | "pre_read" | "call_notes" | "research" | "lead_finder_run" | "weekly_report" | "card_coding" | "week_summary" | "thank_you" | "day_plan";
             /**
              * Link
              * @description The website page that shows it, like '/deals/501'
@@ -33574,7 +33574,7 @@ export interface components {
             status: "running" | "ready" | "failed";
             /**
              * Steps
-             * @description How many steps it has: 3, or 2 for call notes
+             * @description How many steps it has: 3, or 2 for the shorter kinds, like call notes
              * @example 3
              */
             steps: number | null;

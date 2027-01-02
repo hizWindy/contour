@@ -419,6 +419,14 @@ def test_every_helper_starts_off_with_a_cap_an_admin_can_change() -> None:
         "strategy_handover",
         "strategy_head_start",
         "strategy_total",
+        # PLAN-V41 choice 29: the seven of a rep's own week
+        "week_summary",
+        "promises",
+        "thank_you",
+        "day_plan",
+        "weekly_fill",
+        "team_summary",
+        "call_tips",
     }
     for helper in HELPERS.values():
         assert getattr(settings, helper.switch) is False

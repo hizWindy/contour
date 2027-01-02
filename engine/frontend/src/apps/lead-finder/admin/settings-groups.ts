@@ -22,7 +22,11 @@
  * list's (PLAN-V34 choices 20 and 23), and their daily limit is in Money too.
  * AI helpers (PLAN-V35 choice 38) holds the five helpers' switches (the weekly report, who to call
  * today, what changed and why, ask your numbers, leads that worked), each beside its cap for one
- * day, the weekly report's three questions and who gets Monday's email. All start off.
+ * day, the weekly report's three questions and who gets Monday's email. PLAN-V41's seven are here
+ * too (choice 29: the week's summary, what we promised, the thank-you email, Plan my day, the
+ * weekly report that fills itself in, the team summary and call tips), with how long Plan my day
+ * keeps for a call, an email and any other task. All start off. Try again's three numbers (choice
+ * 31) ask no AI, so they are with Call notes, beside the days that make a deal quiet.
  * Deals (PLAN-V29 T5-5) holds the deal review's three: on or off, its day cap and how long a review
  * is reused. Reporting targets (PLAN-V30 choice 5) holds the BD and Sales targets, the BD team's
  * name in HubSpot and the forecast's stage weights, each TBC with Levi (L2). A target may be blank:
@@ -147,6 +151,21 @@ export const GROUPS: { value: GroupId; label: string }[] = [
 ]
 
 /**
+ * The seven AI helpers of a rep's own week (PLAN-V41 choice 29), as the backend names them
+ * (`REP_AI_TASKS` in `core/config.py`). Each has its switch and its cap for one day in the AI
+ * helpers group, and its row in AI tasks.
+ */
+export const REP_AI_TASKS: readonly string[] = [
+  'week_summary',
+  'promises',
+  'thank_you',
+  'day_plan',
+  'weekly_fill',
+  'team_summary',
+  'call_tips',
+]
+
+/**
  * The Strategy meeting's ten AI tasks (PLAN-V38 choice 43), as the backend names them
  * (`STRATEGY_AI_TASKS` in `core/config.py`). Each has its switch and its cap for one day in the
  * Strategy meeting group, and its row in AI tasks.
@@ -217,6 +236,8 @@ const AI_TASK_KEYS: readonly string[] = [
     // PLAN-V35 Part 5: the weekly report's draft and the morning's first calls.
     'weekly_report',
     'first_calls',
+    // PLAN-V41 choice 29: the seven helpers of a rep's own week (`REP_AI_TASKS`, above).
+    ...REP_AI_TASKS,
     // PLAN-V35 T3-3: Finance's code suggestions for a card statement.
     'card_coding',
     // PLAN-V38 choice 43: the Strategy meeting's ten (`STRATEGY_AI_TASKS` in `core/config.py`).
@@ -314,6 +335,10 @@ const GROUP_OF: Record<string, GroupId> = {
   meeting_forms_enabled: 'notes',
   voice_tool: 'notes', // PLAN-V18: which voice to text tool the mic uses
   today_quiet_days: 'notes', // PLAN-V22 T2-2: the days without contact that make a deal quiet on Today
+  // PLAN-V41 choice 31: Try again, a tab of Call logs. No AI.
+  try_again_days: 'notes',
+  try_again_most: 'notes',
+  try_again_gap_hours: 'notes',
   name_hints_max: 'notes', // PLAN-V23 T2-4: the most names the mic listens for (T1-1)
   notify_owner_calls: 'notes', // PLAN-V23 T2-4: the owner's FYI task for someone else's call (T2-2)
   // PLAN-V29 T5-3: the deal review on the Deals tab. Off by default, and reuse (A2). Its day cap
@@ -336,6 +361,16 @@ const GROUP_OF: Record<string, GroupId> = {
   ai_ask_numbers_cap_usd: 'ai_helpers',
   ai_leads_worked_enabled: 'ai_helpers',
   ai_leads_worked_cap_usd: 'ai_helpers',
+  // PLAN-V41 choices 29 and 37: the seven of a rep's own week, and how long Plan my day keeps for
+  // each kind of task.
+  ...Object.fromEntries(
+    [
+      ...REP_AI_TASKS.flatMap((task) => [`ai_${task}_enabled`, `ai_${task}_cap_usd`]),
+      'plan_call_minutes',
+      'plan_email_minutes',
+      'plan_task_minutes',
+    ].map((key) => [key, 'ai_helpers'] as const),
+  ),
   weekly_report_question_wins: 'ai_helpers',
   weekly_report_question_help: 'ai_helpers',
   weekly_report_question_focus: 'ai_helpers',
