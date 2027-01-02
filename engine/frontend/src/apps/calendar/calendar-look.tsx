@@ -7,8 +7,11 @@
  *   on the page moves when the time changes.
  * - **On anything narrower** a list by day, for each of the three (`day-list.tsx`).
  * - **J and K** go through the events in any of them, and one that is drawn again keeps its focus.
+ * - **An empty time** opens the booking form in any of them, for someone who can book
+ *   (`empty-times.tsx`, T2-10).
  */
 import { useMediaQuery } from '@/lib/use-media-query'
+import type { BookAt } from './book-time'
 import { DayList } from './day-list'
 import { layoutWeek } from './layout'
 import { UnderTheGrid } from './legend'
@@ -42,6 +45,8 @@ export interface CalendarLookProps {
   /** How often "Today" was pressed: a list brings today to the top each time. */
   toToday: number
   onOpenDay: (day: string) => void
+  /** Opens the booking form on a day, or a time of it. Null: this person can't book now. */
+  onBook: BookAt | null
 }
 
 export function CalendarLook({
@@ -56,6 +61,7 @@ export function CalendarLook({
   outlook,
   toToday,
   onOpenDay,
+  onBook,
 }: CalendarLookProps) {
   const grid = useMediaQuery(GRID)
   const { box, onFocus, onBlur } = useEventKeys()
@@ -68,7 +74,7 @@ export function CalendarLook({
     grid && span === 'month' ? askedDays(period) : period.days,
     zone,
   )
-  const shared = { layout, zone, today, pending, label }
+  const shared = { layout, zone, today, pending, label, onBook }
   return (
     <div
       ref={box}

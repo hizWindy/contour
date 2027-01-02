@@ -1,7 +1,7 @@
 /**
- * The booking card's browser check (PLAN-V35 T6-4 to T6-8, PLAN-V41 T1-2, T1-3 and T2-8): "Book it" and
- * the message that follows a booking to its end, Move and Cancel, the brief before a meeting and
- * "How did it go?" after it, on a laptop by keyboard and on a phone by touch. And how fast it is.
+ * The booking card's browser check (PLAN-V35 T6-4 to T6-8, PLAN-V41 T1-2, T1-3, T2-8 and T2-10): "Book
+ * it" and the message that follows a booking to its end, Move and Cancel, the brief before a meeting
+ * and "How did it go?" after it, on a laptop by keyboard and on a phone by touch. And how fast it is.
  *
  *   node scripts/calendar-booking.js                      # from engine/frontend
  *   SHOTS=/some/folder node scripts/calendar-booking.js   # and a screenshot of each step there
@@ -36,6 +36,11 @@
  *   can't make Teams meetings says so at once, and with no Teams link the message waits with "Open
  *   in Outlook". A move can change only the place. The brief has Join. Then the card with all of it
  *   at every size, in light and dark.
+ * - **empty** (T2-10): the pointer shows an empty half hour, and a click opens the card on it, also
+ *   when the grid has scrolled. A double click opens one card that stays. Nothing opens for a time
+ *   that has passed, nor for the click that closes an event's small card. Each day's "Book" is
+ *   reached with Tab, is 44px on a tablet and in the list by day, and opens the card on its day. In
+ *   Month a click on a day's empty room does.
  * - **dark**: the words on the card, in the message and on the week are readable (4.5 to 1).
  * - **still**: with reduced motion, the message has no moving bar, and counts in numbers.
  * - **phone** (390 by 844, by touch): the card, the brief and the follow-up are sheets from the
@@ -1653,6 +1658,233 @@ async function onlineMeetings(browser) {
   await onlineAtEverySize(browser)
 }
 
+// --- An empty time ------------------------------------------------------------------------------
+
+/** A little under the line of a time, in the middle of its day on the grid, on the screen. */
+async function placeOf(page, day, time) {
+  const [hours, minutes] = time.split(':').map(Number)
+  const box = await page.locator(`[data-slot=week-grid] [data-day="${day}"]`).boundingBox()
+  return [box.x + box.width / 2, box.y + (hours + minutes / 60) * (box.height / 24) + 5]
+}
+
+/** What the pointer shows on an empty half hour, or null. */
+async function markOf(page) {
+  await page.waitForTimeout(100)
+  const mark = page.locator('[data-slot=empty-time]')
+  return (await mark.count()) ? said(mark) : null
+}
+
+/** The day and the time in the open card's boxes. */
+async function whenOn(page) {
+  const card = bookCard(page)
+  await card.waitFor(LONG)
+  await card.locator('[data-slot=booking-actions]').waitFor(LONG)
+  return `${await card.getByLabel('Day', { exact: true }).inputValue()} ${await card.getByLabel('Time', { exact: true }).inputValue()}`.trim()
+}
+
+const dayButton = (page, day) => page.getByRole('button', { name: `Book on ${day}` })
+const cardGone = (page) => bookCard(page).waitFor({ state: 'detached', ...LONG })
+
+async function byPointer(browser) {
+  const at = 'an empty time at 1440'
+  const state = newState()
+  const page = await newPage(browser, LAPTOP, { state })
+  await openCalendar(page)
+  await page
+    .locator('[data-slot=empty-times]')
+    .first()
+    .waitFor({ state: 'attached', ...LONG })
+
+  await page.mouse.move(...(await placeOf(page, '2026-12-07', '14:00')))
+  check((await markOf(page)) === null, `${at}: a day that has passed shows nothing`)
+  await page.mouse.click(...(await placeOf(page, '2026-12-07', '14:00')))
+  await page.mouse.click(...(await placeOf(page, '2026-12-08', '8:30')))
+  await page.waitForTimeout(400)
+  check(
+    (await bookCard(page).count()) === 0,
+    `${at}: a click on a time that has passed opens nothing`,
+  )
+
+  await page.mouse.move(...(await placeOf(page, '2026-12-11', '14:20')))
+  const mark = await markOf(page)
+  check(
+    mark === 'Book 2:00 pm',
+    `${at}: the pointer shows the half hour it is on (${String(mark)})`,
+  )
+  await readable(page, `${at}: it`, ['[data-slot=empty-time] span'])
+  await shot(page, 'empty-pointer')
+  await page.mouse.dblclick(...(await placeOf(page, '2026-12-11', '14:20')))
+  const when = await whenOn(page)
+  check(when === '2026-12-11 14:00', `${at}: a click opens the card on it (${when})`)
+  check(
+    await stays(page, 1000, async () => (await bookCard(page).count()) === 1),
+    `${at}: after a double click the card stays`,
+  )
+  await shot(page, 'empty-card')
+  await page.keyboard.press('Escape')
+  await cardGone(page)
+  await focusOn(page, 'Week of 7 to 13 December 2026, hour by hour')
+  check(true, `${at}: Escape closes it, and the focus is back on the grid`)
+  await page.waitForTimeout(GUARD_MS)
+
+  // The grid scrolls in its own box: what is under the pointer then is another time.
+  await page.mouse.move(...(await placeOf(page, '2026-12-11', '13:00')))
+  await page.mouse.wheel(0, 300)
+  await page.waitForTimeout(400)
+  await page.mouse.move(...(await placeOf(page, '2026-12-10', '17:30')))
+  const later = await markOf(page)
+  check(
+    later === 'Book 5:30 pm',
+    `${at}: on a grid that has scrolled it is right too (${String(later)})`,
+  )
+
+  await page.mouse.wheel(0, -2000)
+  await page.waitForTimeout(400)
+  await page.mouse.wheel(0, 330)
+  await page.waitForTimeout(400)
+  await page.getByRole('button', { name: /^Team stand-up/ }).click()
+  await page.getByRole('dialog').waitFor(LONG)
+  await page.mouse.click(...(await placeOf(page, '2026-12-11', '11:30')))
+  await page.getByRole('dialog').waitFor({ state: 'detached', ...LONG })
+  await page.waitForTimeout(400)
+  check(
+    (await bookCard(page).count()) === 0,
+    `${at}: a click that closes an event's small card opens nothing`,
+  )
+
+  await page.mouse.click(...(await placeOf(page, '2026-12-11', '11:30')))
+  const card = await cardReady(page)
+  check((await whenOn(page)) === '2026-12-11 11:30', `${at}: the next click opens the card`)
+  await bookIt(card).click()
+  await toastOf(page, BOOKED).waitFor(ENDED)
+  const [sent] = sentOf(state, 'book')
+  check(
+    count(state, 'book') === 1 &&
+      Date.parse(sent.body.starts_at) === Date.parse('2026-12-11T00:30:00Z'),
+    `${at}: that half hour is what is booked (${String(sent?.body.starts_at)})`,
+  )
+  await closeAll(page)
+}
+
+async function byDayButton(browser) {
+  const at = "a day's own Book at 1440"
+  const page = await newPage(browser, LAPTOP, { state: newState() })
+  await openCalendar(page)
+  const button = dayButton(page, 'Wednesday 9 December')
+  await button.waitFor({ state: 'attached', ...LONG })
+  const shown = () => button.evaluate((one) => Number(getComputedStyle(one).opacity))
+  check((await shown()) === 0, `${at}: seven of them don't fill the row: it waits for the focus`)
+  await page.getByRole('button', { name: /^Sync/ }).focus()
+  let steps = 0
+  while ((await focused(page)) !== 'Book on Wednesday 9 December' && steps < 12) {
+    await page.keyboard.press('Tab')
+    steps += 1
+  }
+  await page.waitForTimeout(300)
+  check((await shown()) === 1, `${at}: Tab reaches it, and it shows (${String(steps)} presses)`)
+  await shot(page, 'empty-day-focus')
+  await page.keyboard.press('Enter')
+  const when = await whenOn(page)
+  check(when === '2026-12-09', `${at}: Enter opens the card on that day, with no time (${when})`)
+  const card = bookCard(page)
+  await card.getByText('What time? Pick the time.').waitFor(LONG)
+  check(await bookIt(card).isDisabled(), `${at}: it asks for the time first`)
+  await shot(page, 'empty-day-card')
+  await page.keyboard.press('Escape')
+  await cardGone(page)
+  await focusOn(page, 'Book on Wednesday 9 December')
+  check(true, `${at}: Escape closes it, and the focus is back on that day`)
+
+  await openCalendar(page, 'calendar?time=month')
+  const day = page.locator('[data-slot=month-grid] [data-day="2026-12-16"]')
+  await day.waitFor(LONG)
+  await page.waitForFunction(
+    () => !document.querySelector('[data-slot=month-grid][aria-busy]'),
+    undefined,
+    LONG,
+  )
+  const box = await day.boundingBox()
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height - 12)
+  await page.waitForTimeout(150)
+  check(
+    await day.locator('[data-slot=empty-day]').isVisible(),
+    `${at}: in Month the pointer shows "Book" on a day`,
+  )
+  await shot(page, 'empty-month')
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height - 12)
+  const on = await whenOn(page)
+  check(on === '2026-12-16', `${at}: in Month a click on a day's empty room opens it (${on})`)
+  await closeAll(page)
+}
+
+async function emptyByTouch(browser) {
+  for (const dark of [false, true]) {
+    const tone = dark ? ' in dark' : ''
+    const at = `an empty time on a tablet${tone}`
+    const page = await newPage(
+      browser,
+      { width: 1180, height: 820 },
+      {
+        phone: true,
+        dark,
+        state: newState(),
+      },
+    )
+    await openCalendar(page)
+    await dayButton(page, 'Friday 11 December').waitFor(LONG)
+    const small = await smallDayButtons(page)
+    check(
+      small.length === 0,
+      `${at}: each day's Book is at least 44px each way ${small.join('; ')}`,
+    )
+    await readable(page, `${at}: it`, ['[data-slot=book-day]'])
+    await shot(page, `empty-tablet${dark ? '-dark' : ''}`)
+    await page.touchscreen.tap(...(await placeOf(page, '2026-12-11', '11:40')))
+    const when = await whenOn(page)
+    check(when === '2026-12-11 11:30', `${at}: a tap opens the card on its half hour (${when})`)
+    await closeAll(page)
+  }
+  for (const size of [{ width: 768, height: 1024 }, PHONE, { width: 360, height: 740 }]) {
+    for (const dark of [false, true]) {
+      const at = `the days' list at ${String(size.width)}${dark ? ' in dark' : ''}`
+      const page = await newPage(browser, size, { phone: true, dark, state: newState() })
+      await openCalendar(page)
+      await dayButton(page, 'Friday 11 December').waitFor(LONG)
+      const small = await smallDayButtons(page)
+      check(
+        small.length === 0,
+        `${at}: each day's Book is at least 44px each way ${small.join('; ')}`,
+      )
+      report(at, await measure(page, '[data-slot=week-list]', false), false)
+      await readable(page, `${at}: it`, ['[data-slot=book-day]'])
+      await dayButton(page, 'Tuesday 8 December').scrollIntoViewIfNeeded()
+      await shot(page, `empty-list-${String(size.width)}${dark ? '-dark' : ''}`)
+      await dayButton(page, 'Friday 11 December').tap()
+      const when = await whenOn(page)
+      check(when === '2026-12-11', `${at}: a tap opens the card on that day (${when})`)
+      await closeAll(page)
+    }
+  }
+}
+
+/** Each day's "Book" that a finger could miss. */
+function smallDayButtons(page) {
+  return page.locator('[data-slot=book-day]').evaluateAll(
+    (all, tap) =>
+      all
+        .map((one) => one.getBoundingClientRect())
+        .filter((rect) => rect.width < tap - 0.5 || rect.height < tap - 0.5)
+        .map((rect) => `${String(Math.round(rect.width))}x${String(Math.round(rect.height))}`),
+    TAP,
+  )
+}
+
+async function emptyTimes(browser) {
+  await byPointer(browser)
+  await byDayButton(browser)
+  await emptyByTouch(browser)
+}
+
 // --- Dark, and light: the words against what is behind them -------------------------------------
 
 async function readable(page, at, selectors) {
@@ -2468,6 +2700,7 @@ const PARTS = {
   moves: nothingMoves,
   panels: thePanels,
   online: onlineMeetings,
+  empty: emptyTimes,
   dark: inDark,
   still: standingStill,
   phone: byTouch,
