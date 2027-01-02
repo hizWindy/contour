@@ -306,6 +306,13 @@ function Calendar() {
   })
 
   const showBook = canWrite && without === null
+  // "+2 more" goes with its month, so the day it opened takes the focus to its own heading.
+  const opening = useRef<string | null>(null)
+  useEffect(() => {
+    if (period.span !== 'day' || period.first !== opening.current) return
+    opening.current = null
+    heading.current?.focus()
+  }, [period.span, period.first])
   usePageKeys({
     n: showBook ? over.book : null,
     t: atToday ? null : goToday,
@@ -468,7 +475,10 @@ function Calendar() {
         pending={pending}
         outlook={without === null && !outlookFailed}
         toToday={toToday}
-        onOpenDay={view.openDay}
+        onOpenDay={(day) => {
+          opening.current = day
+          view.openDay(day)
+        }}
         // Only what Outlook has read is known to be empty.
         onBook={showBook && !pending && !outlookFailed ? over.bookAt : null}
       />
