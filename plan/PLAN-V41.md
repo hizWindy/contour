@@ -881,7 +881,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - J, K and Enter work as on the other lists. Call logs now has four tabs: on a 360px phone they wrap to two rows, and don't slide sideways.
   - **Done when:** the made-up calls give the expected list, in order, for a morning in Melbourne and the same moment in Perth. A connected call, a booked meeting and a wrong number each take a person off. The page answers within 0.3 seconds on the big made-up database (**TBC**). Built, waiting for a look.
 
-- [ ] **T3-2. Compare with last week (no AI).** (B `apps/companies/weekly_week.py`, `weekly_service.py` and `api_weekly.py`; B `core/dashboard_facts.py` and `apps/dashboards/weekly.py`; F `api/hooks/weekly-reports.ts`; F `apps/assistant/weekly/report.tsx` and `words.ts`; F `apps/dashboards/team-weeks.tsx`.) Choice 34.
+- [x] **T3-2. Compare with last week (no AI).** (B `apps/companies/weekly_week.py`, `weekly_service.py` and `api_weekly.py`; B `core/dashboard_facts.py` and `apps/dashboards/weekly.py`; F `api/hooks/weekly-reports.ts`; F `apps/assistant/weekly/report.tsx` and `words.ts`; F `apps/dashboards/team-weeks.tsx`.) Choice 34.
   - **A week that is still going:** count both weeks up to our last copy of HubSpot (`count_week` twice, with a "now" 7 days apart). Calls logged in HubSpot after that copy aren't here yet. Counting up to this minute would look like a drop.
   - **A finished week:** compare the two whole weeks.
   - **"Deals moved" isn't compared.** Our copy keeps only a deal's newest stage. So a deal that moved last week, and again this week, counts only for this week.
@@ -1318,3 +1318,14 @@ The build doesn't wait for these. Each step uses the answer that's there when it
   - **The baseline, before any change:** Ruff and its format check pass. mypy passes on 1,194 files. The fast backend tests: 7,340 passed, 46 skipped, 1 failed. The website's lint and types pass. Its tests: 8,176 passed, 18 failed.
   - **The 1 backend failure is this cloud's proxy,** not our code: `tests/demo/test_block.py::test_a_blocking_web_request_is_refused_too` passes with the proxy variables unset.
   - **The 18 website failures came with the new year.** A date of another year shows its year ("Sent 4 Dec 2026"), and these 7 files read the real clock. So they fail on `master` too since 1 Jan. They now pin the date, and all 381 tests in those files pass.
+- 2 Jan 2027, the same cloud session: **T3-2 and the backend of T3-1**, built beside Part 1 in a lane of their own.
+  - **T3-2. Compare with last week:** `GET /companies/weekly-reports/numbers?week_start=` counts both weeks when the page opens and saves nothing (B `apps/companies/weekly_compare.py`). A week with no report shows its numbers above "Draft it now". The team's page has one line for the team's total. `node scripts/weekly-report.js` passes at 1440, 1280 and phone size, in light and dark. Built, waiting for a look.
+  - **T3-1. Try again, what the plan left open.** These are my choices:
+    - 5 calls that someone answered in one part of the day are enough to say "that's when they picked up before" (**TBC**).
+    - My last 90 days count for the tries in a row and for when people pick up.
+    - A try before 9 am or after 5 pm counts as a try, but in no part of the day.
+    - A meeting since my newest try takes a person off too, not only one ahead. So does a call where a teammate got through, or found a wrong number.
+    - A call by anyone in the last 24 hours rests them, mine or a teammate's.
+    - A call that names nobody is a row for the company. It goes once I ring a named person there.
+    - "Stop trying" lasts until I ring them again and nobody answers.
+  - **Its speed:** 48 ms in the middle and 179 ms at most, for 9 made-up people with 100 to 128 people on their list, on the big made-up database. The limit is 0.3 seconds.
