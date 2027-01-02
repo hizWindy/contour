@@ -11,8 +11,10 @@
  * - **The focus** comes back to the time that was pressed when the card closes. When that time is
  *   gone (it was just booked), it goes to the box's title.
  * - **A time that is being booked** is off and says "Booking…" until it ends (PLAN-V41 T1-2), so a
- *   second press can't book it twice. The others stay on. One that waits to be fixed opens its own
- *   card again.
+ *   second press can't book it twice. The others stay on.
+ * - **A card that waits to be fixed** opens again from its time, only for the company and the person
+ *   it is for (T1-6). On another client's call the same time opens a new card: the one that waits
+ *   would invite the wrong person.
  *
  * The times are read once a minute at most, and again after a booking (`bookingsChanged`). The
  * booking card itself loads late (`late.tsx`), so call prep doesn't carry it.
@@ -32,7 +34,7 @@ import { openAgain, useOnItsWay } from './on-its-way'
 import { SourceButton } from './source-button'
 import { hubspotIdOf, type BookingStart } from './start'
 import { warmBooking } from './warm'
-import { offWords, type OnItsWay } from './way'
+import { isUnderway, offWords, type OnItsWay } from './way'
 import {
   bookSlot,
   CONNECT_FOR_FREE_TIMES,
@@ -57,35 +59,46 @@ export interface FreeTimesBoxProps {
 
 const SLOT = 'data-free-time'
 
-/** The booking that has this time: it came from it, or its card was changed to it. */
-function wayAt(ways: readonly OnItsWay[], { starts_at }: FreeSlot): OnItsWay | null {
-  const at = Date.parse(starts_at)
-  return (
-    ways.find(
-      (way) =>
-        !way.moving &&
-        way.phase !== 'unsent' &&
-        ((way.start.source === 'call_prep' && way.start.startsAt === starts_at) ||
-          Date.parse(way.check?.starts_at ?? '') === at),
-    ) ?? null
-  )
+/** A new meeting at this time, as its card has it now: as the server read it, else as picked. */
+function isAt(way: OnItsWay, { starts_at }: FreeSlot): boolean {
+  const start = Date.parse(way.check?.starts_at ?? way.fields.startsAt ?? '')
+  return !way.moving && start === Date.parse(starts_at)
+}
+
+/** What a time says while it is off. My calendar has it once, whoever the meeting is with. */
+function offAt(ways: readonly OnItsWay[], slot: FreeSlot): string | null {
+  const here = ways.filter((way) => isAt(way, slot))
+  const going = here.find(isUnderway)
+  if (going) return offWords(going)
+  // Booked, and still in the list until the list is read again.
+  return here.some(({ phase }) => phase === 'booked' || phase === 'finish') ? NOTE_BOOKED : null
+}
+
+/** It is for the company and the person on this call, as its card has them now. */
+function isForCall(
+  { start, fields }: OnItsWay,
+  { companyKey, companyName, person }: FreeTimesBoxProps,
+): boolean {
+  const company = hubspotIdOf(companyKey)
+  const sameCompany =
+    fields.companyId === company && (company !== null || fields.companyName === companyName)
+  // A cold call knows nobody, and its card may have somebody picked since.
+  return sameCompany && (person ? fields.contactId === person.id : !start.contactId)
 }
 
 /** One free time. It goes once its meeting is booked, and hands the focus to the box's title. */
 function Slot({
   slot,
-  way,
+  off,
   onPress,
   onGone,
 }: {
   slot: FreeSlot
-  way: OnItsWay | null
+  off: string | null
   onPress: () => void
   onGone: () => HTMLElement | null
 }) {
   const ref = useHandFocus<HTMLButtonElement>(onGone)
-  // Booked, and still in the list until the list is read again.
-  const off = way?.phase === 'booked' || way?.phase === 'finish' ? NOTE_BOOKED : offWords(way)
   return (
     <SourceButton
       ref={ref}
@@ -103,7 +116,8 @@ function Slot({
   )
 }
 
-export function FreeTimesBox({ companyKey, companyName, person }: FreeTimesBoxProps) {
+export function FreeTimesBox(call: FreeTimesBoxProps) {
+  const { companyKey, companyName, person } = call
   const canSee = useCan('calendar.book')
   const canBook = useCanWrite('calendar.book')
   const times = useFreeTimes(null, 'their_office', canSee)
@@ -122,10 +136,10 @@ export function FreeTimesBox({ companyKey, companyName, person }: FreeTimesBoxPr
   if (times.isError && isMissing(times.error)) return null
 
   const book = (slot: FreeSlot): void => {
-    // This time's booking waits to be fixed: its own card opens, with what was typed and its key.
-    const way = wayAt(ways, slot)
-    if (way?.phase === 'fix') {
-      openAgain(way.key)
+    // This very meeting waits to be fixed: its own card opens, with what was typed and its key.
+    const waits = ways.find((way) => way.phase === 'fix' && isAt(way, slot) && isForCall(way, call))
+    if (waits) {
+      openAgain(waits.key)
       return
     }
     pressed.current = slot.starts_at
@@ -209,7 +223,7 @@ export function FreeTimesBox({ companyKey, companyName, person }: FreeTimesBoxPr
             <li key={slot.starts_at}>
               <Slot
                 slot={slot}
-                way={wayAt(ways, slot)}
+                off={offAt(ways, slot)}
                 onPress={() => {
                   book(slot)
                 }}
