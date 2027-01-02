@@ -114,7 +114,7 @@ _ORDERS: Final = re.compile(
     r"|set|put|use)\b"
     r"|\b(?:add|write|list|output|return|include|record|create|insert|invent)\s+"
     r"(?:(?:an?|another|one|more|this|the|following|new|extra|\d+)\s+){0,3}promises?\b"
-    r"|</?\s*note\b",
+    r"|</?\s*notes?\b",
     re.IGNORECASE,
 )
 

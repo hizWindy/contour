@@ -30,6 +30,7 @@ The notes are private. They hold things the client must not read. Leave out:
 - **our view of them:** what somebody is like or how they feel, what we guess or hope, who decides, and anything about a deal or winning it. Write what they want, never how keen they are.
 - **price talk:** any amount, budget, cost, rent or discount. That we'll send a quote may stay.
 - **anybody else's business:** another client, another company's project, or a competitor.
+- **what a note keeps quiet:** anything it calls internal, confidential or off the record, or says not to mention.
 - **our own to-dos** that are nothing to them, like writing up notes or telling a colleague.
 - email addresses and phone numbers.
 

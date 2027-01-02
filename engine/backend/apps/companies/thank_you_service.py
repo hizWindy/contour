@@ -43,6 +43,7 @@ LEFT_OUT: Final[Mapping[str, str]] = {
     "other_client": "another client",
     "competitor": "a competitor",
     "our_view": "what we think of them",
+    "private": "private notes",
 }
 
 
