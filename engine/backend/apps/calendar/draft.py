@@ -4,8 +4,8 @@ by code before anything is saved or sent.
 Every way to book starts here: the Assistant's "Meeting with Jo at Northwind, Tuesday 10", a
 call note's meeting part, call prep's free times and the Calendar tab. The caller sends what it
 knows (ids, or words as they were said), and gets back the card: the guest from our copy of
-HubSpot with their email, the time in the person's own time zone with any clash, the place, the
-title and the invite's text, and what still stops Book it.
+HubSpot with their email, the time in the person's own time zone, the place, the title and the
+invite's text, and what still stops Book it.
 
 - **Who.** A contact id, or a name as said: looked up among the company's people in our copy
   (with no company, among everyone, by the whole name). One fit is the guest. None, or more
@@ -21,10 +21,13 @@ title and the invite's text, and what still stops Book it.
   is words as said, where "at 6" is 6 pm.
 - **Where.** Their office (the address from our copy, when it has one), our office, online, or
   the person's own words.
-- **The clash** is one read of Outlook (`times.clash`). A clash never stops the booking: it
-  shows.
+- **Outlook isn't asked** (PLAN-V41 T1-3, choice 7), so the card is ready at once however slow
+  Outlook is. Whether the person is connected comes from our own table, and "outside your hours"
+  from the settings. The card asks for a clash on its own (`POST /calendar/clash`,
+  `times.clash`). `clashes` stays in the answer, always empty, so a page opened before the
+  deploy still works.
 
-Free: no AI, and no HubSpot request.
+Free: no AI, and no HubSpot or Outlook request.
 """
 
 import re
@@ -48,9 +51,9 @@ from apps.calendar.booking_schemas import (
     BookingDraftOut,
     BookingDraftProblem,
 )
-from apps.calendar.connect import CONNECT_FIRST, OFF_WORDS, RECONNECT_WORDS, Outlook
+from apps.calendar.connect import CONNECT_FIRST, OFF_WORDS, RECONNECT_WORDS
 from apps.calendar.free_times import label
-from apps.calendar.schemas import Clash, ClashIn, ConnectionState
+from apps.calendar.microsoft import zone_of
 from apps.calendar.tables import Booking
 from core.config import Settings
 from core.hubspot.deals import active_deals
@@ -305,18 +308,16 @@ async def _moved(
 async def build(
     session: AsyncSession,
     settings: Settings,
-    outlook: Outlook | None,
     user_id: uuid.UUID,
     now: datetime,
     body: BookingDraftIn,
 ) -> BookingDraftOut:
-    """The booking card for what is known so far. Nothing is saved or sent. Raises a
-    `MicrosoftError` when Outlook can't be read for the clash."""
+    """The booking card for what is known so far. Nothing is saved or sent, and only our own
+    tables are read."""
     card = _Card()
     was = await _moved(session, card, user_id, body.booking_id)
-    zone_name = (
-        await outlook.time_zone(session, user_id) if outlook is not None else times.DEFAULT_ZONE
-    )
+    mine = await connect.status_for(session, settings, user_id)
+    zone_name = zone_of(mine.time_zone)
     zone = ZoneInfo(zone_name)
 
     company_id = body.company_id or (was.hubspot_company_id if was is not None else None)
@@ -372,33 +373,16 @@ async def build(
     )
     deal_id = body.deal_id or (was.hubspot_deal_id if was is not None else None)
 
-    state: ConnectionState
-    clashes: list[Clash] = []
-    outside = False
-    if start is not None and end is not None and outlook is not None:
-        found = await times.clash(
-            session,
-            settings,
-            outlook,
-            user_id,
-            now,
-            ClashIn(
-                starts_at=start,
-                ends_at=end,
-                place_kind=place_kind,
-                ignore_event_id=was.outlook_event_id if was is not None else None,
-            ),
-        )
-        state, clashes, outside = found.state, found.clashes, found.outside_hours
-    else:
-        state = (await connect.status_for(session, settings, user_id)).state
-    if state in STATE_PROBLEMS:
-        card.stop(*STATE_PROBLEMS[state])
+    outside = (
+        start is not None and end is not None and times.outside_hours(start, end, zone, settings)
+    )
+    if mine.state in STATE_PROBLEMS:
+        card.stop(*STATE_PROBLEMS[mine.state])
 
     return BookingDraftOut(
         ready=not card.problems,
         problems=card.problems,
-        state=state,
+        state=mine.state,
         time_zone=zone_name,
         company=(
             BookingCompany(id=company_id, name=company.name if company is not None else None)
@@ -416,7 +400,7 @@ async def build(
         place=place,
         title=title,
         invite_text=invite_text(title, place_kind, place),
-        clashes=clashes,
+        clashes=[],
         outside_hours=outside,
         in_past=in_past,
         log_to_hubspot=settings.calendar_log_to_hubspot,

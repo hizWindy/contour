@@ -1,15 +1,21 @@
-"""Free times, picked by code (PLAN-V35 T6-3, choice 41): fixed calendars, fixed clocks."""
+"""Free times, picked by code (PLAN-V35 T6-3, choice 41), and the week an event belongs to:
+fixed calendars, fixed clocks."""
 
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+import pytest
+
 from apps.calendar import free_times
 from apps.calendar.free_times import Hours, Slot
 from apps.calendar.microsoft import Event
+from apps.calendar.times import in_week, week_window
 
 MELBOURNE = ZoneInfo("Australia/Melbourne")
 PERTH = ZoneInfo("Australia/Perth")
+LOS_ANGELES = ZoneInfo("America/Los_Angeles")
 HOURS = Hours.of("08:30", "17:30")
 OFFICE = ("Contour",)
 MONDAY = date(2026, 12, 7)
@@ -275,3 +281,69 @@ def test_outside_the_working_day_and_the_label() -> None:
     assert free_times.label(at(date(2026, 12, 8), "14:30"), PERTH) == "Tue 8 Dec, 11:30 am"
     start, end = free_times.window(at(MONDAY, "09:00"), MELBOURNE)
     assert end == at(date(2026, 12, 12), "00:00").astimezone(UTC) and start < end
+
+
+# --- The week that holds a time (`times.py`, PLAN-V41 T1-3) ---------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("moment", "zone", "monday", "hours"),
+    [
+        (at(date(2026, 12, 9), "10:00"), MELBOURNE, date(2026, 12, 7), 168),
+        (at(date(2026, 12, 7), "00:00"), MELBOURNE, date(2026, 12, 7), 168),  # its first minute
+        (at(date(2026, 12, 13), "23:59"), MELBOURNE, date(2026, 12, 7), 168),  # and its last
+        # Monday 1:00 am in Melbourne is still Sunday in Perth, and in Los Angeles.
+        (at(date(2026, 12, 14), "01:00"), PERTH, date(2026, 12, 7), 168),
+        (at(date(2026, 12, 14), "01:00"), LOS_ANGELES, date(2026, 12, 7), 168),
+        # The clocks go back on Sunday 4 April 2027, and forward on Sunday 4 October 2026.
+        (at(date(2027, 4, 4), "23:30"), MELBOURNE, date(2027, 3, 29), 169),
+        (at(date(2026, 10, 4), "23:30"), MELBOURNE, date(2026, 9, 28), 167),
+    ],
+)
+def test_the_week_that_holds_a_time_is_mondays_to_mondays_on_my_own_clock(
+    moment: datetime, zone: ZoneInfo, monday: date, hours: int
+) -> None:
+    begins, ends = week_window(moment, zone)
+    assert begins == at(monday, "00:00", zone)
+    assert ends == at(monday + timedelta(days=7), "00:00", zone)
+    assert ends - begins == timedelta(hours=hours)
+    # A day asked for wins over the moment: the view steps from week to week by its first day.
+    later = date(2027, 1, 6)
+    assert week_window(moment, zone, later)[0] == at(later, "00:00", zone)
+
+
+SUNDAY_BEFORE, SUNDAY, MONDAY_AFTER = date(2026, 12, 6), date(2026, 12, 13), date(2026, 12, 14)
+
+
+@pytest.mark.parametrize(
+    ("item", "belongs"),
+    [
+        (event(MONDAY, "00:00", "00:30"), True),
+        (event(SUNDAY, "23:00", "23:59"), True),
+        (event(SUNDAY_BEFORE, "22:00", "23:59"), False),  # read for its travel time, not shown
+        (event(MONDAY_AFTER, "00:00", "01:00"), False),
+        (event(MONDAY, "00:00", "00:00"), True),  # a reminder with no length, at the first minute
+        (event(MONDAY_AFTER, "00:00", "00:00"), False),
+        (all_day(SUNDAY_BEFORE), False),
+        (all_day(MONDAY), True),
+        (all_day(SUNDAY), True),
+        (all_day(MONDAY_AFTER), False),
+    ],
+)
+@pytest.mark.parametrize("zone", [MELBOURNE, PERTH, LOS_ANGELES])
+def test_an_event_belongs_to_the_week_of_its_own_day(
+    item: Event, belongs: bool, zone: ZoneInfo
+) -> None:
+    if not item.all_day:  # the same clock times, in that zone
+        shift = at(MONDAY, "12:00", zone) - at(MONDAY, "12:00", MELBOURNE)
+        item = replace(item, start=item.start + shift, end=item.end + shift)
+    begins, ends = week_window(at(MONDAY, "12:00", zone), zone)
+    assert in_week(item, begins, ends, zone) is belongs
+
+
+def test_an_event_that_is_still_going_as_the_week_begins_belongs_to_it() -> None:
+    begins, ends = week_window(at(MONDAY, "12:00"), MELBOURNE)
+    late = Event("late", "Night work", at(SUNDAY_BEFORE, "22:00"), at(MONDAY, "02:00"))
+    until_midnight = Event("done", "Dinner", at(SUNDAY_BEFORE, "20:00"), at(MONDAY, "00:00"))
+    assert in_week(late, begins, ends, MELBOURNE) is True
+    assert in_week(until_midnight, begins, ends, MELBOURNE) is False

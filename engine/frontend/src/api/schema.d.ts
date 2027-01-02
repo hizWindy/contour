@@ -299,7 +299,7 @@ export interface paths {
         put?: never;
         /**
          * Check a booking before it is sent
-         * @description The booking card, checked by code (no AI, and nothing is saved or sent): who, when, where, the title and the invite's text, any clash in my Outlook calendar, and what still stops Book it (`problems`). Send what the card knows so far: ids, or words as they were said (`who`, `day`, `time`), which code reads in my own time zone against `said_at`. The guest comes from our copy of HubSpot, with their email for me to see: the browser never sends an email back. A name that fits nobody, or more than one person, gives up to 5 people to pick from. A day with no time is `time_missing`: code never picks one. With `booking_id` it is a move: that booking's own event never clashes with it. A clash doesn't stop the booking. 503 `outlook_unavailable` when Outlook doesn't answer.
+         * @description The booking card, checked by code (no AI, and nothing is saved or sent): who, when, where, the title and the invite's text, and what still stops Book it (`problems`). Send what the card knows so far: ids, or words as they were said (`who`, `day`, `time`), which code reads in my own time zone against `said_at`. The guest comes from our copy of HubSpot, with their email for me to see: the browser never sends an email back. A name that fits nobody, or more than one person, gives up to 5 people to pick from. A day with no time is `time_missing`: code never picks one. With `booking_id` it is a move, which keeps what isn't sent. Outlook isn't asked, so the answer never waits for it: whether my calendar is connected (`state`) comes from our own record, and `clashes` is always empty. `POST /calendar/clash` says what the time clashes with; a clash never stops a booking.
          */
         post: operations["draft_a_booking"];
         delete?: never;
@@ -479,7 +479,7 @@ export interface paths {
         put?: never;
         /**
          * Is this time free?
-         * @description Checks one time against my Outlook calendar, for the booking card: the events it overlaps, and the events whose travel time it cuts into (`travel`: true). Also says whether it is outside the working day, or in the past. Nothing is changed. `ignore_event_id`: the event being moved. `state` says why it couldn't check: off, not_connected or reconnect. 503 `outlook_unavailable` when Outlook doesn't answer.
+         * @description Checks one time against my Outlook calendar, for the booking card: the events it overlaps, and the events whose travel time it cuts into (`travel`: true). Also says whether it is outside the working day, or in the past. Nothing is changed, and a clash never stops a booking. For a move, `booking_id` is my booking being moved: its own event is left out. The whole week that holds the time is read, and kept in memory for 30 seconds, so trying a few times in one week reads Outlook once. `state` says why it couldn't check: off, not_connected or reconnect (Microsoft refused the saved sign-in). 503 `outlook_unavailable` when Outlook doesn't answer.
          */
         post: operations["check_clash"];
         delete?: never;
@@ -605,7 +605,7 @@ export interface paths {
         };
         /**
          * My week in Outlook
-         * @description My own Outlook events for 7 days from `start` (a day in my time zone; left out: this week's Monday), for the week view: each event's start, end, title and place, whether it holds the time, and whether it is a client meeting booked here (with its booking and the client's name). Never an event's text or its guests. `state` says why there are none: off, not_connected or reconnect. 503 `outlook_unavailable` when Outlook doesn't answer.
+         * @description My own Outlook events for 7 days from `start` (a day in my time zone; left out: this week's Monday), for the week view: each event's start, end, title and place, whether it holds the time, and whether it is a client meeting booked here (with its booking and the client's name). Never an event's text or its guests. What is read from Outlook is kept in memory for 30 seconds. A booking, a move, a cancel or a finish made here empties it, and so does `fresh=true` (Sync), which then reads Outlook again. `state` says why there are none: off, not_connected or reconnect. 503 `outlook_unavailable` when Outlook doesn't answer.
          */
         get: operations["my_week"];
         put?: never;
@@ -8957,7 +8957,7 @@ export interface components {
         BookingDraftIn: {
             /**
              * Booking Id
-             * @description A move: my booking this draft changes. Its own event never clashes with it, and its people, place and title are kept unless sent
+             * @description A move: my booking this draft changes. Its people, place and title are kept unless sent
              */
             booking_id?: string | null;
             /** Company Id */
@@ -9014,13 +9014,13 @@ export interface components {
         };
         /**
          * BookingDraftOut
-         * @description The booking card, checked by code: who, when (with any clash), where, the title and the
-         *     invite's text. Nothing is saved or sent.
+         * @description The booking card, checked by code: who, when, where, the title and the invite's text.
+         *     Nothing is saved or sent, and Outlook isn't asked.
          */
         BookingDraftOut: {
             /**
              * Clashes
-             * @description What the time clashes with. Empty: it is free
+             * @description Always empty: ask `POST /calendar/clash`. It stays so a page opened before this changed still works
              */
             clashes: components["schemas"]["Clash"][];
             company: components["schemas"]["BookingCompany"] | null;
@@ -9049,7 +9049,10 @@ export interface components {
             log_to_hubspot: boolean;
             /** Minutes */
             minutes: number;
-            /** Outside Hours */
+            /**
+             * Outside Hours
+             * @description The time is outside the working day
+             */
             outside_hours: boolean;
             /** Place */
             place: string | null;
@@ -9065,7 +9068,7 @@ export interface components {
             problems: components["schemas"]["BookingDraftProblem"][];
             /**
              * Ready
-             * @description Nothing stops Book it. A clash doesn't: it is shown
+             * @description Nothing stops Book it. A clash never does: `POST /calendar/clash` says it
              */
             ready: boolean;
             /**
@@ -9075,7 +9078,7 @@ export interface components {
             starts_at: string | null;
             /**
              * State
-             * @description My Outlook calendar: anything but connected means the clash couldn't be checked, and nothing can be booked yet
+             * @description My Outlook calendar, as our own record of the connection has it: anything but connected means nothing can be booked yet
              * @enum {string}
              */
             state: "off" | "not_connected" | "connected" | "reconnect";
@@ -11452,6 +11455,11 @@ export interface components {
         /** ClashIn */
         ClashIn: {
             /**
+             * Booking Id
+             * @description A move: my booking being moved, so its own event never clashes with it. One that isn't mine, or isn't there, changes nothing in the answer
+             */
+            booking_id?: string | null;
+            /**
              * Ends At
              * Format: date-time
              * @example 2026-12-09T00:00:00Z
@@ -11459,7 +11467,7 @@ export interface components {
             ends_at: string;
             /**
              * Ignore Event Id
-             * @description The event being moved, so it never clashes with itself
+             * @description Outlook's id for an event to leave out, where the booking isn't known
              */
             ignore_event_id?: string | null;
             /**
@@ -11481,7 +11489,7 @@ export interface components {
         ClashOut: {
             /**
              * Clashes
-             * @description Empty: the time is free
+             * @description Empty, with `state` connected: the time is free
              */
             clashes: components["schemas"]["Clash"][];
             /** Error */
@@ -11495,6 +11503,7 @@ export interface components {
             outside_hours: boolean;
             /**
              * State
+             * @description Anything but connected: the time couldn't be checked, and `error` says why. reconnect: Microsoft refused the saved sign-in, so the person connects again
              * @enum {string}
              */
             state: "off" | "not_connected" | "connected" | "reconnect";
@@ -37716,6 +37725,8 @@ export interface operations {
             query?: {
                 /** @description The first day, like 2026-12-07 */
                 start?: string | null;
+                /** @description Sync: empty what is kept of my events, and read Outlook again */
+                fresh?: boolean;
             };
             header?: never;
             path?: never;

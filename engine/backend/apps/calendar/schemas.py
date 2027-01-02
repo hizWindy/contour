@@ -125,8 +125,17 @@ class ClashIn(BaseModel):
     place_kind: Literal["their_office", "our_office", "online", "other"] = Field(
         "their_office", description="Where the new meeting would be: travel time depends on it"
     )
+    booking_id: uuid.UUID | None = Field(
+        None,
+        description=(
+            "A move: my booking being moved, so its own event never clashes with it. One that "
+            "isn't mine, or isn't there, changes nothing in the answer"
+        ),
+    )
     ignore_event_id: str | None = Field(
-        None, max_length=400, description="The event being moved, so it never clashes with itself"
+        None,
+        max_length=400,
+        description="Outlook's id for an event to leave out, where the booking isn't known",
     )
 
 
@@ -140,8 +149,13 @@ class Clash(OutModel):
 
 
 class ClashOut(OutModel):
-    state: ConnectionState
-    clashes: list[Clash] = Field(description="Empty: the time is free")
+    state: ConnectionState = Field(
+        description=(
+            "Anything but connected: the time couldn't be checked, and `error` says why. "
+            "reconnect: Microsoft refused the saved sign-in, so the person connects again"
+        )
+    )
+    clashes: list[Clash] = Field(description="Empty, with `state` connected: the time is free")
     outside_hours: bool = Field(description="The time is outside the working day")
     in_past: bool
     error: str | None
