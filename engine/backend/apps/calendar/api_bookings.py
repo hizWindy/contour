@@ -20,7 +20,7 @@ on the invite.
 
 import asyncio
 import uuid
-from collections.abc import AsyncIterator, Awaitable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Annotated, Final
@@ -70,6 +70,17 @@ MINE: Final = "Only for a meeting I booked myself: anyone else's answers 404."
 OUTLOOK_ERRORS: Final = (
     "409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't "
     "be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses."
+)
+# What a refusal says of a move or a cancel (PLAN-V41 T1-2).
+CHANGE_REFUSED: Final = (
+    " A change Outlook never confirmed is a 200 whose `needs_finish` is true. One it refuses "
+    "isn't kept: the meeting stays as it was. Only a refused retry of a change Outlook never "
+    "confirmed carries `booking_id`: that one still waits in Calendar."
+)
+# The 503 of a booking that is sent (PLAN-V41 T1-2).
+OUTLOOK_DOWN: Final = (
+    "Outlook didn't answer, or refused (`outlook_unavailable`). `booking_id` is there only when "
+    "the booking is kept here and waits in Calendar"
 )
 
 
@@ -122,19 +133,27 @@ async def _context(
         )
 
 
-async def _done(call: Awaitable[Booking]) -> BookingOut:
+async def _done(
+    call: Awaitable[Booking], kept: Callable[[], Awaitable[Booking | None]]
+) -> BookingOut:
     """Runs one booking call and gives the booking as it is now. What went wrong is answered
-    in plain words: never Microsoft's or HubSpot's own."""
+    in plain words: never Microsoft's or HubSpot's own. When Outlook said no, `kept` reads the
+    booking again. The answer carries its id only if it is kept here and still waits for Outlook,
+    so the screen says "It waits in Calendar" only when it does (PLAN-V41 T1-2)."""
     try:
         return bookings.booking_out(await call)
     except BookingProblem as error:
         raise _problem(error) from None
     except MicrosoftNotFound:
-        raise Problem(409, "Not in Outlook", GONE_WORDS, code="outlook_event_gone") from None
+        refused = Problem(409, "Not in Outlook", GONE_WORDS, code="outlook_event_gone")
     except (connect.CalendarOff, connect.NotConnected, connect.NeedsReconnect) as error:
-        raise outlook_problem(error) from None
+        refused = outlook_problem(error)
     except MicrosoftError as error:
-        raise outlook_problem(error) from None
+        refused = outlook_problem(error)
+    row = await kept()
+    if row is not None and bookings.waits_for_outlook(row):
+        refused.extra["booking_id"] = row.id
+    raise refused
 
 
 def follow_up_sorter(request: Request) -> FollowUpSorter:
@@ -198,9 +217,14 @@ async def draft_a_booking(
         "went: the booking stands either way. 404 `contact_not_found`, 409 `guest_no_email` "
         "(nothing is booked) or `in_past`, 422 `contact_not_at_company` when our copy of "
         "HubSpot links the contact to a different company (a contact with no company in our "
-        "copy is taken). " + OUTLOOK_ERRORS
+        "copy is taken). " + OUTLOOK_ERRORS + " Any of these four carries `booking_id` only when "
+        "the booking is kept here: it waits in Calendar, and the same key or finish sends it "
+        "again. Without one, nothing was kept."
     ),
-    responses={200: {"model": BookingOut, "description": "This key booked it before"}},
+    responses={
+        200: {"model": BookingOut, "description": "This key booked it before"},
+        503: {"description": OUTLOOK_DOWN},
+    },
     dependencies=WRITE,
 )
 async def book_a_meeting(
@@ -217,7 +241,9 @@ async def book_a_meeting(
     if before is not None and before.status not in booking.UNSENT:
         response.status_code = 200  # this key's meeting was in Outlook before this send
     async with _context(request, session, settings, user_id, now) as ctx:
-        return await _done(booking.book(ctx, body))
+        return await _done(
+            booking.book(ctx, body), lambda: store.by_send_key(session, user_id, body.send_key)
+        )
 
 
 @router.get(
@@ -266,7 +292,7 @@ async def one_booking(booking_id: BookingId, session: SessionDep, auth: MaybeAut
         "Moves the meeting to another time: Outlook first (it tells the guest), then HubSpot. "
         '`change_key` is made by the card, once: the same key again changes nothing. "How did '
         'it go?" is asked afresh after the new time. ' + MINE + " 409 `booking_cancelled`, "
-        "`booking_not_sent`, `in_past` or `outlook_event_gone`. " + OUTLOOK_ERRORS
+        "`booking_not_sent`, `in_past` or `outlook_event_gone`. " + OUTLOOK_ERRORS + CHANGE_REFUSED
     ),
     dependencies=WRITE,
 )
@@ -279,8 +305,11 @@ async def move_a_booking(
     auth: MaybeAuthDep,
     now: NowDep,
 ) -> BookingOut:
-    async with _context(request, session, settings, _me(auth), now) as ctx:
-        return await _done(booking.move(ctx, booking_id, body))
+    user_id = _me(auth)
+    async with _context(request, session, settings, user_id, now) as ctx:
+        return await _done(
+            booking.move(ctx, booking_id, body), lambda: bookings.one(session, user_id, booking_id)
+        )
 
 
 @router.post(
@@ -290,7 +319,11 @@ async def move_a_booking(
     description=(
         "Cancels the meeting: Outlook first (it tells the guest, once), then HubSpot's meeting "
         "is marked cancelled. A second cancel changes nothing. A cancelled meeting gets no "
-        'brief and no "How did it go?". ' + MINE + " 409 `booking_not_sent`. " + OUTLOOK_ERRORS
+        'brief and no "How did it go?". '
+        + MINE
+        + " 409 `booking_not_sent`. "
+        + OUTLOOK_ERRORS
+        + CHANGE_REFUSED
     ),
     dependencies=WRITE,
 )
@@ -303,8 +336,12 @@ async def cancel_a_booking(
     auth: MaybeAuthDep,
     now: NowDep,
 ) -> BookingOut:
-    async with _context(request, session, settings, _me(auth), now) as ctx:
-        return await _done(booking.cancel(ctx, booking_id, body))
+    user_id = _me(auth)
+    async with _context(request, session, settings, user_id, now) as ctx:
+        return await _done(
+            booking.cancel(ctx, booking_id, body),
+            lambda: bookings.one(session, user_id, booking_id),
+        )
 
 
 @router.post(
@@ -315,8 +352,10 @@ async def cancel_a_booking(
         "Does only what is missing for a booking whose `needs_finish` is true: Outlook's half "
         "when Outlook never answered (it looks in the calendar first, so there is never a "
         "second invite), a move or a cancel that was on its way, then HubSpot's half and the "
-        "pre-read. Safe to press twice. " + MINE + " " + OUTLOOK_ERRORS
+        "pre-read. Safe to press twice. " + MINE + " " + OUTLOOK_ERRORS + " Any of these four "
+        "carries `booking_id` when the booking still waits in Calendar."
     ),
+    responses={503: {"description": OUTLOOK_DOWN}},
     dependencies=WRITE,
 )
 async def finish_a_booking(
@@ -327,8 +366,11 @@ async def finish_a_booking(
     auth: MaybeAuthDep,
     now: NowDep,
 ) -> BookingOut:
-    async with _context(request, session, settings, _me(auth), now) as ctx:
-        return await _done(booking.finish(ctx, booking_id))
+    user_id = _me(auth)
+    async with _context(request, session, settings, user_id, now) as ctx:
+        return await _done(
+            booking.finish(ctx, booking_id), lambda: bookings.one(session, user_id, booking_id)
+        )
 
 
 # --- Ready before the meeting (T6-7) --------------------------------------------------------------

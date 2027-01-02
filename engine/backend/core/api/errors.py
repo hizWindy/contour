@@ -72,6 +72,13 @@ class ProblemDetails(BaseModel):
     code: str | None = Field(None, description="A stable word to switch on, like run_not_active")
     errors: list[FieldError] | None = Field(None, description="The fields that are wrong")
     run_id: str | None = Field(None, description="The run this is about, if any")
+    booking_id: str | None = Field(
+        None,
+        description=(
+            "On a refusal from Outlook, the booking that is kept here and waits in Calendar. "
+            "Missing when nothing waits"
+        ),
+    )
     reason: str | None = Field(
         None,
         description=(
