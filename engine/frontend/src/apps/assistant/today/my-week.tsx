@@ -17,10 +17,8 @@
  * - **No numbers** (sign-in off, no HubSpot user, or they couldn't be read): it goes (TBC).
  */
 import { CalendarCheck, CircleCheck, Phone, type LucideIcon } from 'lucide-react'
-import { useId } from 'react'
 import type { TodayWeek } from '@/api/types'
-import { cn } from '@/lib/utils'
-import { Tile } from './tile'
+import { Tile, TileStrip } from './tile'
 import { callsWeekWords, firstMeetingsWords, MY_WEEK, tasksDoneWords } from './words'
 
 interface WeekLine {
@@ -98,7 +96,6 @@ export function MyWeekTile({
   strip?: boolean
   className?: string
 }) {
-  const titleId = useId()
   if (!strip) {
     return (
       <Tile name="my-week" title={MY_WEEK} className={className}>
@@ -107,27 +104,18 @@ export function MyWeekTile({
     )
   }
   return (
-    // A tile of Today's, as the tests and the browser check find them (`data-slot`), solid.
-    <section
-      aria-labelledby={titleId}
-      data-slot="today-tile"
-      data-tile="my-week"
-      className={cn('@container min-w-0 rounded-lg border bg-card', className)}
+    // Its title beside its numbers: on one line once there is room, else the numbers one under the
+    // other, with the title level with the first.
+    <TileStrip
+      name="my-week"
+      title={MY_WEEK}
+      className="items-start"
+      titleClassName="pt-0.5 @3xl:pt-0"
     >
-      {/* Its title beside its numbers: on one line once there is room, else the numbers one
-          under the other. */}
-      <div className="flex items-start gap-4 px-4 py-2 sm:px-6 @3xl:items-center @3xl:gap-8 @3xl:py-3">
-        <h2
-          id={titleId}
-          className="shrink-0 pt-0.5 text-ui font-semibold text-foreground @3xl:pt-0"
-        >
-          {MY_WEEK}
-        </h2>
-        <WeekList
-          week={week}
-          className="flex min-w-0 flex-col gap-0.5 @3xl:flex-row @3xl:flex-wrap @3xl:gap-x-8 @3xl:gap-y-1"
-        />
-      </div>
-    </section>
+      <WeekList
+        week={week}
+        className="flex min-w-0 flex-col gap-0.5 @3xl:flex-row @3xl:flex-wrap @3xl:gap-x-8 @3xl:gap-y-1"
+      />
+    </TileStrip>
   )
 }

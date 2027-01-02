@@ -25,10 +25,14 @@ function hasBlankOrControl(text: string): boolean {
 
 /**
  * Returns the address as a clean absolute http or https URL, or `null` when it is anything else.
- * Safe to put in an `href`.
+ * Safe to put in an `href`. `longest`: for a link whose own route takes longer ones, like the one
+ * that joins an online meeting (`apps/calendar/join.ts`).
  */
-export function safeHref(value: unknown): string | null {
-  if (typeof value !== 'string' || value.length === 0 || value.length > MAX_URL_LENGTH) {
+export function safeHref(
+  value: unknown,
+  { longest = MAX_URL_LENGTH }: { longest?: number } = {},
+): string | null {
+  if (typeof value !== 'string' || value.length === 0 || value.length > longest) {
     return null
   }
   if (hasBlankOrControl(value)) {

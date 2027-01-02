@@ -14,6 +14,12 @@ import type { CallNoteQuery, MeetingQuery } from '@/api/types'
 
 const MAX_RETRIES = 2
 
+/**
+ * How long an answer counts as fresh, so that going back to a page asks the backend nothing. A read
+ * of something that AI is writing says 0 for it: opened again, it asks at once.
+ */
+export const FRESH_MS = 15_000
+
 /** The longest wait a `Retry-After` may ask for before a retry. */
 const MAX_RETRY_AFTER_MS = 30_000
 
@@ -119,7 +125,7 @@ export function createQueryClient(): QueryClient {
     }),
     defaultOptions: {
       queries: {
-        staleTime: 15_000,
+        staleTime: FRESH_MS,
         gcTime: 5 * 60_000,
         retry: shouldRetry,
         retryDelay,

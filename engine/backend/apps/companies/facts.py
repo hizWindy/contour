@@ -45,6 +45,7 @@ from apps.companies.schemas import (
     PrepPerson,
     PrepSource,
 )
+from core.ai_notes import melbourne_day
 from core.company_leads import CompanyLeads, CompanyReport
 from core.config import Settings
 from core.hidden_names import LABEL as LABEL
@@ -58,6 +59,7 @@ from core.hubspot.models import HubSpotCompany, HubSpotContact, HubSpotSync
 from core.lead_words import LEAD_TIER_WORDS as TIER_WORDS
 from core.scrub import EMAIL as EMAIL
 from core.scrub import EMAIL_GONE as EMAIL_GONE
+from core.scrub import LINK_GONE as LINK_GONE
 from core.scrub import PHONE as PHONE
 from core.scrub import PHONE_GONE as PHONE_GONE
 from core.scrub import SAID_EMAIL as SAID_EMAIL
@@ -100,11 +102,12 @@ PERSON_MARK = "{person}"
 
 
 def day(value: date | datetime | None) -> str:
-    """'9 Nov 2026'. Words, so a date never looks like a phone number."""
+    """'9 Nov 2026'. Words, so a date never looks like a phone number. A moment is its day in
+    Melbourne, as on every page."""
     if value is None:
         return "an unknown date"
     if isinstance(value, datetime):
-        value = value.date()
+        value = melbourne_day(value)
     return f"{value.day} {value.strftime('%b %Y')}"
 
 
@@ -242,7 +245,7 @@ async def build_facts(
                 f"HubSpot's last activity with {contact.name} was on {day(contact.last_activity)}.",
                 "hubspot",
                 "HubSpot: contact",
-                when=contact.last_activity.date(),
+                when=melbourne_day(contact.last_activity),
             )
     for call in calls[:MAX_CALLS]:
         who = f" with {call.person}" if call.person else ""
@@ -254,7 +257,7 @@ async def build_facts(
             "call",
             f"HubSpot call, {day(call.called_at)}",
             url=call.hubspot_url,
-            when=call.called_at.date() if call.called_at else None,
+            when=melbourne_day(call.called_at) if call.called_at else None,
         )
     for note in company.notes[:MAX_NOTES]:
         pack.add(
@@ -271,7 +274,7 @@ async def build_facts(
             f"{_cut(lead.summary, TEXT_CHARS)}",
             "lead",
             "Lead Finder",
-            when=lead.found_at.date(),
+            when=melbourne_day(lead.found_at),
         )
         if lead.best_sign:
             pack.add(
@@ -328,7 +331,7 @@ async def _report_facts(
         f"Our research of {day(found.finished_at)} rated it {report.result_label}{tier}. "
         f"{_cut(report.summary, TEXT_CHARS)}",
         REPORT_LABEL,
-        when=found.finished_at.date(),
+        when=melbourne_day(found.finished_at),
     )
     signs = [sign for sign in report.signs if sign.source not in rules.hidden]
     for sign in signs[:MAX_REPORT_SIGNS]:

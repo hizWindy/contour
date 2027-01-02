@@ -185,6 +185,33 @@ export const AI_TASKS = {
     steps: [],
     subject: (name: string) => `the ${name}`,
   },
+  /**
+   * "Writing your summary for the week of 4 January": "Write it again" on Calendar's summary
+   * (PLAN-V41 T2-6). The name is the week, as the server's AI work list says it.
+   */
+  week_summary: {
+    verb: 'Writing',
+    steps: ['Reading your meetings', 'Writing the summary'],
+    subject: (name: string) => `your summary for ${name}`,
+  },
+  /**
+   * "Writing the thank-you email to Jo Sample": drafted after a person sends a meeting's notes
+   * (PLAN-V41 T3-4). The name is the guest's, or the company's when nobody was named.
+   */
+  thank_you: {
+    verb: 'Writing',
+    steps: ['Reading the notes', 'Writing the email'],
+    subject: (name: string) => `the thank-you email to ${name}`,
+  },
+  /**
+   * "Writing your plan for Tuesday 5 January": "Plan the rest of my day" (PLAN-V41 T3-5). The name
+   * is the day. Code finds the gaps, and AI only picks the order.
+   */
+  day_plan: {
+    verb: 'Writing',
+    steps: ['Reading your tasks', 'Putting them in order'],
+    subject: (name: string) => `your plan for ${name}`,
+  },
 } as const satisfies Record<string, AiTask>
 
 export type AiTaskKind = keyof typeof AI_TASKS
@@ -244,8 +271,8 @@ export function editedByWords(name: string): string {
 // ------------------------------------------------------------------------------------------------
 // The top bar's "Running" sign and the "done" notice (PLAN-V31 T2-4, choices 19 and 20; PLAN-V36
 // T5-2, choices 19 to 21). A section of its own, apart from `AI_TASKS` above. It names the
-// server's kinds of AI work (`GET /running`): the eight in `AI_TASKS`, whose verbs and steps it
-// uses.
+// server's kinds of AI work (`GET /running`): eleven of those in `AI_TASKS`, whose verbs and steps
+// it uses.
 // ------------------------------------------------------------------------------------------------
 
 /** What each kind of AI work is called in a notice: "Deal review ready: Northwind". */
@@ -260,6 +287,10 @@ export const AI_WORK_NAMES = {
   weekly_report: 'Weekly report',
   // Finance's code suggestions for a card statement (PLAN-V35 T3-3 and T3-4).
   card_coding: 'Card coding',
+  // The three a person can start of PLAN-V41's seven helpers.
+  week_summary: "Week's summary",
+  thank_you: 'Thank-you email',
+  day_plan: 'Day plan',
 } as const
 
 /** The server's kinds of AI work. */

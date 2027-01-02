@@ -1,19 +1,27 @@
 """Tells the core about the Companies page (PLAN-V10): its name, endpoints, schema and HubSpot
 needs. Its rows from other projects come through their `company_leads` hook."""
 
+from contextlib import AsyncExitStack
 from dataclasses import replace
+from datetime import datetime
 
 from fastapi import FastAPI
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.companies.accounts.job import stop_account_scan
 from apps.companies.accounts.tracked import tracked_picks
 from apps.companies.activity import ACTIVITY, SPEND_KINDS
+from apps.companies.after_notes import meeting_went
 from apps.companies.ai_check import AI_CHECKS
 from apps.companies.ai_tasks import TASKS as AI_TASKS
 from apps.companies.ai_work import AI_WORK
 from apps.companies.api import router
+from apps.companies.call_tips_job import JOBS as CALL_TIPS_JOBS
+from apps.companies.call_tips_job import stop_call_tips
 from apps.companies.dashboard_facts import DASHBOARD_FACTS
 from apps.companies.data_tables import DATA_TABLES
+from apps.companies.day_plan_job import JOBS as DAY_PLAN_JOBS
+from apps.companies.day_plan_job import stop_day_plans
 from apps.companies.deals.ahead import stop_reviews_ahead
 from apps.companies.deals.checks import load_rules as load_deal_rules
 from apps.companies.deals.fills import check_fills
@@ -31,9 +39,16 @@ from apps.companies.meeting_form import MeetingFormRunner
 from apps.companies.note_batch import NoteSender
 from apps.companies.note_fields import check_note_fields
 from apps.companies.notes import NoteSorter
+from apps.companies.person_deleted import person_deleted
 from apps.companies.prep import PrepRunner
+from apps.companies.promises_job import JOBS as PROMISES_JOBS
+from apps.companies.promises_job import stop_promises
 from apps.companies.research.hook import RESEARCH_REPORTS
 from apps.companies.research.service import run_finished as fill_research_reports
+from apps.companies.team_summary import stop_late_reports
+from apps.companies.thank_you_writer import stop_thank_yous
+from apps.companies.week_summary_job import JOBS as WEEK_SUMMARY_JOBS
+from apps.companies.week_summary_job import meetings_changed, stop_week_summaries
 from apps.companies.weekly_jobs import JOBS as WEEKLY_JOBS
 from apps.companies.weekly_jobs import stop_weekly_jobs
 from apps.companies.weekly_report import stop_weekly_reports
@@ -41,6 +56,7 @@ from apps.companies.weekly_service import team_weeks, weekly_today_items
 from core.apps import AppSpec
 from core.hubspot.check import ACTIVITY_WRITE_SCOPE, DEALS_WRITE_SCOPE
 from core.hubspot.needs import HubSpotNeeds, WritePart
+from core.prefs.service import effective_settings
 
 # What the Companies page uses HubSpot for. People need the contacts scope. HubSpot reads logged
 # calls without it (PLAN-V17 T1-2, 15 Nov). Call notes and the pre-read's copy write a call, its
@@ -116,15 +132,32 @@ async def stop_deal_reviews(app: FastAPI) -> None:
 
 async def stop_ai_helpers(app: FastAPI) -> None:
     """Stops the AI helpers' work (PLAN-V35 Part 5): the weekly report's jobs start nothing more,
-    and a draft being written fails in plain words, with its spend kept on its row. The first
-    calls job stops too: the list it was on keeps code's three."""
-    try:
-        await stop_weekly_jobs(app)
-    finally:
-        try:
-            await stop_weekly_reports(app)
-        finally:
-            await stop_first_calls(app)
+    a draft being written fails in plain words, with its spend kept on its row, and the team's
+    summary keeps the lines it had. The first calls job stops too: the list it was on keeps code's
+    three. So does the call tips job: the person it was on keeps the tips from before. Each day
+    plan being made keeps code's order. Each week's summary being written keeps the text from
+    before. No more notes are read for what we promised: the one being read is free to be read
+    again. And each thank-you email being written says so, for its person to try again."""
+    stops = (
+        stop_weekly_jobs,
+        stop_weekly_reports,
+        stop_late_reports,
+        stop_first_calls,
+        stop_call_tips,
+        stop_day_plans,
+        stop_week_summaries,
+        stop_promises,
+        stop_thank_yous,
+    )
+    async with AsyncExitStack() as stack:  # each one stops, whatever happens to the one before it
+        for stop in reversed(stops):  # the last one in is the first to go
+            stack.push_async_callback(stop, app)
+
+
+async def meetings_refreshed(app: FastAPI, session: AsyncSession, now: datetime) -> None:
+    """With each read of HubSpot's meetings (every 15 minutes, and Sync): each saved summary of a
+    week is compared with its meetings, in the background (PLAN-V41 T2-6)."""
+    meetings_changed(app, await effective_settings(session))
 
 
 async def stop_background(app: FastAPI) -> None:
@@ -183,7 +216,15 @@ APP = AppSpec(
     data_tables=DATA_TABLES,  # Admin's Data tab (PLAN-V26 Part 4)
     # The morning search ahead (PLAN-V10 D5), My accounts' scan (PLAN-V29), and the AI helpers'
     # jobs (PLAN-V35 Part 5), all off until switched on
-    jobs=(*JOBS, *WEEKLY_JOBS, *FIRST_CALLS_JOBS),
+    jobs=(
+        *JOBS,
+        *WEEKLY_JOBS,
+        *FIRST_CALLS_JOBS,
+        *CALL_TIPS_JOBS,
+        *DAY_PLAN_JOBS,
+        *PROMISES_JOBS,
+        *WEEK_SUMMARY_JOBS,
+    ),
     on_shutdown=stop_background,  # running preps, reviews and sorts stop and log their spend
     schemas=LIVE_VOICE_MESSAGES,  # live voice's socket messages, for the website (PLAN-V28)
     # A research's report is filled when its run ends, with nobody watching (PLAN-V29 T3-1)
@@ -193,13 +234,20 @@ APP = AppSpec(
     dashboard_facts=replace(DASHBOARD_FACTS, weekly_reports=team_weeks),
     coresignal_tracked=tracked_picks,  # My accounts' picks, read again monthly (PLAN-V30 T2-3)
     ai_tasks=AI_TASKS,  # its rows in Admin's AI tasks (PLAN-V31 choice 11)
-    ai_checks=AI_CHECKS,  # the deal review and call prep in `engine ai-check` (PLAN-V31 T1-6)
+    ai_checks=AI_CHECKS,  # what `engine ai-check` tries (PLAN-V31 T1-6 and PLAN-V41 T3-9)
     # Its deal reviews, preps, pre-reads, call notes and research, for the top bar (PLAN-V31)
     ai_work=AI_WORK,
     # Friday's "Check and send your weekly report" in Today (PLAN-V35 T5-2), through the hook
     today_items=weekly_today_items,
     # A meeting booked in Calendar starts its pre-read (PLAN-V35 choice 43), through the hook
     meeting_booked=meeting_booked,
+    # "How did it go?" is read for what we promised, and a held meeting gets its thank-you email
+    # (PLAN-V41 T3-3 and T3-4), through the hook
+    meeting_went=meeting_went,
+    # A meeting changed in HubSpot has the week's summary written again (T2-6), through the hook
+    meetings_refreshed=meetings_refreshed,
     # A company's current Research report, for the Strategy meeting's win plan (PLAN-V38 T6-1)
     research_reports=RESEARCH_REPORTS,
+    # A deleted person's day plans, call tips and week summaries go (PLAN-V41 T1-5)
+    person_deleted=person_deleted,
 )

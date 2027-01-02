@@ -31,6 +31,8 @@ routes are in api_assistant.py.
 - **Today's copy** changes at once (`TaskCopy.change`), so Today shows the change before HubSpot's
   search does. So does the Tasks page's (PLAN-V33 T3-2, `tasks_page.TasksCopy`, given as a
   `TaskChanges`), for a Done or a reopen made on either page, and for a new task.
+- **What we promised** (PLAN-V41 T3-9): a promise that the task keeps says "Looks done" at once, and
+  after a reopen it doesn't (`promises_tasks.task_changed_here`). It never stops a Done.
 - No database connection is held while HubSpot answers. Log lines hold ids and states only.
 """
 
@@ -50,6 +52,7 @@ from apps.companies.meeting_store import MeetingSource, company_names, my_owner
 from apps.companies.note_batch import ActivityWriter
 from apps.companies.note_store import DAY_RANGE_DETAIL, LAST_DAY, sending_state
 from apps.companies.notes import MELBOURNE
+from apps.companies.promises_tasks import task_changed_here
 from apps.companies.today import TaskCopy
 from core.api.access import can_feature
 from core.api.errors import Problem
@@ -307,7 +310,7 @@ async def task_request(
     )
     if name is None:
         raise company_not_found()
-    subject = " ".join(scrub(body.subject).split())
+    subject = " ".join(scrub(body.subject, keep_links=True).split())
     if not subject:
         raise task_empty()
     today = now.astimezone(MELBOURNE).date()
@@ -349,7 +352,7 @@ async def task_request(
         tasks=[
             TaskIn(
                 subject=subject,
-                body=scrub(body.body).strip(),
+                body=scrub(body.body, keep_links=True).strip(),
                 due=body.due,
                 kind=body.kind,
                 priority=PRIORITY,
@@ -552,3 +555,4 @@ async def change_status(
         copy.change(me, task_id, replace(change.task, company_id=company_id), now)
     if tasks is not None and change.item is not None:
         tasks.change(replace(change.item, company_id=company_id), now)
+    await task_changed_here(session, task_id, done=done)

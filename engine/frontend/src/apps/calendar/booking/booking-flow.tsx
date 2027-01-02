@@ -1,34 +1,44 @@
 /**
- * Booking, or moving, a meeting from the booking card (PLAN-V35 T6-4, choices 42 to 44): the card
- * (`booking-card.tsx`), its one button, the 5-second hold with Undo, the send, and what happened.
+ * The booking card with its one button (PLAN-V35 T6-4, choices 42 to 44; PLAN-V41 T1-2): who, when
+ * and where (`booking-card.tsx`), and "Book it", or "Move it".
  *
- * - **The card is the only confirm.** "Book it" (or Enter, when no box or button has the focus)
- *   starts the 5-second hold: the card stays, the fields lock, and Undo takes the focus. Undo, Esc
- *   or closing the card sends nothing.
- * - **One send, under one key** made as the card opens. A second press, a retry or Finish never
- *   books a second meeting: the server answers with the first.
- * - **What can happen, each said in place:**
- *   - booked (or moved): the card closes and a toast says when, and who was invited;
- *   - Outlook didn't confirm in time (`sending`): the card stays and says so, with Finish, which
- *     sends only what is missing;
- *   - Outlook refused, or the server never answered: no invite went, or we don't know, with Try
- *     again under the same key. The fields stay locked, because the server kept the first try;
- *   - booked in Outlook but HubSpot's half is missing: said, with Finish;
- *   - the time has passed, or the guest has no email: the server's own sentence, and the card
- *     opens again to fix it.
- * - **A clash never blocks.** The card says what it clashes with, and the button stays on.
- * - **A move** changes the time and, when asked, the place. Its people and title stay.
- * - **Closing** is the box's own button (the dialog's, or the sheet's), and Esc: the card adds no
- *   second "Close" of its own.
- * - **A double press books once.** The second press of a double Enter or a double tap lands on
- *   Undo, which took the first one's place: Undo takes no press for the first 400 ms of the hold,
- *   and never a key held down (`hold-undo.tsx`). Esc still undoes at once.
+ * - **The card is the only confirm, and the press closes it at once.** "Book it" (or Enter, when no
+ *   box or button has the focus) hands the booking to the store above the pages (`on-its-way.ts`).
+ *   The 5 seconds, Undo, the send and how it ends are the store's: nothing here waits for them.
+ * - **One key for the card's whole life,** made as it opens. A card that came back (Undo, or
+ *   something to fix) has its first key, and everything that was typed in it.
+ * - **"Book it" is off only when the card knows that something is missing** (`can-book.ts`), never
+ *   because a check is on its way. The store waits for the check of exactly what was typed.
+ * - **Nothing waits for Outlook** (PLAN-V41 T1-3). Three reads, each on its own: the draft (our own
+ *   tables, so at once), whether the time is free (`clash.ts`), and my free times, from the moment
+ *   the card opens.
+ * - **My free times follow the day that was picked** (T2-11), on the calendar, in the day's box or by
+ *   voice: that day's come first. One that was pressed, or a new time of day, changes none of them,
+ *   so nothing moves under the pointer.
+ * - **Why it came back** is said at the top until something is changed. So is why it can't be
+ *   pressed: another card books its meeting, in another tab or in this one (`takenBy`, T1-6).
+ * - **A clash never blocks.** The card says what else is on then, and the button stays on. One that
+ *   arrives after the press is said beside Undo. My own bookings on their way count too (T1-6), and
+ *   so do the client meetings that the page shows (T2-11): their time isn't offered, and the card
+ *   says so when it is picked.
+ * - **A move** changes the time and, when asked, the place and the platform (PLAN-V41 T2-8). Its
+ *   people and title stay. The card knows the meeting as it is now, so it can say what happens to
+ *   the link it has.
+ * - **A double press books once.** The card takes one press, the store takes one booking a key, and
+ *   nothing else takes the second press for 0.4 seconds (`press-guard.ts`). Nor does a card that
+ *   has just opened take Enter: it is the second press on the button that opened it. The same when
+ *   somebody was picked from a list, which goes, so the card has the focus.
+ * - **Closing** is its own Cancel, the box's close button, and Esc.
+ * - **"Speak it"** (PLAN-V41 T2-9, `use-speak-it.ts`) is over the card, where what holds it puts it
+ *   (`head`). It fills boxes and never presses "Book it", which is off while the words are read and
+ *   while the card asks who was meant.
  * - **By voice** (the Assistant's card, `apps/assistant/card/booking.tsx`): what holds the card can
- *   press its button, change a part and undo (`BookingFlowHandle`), and hears how it ended.
+ *   press its button and change a part (`BookingFlowHandle`), and hears how it ended.
  */
-import { useQueryClient } from '@tanstack/react-query'
-import { CircleAlert, TriangleAlert } from 'lucide-react'
+import { useIsFetching, useQueryClient } from '@tanstack/react-query'
+import { TriangleAlert } from 'lucide-react'
 import {
+  useCallback,
   useEffect,
   useImperativeHandle,
   useMemo,
@@ -39,33 +49,34 @@ import {
   type Ref,
   type RefObject,
 } from 'react'
-import { useNavigate } from 'react-router'
-import { toast } from 'sonner'
-import { toApiProblem, type ApiProblem } from '@/api/client'
 import {
-  bookingKeys,
   newBookingKey,
   useBookingDraft,
-  useBookMeeting,
-  useFinishBooking,
+  useClash,
   useFreeTimes,
-  useMoveBooking,
-  type Booking,
-  type BookingDraft,
+  type BookingDraftIn,
 } from '@/api/hooks/bookings'
-import { useDialogHold } from '@/apps/deals/use-hold'
-import { Countdown } from '@/components/countdown'
+import { useOutlookConnection } from '@/api/hooks/calendar'
+import { meetingRangesKey } from '@/api/hooks/meetings'
 import { ErrorState } from '@/components/error-state'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { useDebounced } from '@/hooks/useDebounced'
-import { HOLD_MS } from '@/lib/hold'
-import { CALENDAR_PATH } from '../words'
-import { safeZone, wallTime } from '../time'
+import { toastsAbove } from '@/lib/toasts-above'
+import { cn } from '@/lib/utils'
+import { readDay, safeZone } from '../time'
 import { BookingCard } from './booking-card'
-import { HoldUndo } from './hold-undo'
+import { canBook, isAnswerTo, type Checked } from './can-book'
+import { calendarLook, clashAsk, clashWords, connectProblem, stillFree } from './clash'
+import { CLEAR_OF_BUTTONS, showFocused } from './clear-of-buttons'
+import { focusCard } from './hand-focus'
+import { UNDO_GUARD_MS } from './hold-undo'
+import { keepTyped, sendOff, takenBy, useOnItsWay, type BookingOutcome } from './on-its-way'
+import { noteBooking } from './note-bookings'
+import { ownThen } from './own-then'
+import { guardPresses } from './press-guard'
+import { hear } from './speak'
 import {
-  clockOf,
   draftBody,
   fieldsFrom,
   isClock,
@@ -73,46 +84,20 @@ import {
   type BookingFields,
   type BookingStart,
 } from './start'
+import { useSpeakIt, type SpeakIt } from './use-speak-it'
+import { newWhen } from './when'
 import {
-  alreadyBooked,
   BOOK_IT,
-  BOOKED,
-  bookedLine,
-  BOOKING_NOW,
-  bookingIn,
   CANCEL,
-  CANCELLED_TITLE,
-  CANCELLED_WORDS,
-  CLOSE,
-  DONE,
   DRAFT_FAILED,
-  FAILED_TITLE,
-  FAILED_WORDS,
-  FINISH,
-  FINISHING,
-  HUBSPOT_TITLE,
   LOADING_CARD,
   MOVE_IT,
-  MOVED,
-  movedLine,
-  MOVING_NOW,
-  movingIn,
-  NOT_SENT,
-  OPEN_CALENDAR,
-  SENDING_TITLE,
-  TRY_AGAIN,
-  unfinishedWords,
-  UNSURE_TITLE,
-  UNSURE_WORDS,
+  NOT_BOOKED_YET,
+  NOT_MOVED_YET,
 } from './words'
 
 /** A draft waits this long after the last key, so one request goes out per pause. */
 const SETTLE_MS = 250
-
-/** Refusals the person can fix on the card: it opens again. Anything else is tried again as is. */
-function fixable(problem: ApiProblem): boolean {
-  return [403, 404, 409, 422].includes(problem.status)
-}
 
 /** A box, a button or a link keeps its own Enter. */
 function keepsEnter(target: EventTarget | null): boolean {
@@ -124,43 +109,31 @@ function keepsEnter(target: EventTarget | null): boolean {
   )
 }
 
-/** How a confirm ended, for what pressed it from outside (a spoken "send it"). */
-export type BookingOutcome =
-  /** Booked or moved: the card has closed. */
-  | { kind: 'done'; booking: Booking; moved: boolean }
-  /** Undo, Esc or the card closing in the 5 seconds: nothing was sent. */
-  | { kind: 'undone' }
-  /** It didn't go through, or not all of it: the card stays and says this. */
-  | { kind: 'trouble'; words: string }
-
 export interface BookingFlowHandle {
-  /** Esc: Undo while the hold runs, and true then. False: the card may close. */
-  escape: () => boolean
-  /** True while it is being sent: the card stays until the server answers. */
-  busy: () => boolean
-  /** True while the 5 seconds run. */
-  holding: () => boolean
   /**
-   * As the card's button pressed: the hold starts, and the promise says how it ended. The hold
-   * already running gives the same promise. Null: the card can't be sent yet.
+   * As the card's button pressed: the card closes, and the promise says how the booking ended.
+   * Null: something is missing on the card.
    */
   confirm: () => Promise<BookingOutcome> | null
-  /** A part changed from outside the card. False: the card is locked (the hold, a send). */
+  /** A part changed from outside the card. False: it was pressed already. */
   change: (changes: Partial<BookingFields>) => boolean
+  /** As `change`, from a list that goes as it is pressed: the card has the focus then. */
+  pick: (changes: Partial<BookingFields>) => boolean
   /**
    * Another day, another time of day, or both, as `2026-12-08` and `15:00`. The half not given
-   * stays as the card has it. False: the card is locked, or the value isn't a day or a time.
+   * stays as the card has it. False: it was pressed already, or the value isn't a day or a time.
    */
   setWhen: (day: string | null, time: string | null) => boolean
 }
 
 export interface BookingFlowProps {
   start: BookingStart
+  /** "Book it" was pressed, or the card's own Cancel: it closes now. */
   onClose: () => void
-  /** Booked, moved or finished, as the card closes. */
-  onDone?: (booking: Booking) => void
-  /** The page under the card is Calendar, so its toast needs no link there. */
-  onCalendar?: boolean
+  /** It was handed over: the promise says how it ends. Just before `onClose`. */
+  onSent?: (outcome: Promise<BookingOutcome>) => void
+  /** Where the focus goes when this card, come back after an Undo, is closed. */
+  returnFocus?: () => HTMLElement | null
   holdMs?: number
   ref?: Ref<BookingFlowHandle>
   /**
@@ -169,260 +142,215 @@ export interface BookingFlowProps {
    */
   focusRef?: RefObject<HTMLDivElement | null>
   /**
-   * The card draws its own way out beside its button: "Cancel", or "Close" once something went
-   * wrong. For a box with no close button of its own (the Assistant's card).
+   * What stands over the card, with "Speak it" in it. Null in it: a move, or this person has no
+   * mic here. Left out: the card has none (the Assistant's, which was spoken already).
    */
-  ownClose?: boolean
+  head?: (speak: SpeakIt | null) => ReactNode
+  /** It is in a phone's sheet, where "Speak it" opens its small box. */
+  onPhone?: boolean
 }
 
-type Trouble =
-  | { kind: 'unfinished'; booking: Booking }
-  | { kind: 'cancelled' }
-  | { kind: 'retry'; error: ApiProblem }
+/**
+ * What the server is asked about: the card as it is, a moment after the last change. Nothing more
+ * once it was pressed: the store asks for what it sends, and a card that draws an answer while it
+ * fades is gone later.
+ */
+function useAsked(
+  body: BookingDraftIn,
+  pressed: RefObject<Promise<BookingOutcome> | null>,
+): BookingDraftIn {
+  const [asked, setAsked] = useState(body)
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (pressed.current === null) setAsked(body)
+    }, SETTLE_MS)
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [body, pressed])
+  return asked
+}
 
 export function BookingFlow({
   start,
   onClose,
-  onDone,
-  onCalendar = false,
-  holdMs = HOLD_MS,
+  onSent,
+  returnFocus,
+  holdMs,
   ref,
   focusRef,
-  ownClose = false,
+  head,
+  onPhone = false,
 }: BookingFlowProps) {
   const client = useQueryClient()
-  const navigate = useNavigate()
   const moving = Boolean(start.bookingId)
   const [fields, setFields] = useState<BookingFields>(() => fieldsFrom(start))
-  // One key for the card's whole life: a second press, a retry and Finish all mean this booking.
-  const [sendKey] = useState(newBookingKey)
+  const [sendKey] = useState(() => start.sendKey ?? newBookingKey())
+  // Why the card came back, or why it can't be pressed now: until something is changed.
+  const notYet = moving ? NOT_MOVED_YET : NOT_BOOKED_YET
+  const [reason, setReason] = useState<{ title: string | null; words: string } | null>(() =>
+    start.reason ? { title: notYet, words: start.reason } : null,
+  )
+  const reasonBox = useRef<HTMLDivElement>(null)
+  // The call note's booking as the card opened: another tab may make one meanwhile.
+  const [noteBefore] = useState(() => (start.sourceRef ? noteBooking(start.sourceRef) : null))
+
   const body = useMemo(() => draftBody(start, fields), [start, fields])
-  const asked = useDebounced(body, SETTLE_MS)
+  // One press for one card: the card is still on the screen while it fades.
+  const pressed = useRef<Promise<BookingOutcome> | null>(null)
+  const asked = useAsked(body, pressed)
   const draftQuery = useBookingDraft(asked)
   const draft = draftQuery.data
-  const checking = asked !== body || draftQuery.isFetching
-  const current = draft !== undefined && !checking && !draftQuery.isPlaceholderData
-  const connected = draft?.state === 'connected'
-  const free = useFreeTimes(
-    fields.minutes ?? draft?.minutes ?? null,
-    fields.placeKind ?? draft?.place_kind ?? 'their_office',
-    connected,
-  )
-
-  const book = useBookMeeting()
-  const move = useMoveBooking()
-  const finish = useFinishBooking()
-  const hold = useDialogHold(holdMs)
-  const [trouble, setTrouble] = useState<Trouble | null>(null)
-  // A refusal the person can fix: shown over the button until the card changes.
-  const [refused, setRefused] = useState<ApiProblem | null>(null)
-  const confirmed = useRef<BookingDraft | null>(null)
-  // Who waits to hear how this confirm ends (a spoken "send it").
-  const waiting = useRef<{
-    promise: Promise<BookingOutcome>
-    tell: (outcome: BookingOutcome) => void
-  } | null>(null)
-  const tell = (outcome: BookingOutcome): void => {
-    const told = waiting.current
-    waiting.current = null
-    told?.tell(outcome)
+  // A move to another place: the meeting as it is now. Calendar's card asks that first anyway, so
+  // it is here already. Until the place changes, the last answer has the meeting's own.
+  const was =
+    useBookingDraft({ booking_id: start.bookingId ?? null }, moving && fields.placeKind !== null)
+      .data ?? null
+  // The last answer, and what it was asked: it still counts for what hasn't changed since.
+  const [last, setLast] = useState<Checked | null>(null)
+  if (draft !== undefined && !draftQuery.isPlaceholderData && last?.draft !== draft) {
+    setLast({ asked, draft })
   }
+  // My calendar at that time, asked on its own: nothing below waits for it. And what of mine Outlook
+  // may not have. Client meetings that the page is still reading are seen as they come.
+  const ask = clashAsk(asked, last)
+  const clash = useClash(ask)
+  useIsFetching({ queryKey: meetingRangesKey() })
+  const own = ownThen(client, useOnItsWay(), { key: sendKey, bookingId: start.bookingId })
+  const calendar = draftQuery.isError
+    ? ({ kind: 'none' } as const)
+    : calendarLook(body, last, { ask, answer: clash.data, failed: clash.isError }, own)
+  const connect = connectProblem(clash.data)
+
+  const known = useOutlookConnection(false).data
+  const read = {
+    startsAt: draft?.starts_at ?? null,
+    zone: draft?.time_zone ?? known?.time_zone ?? null,
+  }
+  const freeFrom = useDebounced(fields.pickedDay, SETTLE_MS)
+
+  const put = (changes: Partial<BookingFields>): void => {
+    setReason(null)
+    // A new time of day comes with the day that the card shows. Only another one was picked.
+    const day = readDay(changes.day)
+    const other = day !== null && day !== newWhen(null, null, fields, read).day
+    setFields((now) => ({ ...now, ...changes, ...(other ? { pickedDay: day } : {}) }))
+  }
+  const speak = useSpeakIt({
+    on: head !== undefined && !moving,
+    onPhone,
+    companyKey: fields.companyId ?? draft?.company?.id ?? null,
+    names: [fields.companyName ?? draft?.company?.name, draft?.contact?.name],
+    fill: (answer) => {
+      if (pressed.current) return null
+      const heard = hear(answer, fields, read)
+      if ('changes' in heard) put(heard.changes)
+      return heard
+    },
+  })
+  const question = speak?.question ?? null
+  const bookable =
+    connect === null && canBook(body, last, was) && question === null && speak?.reading !== true
+  // My free times, asked for as the card opens. Only a move waits for its meeting's own length.
+  const mine = draft?.state ?? known?.state ?? 'connected'
+  const offersTimes = mine === 'connected' && (!moving || draft !== undefined)
+  const free = useFreeTimes(
+    fields.minutes ?? (moving ? (draft?.minutes ?? null) : null),
+    fields.placeKind ?? draft?.place_kind ?? 'their_office',
+    offersTimes,
+    freeFrom,
+  )
+  const slots = free.data && stillFree(free.data.slots, own)
+  // Something of mine takes each of them, so "No free times" would be untrue.
+  const taken = slots?.length === 0 && free.data?.slots.length !== 0
+
   const ownCard = useRef<HTMLDivElement>(null)
   const card = focusRef ?? ownCard
-  const undoButton = useRef<HTMLButtonElement>(null)
-
-  const sending = book.isPending || move.isPending
-  const locked = hold.holding || sending || finish.isPending || trouble !== null
-  const canSend = current && draft.ready && !locked
-
-  // Closing the card in the 5 seconds sends nothing, and says so to who waits.
-  useEffect(
-    () => () => {
-      const told = waiting.current
-      waiting.current = null
-      told?.tell({ kind: 'undone' })
-    },
-    [],
-  )
-
-  const undo = (): void => {
-    if (!hold.holding) return
-    hold.undo()
-    tell({ kind: 'undone' })
-  }
-
-  // Undo takes the focus as the hold starts, and the card gets it back after (WCAG 2.4.3).
-  const wasHolding = useRef(false)
+  // The card has the focus once it opens, and once a list in it was pressed and went. The second
+  // press of a double one lands on it then, and isn't a press of "Book it".
+  const settled = useRef(false)
+  const settling = useRef<number | undefined>(undefined)
+  const settleAgain = useCallback((): void => {
+    settled.current = false
+    window.clearTimeout(settling.current)
+    settling.current = window.setTimeout(() => {
+      settled.current = true
+    }, UNDO_GUARD_MS)
+  }, [])
   useEffect(() => {
-    if (hold.holding) undoButton.current?.focus()
-    else if (wasHolding.current && !sending) card.current?.focus()
-    wasHolding.current = hold.holding
-  }, [hold.holding, sending, card])
+    settleAgain()
+    return () => {
+      window.clearTimeout(settling.current)
+    }
+  }, [settleAgain])
+  useEffect(() => {
+    // A card that came back stays kept as it is now: "Connect Outlook calendar" leaves the page.
+    keepTyped(sendKey, fields)
+  }, [sendKey, fields])
+  useEffect(() => {
+    // It is said at the top, and the button is at the foot of a card that scrolls.
+    if (reason !== null) reasonBox.current?.scrollIntoView({ block: 'nearest' })
+  }, [reason])
 
+  /** By hand: what the mic said about the card is over. */
   const change = (changes: Partial<BookingFields>): void => {
-    setRefused(null)
-    setFields((now) => ({ ...now, ...changes }))
+    put(changes)
+    speak?.changed(changes)
   }
 
-  const done = (booking: Booking, repeated: boolean): void => {
-    tell({ kind: 'done', booking, moved: moving })
-    const title = repeated ? alreadyBooked(booking) : moving ? MOVED : BOOKED
-    const description = repeated ? undefined : moving ? movedLine(booking) : bookedLine(booking)
-    toast.success(title, {
-      description,
-      action: onCalendar
-        ? undefined
-        : {
-            label: OPEN_CALENDAR,
-            onClick: () => {
-              void navigate(CALENDAR_PATH)
-            },
-          },
+  /** As `change`, from a list or a button that goes as it is pressed: the next Enter books. */
+  const pick = (changes: Partial<BookingFields>): void => {
+    change(changes)
+    settleAgain()
+    focusCard(card.current)
+  }
+
+  const press = (): Promise<BookingOutcome> | null => {
+    if (pressed.current) return pressed.current
+    if (!bookable) return null
+    const check = last !== null && isAnswerTo(last, body) ? last.draft : null
+    const taken = takenBy(client, { start, fields, check }, sendKey, noteBefore)
+    if (taken !== null) {
+      setReason({ title: taken.booked ? null : notYet, words: taken.words })
+      return null
+    }
+    guardPresses()
+    const outcome = sendOff({
+      client,
+      start,
+      fields,
+      sendKey,
+      last: draft,
+      clashSaid:
+        calendar.kind === 'clash' ? clashWords(calendar.clashes, safeZone(draft?.time_zone)) : null,
+      returnFocus,
+      holdMs,
     })
-    onDone?.(booking)
+    pressed.current = outcome
+    onSent?.(outcome)
     onClose()
-  }
-
-  const settle = (booking: Booking, repeated = false): void => {
-    if (booking.status === 'cancelled') {
-      setTrouble({ kind: 'cancelled' })
-      tell({ kind: 'trouble', words: `${CANCELLED_TITLE} ${CANCELLED_WORDS}` })
-      return
-    }
-    if (booking.needs_finish || booking.status === 'sending' || booking.status === 'failed') {
-      setTrouble({ kind: 'unfinished', booking })
-      tell({ kind: 'trouble', words: unfinishedWords(booking) })
-      return
-    }
-    done(booking, repeated)
-  }
-
-  const failed = (error: unknown): void => {
-    const problem = toApiProblem(error)
-    if (fixable(problem)) {
-      setRefused(problem)
-      tell({ kind: 'trouble', words: problem.detail ?? `${problem.title}. ${NOT_SENT}` })
-      // What the server refused may have changed since the draft: it is checked again.
-      void client.invalidateQueries({ queryKey: bookingKeys.drafts() })
-      return
-    }
-    setTrouble({ kind: 'retry', error: problem })
-    tell({
-      kind: 'trouble',
-      words: problem.status === 0 ? UNSURE_WORDS : (problem.detail ?? FAILED_WORDS),
-    })
-  }
-
-  const send = (): void => {
-    const checked = confirmed.current
-    if (!checked?.starts_at || !checked.ends_at) return
-    if (moving && start.bookingId) {
-      const placeChanged = fields.placeKind !== null || fields.place !== null
-      move.mutate(
-        {
-          id: start.bookingId,
-          body: {
-            change_key: sendKey,
-            starts_at: checked.starts_at,
-            ends_at: checked.ends_at,
-            ...(placeChanged ? { place_kind: checked.place_kind, place: checked.place } : {}),
-          },
-        },
-        {
-          onSuccess: (booking) => {
-            settle(booking)
-          },
-          onError: failed,
-        },
-      )
-      return
-    }
-    book.mutate(
-      {
-        send_key: sendKey,
-        source: start.source,
-        source_ref: start.sourceRef ?? null,
-        title: checked.title,
-        starts_at: checked.starts_at,
-        ends_at: checked.ends_at,
-        place_kind: checked.place_kind,
-        place: checked.place,
-        company_id: checked.company?.id ?? null,
-        contact_id: checked.contact?.id ?? null,
-        deal_id: checked.deal?.id ?? null,
-        log_to_hubspot: fields.logToHubspot,
-      },
-      {
-        onSuccess: ({ booking, repeated }) => {
-          settle(booking, repeated)
-        },
-        onError: failed,
-      },
-    )
-  }
-
-  const confirm = (): void => {
-    if (!canSend) return
-    setRefused(null)
-    confirmed.current = draft
-    hold.start(send)
+    return outcome
   }
 
   useImperativeHandle(ref, () => ({
-    escape: () => {
-      if (!hold.holding) return false
-      undo()
-      return true
-    },
-    busy: () => sending || finish.isPending,
-    holding: () => hold.holding,
-    confirm: () => {
-      if (waiting.current && (hold.holding || sending)) return waiting.current.promise
-      if (!canSend) return null
-      let resolve: (outcome: BookingOutcome) => void = () => undefined
-      const promise = new Promise<BookingOutcome>((settled) => {
-        resolve = settled
-      })
-      waiting.current = { promise, tell: resolve }
-      confirm()
-      return promise
-    },
+    confirm: press,
     change: (changes) => {
-      if (locked) return false
+      if (pressed.current) return false
       change(changes)
       return true
     },
+    pick: (changes) => {
+      if (pressed.current) return false
+      pick(changes)
+      return true
+    },
     setWhen: (day, time) => {
-      if (locked || (day !== null && !isDay(day)) || (time !== null && !isClock(time))) {
-        return false
-      }
-      if (day === null && time === null) return false
-      // The half that wasn't said stays as the card shows it: the draft's own, in its time zone.
-      const wall = draft?.starts_at ? wallTime(draft.starts_at, safeZone(draft.time_zone)) : null
-      change({
-        startsAt: null,
-        day: day ?? (isDay(fields.day) ? fields.day : (wall?.day ?? fields.day)),
-        time:
-          time ?? (isClock(fields.time) ? fields.time : wall ? clockOf(wall.minutes) : fields.time),
-      })
+      if (pressed.current || (day === null && time === null)) return false
+      if ((day !== null && !isDay(day)) || (time !== null && !isClock(time))) return false
+      change(newWhen(day, time, fields, read))
       return true
     },
   }))
-
-  const finishIt = (booking: Booking): void => {
-    if (finish.isPending) return
-    finish.mutate(booking.id, {
-      onSuccess: (now) => {
-        settle(now)
-      },
-      onError: (error) => {
-        setTrouble({
-          kind: 'unfinished',
-          booking: { ...booking, error: toApiProblem(error).detail },
-        })
-      },
-    })
-  }
 
   // Enter books, as on every review card, unless a box or a button has it.
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
@@ -441,40 +369,7 @@ export function BookingFlow({
       return
     }
     event.preventDefault()
-    confirm()
-  }
-
-  let content: ReactNode
-  if (draft === undefined && draftQuery.isError) {
-    content = (
-      <ErrorState
-        error={draftQuery.error}
-        context={DRAFT_FAILED}
-        onRetry={() => {
-          void draftQuery.refetch()
-        }}
-      />
-    )
-  } else if (draft === undefined) {
-    content = (
-      <p role="status" className="py-6 text-ui text-muted-foreground">
-        {LOADING_CARD}
-      </p>
-    )
-  } else {
-    content = (
-      <BookingCard
-        draft={draft}
-        checking={checking}
-        fields={fields}
-        onChange={change}
-        freeTimes={
-          connected ? { data: free.data, loading: free.isPending, failed: free.isError } : undefined
-        }
-        moving={moving}
-        locked={locked}
-      />
-    )
+    if (settled.current) void press()
   }
 
   return (
@@ -482,11 +377,26 @@ export function BookingFlow({
       ref={card}
       tabIndex={-1}
       data-slot="booking-flow"
-      className="flex flex-col gap-5 outline-none"
+      className={cn('flex flex-col gap-5 outline-none', CLEAR_OF_BUTTONS)}
       onKeyDown={onKeyDown}
+      onKeyUp={showFocused}
     >
-      {content}
-      {draft !== undefined && draftQuery.isError && !checking ? (
+      {head?.(speak)}
+      {reason !== null ? (
+        <div
+          ref={reasonBox}
+          role="alert"
+          data-slot="booking-reason"
+          className="flex items-start gap-2 rounded-lg border border-review bg-review-soft p-3 text-ui text-review-ink"
+        >
+          <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          <span className="min-w-0 break-words">
+            {reason.title === null ? null : <span className="font-semibold">{reason.title} </span>}
+            {reason.words}
+          </span>
+        </div>
+      ) : null}
+      {draftQuery.isError && asked === body ? (
         <ErrorState
           error={draftQuery.error}
           context={DRAFT_FAILED}
@@ -495,136 +405,73 @@ export function BookingFlow({
           }}
         />
       ) : null}
-      {refused ? (
-        <div
-          role="alert"
-          data-slot="booking-refused"
-          className="flex items-start gap-2 rounded-lg border border-destructive bg-destructive-soft p-3 text-ui text-destructive-ink"
-        >
-          <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          <span className="min-w-0 break-words">
-            <span className="font-semibold">{refused.title}.</span> {refused.detail ?? NOT_SENT}
-          </span>
-        </div>
-      ) : null}
-      {trouble ? <TroubleBox trouble={trouble} /> : null}
+      {moving && draft === undefined ? (
+        // A move shows the meeting's own day, time and place, which only its first answer brings.
+        draftQuery.isError ? null : (
+          <p role="status" className="py-6 text-ui text-muted-foreground">
+            {LOADING_CARD}
+          </p>
+        )
+      ) : (
+        <BookingCard
+          draft={draft}
+          asked={last?.asked ?? null}
+          body={body}
+          calendar={calendar}
+          connect={connect}
+          said={reason?.words ?? null}
+          fields={fields}
+          onChange={change}
+          onPick={pick}
+          freeTimes={
+            offersTimes
+              ? {
+                  data: free.data && slots && { ...free.data, slots },
+                  taken,
+                  loading: free.isPending,
+                  failed: free.isError,
+                }
+              : undefined
+          }
+          moving={moving}
+          was={was}
+          question={question}
+          onLeaveOut={() => {
+            // A company that can't be found leaves nothing in the card: only the question goes.
+            pick(question?.about === 'company' ? {} : { contactId: null, who: null })
+            speak?.settle()
+          }}
+        />
+      )}
       <div
+        // No message covers "Book it": on a phone, or beside a wide card (T1-6).
+        ref={toastsAbove}
         data-slot="booking-actions"
         // It stays in view while the card scrolls under it, and covers the box's own padding below
-        // and beside it, so nothing shows past it (the box says how much, in `--card-pad-*`). It is above the card's
-        // own raised parts (a segmented control's words).
-        className="sticky -bottom-(--card-pad-b) z-20 -mx-(--card-pad-x) -mb-(--card-pad-b) flex flex-col gap-3 border-t bg-popover px-(--card-pad-x) pt-3 pb-(--card-pad-b)"
+        // and beside it, so nothing shows past it (the box says how much, in `--card-pad-*`). A box
+        // whose padding scrolls with the card says `--card-foot-b: 0px`, so the row keeps its room
+        // there. It is above the card's own raised parts (a segmented control's words).
+        className="sticky bottom-[var(--card-foot-b,calc(var(--card-pad-b)*-1))] z-20 -mx-(--card-pad-x) -mb-(--card-pad-b) flex items-center justify-end gap-2 border-t bg-popover px-(--card-pad-x) pt-3 pb-(--card-pad-b)"
       >
-        {hold.holding ? (
-          <div className="text-ui text-foreground">
-            <Countdown ms={holdMs} words={moving ? movingIn : bookingIn} slot="booking-hold" />
-          </div>
-        ) : null}
-        <p role="status" aria-live="polite" className="sr-only">
-          {sending ? (moving ? MOVING_NOW : BOOKING_NOW) : finish.isPending ? FINISHING : ''}
-        </p>
-        <div className="flex flex-wrap items-center justify-end gap-2 max-sm:flex-col-reverse max-sm:items-stretch">
-          {ownClose &&
-          !hold.holding &&
-          !sending &&
-          !finish.isPending &&
-          trouble?.kind !== 'cancelled' ? (
-            <Button type="button" variant="outline" aria-keyshortcuts="Escape" onClick={onClose}>
-              {trouble ? CLOSE : CANCEL}
-            </Button>
-          ) : null}
-          {hold.holding ? (
-            <HoldUndo ref={undoButton} onUndo={undo} />
-          ) : trouble?.kind === 'unfinished' ? (
-            <Button
-              type="button"
-              disabled={finish.isPending}
-              aria-busy={finish.isPending || undefined}
-              onClick={() => {
-                finishIt(trouble.booking)
-              }}
-            >
-              {finish.isPending ? FINISHING : FINISH}
-            </Button>
-          ) : trouble?.kind === 'retry' ? (
-            <Button
-              type="button"
-              disabled={sending}
-              aria-busy={sending || undefined}
-              onClick={() => {
-                setTrouble(null)
-                send()
-              }}
-            >
-              {TRY_AGAIN}
-            </Button>
-          ) : trouble?.kind === 'cancelled' ? (
-            <Button type="button" variant="outline" onClick={onClose}>
-              {DONE}
-            </Button>
-          ) : (
-            <>
-              <Button
-                type="button"
-                disabled={!canSend}
-                aria-busy={sending || undefined}
-                aria-keyshortcuts="Enter"
-                onClick={confirm}
-              >
-                {sending ? (moving ? MOVING_NOW : BOOKING_NOW) : moving ? MOVE_IT : BOOK_IT}
-                {sending ? null : (
-                  <Kbd aria-hidden="true" className="touch:hidden">
-                    Enter
-                  </Kbd>
-                )}
-              </Button>
-            </>
-          )}
-        </div>
+        <Button type="button" variant="outline" aria-keyshortcuts="Escape" onClick={onClose}>
+          {CANCEL}
+        </Button>
+        <Button
+          type="button"
+          disabled={!bookable}
+          aria-keyshortcuts="Enter"
+          className="max-sm:flex-1"
+          onClick={(event) => {
+            // The second click of a double click that opened the card (`detail` counts them).
+            if (settled.current || event.detail < 2) void press()
+          }}
+        >
+          {moving ? MOVE_IT : BOOK_IT}
+          <Kbd aria-hidden="true" className="touch:hidden">
+            Enter
+          </Kbd>
+        </Button>
       </div>
     </div>
   )
 }
-
-/** What went wrong with a send, and what the button under it does. */
-function TroubleBox({ trouble }: { trouble: Trouble }) {
-  if (trouble.kind === 'cancelled') {
-    return (
-      <div role="alert" data-slot="booking-trouble" className={BOX}>
-        <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-        <span>
-          <span className="font-semibold">{CANCELLED_TITLE}</span> {CANCELLED_WORDS}
-        </span>
-      </div>
-    )
-  }
-  if (trouble.kind === 'retry') {
-    // Status 0: the server never answered, so we can't say whether it is booked.
-    const unsure = trouble.error.status === 0
-    return (
-      <div role="alert" data-slot="booking-trouble" data-state="failed" className={BOX}>
-        <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-        <span className="min-w-0 break-words">
-          <span className="font-semibold">{unsure ? UNSURE_TITLE : FAILED_TITLE}</span>{' '}
-          {unsure ? UNSURE_WORDS : (trouble.error.detail ?? FAILED_WORDS)}
-        </span>
-      </div>
-    )
-  }
-  const { booking } = trouble
-  const outlookDone = booking.status === 'booked' || booking.status === 'moved'
-  return (
-    <div role="alert" data-slot="booking-trouble" data-state={booking.status} className={BOX}>
-      <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-      <span className="min-w-0 break-words">
-        <span className="font-semibold">
-          {outlookDone ? HUBSPOT_TITLE : booking.status === 'failed' ? FAILED_TITLE : SENDING_TITLE}
-        </span>{' '}
-        {unfinishedWords(booking)}
-      </span>
-    </div>
-  )
-}
-
-const BOX =
-  'flex items-start gap-2 rounded-lg border border-review bg-review-soft p-3 text-ui text-review-ink'

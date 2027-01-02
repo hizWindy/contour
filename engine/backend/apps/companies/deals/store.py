@@ -20,6 +20,9 @@ it, as the checks read them (`checks.deal_facts`). It reads our copy only, never
   the two tables holds any row at all (`Touches.calls_copied`, `meetings_copied`). Meetings have
   their own HubSpot permission, so our copy can hold calls and no meetings: then no meeting in
   the copy is no finding, and the checks and the score leave meetings out.
+- **In short** (PLAN-V41 T2-10): `open_deals` is one owner's active deals in one query, with no
+  calls, contacts or checks, for a list that needs none (`deals_no_meeting.py`). `only_contacts`
+  gives the one person on a deal to invite, when there is exactly one.
 """
 
 import re
@@ -27,6 +30,7 @@ from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
+from decimal import Decimal
 
 from sqlalchemy import (
     ColumnElement,
@@ -48,7 +52,14 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ARRAY, distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.companies.deals.checks import MELBOURNE, DealFacts, Touch, deal_facts, engagement_facts
+from apps.companies.deals.checks import (
+    MELBOURNE,
+    DealFacts,
+    Touch,
+    deal_facts,
+    engagement_facts,
+    melbourne_day,
+)
 from apps.companies.deals.scores import load_scores
 from core.hubspot.deals import same_stage
 from core.hubspot.models import (
@@ -401,6 +412,71 @@ async def active_records(
         )
         for deal, company, ended in pairs
     ]
+
+
+# --- In short (PLAN-V41 T2-10) -------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class OpenDeal:
+    """One active deal, as a short list shows it."""
+
+    id: str
+    name: str
+    company_id: str
+    company_name: str
+    stage: str | None
+    amount_aud: Decimal | None
+    close_date: date | None
+    next_activity: date | None  # HubSpot's next activity on the deal, as a Melbourne day
+
+
+async def open_deals(session: AsyncSession, owner_id: str) -> list[OpenDeal]:
+    """One owner's active deals in short, in no order, in one query."""
+    rows = await session.execute(
+        select(
+            HubSpotDeal.hubspot_deal_id,
+            HubSpotDeal.name,
+            HubSpotDeal.hubspot_company_id,
+            HubSpotCompany.name,
+            HubSpotDeal.stage,
+            HubSpotDeal.amount_aud,
+            HubSpotDeal.close_date,
+            HubSpotDeal.next_activity_at,
+        )
+        .join(HubSpotCompany, HubSpotCompany.hubspot_id == HubSpotDeal.hubspot_company_id)
+        .where(HubSpotDeal.hubspot_deal_id.in_(_active(owner_id)))
+    )
+    return [
+        OpenDeal(deal_id, name, key, company, stage, amount, close_date, melbourne_day(next_at))
+        for deal_id, name, key, company, stage, amount, close_date, next_at in rows.all()
+    ]
+
+
+async def only_contacts(
+    session: AsyncSession, deal_ids: Collection[str]
+) -> dict[str, tuple[str, str]]:
+    """The one person on each of these deals who works at its company, by deal: their HubSpot id
+    and their name. A deal with nobody like that, or with two, isn't in it: code never picks."""
+    rows = await session.execute(
+        select(
+            HubSpotDeal.hubspot_deal_id,
+            func.min(HubSpotContact.hubspot_id),
+            func.min(HubSpotContact.name),
+        )
+        .join(HubSpotDealContact, HubSpotDealContact.hubspot_deal_id == HubSpotDeal.hubspot_deal_id)
+        .join(
+            HubSpotContact,
+            and_(
+                HubSpotContact.hubspot_id == HubSpotDealContact.hubspot_contact_id,
+                HubSpotContact.hubspot_company_id == HubSpotDeal.hubspot_company_id,
+            ),
+        )
+        .where(HubSpotDeal.hubspot_deal_id.in_(sorted(deal_ids)))
+        .group_by(HubSpotDeal.hubspot_deal_id)
+        .having(func.count() == 1)
+    )
+    return {deal_id: (contact_id, name) for deal_id, contact_id, name in rows.all()}
 
 
 MATCH_MAX = 50  # the most deals a command's words may pick

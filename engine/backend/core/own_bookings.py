@@ -14,6 +14,12 @@ in another project, and a project never imports another, so Calendar hands both 
   through Calendar's one booking path (Outlook, then HubSpot, then the pre-read), under a send
   key, so a second click books nothing new. Both commit the session as they go, so a caller
   commits its own work first. Neither ever asks AI.
+- **Free times for several meetings at once** (PLAN-V41 T2-10): "Deals with no next meeting" asks
+  `free_times` with `most`, and gets up to that many, one for each deal, none at a time that
+  another one took. It is still one read of Outlook. Left out, it is the best 3 for one meeting.
+- **When a person is busy** (PLAN-V41 T3-5, an optional part): Plan my day puts tasks into the gaps
+  of the day. `busy_times` gives the start and the end of each event in the person's own Outlook
+  calendar, and whether there is travel around it. Never a title, a place or who is on it.
 - **Never a guest's email:** a booking is told by its title, its time, its place and names, and
   asked for by HubSpot's ids. The project that books reads the address from our copy of HubSpot.
 - **A hook that fails** is logged (the project's name and the error's type only), and the answer
@@ -109,12 +115,34 @@ class Booked:
     words: str | None = None
 
 
+@dataclass(frozen=True)
+class BusyTime:
+    """One stretch that is taken in a person's own calendar. Only that: never what it is."""
+
+    starts_at: datetime  # UTC
+    ends_at: datetime  # UTC
+    travel: bool = False  # it is somewhere else, so there is travel before and after it
+
+
+@dataclass(frozen=True)
+class BusyTimes:
+    """When a person is busy (PLAN-V41 T3-5). `connected` with no times is a free calendar. In any
+    other state the calendar wasn't read, and `words` says why."""
+
+    state: BookState
+    words: str | None = None
+    times: tuple[BusyTime, ...] = ()
+
+
 # The optional parts of the hook (PLAN-V38 T6-5). The app is the backend's own, for its Outlook
 # service and its HubSpot connection.
 FreeTimesReader = Callable[
-    [AsyncSession, Any, Settings, uuid.UUID, datetime, int, str], Awaitable[FreeTimes]
+    [AsyncSession, Any, Settings, uuid.UUID, datetime, int, str, int | None], Awaitable[FreeTimes]
 ]
 Booker = Callable[[AsyncSession, Any, Settings, uuid.UUID, datetime, BookAsk], Awaitable[Booked]]
+BusyReader = Callable[
+    [AsyncSession, Any, Settings, uuid.UUID, datetime, datetime, datetime], Awaitable[BusyTimes]
+]
 
 
 @dataclass(frozen=True)
@@ -143,10 +171,13 @@ class OwnBookings:
     - `upcoming(session, user_id, now, company_id, limit)`: their own meetings that hold time in
       the calendar and haven't ended, the soonest first, at most `limit`. With a `company_id`,
       only the ones with that HubSpot company.
-    - `free_times(session, app, settings, user_id, now, minutes, place_kind)`, optional: the best
-      free times in their own Outlook calendar for a meeting this long, there.
+    - `free_times(session, app, settings, user_id, now, minutes, place_kind, most)`, optional: the
+      best free times in their own Outlook calendar for a meeting this long, there. With `most`,
+      one for each of that many meetings.
     - `book(session, app, settings, user_id, now, ask)`, optional: books the meeting in their own
       Outlook calendar, after a person confirmed it.
+    - `busy(session, app, settings, user_id, now, begins, ends)`, optional: when they are busy
+      between two moments.
     """
 
     can_book: Callable[[AsyncSession, Settings, uuid.UUID], Awaitable[CanBook]]
@@ -155,6 +186,7 @@ class OwnBookings:
     ]
     free_times: FreeTimesReader | None = None
     book: Booker | None = None
+    busy: BusyReader | None = None
 
 
 def desk_of(specs: "Sequence[AppSpec]") -> tuple[str, OwnBookings] | None:
@@ -220,18 +252,21 @@ async def free_times(
     *,
     minutes: int,
     place_kind: str,
+    most: int | None = None,
 ) -> FreeTimes | None:
-    """The best free times in this person's own calendar. None: no loaded project books meetings,
-    or it doesn't offer free times. It may ask Outlook, and commits the session as it goes, so the
-    caller commits its own work first. Never raises: a failure is logged by its kind only, and
-    the answer says it couldn't be read."""
+    """The best free times in this person's own calendar: 3 to choose from for one meeting, or,
+    with `most`, up to that many, one for each of that many meetings and none at the same time as
+    another. None: no loaded project books meetings, or it doesn't offer free times. It may ask
+    Outlook, once however many, and commits the session as it goes, so the caller commits its own
+    work first. Never raises: a failure is logged by its kind only, and the answer says it
+    couldn't be read."""
     desk = desk_of(specs)
     reader = desk[1].free_times if desk is not None else None
     if desk is None or reader is None:
         return None
     name = desk[0]
     try:
-        return await reader(session, app, settings, user_id, now, minutes, place_kind)
+        return await reader(session, app, settings, user_id, now, minutes, place_kind, most)
     except Exception as error:
         await session.rollback()
         log.warning("own_bookings_failed", extra={"app": name, "error": type(error).__name__})
@@ -268,3 +303,34 @@ async def book(
             title="Calendar didn't answer",
             words=BOOK_FAILED_WORDS,
         )
+
+
+# --- When a person is busy, for Plan my day (PLAN-V41 T3-5) --------------------------------------
+
+
+async def busy_times(
+    session: AsyncSession,
+    specs: "Sequence[AppSpec]",
+    app: Any,
+    settings: Settings,
+    user_id: uuid.UUID,
+    now: datetime,
+    *,
+    begins: datetime,
+    ends: datetime,
+) -> BusyTimes | None:
+    """When this person is busy between two moments, from their own calendar. None: no loaded
+    project books meetings, or it doesn't tell. It may ask Outlook, and commits the session as it
+    goes, so the caller commits its own work first. Never raises: a failure is logged by its kind
+    only, and the answer says the calendar couldn't be read."""
+    desk = desk_of(specs)
+    reader = desk[1].busy if desk is not None else None
+    if desk is None or reader is None:
+        return None
+    name = desk[0]
+    try:
+        return await reader(session, app, settings, user_id, now, begins, ends)
+    except Exception as error:
+        await session.rollback()
+        log.warning("own_bookings_failed", extra={"app": name, "error": type(error).__name__})
+        return BusyTimes("failed", FAILED_WORDS)

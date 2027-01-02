@@ -19,6 +19,16 @@ one (`app.state.outlook`), with the Microsoft client inside.
   deletes the tokens, and nothing asks Microsoft again until the person connects again.
 - **A call** (`call`): runs one calendar call with the person's token. A token Microsoft
   suddenly refuses is renewed once and the call run once more (a refused call did nothing).
+- **A change** (`change`): a call that writes to the calendar. Every one goes through it, because
+  it empties the person's kept events after.
+- **Teams** (PLAN-V41 choice 23): whether the account can make Teams meetings (`teams_ok`) is
+  asked when a person connects, and once a day after that, in the background (`keep_teams_fresh`).
+  So the booking card knows before they pick, and nobody waits for it. Outlook not saying leaves
+  the last answer.
+- **Kept events** (`kept`, `kept_events.py`, PLAN-V41 T1-3): what was read from a person's
+  calendar stays in memory for 30 seconds, so a second look asks Microsoft nothing. Connecting
+  and disconnecting empty them. `sign_in_of` says which sign-in is the person's now, from our own
+  table: kept events answer only for the sign-in that read them.
 
 No database connection is held while Microsoft answers: each step commits first. No token, code
 or state is ever logged, returned or put in an error.
@@ -34,10 +44,11 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Final, Literal
 
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apps.calendar import connection_store as store
 from apps.calendar import lock
+from apps.calendar.kept_events import KeptEvents
 from apps.calendar.links import return_address
 from apps.calendar.microsoft import (
     Microsoft,
@@ -61,6 +72,7 @@ BOOK_TICK: Final = "calendar.book"
 STATE_MINUTES: Final = 10
 RENEW_MARGIN: Final = timedelta(minutes=5)
 ZONE_WINDOW: Final = timedelta(hours=1)  # the short free/busy read that names the time zone
+ASK_TEAMS_EVERY: Final = timedelta(days=1)
 
 State = Literal["off", "not_connected", "connected", "reconnect"]
 
@@ -117,6 +129,10 @@ class Status:
     error: str | None = None
     # Locked tokens are still kept here, whatever the state: Disconnect deletes them.
     saved: bool = False
+    # Whether the account can make Teams meetings, and when Outlook was last asked. None: not
+    # asked yet, or Outlook didn't say. Only while connected.
+    teams_ok: bool | None = None
+    teams_checked_at: datetime | None = None
 
 
 def may_book(user: User, now: datetime) -> bool:
@@ -162,6 +178,8 @@ def status_of(row: Connection | None, settings: Settings) -> Status:
         time_zone=row.time_zone,
         error=row.last_error,
         saved=saved,
+        teams_ok=row.teams_ok,
+        teams_checked_at=row.teams_checked_at,
     )
 
 
@@ -208,9 +226,14 @@ class Outlook:
 
     def __init__(self, client: Microsoft) -> None:
         self.client = client
+        self.kept = KeptEvents()  # each person's events, for 30 seconds
         self._locks: dict[uuid.UUID, asyncio.Lock] = {}
+        self._asking: dict[uuid.UUID, asyncio.Task[None]] = {}  # whether they can use Teams
 
     async def aclose(self) -> None:
+        for task in list(self._asking.values()):
+            task.cancel()
+        await self.settled()
         await self.client.aclose()
 
     def _lock(self, user_id: uuid.UUID) -> asyncio.Lock:
@@ -301,7 +324,9 @@ class Outlook:
             await store.drop_unfinished(session, pending.user_id)
             await session.commit()
             raise
-        time_zone = await self._zone(tokens.access, account.email, now)
+        time_zone, teams_ok = await asyncio.gather(
+            self._zone(tokens.access, account.email, now), self._teams(tokens.access)
+        )
         await store.save_connected(
             session,
             pending.user_id,
@@ -311,9 +336,12 @@ class Outlook:
             refresh_token=lock.seal(tokens.refresh or "", settings),
             expires_at=now + timedelta(seconds=tokens.lasts_seconds),
             time_zone=time_zone,
+            teams_ok=teams_ok,  # not known: the next look at the connection asks again
+            teams_checked_at=now if teams_ok is not None else None,
             now=now,
         )
         await session.commit()
+        self.kept.drop(pending.user_id)  # it may be another account than before
         log.info("outlook_connected", extra={"user_id": str(pending.user_id)})
         return pending.user_id
 
@@ -326,12 +354,88 @@ class Outlook:
             return zone_of(None)
         return zone_of(schedule.zone_name)
 
+    # --- Teams ----------------------------------------------------------------------------------
+
+    async def _teams(self, access: str) -> bool | None:
+        """Whether this account can make Teams meetings. None when Outlook doesn't say now."""
+        try:
+            return await self.client.makes_teams(access)
+        except MicrosoftError:
+            return None
+
+    async def makes_teams(self, session: AsyncSession, user_id: uuid.UUID) -> bool:
+        """Whether to ask Outlook for a Teams link: not when it told us that this account can't
+        make one. Read from our own table."""
+        row = await store.get(session, user_id)
+        return row is None or row.teams_ok is not False
+
+    def keep_teams_fresh(
+        self,
+        sessions: async_sessionmaker[AsyncSession],
+        settings: Settings,
+        user_id: uuid.UUID,
+        status: Status,
+        now: datetime,
+    ) -> None:
+        """Asks Outlook again whether this account can make Teams meetings, when the last answer
+        is a day old. In the background, one question at a time for each person: whoever looks at
+        their connection gets the last answer at once."""
+        asked = status.teams_checked_at
+        if status.state != "connected" or user_id in self._asking:
+            return
+        if asked is not None and now - asked < ASK_TEAMS_EVERY:
+            return
+        task = asyncio.create_task(
+            self._ask_teams(sessions, settings, user_id, now), name=f"outlook-teams-{user_id}"
+        )
+        self._asking[user_id] = task
+        task.add_done_callback(lambda done: self._asked(user_id, done))
+
+    def _asked(self, user_id: uuid.UUID, done: asyncio.Task[None]) -> None:
+        if self._asking.get(user_id) is done:
+            del self._asking[user_id]
+
+    async def _ask_teams(
+        self,
+        sessions: async_sessionmaker[AsyncSession],
+        settings: Settings,
+        user_id: uuid.UUID,
+        now: datetime,
+    ) -> None:
+        """One question, and its answer kept on the sign-in it was asked for. It never raises."""
+        try:
+            async with sessions() as session:
+                account, since = await self.sign_in_of(session, settings, user_id)
+                try:
+                    teams_ok = await self.call(
+                        session,
+                        settings,
+                        user_id,
+                        now,
+                        lambda client, access: client.makes_teams(access),
+                    )
+                except MicrosoftError:
+                    teams_ok = None  # asked again tomorrow, and the last answer stays
+                await store.save_teams(session, user_id, account, since, teams_ok=teams_ok, now=now)
+                await session.commit()
+        except (CalendarOff, NotConnected, NeedsReconnect):
+            return  # disconnected meanwhile, or the sign-in is gone: nobody to ask for
+        except Exception as error:
+            log.warning("outlook_teams_not_asked", extra={"error": type(error).__name__})
+
+    async def settled(self) -> None:
+        """Waits for the questions on their way (a clean stop, and tests)."""
+        while self._asking:
+            await asyncio.gather(*list(self._asking.values()), return_exceptions=True)
+
     async def disconnect(self, session: AsyncSession, user_id: uuid.UUID) -> bool:
         """Deletes the person's saved tokens for good (our copy: Microsoft's own list of the
-        apps a person allowed is theirs to change). True when they were connected. The caller
-        records it and commits."""
+        apps a person allowed is theirs to change), and their kept events. True when they were
+        connected. The caller records it and commits."""
         async with self._lock(user_id):  # never while a renewal is saving new tokens
-            return await forget(session, user_id)
+            gone = await forget(session, user_id)
+        self.kept.drop(user_id)
+        return gone
 
     # --- Using the calendar ----------------------------------------------------------------------
 
@@ -393,16 +497,33 @@ class Outlook:
             await session.commit()
             return tokens.access
 
+    async def sign_in_of(
+        self, session: AsyncSession, settings: Settings, user_id: uuid.UUID
+    ) -> tuple[str | None, datetime | None]:
+        """Which sign-in is this person's now: Microsoft's id for the account, and when they
+        connected it. From our own table, so Microsoft isn't asked. Raises `CalendarOff`,
+        `NotConnected` or `NeedsReconnect`."""
+        if settings.calendar_missing:
+            raise CalendarOff
+        row = self._connected(await store.get(session, user_id))
+        return row.microsoft_id, row.connected_at
+
+    @staticmethod
+    def _connected(row: Connection | None) -> Connection:
+        """The person's row, when they are connected. Raises when they aren't."""
+        if row is None or row.status == "connecting":
+            raise NotConnected
+        if row.status != "connected":
+            raise NeedsReconnect
+        return row
+
     @staticmethod
     def _usable(
         row: Connection | None, settings: Settings, now: datetime, failed: str | None
     ) -> str | None:
         """The saved access token when it still has time left and isn't the one Microsoft just
         refused. None: renew it. Raises when the person isn't connected."""
-        if row is None or row.status == "connecting":
-            raise NotConnected
-        if row.status != "connected":
-            raise NeedsReconnect
+        row = Outlook._connected(row)
         if row.expires_at is None or row.expires_at - now <= RENEW_MARGIN:
             return None
         access = lock.unseal(row.access_token, settings)
@@ -435,6 +556,22 @@ class Outlook:
             await session.commit()
             log.warning("outlook_needs_reconnect", extra={"user_id": str(user_id)})
             raise NeedsReconnect from None
+
+    async def change[T](
+        self,
+        session: AsyncSession,
+        settings: Settings,
+        user_id: uuid.UUID,
+        now: datetime,
+        run: Callable[[Microsoft, str], Awaitable[T]],
+    ) -> T:
+        """`call`, for a change to the calendar (an event made, moved or cancelled). The person's
+        kept events go after it, however it ended: a change Outlook never answered may have
+        landed."""
+        try:
+            return await self.call(session, settings, user_id, now, run)
+        finally:
+            self.kept.drop(user_id)
 
     async def time_zone(self, session: AsyncSession, user_id: uuid.UUID) -> str:
         """The person's time zone as saved when they connected, else Melbourne."""

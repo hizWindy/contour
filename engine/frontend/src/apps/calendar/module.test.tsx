@@ -19,7 +19,14 @@ import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import { asLaptop } from '@/test/screen'
 import { bookingServer } from './booking/fake-server'
 import CalendarCommands from './commands'
-import { calendarServer, CONNECTION_PATH, sentTo, WEEK_PATH } from './fake-server'
+import {
+  calendarServer,
+  CONNECTION_PATH,
+  RANGE_PATH,
+  sentTo,
+  WEEK_PATH,
+  WITH_MEETINGS,
+} from './fake-server'
 import { NEXT_MONDAY, NOT_CONNECTED, noWeek, NOW } from './fixtures'
 import { CALENDAR_MODULE } from './module'
 import { prefetchCalendar, prefetchCalendarHome } from './prefetch'
@@ -163,6 +170,38 @@ describe('what Calendar asks for ahead', () => {
         null,
       ])
     })
+  })
+
+  it('asks for client meetings too, with the Meetings tick, for the same days (PLAN-V41)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(NOW) })
+    const server = calendarServer({ features: WITH_MEETINGS })
+    const client = clientFor(person('staff', WITH_MEETINGS))
+    const ahead = (search: string): void => {
+      prefetchCalendar({ client, params: {}, search: new URLSearchParams(search) })
+    }
+    const asked = (path: string): string[] =>
+      sentTo(server, 'GET', path).map(({ search }) => search.toString())
+
+    ahead('')
+    ahead('time=day')
+    await waitFor(() => {
+      expect(asked(RANGE_PATH)).toEqual([''])
+    })
+    expect(asked(WEEK_PATH)).toEqual([''])
+
+    // A month is asked for in whole weeks, and a plain address as the last choice kept here.
+    ahead('time=month&month=2027-01')
+    window.localStorage.setItem('calendar.view', '{"look":"table","time":"month"}')
+    ahead('')
+    await waitFor(() => {
+      expect(asked(RANGE_PATH)).toHaveLength(3)
+    })
+    window.localStorage.clear()
+    expect(asked(RANGE_PATH).slice(1)).toEqual([
+      'start=2026-12-28&days=35',
+      'start=2026-11-30&days=35',
+    ])
+    expect(asked(WEEK_PATH)).toEqual(asked(RANGE_PATH))
   })
 
   it('asks for this week for Home, once', async () => {

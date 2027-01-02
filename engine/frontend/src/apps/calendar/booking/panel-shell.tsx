@@ -2,17 +2,22 @@
  * The box around a booked meeting's panels (PLAN-V35 T6-7 and T6-8), the brief and "How did it
  * go?": a side panel from the right on a laptop (576px, as call prep's and a job's, with the week
  * still usable beside it), and a sheet from the bottom on a phone (DESIGN.md "Sheets from the
- * bottom").
+ * bottom"). It stays the one it opened as, so a phone that is turned keeps what was typed
+ * (`box-kind.ts`).
  *
  * The focus goes to the panel as it opens, so a stray Enter does nothing and a screen reader
  * starts at its title. As it closes it goes back to what opened it, or to `returnFocus` (Today's
  * link is on another page, so the Calendar tab gives its own heading).
+ *
+ * The address keeps which one is open, so on a phone it is `PanelFrame`'s sheet (PLAN-V41 T2-7):
+ * the sheet's own Back step goes before the page hears that it closed. Changed sooner, the address
+ * would leave the panel in the entry under it, and Back would open it again.
  */
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { BottomSheet } from '@/components/bottom-sheet/bottom-sheet'
+import { useBoxOnPhone } from '@/components/bottom-sheet/box-kind'
+import { PanelFrame } from '@/components/panel-frame'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
-import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 
 const SIDE_PANEL =
   'w-full max-w-full gap-0 p-0 outline-none data-[side=right]:w-full data-[side=right]:sm:max-w-xl data-open:duration-(--duration-smooth) data-open:ease-(--spring-smooth) data-closed:duration-(--duration-exit)'
@@ -43,26 +48,21 @@ export function PanelShell({
   modal = false,
   children,
 }: PanelShellProps) {
-  const onPhone = useMediaQuery(PHONE)
+  const onPhone = useBoxOnPhone(open)
   if (onPhone) {
     return (
-      <BottomSheet
+      <PanelFrame
         open={open}
-        onOpenChange={(next) => {
-          if (!next) onClose()
-        }}
+        onClose={onClose}
         title={title}
         description={description}
         returnFocus={returnFocus}
+        slot={`${slot}-panel`}
+        // The sheet's own padding, for a button row that stays in view (`follow-up-panel.tsx`).
+        sheetClassName="pb-0 [--card-pad-b:0.5rem] [--card-pad-x:1rem]"
       >
-        <div
-          // The sheet's own padding, for a button row that stays in view (`follow-up-panel.tsx`).
-          className="pt-2 [--card-pad-b:0.5rem] [--card-pad-x:1rem]"
-          data-slot={`${slot}-panel`}
-        >
-          {children}
-        </div>
-      </BottomSheet>
+        {children}
+      </PanelFrame>
     )
   }
   return (
@@ -81,6 +81,13 @@ export function PanelShell({
         // A click on the week beside it must not close it, and neither must a press on a toast.
         onInteractOutside={(event) => {
           event.preventDefault()
+        }}
+        // Esc in a small box of its own ("Add a follow-up") shuts that box, and the panel stays, as
+        // on a phone (`PanelFrame`).
+        onEscapeKeyDown={(event) => {
+          if (event.target instanceof Element && event.target.closest('[data-holds-escape]')) {
+            event.preventDefault()
+          }
         }}
         onOpenAutoFocus={(event) => {
           event.preventDefault()

@@ -1,23 +1,30 @@
 /**
  * A meeting agreed on a call, on the call's note card (PLAN-V35 T6-6), against the fake backend
  * (`fake-server.ts`): the card shows it, "Book it" opens the booking card filled from the note,
- * the booking carries the note, and there is no part when no meeting was agreed.
+ * the booking carries the note, and there is no part when no meeting was agreed. One meeting is one
+ * booking (PLAN-V41 T1-2): while it is on its way the button is off, here and in another tab.
  *
  * Made-up names only: Northwind, Sample Logistics Pty Ltd, Jo Sample and Pat Sample.
  */
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CallNoteOut } from '@/api/types'
 import { JO, note, NOTE_ID, options, SAMPLE } from '@/apps/assistant/card/fixtures'
 import { NoteCard } from '@/apps/companies/call-logs/note-card'
+import { SAMPLE_USER } from '@/test/fake-auth'
 import { renderWithProviders } from '@/test/render'
 import { asLaptop } from '@/test/screen'
 import { MELBOURNE } from '../fixtures'
 import { connectingDone } from '../use-connect'
-import { BOOKINGS_PATH, bookingServer, type BookingServer } from './fake-server'
+import { BOOKINGS_PATH, bookingServer, forgetBookings, type BookingServer } from './fake-server'
 import { bookingOut, draftOut, NEW_BOOKING_ID } from './fixtures'
-import { forgetNoteBookings, rememberNoteBooking } from './note-bookings'
+import { UNDO_GUARD_MS } from './hold-undo'
+import { InFrame } from './in-frame'
+import type * as Notes from './note-bookings'
+import { rememberNoteBooking } from './note-bookings'
+import { fieldsFrom } from './start'
+import type * as Kept from './unsent'
 
 const LAZY = 5000
 const OTHER_BOOKING_ID = '0d0d0d0d-1111-2222-3333-444444444444'
@@ -43,20 +50,22 @@ function agreed(change: Partial<NoteMeetingData> = {}): NoteMeetingData {
 
 function renderCard(change: Partial<CallNoteOut> = {}, readOnly = false) {
   return renderWithProviders(
-    <NoteCard
-      note={note({ person: PERSON, meeting: agreed(), ...change })}
-      options={options()}
-      today="2026-11-19"
-      active={false}
-      editing={false}
-      readOnly={readOnly}
-      landing={null}
-      onActivate={() => undefined}
-      onEditing={() => undefined}
-      onToggleLeftOut={() => undefined}
-      onRemove={() => undefined}
-      edit={() => undefined}
-    />,
+    <InFrame>
+      <NoteCard
+        note={note({ person: PERSON, meeting: agreed(), ...change })}
+        options={options()}
+        today="2026-11-19"
+        active={false}
+        editing={false}
+        readOnly={readOnly}
+        landing={null}
+        onActivate={() => undefined}
+        onEditing={() => undefined}
+        onToggleLeftOut={() => undefined}
+        onRemove={() => undefined}
+        edit={() => undefined}
+      />
+    </InFrame>,
   )
 }
 
@@ -70,18 +79,24 @@ async function shown(): Promise<HTMLElement> {
   })
 }
 
+async function pass(ms: number): Promise<void> {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms)
+  })
+}
+
 let server: BookingServer
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   asLaptop()
   connectingDone()
-  forgetNoteBookings()
+  forgetBookings()
   server = bookingServer({ features: ['companies.call_logs', 'calendar.book'] })
 })
 
 afterEach(() => {
-  forgetNoteBookings()
+  forgetBookings()
   toast.dismiss()
 })
 
@@ -121,15 +136,10 @@ describe('a meeting agreed on a call', () => {
         place_kind: 'their_office',
       })
     })
-    const bookIt = within(dialog).getByRole('button', { name: 'Book it' })
-    await waitFor(() => {
-      expect(bookIt).toBeEnabled()
-    })
-    await user.click(bookIt)
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5000)
-    })
-    expect(await screen.findByText('Meeting booked.')).toBeVisible()
+    await user.click(within(dialog).getByRole('button', { name: 'Book it' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await pass(5000)
+    expect(await screen.findByText('Booked. The invite is on its way.')).toBeVisible()
     expect(server.booked()).toHaveLength(1)
     expect(server.booked()[0]).toMatchObject({ source: 'call_note', source_ref: NOTE_ID })
 
@@ -137,39 +147,154 @@ describe('a meeting agreed on a call', () => {
     await waitFor(() => {
       expect(within(meeting).getByRole('heading', { level: 3, name: 'Booked' })).toBeVisible()
     })
-    expect(meeting).toHaveTextContent('Wed 9 Dec, 10:00 am to 11:00 am')
+    expect(meeting).toHaveTextContent('Wed 9 Dec, 10:00 am')
     expect(within(meeting).getByRole('link', { name: 'Open the brief' })).toHaveAttribute(
       'href',
       `/calendar?booking=${NEW_BOOKING_ID}`,
     )
     expect(within(meeting).queryByRole('button', { name: /^Book it/ })).toBeNull()
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    })
+    // The button it came from is gone, and the focus stayed in the part.
     await waitFor(() => {
       expect(meeting.contains(document.activeElement)).toBe(true)
     })
+  })
+
+  it('books once when "Book it" on the note is pressed again meanwhile', async () => {
+    const { user } = renderCard()
+    const meeting = await shown()
+    const ownButton = (): HTMLElement =>
+      within(meeting).getByRole('button', { name: /: the meeting with / })
+    await user.click(ownButton())
+    const dialog = await screen.findByRole('dialog', {}, { timeout: LAZY })
+    await user.click(within(dialog).getByRole('button', { name: 'Book it' }))
+
+    // It is off, and says what goes on, from the press on.
+    expect(ownButton()).toHaveAccessibleName(`Booking…: the meeting with ${SAMPLE.name}`)
+    expect(ownButton()).toHaveAttribute('aria-disabled', 'true')
+    await pass(UNDO_GUARD_MS)
+    await user.click(ownButton())
+    fireEvent.click(ownButton())
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    // And while the server answers.
+    let answer: (booking: ReturnType<typeof bookingOut>) => void = () => undefined
+    server.set({
+      book: () =>
+        new Promise((resolve) => {
+          answer = resolve
+        }),
+    })
+    await pass(5000)
+    expect(server.booked()).toHaveLength(1)
+    await user.click(ownButton())
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    answer(bookingOut({ source: 'call_note', source_ref: NOTE_ID }))
+    expect(await within(meeting).findByRole('heading', { level: 3, name: 'Booked' })).toBeVisible()
+    expect(server.booked()).toHaveLength(1)
+  })
+
+  it('stays off while nobody knows if it is booked: only the same booking can be tried again', async () => {
+    server.set({ lost: ({ method, path }) => method === 'POST' && path === BOOKINGS_PATH })
+    const { user } = renderCard()
+    const meeting = await shown()
+    await user.click(within(meeting).getByRole('button', { name: /^Book it/ }))
+    const dialog = await screen.findByRole('dialog', {}, { timeout: LAZY })
+    await user.click(within(dialog).getByRole('button', { name: 'Book it' }))
+    await pass(5000)
+    await screen.findByText('Not confirmed yet.')
+    const off = within(meeting).getByRole('button', { name: /^Not confirmed yet: the meeting/ })
+    expect(off).toHaveAttribute('aria-disabled', 'true')
+    await user.click(off)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    server.set({ lost: () => false })
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await within(meeting).findByRole('heading', { level: 3, name: 'Booked' })).toBeVisible()
+    expect(new Set(server.booked().map((body) => body.send_key)).size).toBe(1)
+    expect(server.bookings()).toHaveLength(1)
   })
 
   it('remembers a booked note in this browser', async () => {
     const { user, unmount } = renderCard()
     await user.click(within(await shown()).getByRole('button', { name: /^Book it/ }))
     const dialog = await screen.findByRole('dialog', {}, { timeout: LAZY })
-    const bookIt = within(dialog).getByRole('button', { name: 'Book it' })
-    await waitFor(() => {
-      expect(bookIt).toBeEnabled()
-    })
-    await user.click(bookIt)
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5000)
-    })
-    await screen.findByText('Meeting booked.')
+    await user.click(within(dialog).getByRole('button', { name: 'Book it' }))
+    await pass(5000)
+    await screen.findByText('Booked. The invite is on its way.')
     unmount()
 
     renderCard()
     const again = await shown()
     expect(within(again).getByRole('heading', { level: 3, name: 'Booked' })).toBeVisible()
     expect(within(again).queryByRole('button', { name: /^Book it/ })).toBeNull()
+  })
+
+  describe('open in two tabs', () => {
+    /** The other tab of this browser: its own copy of the code, and the same storage. */
+    async function otherTab(): Promise<{ notes: typeof Notes; kept: typeof Kept }> {
+      vi.resetModules()
+      return { notes: await import('./note-bookings'), kept: await import('./unsent') }
+    }
+
+    /** The browser tells every other tab of a change, and never the one that made it. */
+    function heard(key: string): void {
+      act(() => {
+        window.dispatchEvent(new StorageEvent('storage', { key }))
+      })
+    }
+
+    it('shows "Booked" the moment the other tab has booked it', async () => {
+      renderCard()
+      const meeting = await shown()
+      expect(within(meeting).getByRole('button', { name: /^Book it/ })).toBeVisible()
+      const other = await otherTab()
+      other.notes.rememberNoteBooking(NOTE_ID, { id: NEW_BOOKING_ID, when: 'Wed 9 Dec, 10:00 am' })
+      heard('calendar.note-bookings')
+      expect(
+        await within(meeting).findByRole('heading', { level: 3, name: 'Booked' }),
+      ).toBeVisible()
+      expect(within(meeting).queryByRole('button', { name: /^Book it/ })).toBeNull()
+    })
+
+    it('books nothing from a card that was open before the other tab booked it', async () => {
+      const { user } = renderCard()
+      await user.click(within(await shown()).getByRole('button', { name: /^Book it/ }))
+      const dialog = await screen.findByRole('dialog', {}, { timeout: LAZY })
+      const other = await otherTab()
+      other.notes.rememberNoteBooking(NOTE_ID, { id: NEW_BOOKING_ID, when: 'Wed 9 Dec, 10:00 am' })
+      heard('calendar.note-bookings')
+      await user.click(within(dialog).getByRole('button', { name: 'Book it' }))
+      expect(within(dialog).getByRole('alert')).toHaveTextContent(
+        /^This meeting is booked already: Wed 9 Dec, 10:00 am\.$/,
+      )
+      await pass(20_000)
+      expect(server.booked()).toEqual([])
+    })
+
+    it('books nothing while the other tab is booking it', async () => {
+      const { user } = renderCard()
+      await user.click(within(await shown()).getByRole('button', { name: /^Book it/ }))
+      const dialog = await screen.findByRole('dialog', {}, { timeout: LAZY })
+      const other = await otherTab()
+      other.kept.keepUnsent(SAMPLE_USER.id, {
+        key: 'the-other-card',
+        start: { source: 'call_note', sourceRef: NOTE_ID },
+        fields: fieldsFrom({ source: 'call_note' }),
+        name: SAMPLE.name,
+        when: null,
+        meeting: { booking: null, note: NOTE_ID, guest: null, at: null },
+        state: 'going',
+        at: Date.now(),
+        until: Date.now() + 5000,
+        sent: null,
+      })
+      await user.click(within(dialog).getByRole('button', { name: 'Book it' }))
+      expect(within(dialog).getByRole('alert')).toHaveTextContent(
+        'Not booked yet. This meeting is being booked in another tab.',
+      )
+      await pass(6000)
+      expect(server.booked()).toEqual([])
+    })
   })
 
   it('shows a note booked on another device as booked: the server says which note', async () => {
@@ -181,7 +306,7 @@ describe('a meeting agreed on a call', () => {
     renderCard()
     const meeting = await shown()
     expect(await within(meeting).findByRole('heading', { level: 3, name: 'Booked' })).toBeVisible()
-    expect(meeting).toHaveTextContent('Wed 9 Dec, 10:00 am to 11:00 am')
+    expect(meeting).toHaveTextContent('Wed 9 Dec, 10:00 am')
     expect(within(meeting).getByRole('link', { name: 'Open the brief' })).toHaveAttribute(
       'href',
       `/calendar?booking=${NEW_BOOKING_ID}`,
@@ -193,7 +318,7 @@ describe('a meeting agreed on a call', () => {
   })
 
   it('believes the server over this browser: a cancelled meeting can be booked again', async () => {
-    rememberNoteBooking(NOTE_ID, { id: NEW_BOOKING_ID, when: 'Wed 9 Dec, 10:00 am to 11:00 am' })
+    rememberNoteBooking(NOTE_ID, { id: NEW_BOOKING_ID, when: 'Wed 9 Dec, 10:00 am' })
     server = bookingServer({
       features: ['companies.call_logs', 'calendar.book'],
       bookings: [
@@ -234,7 +359,7 @@ describe('a meeting agreed on a call', () => {
     expect(
       await within(meeting).findByRole('heading', { level: 3, name: 'Booking not finished' }),
     ).toBeVisible()
-    expect(meeting).toHaveTextContent('Wed 9 Dec, 10:00 am to 11:00 am')
+    expect(meeting).toHaveTextContent('Wed 9 Dec, 10:00 am')
     expect(within(meeting).getByRole('link', { name: 'Finish it in Calendar' })).toHaveAttribute(
       'href',
       '/calendar',
@@ -243,7 +368,7 @@ describe('a meeting agreed on a call', () => {
   })
 
   it('keeps this browser’s memory while the server’s list has no booking for the note', async () => {
-    rememberNoteBooking(NOTE_ID, { id: NEW_BOOKING_ID, when: 'Wed 9 Dec, 10:00 am to 11:00 am' })
+    rememberNoteBooking(NOTE_ID, { id: NEW_BOOKING_ID, when: 'Wed 9 Dec, 10:00 am' })
     renderCard()
     const meeting = await shown()
     expect(within(meeting).getByRole('heading', { level: 3, name: 'Booked' })).toBeVisible()

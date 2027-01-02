@@ -153,9 +153,13 @@ async def test_a_token_is_renewed_once_when_it_runs_out(cal: Cal) -> None:
         await cal.connect(browser)
         before = await cal.row(jo)
         cal.world.clock.advance(minutes=58)  # under 5 minutes left
-        first, second = await asyncio.gather(browser.get(f"{API}/week"), browser.get(f"{API}/week"))
+        # Two different reads: the same week asked twice at once is one read (PLAN-V41 T1-3).
+        first, second = await asyncio.gather(
+            browser.get(f"{API}/week"), browser.get(f"{API}/free-times")
+        )
         assert first.status_code == 200 and second.status_code == 200
-        assert first.json()["state"] == "connected"
+        assert first.json()["state"] == second.json()["state"] == "connected"
+        assert cal.fake.count("GET /v1.0/me/calendarView") == 2
     assert cal.fake.refresh_count == 1  # two requests, one renewal
     after = await cal.row(jo)
     assert before is not None and after is not None
@@ -307,6 +311,140 @@ async def test_a_sign_in_microsoft_refused_is_no_longer_saved(cal: Cal) -> None:
     assert mine["state"] == "reconnect" and mine["saved"] is False  # the tokens were deleted
     row = await cal.row(jo)
     assert row is not None and row.refresh_token is None
+
+
+# --- Whether the account can make Teams meetings (PLAN-V41 T2-8, choice 23) -----------------------
+
+ASKS = "GET /v1.0/me/calendar"
+
+
+async def said(cal: Cal) -> bool | None:
+    """What my connection says about Teams, once the question it may have started has ended. I sign
+    in each time: a day later, my session has ended."""
+    async with cal.signed_in() as browser:
+        answer = await browser.get(f"{API}/connection")
+    assert answer.status_code == 200, answer.text
+    await cal.outlook.settled()
+    found: bool | None = answer.json()["teams_ok"]
+    return found
+
+
+def hold(cal: Cal) -> tuple[asyncio.Event, asyncio.Event]:
+    """Outlook gives no answer about Teams until the second event is set. The first one says that it
+    was asked. So a look is never answered by the question it started, however slow the machine."""
+    asked, go_on = asyncio.Event(), asyncio.Event()
+    first = cal.outlook.client.makes_teams
+
+    async def slow(access: str) -> bool | None:
+        asked.set()
+        await go_on.wait()
+        return await first(access)
+
+    cal.outlook.client.makes_teams = slow  # type: ignore[method-assign]
+    return asked, go_on
+
+
+@pytest.mark.parametrize(
+    ("providers", "fails", "answer"),
+    [
+        (["teamsForBusiness"], (), True),
+        (["skypeForBusiness"], (), False),
+        ([], (), False),
+        (None, (), None),
+        (["teamsForBusiness"], ("timeout",) * 3, None),
+        (["teamsForBusiness"], ("403",), None),
+    ],
+)
+async def test_connecting_asks_whether_the_account_can_make_teams_meetings(
+    cal: Cal, providers: list[str] | None, fails: tuple[str, ...], answer: bool | None
+) -> None:
+    """The person is connected whatever Outlook says about it."""
+    jo = await cal.person()
+    cal.fake.providers = providers
+    cal.fake.fail("teams", *fails)
+    async with cal.signed_in() as browser:
+        assert landed(await cal.connect(browser)) == "connected"
+    row = await cal.row(jo)
+    assert row is not None and (row.status, row.teams_ok) == ("connected", answer)
+    assert row.teams_checked_at == (None if answer is None else cal.world.clock.now)
+    assert row.time_zone == "Australia/Melbourne"
+    asked = cal.fake.count(ASKS)
+    assert await said(cal) is answer
+    # Known: nobody is asked again today. Not known: this look asked, in the background.
+    assert cal.fake.count(ASKS) == asked + (answer is None)
+    if fails:
+        assert await said(cal) is True
+
+
+async def test_outlook_is_asked_about_teams_once_a_day_and_nobody_waits(cal: Cal) -> None:
+    jo = await cal.person()
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+    assert cal.fake.count(ASKS) == 1
+    cal.world.clock.advance(hours=23)
+    assert await said(cal) is True and cal.fake.count(ASKS) == 1
+    # A day on, IT has taken Teams away. While Outlook is asked, each look gets the last answer.
+    cal.fake.providers = []
+    cal.world.clock.advance(hours=1)
+    asked, go_on = hold(cal)
+    async with cal.signed_in() as browser, asyncio.timeout(20):
+        looks = await asyncio.gather(*(browser.get(f"{API}/connection") for _ in range(3)))
+        await asked.wait()
+    assert [look.json()["teams_ok"] for look in looks] == [True, True, True]
+    go_on.set()
+    await cal.outlook.settled()
+    assert cal.fake.count(ASKS) == 2  # one question, however many look
+    assert await said(cal) is False and cal.fake.count(ASKS) == 2
+    # Outlook not answering leaves the last answer, and it is asked again a day on.
+    cal.world.clock.advance(days=1)
+    cal.fake.fail("teams", "timeout", "timeout", "timeout")
+    assert await said(cal) is False
+    tried = cal.fake.count(ASKS)
+    assert tried > 2 and await said(cal) is False and cal.fake.count(ASKS) == tried
+    row = await cal.row(jo)
+    assert row is not None and row.teams_checked_at == cal.world.clock.now
+    cal.fake.providers = ["teamsForBusiness"]
+    cal.world.clock.advance(days=1)
+    await said(cal)
+    assert await said(cal) is True
+
+
+async def test_an_answer_about_the_account_before_is_never_kept(cal: Cal) -> None:
+    """Jo connects with another account while the question about the first one is on its way."""
+    jo = await cal.person()
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+    cal.world.clock.advance(days=1)
+    first = cal.outlook.client.makes_teams
+    asked, go_on = hold(cal)
+    async with cal.signed_in() as browser, asyncio.timeout(20):
+        await browser.get(f"{API}/connection")
+        await asked.wait()
+        cal.outlook.client.makes_teams = first  # type: ignore[method-assign]
+        cal.fake.account_id = "00000000-0000-0000-0000-00000000a002"
+        cal.fake.providers = []
+        await cal.connect(browser)  # the other account can't
+        cal.fake.providers = ["teamsForBusiness"]
+        go_on.set()
+        await cal.outlook.settled()
+    row = await cal.row(jo)
+    assert row is not None and row.teams_ok is False
+
+
+async def test_nobody_is_asked_about_teams_without_a_sign_in(cal: Cal) -> None:
+    await cal.person()
+    assert await said(cal) is None and cal.fake.requests == []
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+    cal.world.clock.advance(days=1)
+    cal.fake.fail("refresh", "refused")  # Microsoft ended the sign-in
+    await said(cal)
+    asked = len(cal.fake.requests)
+    async with cal.signed_in() as browser:
+        gone = (await browser.get(f"{API}/connection")).json()
+        assert (gone["state"], gone["teams_ok"]) == ("reconnect", None)
+        await browser.delete(f"{API}/connection")
+    assert await said(cal) is None and len(cal.fake.requests) == asked
 
 
 async def test_calendar_is_off_until_every_key_is_set(session_factory: object) -> None:

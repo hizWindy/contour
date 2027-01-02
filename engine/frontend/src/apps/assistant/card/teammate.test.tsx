@@ -194,7 +194,7 @@ describe.each([
     // Not "You": a task for yourself can't go to HubSpot.
     expect(within(found).queryByText('You')).toBeNull()
 
-    await user.click(within(found).getByRole('button', { name: 'Send' }))
+    await user.click(within(found).getByRole('button', { name: 'Add task' }))
     expect(within(forWhom).getByRole('button', { name: 'Sam Sample' })).toHaveFocus()
     expect(of(API.tasks)).toHaveLength(0)
 

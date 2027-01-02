@@ -179,6 +179,16 @@ class AssistantCommandIn(BaseModel):
         description="The conversation's last turn, if any (PLAN-V25 T5-1): 'same company', "
         "'her' and 'and Jo too' use it. Left out when the conversation is new",
     )
+    is_booking: bool = Field(
+        False,
+        description="True from the booking form's 'Speak it' (PLAN-V41 T2-9): the words are about "
+        "one meeting to book, so the answer is `book_meeting`, whatever they say ('call Jo on "
+        "Tuesday' is no call log), or `unclear`. A part that wasn't said is null, and `unsure` "
+        "doesn't ask for it, because the form may hold it already. Nothing is sent: 'send it' "
+        "fills in nothing. `card` isn't read then. Send the form's own company as `on_page`: it "
+        "helps to find a person, and isn't in `booking` unless it was said. Left out: false",
+        json_schema_extra=no_default_in_types,
+    )
 
 
 # --- Out ---------------------------------------------------------------------------------------
@@ -621,6 +631,9 @@ AssistantBookingState = Literal[
     "connected", "not_connected", "reconnect", "off", "no_access", "failed"
 ]
 AssistantPlace = Literal["their_office", "our_office", "online", "other"]
+# An online meeting's platform, as Calendar names it (PLAN-V41 T2-9): Microsoft Teams, Zoom or
+# Google Meet.
+AssistantPlatform = Literal["teams", "zoom", "meet"]
 
 
 class AssistantBookingHit(Out):
@@ -654,13 +667,20 @@ class AssistantBooking(Out):
     Melbourne's). Code never picks a day or a time that wasn't said: a part that is missing or
     can't be read is null, and the command's `unsure` says what to pick."""
 
+    # Added in PLAN-V41 T2-9: the API always sends them, and the website's types leave them
+    # optional.
+    model_config = ConfigDict(
+        json_schema_extra=optional_in_types("online_with", "about", "unplaced")
+    )
+
     state: AssistantBookingState = Field(
         description="connected: go on to the draft. Anything else: nothing can be booked now, "
         "the command's `read_back` says why in plain words, and every other part here is empty"
     )
     company_id: str | None = Field(
         description="The company's HubSpot id, once one company is found (the command's "
-        "`company`). None: not found yet, or a lead that isn't in HubSpot",
+        "`company`). None: not found yet, or a lead that isn't in HubSpot. With `is_booking` also "
+        "None when no company was said: the form keeps its own",
         examples=["201"],
     )
     contact_id: str | None = Field(
@@ -703,8 +723,30 @@ class AssistantBooking(Out):
         "booking's own place"
     )
     place: str | None = Field(
-        description="For `other`: the address or the place as said. None otherwise: the draft "
-        "reads their office's address from our copy of HubSpot"
+        description="For `other`: the address or the place as said. For `online`: what it is held "
+        "on when that is none of the three in `online_with`, as said, like Webex or by phone. None "
+        "otherwise: the draft reads their office's address from our copy of HubSpot"
+    )
+    online_with: AssistantPlatform | None = Field(
+        None,
+        description="An online meeting's platform, when it was said: teams (Microsoft Teams), zoom "
+        "or meet (Google Meet). `place_kind` is then online. None: none of the three was said, so "
+        "Calendar picks Teams for an online meeting with no `place`",
+        json_schema_extra=no_default_in_types,
+    )
+    about: str | None = Field(
+        None,
+        description="For book_meeting: \"What it's about\", in the rep's own words, on one or "
+        "more lines. Never an email address or a phone number. None: it wasn't said, or this is "
+        "a move or a cancel, which don't change it",
+        json_schema_extra=no_default_in_types,
+    )
+    unplaced: str | None = Field(
+        None,
+        description='For book_meeting: what was heard and fits no other part, like "Time: '
+        'morning", on one or more lines. Add it under what "What it\'s about" holds, so nothing '
+        "is lost. None: everything fitted",
+        json_schema_extra=no_default_in_types,
     )
     found: AssistantBookingHit | None = Field(
         description="For a move or a cancel: the one booking of mine the words mean. None "
@@ -947,6 +989,33 @@ class TodayMeeting(Out):
         "the company's active deal, mine first. null: a company not in our HubSpot copy (a lead "
         "typed in), or the context couldn't be read",
         json_schema_extra=no_default_in_types,
+    )
+
+
+# Whether Today knows my next meeting (PLAN-V41 T1-4). found: `meeting` is it. none: I have no
+# client meeting after today in the next 14 days. not_known: my account isn't linked to HubSpot
+# yet, or HubSpot's meetings can't be read yet, so which meetings are mine can't be told.
+NextMeetingState = Literal["found", "none", "not_known"]
+
+
+class TodayMeetingAhead(Out):
+    """One client meeting after today, in short (PLAN-V41 T1-4)."""
+
+    title: str
+    starts_at: datetime
+    company: TodayCompany
+
+
+class TodayNextMeeting(Out):
+    """My next client meeting after today (PLAN-V41 T1-4), for "Your day" on a day with none."""
+
+    state: NextMeetingState = Field(
+        description="found, none (no client meeting in the next 14 days), or not_known (my "
+        "account isn't linked to HubSpot yet, or HubSpot's meetings can't be read yet: say "
+        "nothing of a next one)"
+    )
+    meeting: TodayMeetingAhead | None = Field(
+        description="The first one after today. Only when `state` is found"
     )
 
 
@@ -1257,11 +1326,18 @@ class TodayFirstCalls(Out):
 class Today(Out):
     """The Assistant's first page: my day, the most urgent first. Free: no Claude request."""
 
-    # Added in PLAN-V23 T2-3, PLAN-V29 T5-6, PLAN-V30 T2-3, PLAN-V33 T4-1 and PLAN-V35 T1-4 and
-    # T5-3: the API always sends them, and the website's types leave them optional.
+    # Added in PLAN-V23 T2-3, PLAN-V29 T5-6, PLAN-V30 T2-3, PLAN-V33 T4-1, PLAN-V35 T1-4 and T5-3,
+    # and PLAN-V41 T1-4: the API always sends them, and the website's types leave them optional.
     model_config = ConfigDict(
         json_schema_extra=optional_in_types(
-            "pre_reads", "deal_steps", "moves", "since_yesterday", "my_week", "items", "first_calls"
+            "next_meeting",
+            "pre_reads",
+            "deal_steps",
+            "moves",
+            "since_yesterday",
+            "my_week",
+            "items",
+            "first_calls",
         )
     )
 
@@ -1281,6 +1357,13 @@ class Today(Out):
     )
     meetings: list[TodayMeeting] = Field(
         description="My meetings today and tomorrow, soonest first"
+    )
+    next_meeting: TodayNextMeeting | None = Field(
+        None,
+        description="PLAN-V41 T1-4: my next client meeting after today, up to 14 days ahead "
+        "(Melbourne days; tomorrow's counts): one I own or am on, not cancelled, or one typed in "
+        "for a pre-read. From our own tables, with no HubSpot request. null: no `meetings` part",
+        json_schema_extra=no_default_in_types,
     )
     pre_reads: list[TodayPreRead] = Field(
         description="The pre-reads sent to me, for meetings from today on (Melbourne), soonest "

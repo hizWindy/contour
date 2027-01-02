@@ -10,6 +10,12 @@
  * - **Its room is kept** while the times come: a title and one row, grey only after 200ms.
  * - **The focus** comes back to the time that was pressed when the card closes. When that time is
  *   gone (it was just booked), it goes to the box's title.
+ * - **A time that is being booked** is off and says "Booking…" until it ends (PLAN-V41 T1-2), so a
+ *   second press can't book it twice. The others stay on.
+ * - **A time that another booking of mine takes** isn't offered while that one is on its way (T1-6).
+ * - **A card that waits,** to be fixed or because its tab was closed, opens again from its time, only
+ *   for the company and the person it is for (T1-6). On another client's call the same time opens a
+ *   new card: the one that waits would invite the wrong person.
  *
  * The times are read once a minute at most, and again after a booking (`bookingsChanged`). The
  * booking card itself loads late (`late.tsx`), so call prep doesn't carry it.
@@ -23,9 +29,14 @@ import { Pending } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ConnectButton } from '../connect'
+import { ownBookings, stillFree } from './clash'
+import { useHandFocus } from './hand-focus'
 import { BookingDialog } from './late'
-import { warmBooking } from './warm'
+import { openAgain, useOnItsWay } from './on-its-way'
+import { SourceButton } from './source-button'
 import { hubspotIdOf, type BookingStart } from './start'
+import { warmBooking } from './warm'
+import { isUnderway, offWords, waitsForOpen, type OnItsWay } from './way'
 import {
   bookSlot,
   CONNECT_FOR_FREE_TIMES,
@@ -33,8 +44,10 @@ import {
   FREE_TIMES_FAILED,
   FREE_TIMES_LEAD,
   FREE_TIMES_READ_ONLY,
+  FREE_TIMES_TAKEN,
   LOADING_FREE_TIMES,
   NO_FREE_TIMES,
+  NOTE_BOOKED,
   OUTLOOK_DOWN_FREE_TIMES,
   TRY_AGAIN,
 } from './words'
@@ -49,7 +62,64 @@ export interface FreeTimesBoxProps {
 
 const SLOT = 'data-free-time'
 
-export function FreeTimesBox({ companyKey, companyName, person }: FreeTimesBoxProps) {
+/** A new meeting at this time, as its card has it now. */
+function isAt({ moving, meeting }: OnItsWay, { starts_at }: FreeSlot): boolean {
+  return !moving && meeting.at === Date.parse(starts_at)
+}
+
+/** What a time says while it is off. My calendar has it once, whoever the meeting is with. */
+function offAt(ways: readonly OnItsWay[], slot: FreeSlot): string | null {
+  const here = ways.filter((way) => isAt(way, slot))
+  const going = here.find(isUnderway)
+  if (going) return offWords(going)
+  // Booked, and still in the list until the list is read again.
+  return here.some(({ phase }) => phase === 'booked' || phase === 'finish') ? NOTE_BOOKED : null
+}
+
+/** It is for the company and the person on this call, as its card has them now. */
+function isForCall(
+  { start, fields }: OnItsWay,
+  { companyKey, companyName, person }: FreeTimesBoxProps,
+): boolean {
+  const company = hubspotIdOf(companyKey)
+  const sameCompany =
+    fields.companyId === company && (company !== null || fields.companyName === companyName)
+  // A cold call knows nobody, and its card may have somebody picked since.
+  return sameCompany && (person ? fields.contactId === person.id : !start.contactId)
+}
+
+/** One free time. It goes once its meeting is booked, and hands the focus to the box's title. */
+function Slot({
+  slot,
+  off,
+  onPress,
+  onGone,
+}: {
+  slot: FreeSlot
+  off: string | null
+  onPress: () => void
+  onGone: () => HTMLElement | null
+}) {
+  const ref = useHandFocus<HTMLButtonElement>(onGone)
+  return (
+    <SourceButton
+      ref={ref}
+      off={off}
+      className="tabular-nums touch:h-11"
+      aria-label={off === null ? bookSlot(slot.label) : `${off} ${slot.label}`}
+      aria-haspopup="dialog"
+      {...{ [SLOT]: slot.starts_at }}
+      onPointerEnter={warmBooking}
+      onFocus={warmBooking}
+      onClick={onPress}
+    >
+      {slot.label}
+    </SourceButton>
+  )
+}
+
+export function FreeTimesBox(call: FreeTimesBoxProps) {
+  const { companyKey, companyName, person } = call
   const canSee = useCan('calendar.book')
   const canBook = useCanWrite('calendar.book')
   const times = useFreeTimes(null, 'their_office', canSee)
@@ -60,6 +130,7 @@ export function FreeTimesBox({ companyKey, companyName, person }: FreeTimesBoxPr
   const box = useRef<HTMLElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const title = useId()
+  const ways = useOnItsWay()
   if (!canSee) return null
   const data = times.data
   if (data?.state === 'off') return null
@@ -67,6 +138,11 @@ export function FreeTimesBox({ companyKey, companyName, person }: FreeTimesBoxPr
   if (times.isError && isMissing(times.error)) return null
 
   const book = (slot: FreeSlot): void => {
+    // This very meeting's card waits: that one opens, with what was typed and its key.
+    const waits = ways.findLast(
+      (way) => waitsForOpen(way) && isAt(way, slot) && isForCall(way, call),
+    )
+    if (openAgain(waits ?? null)) return
     pressed.current = slot.starts_at
     setOpened(true)
     setStart({
@@ -140,33 +216,33 @@ export function FreeTimesBox({ companyKey, companyName, person }: FreeTimesBoxPr
       </>
     )
   } else {
-    body = (
-      <>
-        <p className="text-caption text-muted-foreground">{FREE_TIMES_LEAD}</p>
-        <ul className="flex flex-wrap gap-2">
-          {data.slots.map((slot) => (
-            <li key={slot.starts_at}>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="tabular-nums touch:h-11"
-                aria-label={bookSlot(slot.label)}
-                aria-haspopup="dialog"
-                {...{ [SLOT]: slot.starts_at }}
-                onPointerEnter={warmBooking}
-                onFocus={warmBooking}
-                onClick={() => {
-                  book(slot)
-                }}
-              >
-                {slot.label}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      </>
-    )
+    const free = stillFree(data.slots, ownBookings(ways))
+    // The very time that is being booked stays, off: its button says how that goes.
+    const offered = data.slots
+      .map((slot) => ({ slot, off: offAt(ways, slot) }))
+      .filter(({ slot, off }) => off !== null || free.includes(slot))
+    body =
+      offered.length === 0 ? (
+        <p className="text-muted-foreground">{FREE_TIMES_TAKEN}</p>
+      ) : (
+        <>
+          <p className="text-caption text-muted-foreground">{FREE_TIMES_LEAD}</p>
+          <ul className="flex flex-wrap gap-2">
+            {offered.map(({ slot, off }) => (
+              <li key={slot.starts_at}>
+                <Slot
+                  slot={slot}
+                  off={off}
+                  onPress={() => {
+                    book(slot)
+                  }}
+                  onGone={() => heading.current}
+                />
+              </li>
+            ))}
+          </ul>
+        </>
+      )
   }
 
   return (

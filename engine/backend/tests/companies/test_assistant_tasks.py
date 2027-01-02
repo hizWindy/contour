@@ -148,6 +148,19 @@ async def test_a_task_for_me_and_one_for_a_teammate_and_today_shows_them_at_once
     assert len(await all_rows(world, HubSpotWrite)) == 2  # one write each, in the log
 
 
+async def test_a_task_keeps_the_link_to_join_a_meeting(
+    world: World, settings: dict[str, Any], hubspot: FakeHubSpot
+) -> None:
+    """PLAN-V41 T3-9: whoever does the task joins from it."""
+    await a_copy(world)
+    link = "https://meet.google.com/abc-defg-hij"
+    async with signed_in(world, "mia", owner="o1") as (client, _):
+        sent = await post(client, TASKS, a_task(subject=f"Join {link}", body=f"Join: {link}"))
+    assert sent.status_code == 201, sent.text
+    [task] = made(hubspot)
+    assert task["hs_task_subject"] == f"Join {link}" and link in (task["hs_task_body"] or "")
+
+
 async def test_a_task_for_sam_alerts_him_2_minutes_after_the_send_and_mine_at_9_on_its_day(
     world: World, settings: dict[str, Any], hubspot: FakeHubSpot
 ) -> None:

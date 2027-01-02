@@ -17,6 +17,9 @@
  * - Sending it (T3-11): the email as it would arrive and who would get it (the preview), then the
  *   send, whose answer puts the sent pre-read on its page and its row at once.
  * - Log meeting (T3-11): a past HubSpot meeting's transcript becomes a call note in the batch.
+ * - Client meetings for any days (PLAN-V41 T2-1): Calendar's three looks and the line at the top.
+ *   Each meeting comes with its one step. The server decides it, so nothing here ever works one
+ *   out: whatever changes a meeting asks the server again.
  *
  * Only the Meetings pages and the company's record import this file, so none of it is in the first
  * visit (T3-5's rule). Home and Ctrl+K need only the summary, in `meeting-summary.ts`.
@@ -45,6 +48,8 @@ import type {
   MeetingQuery,
   MeetingsSyncOut,
   MeetingTranscriptIn,
+  QueryOf,
+  Schemas,
 } from '@/api/types'
 import { api } from '@/api/client'
 import { markMeetingSummaryOld } from './meeting-summary'
@@ -113,10 +118,127 @@ export function useMeetings(query: MeetingQuery, { enabled = true }: { enabled?:
   })
 }
 
-/** Every page of meetings in the cache says HubSpot's meetings are being read, so each asks again. */
+// --- Client meetings for any days (PLAN-V41 T2-1) -----------------------------------------------
+
+/** Client meetings for 1 to 42 days, each once, with the line at the top. */
+export type MeetingRange = Schemas['MeetingRange']
+/** One client meeting: where it comes from, its one step and its one button. */
+export type MeetingRangeItem = Schemas['MeetingRangeItem']
+export type MeetingTopLine = Schemas['MeetingTopLine']
+export type MeetingPreRead = Schemas['MeetingPreRead']
+/** The server decides it (`MeetingRangeItem.step`). Never work one out here. */
+export type MeetingStep = MeetingRangeItem['step']
+export type MeetingFollowUp = MeetingRangeItem['follow_up']
+export type MeetingButton = NonNullable<MeetingRangeItem['button']>
+export type MeetingPlatform = NonNullable<MeetingRangeItem['platform']>
+/** `start` (YYYY-MM-DD; left out: this week's Monday), `days` (left out: 7) and `who` (mine). */
+export type MeetingRangeQuery = NonNullable<QueryOf<'meeting_range_of'>>
+
+/** A step can change as time passes: a meeting that ends needs a follow-up. */
+export const STEPS_POLL_MS = 60_000
+
+/** Every range in the cache. Under `meetings()`, so a booking, a move and a cancel refresh them. */
+export function meetingRangesKey() {
+  return [...queryKeys.companies.meetings(), 'range'] as const
+}
+
+/**
+ * Every week's summary in the cache (`week-summary.ts`, PLAN-V41 T2-7). It shows client meetings
+ * with their buttons, so it is asked for again whenever the ranges are.
+ */
+export function weekSummariesKey() {
+  return [...queryKeys.companies.meetings(), 'week-summary'] as const
+}
+
+/** The cache key of one range, by its days and whose they are. */
+export function meetingRangeKey(query: MeetingRangeQuery) {
+  return [...meetingRangesKey(), query] as const
+}
+
+/**
+ * Every 2 seconds while HubSpot's meetings are being read; otherwise every 3 seconds while a
+ * pre-read in it is being drafted; otherwise once a minute, for the steps that time changes. A tab
+ * nobody looks at asks nothing.
+ */
+export function rangePollMs(range: MeetingRange | undefined): number {
+  if (range?.syncing === true) return SYNC_POLL_MS
+  const drafting = range?.items.some((item) => item.pre_read?.status === 'drafting') ?? false
+  return drafting ? DRAFTING_POLL_MS : STEPS_POLL_MS
+}
+
+/**
+ * GET /companies/meetings/range. The same days and the same people are one answer in the cache, so
+ * Table, Board and Calendar over one week ask once, and a switch of look asks for nothing.
+ */
+export function meetingRangeQueryOptions(query: MeetingRangeQuery) {
+  return queryOptions({
+    queryKey: meetingRangeKey(query),
+    queryFn: async ({ signal }): Promise<MeetingRange> =>
+      unwrap(await api.GET('/companies/meetings/range', { params: { query }, signal })),
+    refetchInterval: (current) => rangePollMs(current.state.data),
+  })
+}
+
+/**
+ * Client meetings for any days. Other days of the same people keep the answer on screen until
+ * theirs comes, so the line at the top and Board's follow-ups never blink: `isPlaceholderData` is
+ * true then, and `data.start` and `data.days` say which days it is for. Other people (`who`) show
+ * their own loading shape instead of somebody else's meetings.
+ */
+export function useMeetingRange(
+  query: MeetingRangeQuery,
+  { enabled = true }: { enabled?: boolean } = {},
+) {
+  return useQuery({
+    ...meetingRangeQueryOptions(query),
+    enabled,
+    placeholderData: (previous, previousQuery) => {
+      const before = previousQuery?.queryKey[3]
+      return before && (before.who ?? 'mine') === (query.who ?? 'mine') ? previous : undefined
+    },
+  })
+}
+
+/** The ranges on screen ask again now, and the others when they are shown. So do the summaries. */
+export function refreshMeetingRanges(client: QueryClient): void {
+  void client.invalidateQueries({ queryKey: meetingRangesKey() })
+  void client.invalidateQueries({ queryKey: weekSummariesKey() })
+}
+
+/**
+ * A pre-read was just started for a HubSpot meeting: its row says so at once. Its step is still the
+ * one the server gave, since a pre-read being drafted isn't ready. Any other change is the server's
+ * to say, so the row stays whole until the next answer.
+ */
+function putDraftingOnRanges(
+  client: QueryClient,
+  form: MeetingFormState,
+  meetingId: string | null,
+): void {
+  if (form.status !== 'drafting' || meetingId === null) return
+  const started: MeetingPreRead = { id: form.id, status: 'drafting', sent_at: form.sent_at ?? null }
+  const its = (item: MeetingRangeItem): boolean => item.meeting_id === meetingId
+  client.setQueriesData<MeetingRange>({ queryKey: meetingRangesKey() }, (range) =>
+    range?.items.some(its)
+      ? {
+          ...range,
+          items: range.items.map((item) =>
+            its(item) && item.button === 'draft_it'
+              ? { ...item, pre_read: started, button: 'open_pre_read' as const }
+              : item,
+          ),
+        }
+      : range,
+  )
+}
+
+/** Every list of meetings in the cache says HubSpot's are being read, so each asks again. */
 function markSyncing(client: QueryClient): void {
   client.setQueriesData<MeetingPage>({ queryKey: queryKeys.companies.meetingLists() }, (page) =>
     page ? { ...page, syncing: true } : page,
+  )
+  client.setQueriesData<MeetingRange>({ queryKey: meetingRangesKey() }, (range) =>
+    range ? { ...range, syncing: true } : range,
   )
 }
 
@@ -134,6 +256,7 @@ export function useSyncMeetings() {
     onSuccess: (answer) => {
       if (answer.state !== 'fresh') markSyncing(client)
       void client.invalidateQueries({ queryKey: queryKeys.companies.meetingLists() })
+      refreshMeetingRanges(client)
     },
   })
 }
@@ -192,10 +315,14 @@ export function putFormOnRows(
         }
       : page,
   )
-  void client.invalidateQueries({
-    queryKey: queryKeys.companies.meetingLists(),
-    refetchType: 'none',
-  })
+  putDraftingOnRanges(client, short, meetingId)
+  for (const queryKey of [
+    queryKeys.companies.meetingLists(),
+    meetingRangesKey(),
+    weekSummariesKey(),
+  ]) {
+    void client.invalidateQueries({ queryKey, refetchType: 'none' })
+  }
   // Marking asks nothing now, so the pre-read's page may do this on each answer.
   markMeetingSummaryOld(client)
 }
@@ -212,6 +339,9 @@ export function startMeetingFormOptions(client: QueryClient) {
     onSuccess: (form) => {
       client.setQueryData(queryKeys.companies.meetingForm(form.id), form)
       putFormOnRows(client, form, form.meeting.meeting_id)
+      // Calendar asks now: a booking HubSpot doesn't have gets its pre-read, and one typed by hand
+      // is a meeting of its own.
+      refreshMeetingRanges(client)
     },
   })
 }
@@ -563,8 +693,9 @@ function markCompaniesOld(client: QueryClient): void {
 }
 
 /**
- * A past meeting's notes are logged: its row says so at once, in every page of meetings in the
- * cache that holds it. Every page of meetings, and every company's record, then counts as old.
+ * A past meeting's notes are written: its row says so at once, in every page of meetings in the
+ * cache that holds it. They wait in To confirm, unless HubSpot has others of it. Every page of
+ * meetings, and every company's record, then counts as old.
  */
 export function putNotesOnRow(client: QueryClient, meetingId: string): void {
   const its = (item: MeetingItem): boolean => !item.typed && item.meeting.id === meetingId
@@ -572,7 +703,15 @@ export function putNotesOnRow(client: QueryClient, meetingId: string): void {
     page?.items.some(its)
       ? {
           ...page,
-          items: page.items.map((item) => (its(item) ? { ...item, notes_logged: true } : item)),
+          items: page.items.map((item) =>
+            its(item)
+              ? {
+                  ...item,
+                  notes_logged: true,
+                  notes_wait: item.notes_logged && !item.notes_wait ? null : 'to_confirm',
+                }
+              : item,
+          ),
         }
       : page,
   )
@@ -580,6 +719,7 @@ export function putNotesOnRow(client: QueryClient, meetingId: string): void {
     queryKey: queryKeys.companies.meetingLists(),
     refetchType: 'none',
   })
+  refreshMeetingRanges(client) // its step is the server's to say
   markCompaniesOld(client)
 }
 
@@ -589,5 +729,6 @@ export function putNotesOnRow(client: QueryClient, meetingId: string): void {
  */
 export function refreshMeetingLists(client: QueryClient): void {
   void client.invalidateQueries({ queryKey: queryKeys.companies.meetingLists() })
+  refreshMeetingRanges(client)
   markCompaniesOld(client)
 }

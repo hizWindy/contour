@@ -51,12 +51,19 @@ export interface Reading {
 export interface SetUp {
   /** Live voice may start for this person. Default: yes. */
   liveOn?: boolean
+  /** "Keep listening" is on, so the browser's own service hears turn after turn. Default: no. */
+  conversation?: boolean
   mic?: FakeMicOptions
   /** Where an answer goes. Default: a review action opens its card, which hears the talk. */
   hand?: BarSessionOptions['hand']
 }
 
-export function setUp({ liveOn = true, mic: micOptions = LIVE_LAPTOP, hand }: SetUp = {}) {
+export function setUp({
+  liveOn = true,
+  conversation = false,
+  mic: micOptions = LIVE_LAPTOP,
+  hand,
+}: SetUp = {}) {
   const mic = new FakeMic(micOptions)
   const talks = new FakeTalks()
   const readings: Reading[] = []
@@ -67,6 +74,7 @@ export function setUp({ liveOn = true, mic: micOptions = LIVE_LAPTOP, hand }: Se
     env: mic.env(),
     makeTool: mic.tool,
     onPage: { company_key: '201' },
+    conversation,
     read: (body, signal) =>
       new Promise<AssistantCommand>((answer, refuse) => {
         readings.push({ body, signal, answer, refuse })

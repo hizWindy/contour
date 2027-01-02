@@ -20,6 +20,7 @@ import type { AssistantCommand, AssistantDealHit } from '@/api/types'
 import { RATING_WORDS } from '@/apps/deals/words'
 import { MicSheet, MicSheetTitle } from '@/components/motion/mic-sheet'
 import { Button } from '@/components/ui/button'
+import { toastsAbove } from '@/lib/toasts-above'
 import { dealPath } from '../voice/hand-over'
 import { ChoiceList } from './parts'
 import { SuggestPart } from './suggest'
@@ -96,7 +97,7 @@ export function DealCard({ command, open, onClose }: DealCardProps) {
           />
         )}
       </div>
-      <div className="flex justify-end gap-2 border-t px-5 py-3">
+      <div ref={toastsAbove} className="flex justify-end gap-2 border-t px-5 py-3">
         <Button type="button" variant="outline" size="sm" className="touch:h-11" onClick={onClose}>
           {CANCEL}
         </Button>

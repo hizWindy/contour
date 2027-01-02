@@ -85,10 +85,11 @@ def contact_details(*, line: bool = False) -> Problem:
 
 
 def clean(text: str, *, line: bool = False) -> str:
-    """The text with spaces tidied, line breaks kept. Refuses contact details."""
+    """The text with spaces tidied, line breaks kept. Refuses contact details. A link to join a
+    meeting is fine: it is left out on its way to Claude."""
     lines = [" ".join(part.split()) for part in text.strip().splitlines()]
     tidy = "\n".join(part for part in lines if part)
-    if scrub(tidy) != tidy:
+    if scrub(tidy, keep_links=True) != tidy:
         raise contact_details(line=line)
     return tidy
 

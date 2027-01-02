@@ -984,15 +984,21 @@ async def test_the_sample_fortnight_gives_a_week_view_and_three_free_times() -> 
 async def test_the_ai_helpers_have_a_report_to_check_two_past_ones_and_first_calls(
     session: AsyncSession,
 ) -> None:
-    """With --auth, the demo Admin has a weekly report ready to check, two sent ones and today's
-    three first calls, and Jo Sample's three sent reports fill everyone's weeks. All made up."""
+    """With --auth, the demo Admin has a weekly report ready to check, two sent ones, today's
+    three first calls, their call tips and a plan for the day, and Jo Sample's three sent reports
+    fill everyone's weeks. All made up."""
+    from apps.companies.call_tips import my_tips
+    from apps.companies.day_plan_store import of_day
     from apps.companies.first_calls import picks_today
     from apps.companies.helper_models import CallPicks, WeeklyReport
     from apps.companies.weekly_jobs import draft_week
     from apps.companies.weekly_service import team_weeks, weekly_today_items
+    from apps.dashboards.words import melbourne_day
     from core.auth.models import User
+    from core.config import Settings
     from core.today_items import TodayAsk
     from tests.e2e.samples import (
+        DAY_TASKS,
         HELPER_CALLS,
         add_sample_dashboards,
         add_sample_helpers,
@@ -1008,7 +1014,8 @@ async def test_the_ai_helpers_have_a_report_to_check_two_past_ones_and_first_cal
     again = await add_sample_helpers(session, DASH_NOW, DEMO_EMAIL)
     assert said == again
     assert said == (
-        "Added the AI helpers' made-up rows: 6 weekly reports and today's first calls for 2 people."
+        "Added the AI helpers' made-up rows: 6 weekly reports, today's first calls and call tips "
+        "for 2 people, 4 promises and a thank-you email."
     )
     demo = await session.scalar(select(User).where(User.email == DEMO_EMAIL))
     assert demo is not None
@@ -1035,6 +1042,258 @@ async def test_the_ai_helpers_have_a_report_to_check_two_past_ones_and_first_cal
     assert all(
         name.startswith("Sample") for calls in HELPER_CALLS.values() for _, name, *_ in calls
     )
+    # What their best calls share (PLAN-V41 T3-8): each tip's calls are theirs, and each has a note.
+    settings = Settings(_env_file=None, ai_call_tips_enabled=True)
+    tips = await my_tips(session, demo, settings, DASH_NOW)
+    assert (tips.state, tips.best_calls) == ("ready", 6)
+    assert [tip.words for tip in tips.tips] == [
+        "You asked when their lease ends in 4 of your 6 best calls.",
+        "You agreed on the next step before you hung up in 3 of your 6 best calls.",
+        "You asked who else decides in 2 of your 6 best calls.",
+    ]
+    for tip in tips.tips:
+        assert len(tip.calls) == tip.times and all(call.note for call in tip.calls)
+        assert all((call.company_name or "").startswith("Sample") for call in tip.calls)
+    # Their plan for today (PLAN-V41 T3-5): every made-up task, around the morning catch-up.
+    plan = await of_day(session, demo.id, melbourne_day(DASH_NOW))
+    assert plan is not None and plan.ai_written and plan.did_not_fit == []
+    planned = [item["task"] for item in plan.items if item["kind"] == "task"]
+    assert [task["id"] for task in planned] == [task_id for task_id, *_ in DAY_TASKS]
+    assert all(task["company_name"].startswith("Sample") and task["reason"] for task in planned)
+    assert sum(item["kind"] == "busy" for item in plan.items) == 1
+    fake = fake_hubspot(export=False, today=melbourne_day(DASH_NOW))
+    assert {task_id for task_id, *_ in DAY_TASKS} <= set(fake.tasks)  # Tasks lists them too
+
+
+@pytest.mark.integration
+async def test_two_companies_we_meet_soon_have_what_we_promised_them(
+    session: AsyncSession,
+) -> None:
+    """PLAN-V41 T3-3: the samples are what a real reading would keep. Each one's words are in its
+    call's note, its day is worked out from them, and its task is in the fake HubSpot."""
+    from apps.companies import promises_store
+    from apps.companies.asked_note import Quoted, asked_about
+    from apps.companies.note_words import due_day
+    from tests.e2e.samples import HELPER_PROMISES, add_sample_dashboards, add_sample_helpers
+
+    await add_sample_dashboards(session, DASH_NOW)
+    await add_sample_helpers(session, DASH_NOW)
+    since = DASH_NOW - timedelta(days=90)
+    shown = {
+        company: await promises_store.open_at(session, company, since=since)
+        for company in ("990000204", "990000225")
+    }
+    assert {company: [one.words for one in found] for company, found in shown.items()} == {
+        "990000204": [
+            "Send two floor layouts",
+            "Send the agenda for our first meeting",
+            "Ask our builder about the power on level 2",
+        ],
+        "990000225": ["Bring two options for the front desk"],
+    }
+    (late, in_tasks, looks_done), (no_day,) = shown.values()
+    said_on = late.said_at.astimezone(MELBOURNE).date()
+    assert late.due_on == due_day("by Friday", said_on) and late.due_on is not None
+    assert said_on < late.due_on < DASH_NOW.date()  # it is late by now
+    assert (in_tasks.task_state, looks_done.task_state, no_day.task_state) == ("open", "done", None)
+    assert in_tasks.due_on is looks_done.due_on is no_day.due_on is None
+
+    notes = {call.hubspot_id: call.note for call in await session.scalars(select(HubSpotCall))}
+    fake = fake_hubspot(export=False, today=DASH_NOW.date())
+    statuses = {"open": "NOT_STARTED", "done": "COMPLETED"}
+    for call, _, quote, _, task_id, state in HELPER_PROMISES:
+        asked = asked_about(notes[call] or "", company="Sample", names_ok=True)
+        assert isinstance(asked.find(quote), Quoted), quote
+        if task_id is not None and state is not None:
+            assert fake.tasks[task_id].properties["hs_task_status"] == statuses[state]
+
+
+@pytest.mark.integration
+async def test_the_demo_admin_has_people_to_ring_again_every_working_day(
+    session: AsyncSession,
+) -> None:
+    """PLAN-V41 T3-1: two people who didn't pick up, one of them tried twice, whatever working day
+    the samples go in."""
+    from apps.companies.try_again_store import try_again
+    from core.auth.models import User
+    from core.config import Settings
+    from tests.e2e.samples import add_sample_dashboards, add_sample_helpers
+    from tests.e2e.serve import make_demo_admin
+
+    await make_demo_admin(demo_password())
+    settings = Settings(_env_file=None)
+    monday = DASH_NOW - timedelta(days=DASH_NOW.astimezone(MELBOURNE).weekday())
+    for day in range(5):
+        now = monday + timedelta(days=day)
+        await add_sample_dashboards(session, now)
+        await add_sample_helpers(session, now, DEMO_EMAIL)
+        demo = await session.scalar(select(User).where(User.email == DEMO_EMAIL))
+        mine = await try_again(
+            session, user=demo, specs=(), settings=settings, now=now, limit=25, offset=0
+        )
+        assert {(one.person_name, one.company_name, one.tries) for one in mine.items} == {
+            ("Sam Sample", "Sample Dental Group", 2),
+            ("Priya Sample", "Sample Accounting", 1),
+        }, now
+
+
+@pytest.mark.integration
+async def test_the_demo_admins_week_has_a_summary(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """PLAN-V41 T2-6: it sits on the meetings Calendar shows this week, a suggestion rests on what
+    we promised them, and the page doesn't call it old. On a weekend with nothing left to come this
+    week there is none."""
+    from types import SimpleNamespace
+    from typing import cast
+
+    from apps.companies.api_week_summary import my_week_summary
+    from apps.companies.helper_models import WeekSummary
+    from apps.companies.meeting_store import MeetingSource
+    from apps.companies.week_summary_job import WeekSummaryRunner
+    from core.apps import load_apps
+    from core.auth.models import User
+    from core.auth.sessions import AuthContext
+    from core.config import Settings
+    from core.hubspot.meetings import MeetingsStatus
+    from tests.e2e.samples import (
+        add_sample_calendar,
+        add_sample_dashboards,
+        add_sample_helpers,
+        add_sample_week_summary,
+        make_admin_pat,
+    )
+    from tests.e2e.serve import CALENDAR_ENV, make_demo_admin
+
+    async def ready(session: AsyncSession) -> MeetingsStatus:
+        return MeetingsStatus(state="ready")
+
+    keys: dict[str, Any] = {name.lower(): value for name, value in CALENDAR_ENV.items()}
+    settings = Settings(_env_file=None, ai_week_summary_enabled=True, **keys)
+    monkeypatch.setattr("core.config.get_settings", lambda: settings)  # its tokens are kept locked
+
+    await add_sample_dashboards(session, DASH_NOW)
+    await make_demo_admin(demo_password())
+    await make_admin_pat(session, DEMO_EMAIL)
+    await add_sample_calendar(session, DASH_NOW.date(), DASH_NOW, DEMO_EMAIL)
+    await add_sample_helpers(session, DASH_NOW, DEMO_EMAIL)
+    nobody = await add_sample_week_summary(session, DASH_NOW, None)
+    assert nobody == "No demo Admin, so there is no summary of a week."
+    said = await add_sample_week_summary(session, DASH_NOW, DEMO_EMAIL)
+    assert said == await add_sample_week_summary(session, DASH_NOW, DEMO_EMAIL)
+    assert said == "The demo Admin's week in Calendar has a summary of 2 client meetings."
+
+    demo = await session.scalar(select(User).where(User.email == DEMO_EMAIL))
+    assert demo is not None
+    app: Any = SimpleNamespace(
+        state=SimpleNamespace(
+            apps=load_apps(settings.apps), meeting_source=MeetingSource(status=ready)
+        )
+    )
+    page = await my_week_summary(
+        session,
+        app=app,
+        auth=AuthContext(demo, cast(Any, None)),
+        settings=settings,
+        runner=WeekSummaryRunner(app),
+        week_start=None,
+        now=DASH_NOW,
+    )
+    assert (page.state, page.ai_written, page.changed, page.notes) == ("ready", True, False, [])
+    assert page.week == (
+        "2 client meetings, on Tue and Fri. Sample Engineering wait for two floor layouts."
+    )
+    over, coming = page.meetings
+    assert over.meeting.title == "Sample Logistics and Contour" and over.suggestion is None
+    assert coming.meeting.company_name == "Sample Engineering"
+    assert coming.about.startswith("A first look") and coming.suggestion is not None
+    assert [one.label for one in coming.suggestion_sources] == ["Promise, 24 Nov"]
+
+    saturday = DASH_NOW + timedelta(days=3)
+    await add_sample_dashboards(session, saturday)
+    await make_admin_pat(session, DEMO_EMAIL)
+    said = await add_sample_week_summary(session, saturday, DEMO_EMAIL)
+    assert said.endswith("has no summary: their first meeting is next week.")
+    assert await session.scalar(select(func.count()).select_from(WeekSummary)) == 0
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("with_admin", [True, False])
+async def test_the_demo_admins_past_meeting_has_its_thank_you_email(
+    session: AsyncSession, with_admin: bool
+) -> None:
+    """PLAN-V41 T3-4: on a past meeting of theirs, and every line of it may go to the client. With
+    sign-in off it is nobody's, so everybody sees it."""
+    from apps.companies.helper_models import ThankYou
+    from apps.companies.named_companies import read_company_names
+    from apps.companies.not_for_clients import not_for_them
+    from apps.companies.promises_store import Note
+    from apps.companies.thank_you import BODY_MAX, build_request
+    from core.auth.models import User
+    from tests.e2e.samples import DEMO_OWNER, add_sample_dashboards, add_sample_helpers
+    from tests.e2e.serve import make_demo_admin
+
+    await add_sample_dashboards(session, DASH_NOW)
+    if with_admin:
+        await make_demo_admin(demo_password())
+    await add_sample_helpers(session, DASH_NOW, DEMO_EMAIL if with_admin else None)
+    (email,) = await session.scalars(select(ThankYou))
+    demo = await session.scalar(select(User).where(User.email == DEMO_EMAIL))
+    assert email.user_id == (demo.id if demo is not None else None)
+    assert (demo is not None) == with_admin
+    meeting = await session.get(HubSpotMeeting, email.meeting_id)
+    assert meeting is not None and meeting.owner_id == DEMO_OWNER
+    assert (email.held_at, email.company_key) == (meeting.starts_at, meeting.hubspot_company_id)
+    assert email.held_at < DASH_NOW and email.status == "ready"
+    assert email.subject is not None and email.body is not None and email.draft is not None
+    lines = [email.draft["thanks"], *email.draft["agreed"], *email.draft["next_steps"]]
+    assert len(lines) == 5 and len(email.body) <= BODY_MAX
+    note = Note(
+        source="note",
+        source_id="n1",
+        kind="transcript",
+        company_key=email.company_key,
+        company_name=email.company_name,
+        text=" ".join(line["quote"] for line in lines),
+        said_at=email.held_at,
+    )
+    asked = build_request([note], names_ok=True, named=await read_company_names(session))
+    for line in lines:
+        assert not_for_them(line["text"], asked.client) is None and line["text"] in email.body
+
+
+@pytest.mark.integration
+async def test_the_week_both_sent_has_a_team_summary(session: AsyncSession) -> None:
+    """PLAN-V41 T3-7: of the newest week with two sent reports, and none with only Jo's."""
+    from apps.companies.helper_models import TeamSummary, WeeklyReport
+    from apps.companies.weekly_jobs import draft_week
+    from tests.e2e.samples import (
+        TEAM_LINES,
+        add_sample_dashboards,
+        add_sample_helpers,
+        add_sample_team_summary,
+    )
+    from tests.e2e.serve import make_demo_admin
+
+    await add_sample_dashboards(session, DASH_NOW)  # Jo Sample's account
+    await add_sample_helpers(session, DASH_NOW)
+    assert await add_sample_team_summary(session, DASH_NOW) is None
+    await make_demo_admin(demo_password())
+    await add_sample_helpers(session, DASH_NOW, DEMO_EMAIL)
+    said = await add_sample_team_summary(session, DASH_NOW)
+    assert said == await add_sample_team_summary(session, DASH_NOW)  # written afresh
+    assert said == "Added the team's summary of 2 of them, for Reporting's BD pipeline."
+    (row,) = (await session.scalars(select(TeamSummary))).all()
+    # The demo Admin's newest report isn't sent yet, so it is the week before it
+    assert row.week_start == draft_week(DASH_NOW).previous().start
+    sent = await session.scalars(
+        select(WeeklyReport.id).where(WeeklyReport.week_start == row.week_start)
+    )
+    ids = {str(report) for report in sent}
+    assert set(row.report_ids) == ids and len(ids) == row.reports_due == 2
+    for part, text in TEAM_LINES:
+        ((line),) = row.lines[part]
+        assert line["text"] == text and set(line["reports"]) == ids
 
 
 # --- Reporting's AI helpers' made-up rows (PLAN-V35 T5-7) ----------------------------------------

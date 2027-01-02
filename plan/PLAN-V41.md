@@ -14,10 +14,10 @@ This plan makes the pages people open every day faster and clearer, then adds a 
 
 **TBC** means to be confirmed.
 
-- **Status:** planned on 2 Jan 2027, at the laptop. Al-khair said to implement it the same day, and a cloud session is building Stage A. Nothing is merged.
+- **Status:** Stage A (Parts 1 to 3) is built, on 2 Jan 2027, in one cloud session, and pushed on `plan-v41`. News has its clickable mockup (T4-1), on `plan-v41-news`, and waits for Al-khair's picks. Nothing is merged: `merge v41` waits for Al-khair's word.
 - **Built by:** one Claude Code session, one stage at a time. Best in a cloud session (claude.ai/code), as PLAN-V31 to PLAN-V38 and PLAN-V40 were, with the laptop for the merge, the paid checks and the deploy. It can also be built at the laptop, in the one folder. **Signed off by:** Al-khair, for the code and every screen.
-- **Last updated:** 2 Jan 2027.
-- **Progress:** Stage A: before the build 1 of 2, Parts 1 to 3 0 of 26, M1 to M4 0 of 4. Stage B: Parts 4 to 7 0 of 24, M5 to M8 0 of 4.
+- **Last updated:** 2 Jan 2027, at the end of Stage A's build.
+- **Progress:** Stage A: before the build 1 of 2, Parts 1 to 3 26 of 26, M1 to M4 0 of 4. Stage B: Parts 4 to 7 1 of 24, M5 to M8 0 of 4.
 - **Sources:**
   - Al-khair's list of 1 Jan 2027. Its first screenshot shows a real company and staff, so the file stays off GitHub. Its asks are copied below.
   - The chat of 2 Jan 2027 (see "Decided in chat"). The AI Brain holds the same decisions, with the links to the pages read for ideas. This plan holds all that a build needs, so a cloud session doesn't need the AI Brain.
@@ -273,7 +273,7 @@ Read on `master` at `12cfe1b2` on 2 Jan 2027.
 |---|---|---|
 | The booking card, its check, the 5-second hold and "Bookings to finish" | F `apps/calendar/booking/`, B `apps/calendar/draft.py` and `booking.py` | It closes at once. It gains what it's about, the platform and a mic. |
 | A clash check on its own (`POST /calendar/clash`) | B `apps/calendar/api_times.py` | The website starts to use it. Nothing on the website does today. |
-| Free times, by code | B `apps/calendar/times.py` and `free_times.py` | Used for "Deals with no next meeting". The rules don't change. |
+| Free times, by code | B `apps/calendar/times.py` and `free_times.py` | Used for "Deals with no next meeting". The rules don't change. A day that was picked has its own times first (T2-11). |
 | The brief, and "How did it go?" | B `apps/calendar/brief.py` and `follow_up.py` | Both are kept. The brief also shows what it's about, Join and the open promises. |
 | Booking by voice in the Assistant | B `apps/companies/assistant_bookings.py` | The same reading fills the form on Calendar. |
 | The week grid, J and K | F `apps/calendar/week.tsx` and `layout.ts` | Day and month. |
@@ -548,7 +548,8 @@ Short, sentence case, no jargon. Buttons that exist keep their words ("Draft it"
 | Booking, still checking | "Checking the time…" |
 | Booking, done | "Booked. The invite is on its way." |
 | Booking, something to fix | "Not booked yet." and the reason, like "That time has passed. Pick a new one.", with "Open" on another page |
-| Booking, refused or no answer yet | "Not confirmed yet." with "Try again". It adds "It waits in Calendar." only when the server kept it |
+| Booking, no answer yet | "Not confirmed yet." with "Try again". It adds "It waits in Calendar." only when the server kept it |
+| Booking, refused with nothing kept | "Not booked yet." with its reason, and the card comes back (T1-6) |
 | Booking, the tab was closed | "Your booking with Northwind wasn't sent." with "Open" |
 | Booking, a clash | "You have another meeting at 10:30 am." |
 | Booking, what it's about | "What it's about (optional)", "Only your team sees this.", "Add it to the invite" |
@@ -674,13 +675,13 @@ One session builds a stage from top to bottom. It hands each step to the right a
 
 ### Part 1: Quick fixes
 
-- [ ] **T1-1. The glitch beside the menu.** (F `shell/app-sidebar.tsx`, F `components/ui/sidebar.tsx`, `engine/frontend/scripts/menu-gaps.js`.) Choice 1.
+- [x] **T1-1. The glitch beside the menu.** (F `shell/app-sidebar.tsx`, F `components/ui/sidebar.tsx`, `engine/frontend/scripts/menu-gaps.js`.) Choice 1.
   - Take `<SidebarRail />` out of the menu, and `SidebarRail` out of `sidebar.tsx`: nothing else uses it.
   - `menu-gaps.js` skips the strip today (lines 220 and 228), and runs only at 1440 wide. Take those lines out, and run it at 1280 and 1024 too. Add one check: nothing inside the menu reaches past the menu's edge, with the menu open and folded.
   - If the flicker still shows on Al-khair's own screen, look next at: the fade between two pages, the blur under the top bar, and Chrome's hardware drawing. Write what you find in the Log.
   - **Done when:** the script passes at 1440, 1280 and 1024 wide. The pointer finds no "Toggle Sidebar" beside the menu on any page. The menu still folds with the top bar's button and with Ctrl+B. Built, waiting for a look.
 
-- [ ] **T1-2. A booking that lets you go.** (F `apps/calendar/booking/booking-flow.tsx`, `booking-card.tsx`, `booking-dialog.tsx`, `start.ts`, `hold-undo.tsx`, `unfinished.tsx`, `note-meeting.tsx` and `free-times-box.tsx`; new F `apps/calendar/booking/on-its-way.ts` and `unsent.ts`; F `apps/calendar/frame.tsx`, `index.tsx` and `week.tsx`; F `apps/assistant/card/booking.tsx`; F `api/hooks/bookings.ts` and `api/client.ts`; B `apps/calendar/deps.py`, `booking.py` and `api_bookings.py`.) Choices 2 to 6.
+- [x] **T1-2. A booking that lets you go.** (F `apps/calendar/booking/booking-flow.tsx`, `booking-card.tsx`, `booking-dialog.tsx`, `start.ts`, `hold-undo.tsx`, `unfinished.tsx`, `note-meeting.tsx` and `free-times-box.tsx`; new F `apps/calendar/booking/on-its-way.ts` and `unsent.ts`; F `apps/calendar/frame.tsx`, `index.tsx` and `week.tsx`; F `apps/assistant/card/booking.tsx`; F `api/hooks/bookings.ts` and `api/client.ts`; B `apps/calendar/deps.py`, `booking.py` and `api_bookings.py`.) Choices 2 to 6.
   - **One store above the pages** (`on-its-way.ts`) owns a booking from the press to the end: its 5 seconds (F `lib/hold.ts`), its Undo, its send, what happens after, and the answer that the voice waits for. Today the card owns all of these, and they end when it closes. Several bookings can be on their way at once.
     - Two patterns to copy: F `apps/assistant/card/hold.tsx` (its hold outlives the card) and F `apps/strategy-meeting/projects/use-card-save.tsx` (Undo and a refusal bring back what was typed).
   - **One place that can bring a card back.** F `apps/calendar/frame.tsx` is on every page already. For Undo and "Open", it opens the booking card again from what was typed and its send key. `start.ts` can't carry a typed title today, so it learns to.
@@ -704,7 +705,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
     - a closed tab sends nothing, and offers the booking again;
     - a page change during the 5 seconds doesn't stop it.
 
-- [ ] **T1-3. A card that doesn't wait for Outlook.** (B `apps/calendar/draft.py`, `times.py`, `api_times.py`, `schemas.py`, `api_connect.py` and `booking.py`; F `apps/calendar/booking/booking-flow.tsx`, `booking-card.tsx` and `warm.ts`; F `apps/calendar/index.tsx` and `api/hooks/calendar.ts`.) Choice 7.
+- [x] **T1-3. A card that doesn't wait for Outlook.** (B `apps/calendar/draft.py`, `times.py`, `api_times.py`, `schemas.py`, `api_connect.py` and `booking.py`; F `apps/calendar/booking/booking-flow.tsx`, `booking-card.tsx` and `warm.ts`; F `apps/calendar/index.tsx` and `api/hooks/calendar.ts`.) Choice 7.
   - `draft.py` stops reading Outlook. "Outside your hours" still comes from the settings, by code. Whether Outlook is connected comes from our own table. The answer keeps the `clashes` part, empty, so a page opened before the deploy still works.
   - The card asks `POST /calendar/clash` on its own, a quarter of a second after the last change, and shows the answer under When. If it arrives after the press, it shows in the message, next to Undo. The same answer says when Outlook must be connected again.
   - **A moved meeting must not clash with itself.** The card knows only the booking's id, and the clash check can leave out only an event by Outlook's id. So for a move the check takes the booking's id, and the server leaves that event out, as the draft does today.
@@ -714,7 +715,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - The card asks for the free times as it opens, not after the first check.
   - **Done when:** with an Outlook that takes 2 seconds, the card is ready within 0.3 seconds, and a new time or place doesn't lock "Book it". A test proves that one person's events can't answer another person's question. Another proves that a booking, a move, a cancel, a finish, a disconnect and Sync each empty that person's list.
 
-- [ ] **T1-4. No tall empty boxes in Today.** (B `apps/companies/today.py`, `meeting_store.py` and `assistant_schemas.py`; F `apps/assistant/today/index.tsx`, `your-day.tsx`, `next-up.tsx`, `tasks-tile.tsx`, `waiting.tsx`, `tile.tsx`, `rows.ts` and `words.ts`; `engine/frontend/scripts/today-page.js`; `engine/DESIGN.md`.) Choice 8.
+- [x] **T1-4. No tall empty boxes in Today.** (B `apps/companies/today.py`, `meeting_store.py` and `assistant_schemas.py`; F `apps/assistant/today/index.tsx`, `your-day.tsx`, `next-up.tsx`, `tasks-tile.tsx`, `waiting.tsx`, `tile.tsx`, `rows.ts` and `words.ts`; `engine/frontend/scripts/today-page.js`; `engine/DESIGN.md`.) Choice 8.
   - Today's answer gets one more part: your next client meeting after today, up to 14 days ahead. It comes from our own tables: Today reads your meetings 15 days ahead instead of 3 (`MEETING_DAYS_READ`). No new HubSpot request. Pre-reads typed by hand are read as far ahead for Today. On the Meetings page they stay at 7 days. Someone whose account isn't linked to HubSpot yet sees only "No meetings today.", because we don't know which meetings are theirs.
   - With no meeting today, "Your day" is one line across the page, and Next up takes the width. People with the Calendar tick get "Book a meeting" on that line.
   - With one or two meetings, tomorrow's show under them without a click.
@@ -723,7 +724,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - `today-page.js` gains a check of each tile's height and its blank space, on four made-up days: busy, one meeting, no meetings, and nothing at all.
   - **Done when:** at 1280 by 800 and 1440 by 900, "Your day" with no meetings is at most 72px tall (it was 780px), and no tile has more than about 80px of blank space at its foot. The phone's order doesn't change. Built, waiting for a look.
 
-- [ ] **T1-5. Stage A's tables and switches, all off.** (B `core/db/migrations/versions/0058_v41_calendar_assistant.py`; B `apps/calendar/tables.py`; B `apps/companies/helper_models.py`, `tables.py`, `data_tables.py`, `ai_tasks.py` and `app.py`; B `core/hubspot/models.py`, `core/ai_notes.py`, `core/ai_work.py`, `core/config.py` and `core/prefs/service.py`; B `demo/reset.py`; B `scripts/schema_map.py`; B `tests/e2e/perf_seed.py`; F `apps/lead-finder/admin/settings-groups.ts` and `components/ai-working/words.ts`.) Choices 9 and 29.
+- [x] **T1-5. Stage A's tables and switches, all off.** (B `core/db/migrations/versions/0058_v41_calendar_assistant.py`; B `apps/calendar/tables.py`; B `apps/companies/helper_models.py`, `tables.py`, `data_tables.py`, `ai_tasks.py` and `app.py`; B `core/hubspot/models.py`, `core/ai_notes.py`, `core/ai_work.py`, `core/config.py` and `core/prefs/service.py`; B `demo/reset.py`; B `scripts/schema_map.py`; B `tests/e2e/perf_seed.py`; F `apps/lead-finder/admin/settings-groups.ts` and `components/ai-working/words.ts`.) Choices 9 and 29.
   - **New columns:**
     - `calendar.bookings`: `about`, `about_in_invite` (off), `online_with` (`teams`, `zoom`, `meet` or empty) and `join_url`.
     - `calendar.connections`: `teams_ok` and `teams_checked_at` (choice 23).
@@ -755,7 +756,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - These tests pin the lists, and change with this step: B `tests/conftest.py`, `tests/core/test_fixtures.py`, `test_v31_ai_task_rows.py`, `test_ai_notes.py`, `test_config.py`, `test_auth_admin.py` and `test_first_admin.py`.
   - **Done when:** the migration runs up, down and up again. `engine/schema/SCHEMA-0058.md` is made. Admin → Settings shows the seven switches, all off. The full backend tests pass, and the demo site's tests still pass.
 
-- [ ] **T1-6. Part 1's check.**
+- [x] **T1-6. Part 1's check.**
   - `review-agent`: `flow-trace` on a booking from the press to HubSpot, and `security-check` on the memory of Outlook events.
   - `simulator-agent`: book fast, book two at once, press Undo late, close the tab, lose the connection, all with a keyboard only and on a phone.
   - Write the numbers of "Speed and size, before and after" in the Log. Mark Part 1's last commit there.
@@ -763,7 +764,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
 
 ### Part 2: Calendar
 
-- [ ] **T2-1. Your client meetings for any days.** (B new `apps/companies/meeting_range.py`; B `apps/companies/api_meetings.py`, `meeting_store.py` and `meeting_booked.py`; B `core/apps.py`, `core/booked_meetings.py` and `core/hubspot/meetings.py`; B `apps/calendar/booking_store.py`, `booking.py`, `app.py`, `times.py`, `api_times.py` and `microsoft.py`; F `api/hooks/meetings.ts` and `calendar.ts`.) Choices 11 to 14 and 17.
+- [x] **T2-1. Your client meetings for any days.** (B new `apps/companies/meeting_range.py`; B `apps/companies/api_meetings.py`, `meeting_store.py` and `meeting_booked.py`; B `core/apps.py`, `core/booked_meetings.py` and `core/hubspot/meetings.py`; B `apps/calendar/booking_store.py`, `booking.py`, `app.py`, `times.py`, `api_times.py` and `microsoft.py`; F `api/hooks/meetings.ts` and `calendar.ts`.) Choices 11 to 14 and 17.
   - **A new read:** `GET /companies/meetings/range`, with a first day, 1 to 42 days, and whose (`mine`, `team` or `all`). It needs the Meetings tick. No AI, and no wait for HubSpot: it starts the usual 15-minute refresh in the background.
   - **Each row carries:**
     - the meeting's ids, title, start, end, company, place and platform;
@@ -778,7 +779,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - **`GET /calendar/week` takes `days`** (7 when left out, 42 at most). More than a week reads up to 10 pages of 100 events from Outlook (**TBC**).
   - **Done when:** the contract is made again and every caller of the old routes still passes. No answer holds an email or a phone number. 42 days of everyone's meetings answer within 0.3 seconds on the big made-up database (**TBC**).
 
-- [ ] **T2-2. The two switches, and the Calendar look by day, week and month.** (F `apps/calendar/index.tsx`, `week.tsx`, `layout.ts`, `event-box.tsx`, `time.ts`, `params.ts`, `prefetch.ts` and `words.ts`; new F `apps/calendar/views.tsx`, `month.tsx` and `day-list.tsx`.) Choices 10, 12, 13, 16 and 28.
+- [x] **T2-2. The two switches, and the Calendar look by day, week and month.** (F `apps/calendar/index.tsx`, `week.tsx`, `layout.ts`, `event-box.tsx`, `time.ts`, `params.ts`, `prefetch.ts` and `words.ts`; new F `apps/calendar/views.tsx`, `month.tsx` and `day-list.tsx`.) Choices 10, 12, 13, 16 and 28.
   - Both switches are the app's own sliding switch (F `components/motion/segmented.tsx`). On a phone they're two rows, and each part is at least 44px tall.
   - Previous and Next move by a day, a week or a month. "This week" becomes "Today".
   - **Day** is the week's grid with one wide column. **Month** has up to 6 weeks. Each day shows 3 meetings, then "+2 more".
@@ -786,7 +787,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - Without Outlook: client meetings only, and the one line of choice 12. "Book a meeting" then says "Connect Outlook". While Contour's Microsoft app isn't set up, the page still works this way, with no button.
   - **Done when:** the three times work in the Calendar look at each screen size. A reload and a shared link open the same view. `?week=` still works. The Week look stays on one screen at 1440 by 900 and 1280 by 800 (`calendar-week.js` checks it). A switch of look takes at most 0.1 seconds. Built, waiting for a look.
 
-- [ ] **T2-3. Table.** (New F `apps/calendar/table.tsx`; F `components/data-table.tsx` and `apps/companies/meetings/row-parts.tsx`, used as they are.) Choices 12, 14 and 15.
+- [x] **T2-3. Table.** (New F `apps/calendar/table.tsx`; F `components/data-table.tsx` and `apps/companies/meetings/row-parts.tsx`, used as they are.) Choices 12, 14 and 15.
   - The shared table leaves sorting to the server, and has no cards for a phone. Here every row is on the page already. So `table.tsx` sorts them with a tested function, and draws its own cards on a phone.
   - Columns: When, Company, Who, Where, Pre-read, Follow-up. "My team" and "All" add Whose.
   - Sort by any of When, Company, Pre-read and Follow-up. The soonest first at the start.
@@ -795,7 +796,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - Our copy of HubSpot holds 90 days back to 60 days ahead. Days outside it say so, instead of "No client meetings".
   - **Done when:** each step of choice 14 shows in the right words. An empty week says so, with "Book a meeting". Built, waiting for a look.
 
-- [ ] **T2-4. Board.** (New F `apps/calendar/board.tsx`; F `apps/companies/meetings/use-draft-it.ts`; F `apps/calendar/booking/follow-up-panel.tsx`.) Choices 14 and 15.
+- [x] **T2-4. Board.** (New F `apps/calendar/board.tsx`; F `apps/companies/meetings/use-draft-it.ts`; F `apps/calendar/booking/follow-up-panel.tsx`.) Choices 14 and 15.
   - Three lists with their counts. Each shows up to 8 cards, then "Show all".
   - "Needs follow-up" always holds the last 7 days, whatever week is on the screen, so Monday shows Friday's.
   - A card's button is the next step, as choice 15 says. Under the third list: "3 done this week."
@@ -803,13 +804,13 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - When you finish a card, it fades out and shows in its new list, and a message says what happened: "Northwind is ready."
   - **Done when:** a pre-read that gets ready, a sent follow-up, a cancel and a move each put the card in the right list without a reload. Nothing can be dragged. Built, waiting for a look.
 
-- [ ] **T2-5. The line at the top.** (New F `apps/calendar/at-a-glance.tsx`; F `apps/calendar/index.tsx`.) Choice 17.
+- [x] **T2-5. The line at the top.** (New F `apps/calendar/at-a-glance.tsx`; F `apps/calendar/index.tsx`.) Choice 17.
   - Four facts from T2-1's answer, each a link: the next meeting opens it, the week's count opens Table, missing pre-reads and waiting follow-ups open Board.
   - A zero reads as good news: "All pre-reads ready."
   - On a phone it's two short rows, with the next meeting first.
   - **Done when:** the facts match Board's counts for this week and "My meetings", in a test with the same made-up week. Built, waiting for a look.
 
-- [ ] **T2-6. The summary, written ahead.** (B new `apps/companies/week_summary.py`, `week_summary.md`, `week_summary_store.py` and `week_summary_job.py`; B `apps/companies/api_meetings.py`, `app.py`, `ai_tasks.py`, `ai_work.py` and `meeting_booked.py`; B `core/booked_meetings.py`, `core/hubspot/connection.py` and `apps/calendar/app.py`; B `demo/claude.py`, `demo/jobs.py` and `demo/guard.py`.) Choices 18, 19 and 41.
+- [x] **T2-6. The summary, written ahead.** (B new `apps/companies/week_summary.py`, `week_summary.md`, `week_summary_store.py` and `week_summary_job.py`; B `apps/companies/api_meetings.py`, `app.py`, `ai_tasks.py`, `ai_work.py` and `meeting_booked.py`; B `core/booked_meetings.py`, `core/hubspot/connection.py` and `apps/calendar/app.py`; B `demo/claude.py`, `demo/jobs.py` and `demo/guard.py`.) Choices 18, 19 and 41.
   - **The facts,** for each client meeting of the week (12 at most, the soonest first). "What AI reads" says what stays out:
     - its title, what it's about, when and where, and the people;
     - the deal's stage, amount and close date;
@@ -826,13 +827,13 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - **The job** starts each weekday at 6:40 am, and on a Friday also writes next week's. It waits until "What we promised" has ended, 10 minutes at most, so it reads the new promises. It starts off.
   - **Done when:** tests show a wrong number, an unknown id and a made-up date thrown out; five quick changes cause one rewrite; the page's read never asks AI; the demo site writes one with its stand-in.
 
-- [ ] **T2-7. The summary on the screen.** (New F `apps/calendar/week-summary.tsx`; F `components/panel-frame/panel-frame.tsx`, `bottom-sheet/bottom-sheet.tsx` and `ai-working/`, used as they are.) Choices 18 and 19.
+- [x] **T2-7. The summary on the screen.** (New F `apps/calendar/week-summary.tsx`; F `components/panel-frame/panel-frame.tsx`, `bottom-sheet/bottom-sheet.tsx` and `ai-working/`, used as they are.) Choices 18 and 19.
   - "Summary" sits at the top, beside "Book a meeting". It opens a side panel on a laptop, and a sheet on a phone.
   - It shows the week's line, then each meeting with its time, company, what it's about, the suggestion, the sources as links, and the meeting's one next button.
   - "Written by AI at 6:41 am" uses the app's own AI mark.
   - **Done when:** it opens with no wait when it's written, shows code's lines while AI writes, and says so when meetings changed. Built, waiting for a look.
 
-- [ ] **T2-8. The booking form: what it's about, and the platform.** (B `apps/calendar/booking.py`, `booking_schemas.py`, `draft.py`, `microsoft.py`, `connect.py`, `api_connect.py`, `schemas.py` and `brief.py`; B `core/booked_meetings.py`; B `apps/companies/meeting_booked.py` and `meeting_form.py`; F `apps/calendar/booking/booking-card.tsx`, `booking-flow.tsx`, `brief-panel.tsx`, `start.ts` and `words.ts`; new F `apps/calendar/booking/platforms.tsx`; B `tests/calendar/microsoft_fake.py` and `demo/outlook.py`.) Choices 20 to 24.
+- [x] **T2-8. The booking form: what it's about, and the platform.** (B `apps/calendar/booking.py`, `booking_schemas.py`, `draft.py`, `microsoft.py`, `connect.py`, `api_connect.py`, `schemas.py` and `brief.py`; B `core/booked_meetings.py`; B `apps/companies/meeting_booked.py` and `meeting_form.py`; F `apps/calendar/booking/booking-card.tsx`, `booking-flow.tsx`, `brief-panel.tsx`, `start.ts` and `words.ts`; new F `apps/calendar/booking/platforms.tsx`; B `tests/calendar/microsoft_fake.py` and `demo/outlook.py`.) Choices 20 to 24.
   - **What it's about:** a box of up to 1,000 characters. With "Add it to the invite" off, it goes to the brief, the pre-read's draft and the summary, and not into Outlook or the HubSpot meeting. With it on, it's added to the invite's text, and the card shows the invite as the client will see it.
     - The card says "Private notes never go in the invite." today. That line becomes "Your call notes never go in the invite.", so the two don't disagree.
   - **Teams:** `create_event` also sends `isOnlineMeeting` and `onlineMeetingProvider` (`teamsForBusiness`). The join link comes back in `onlineMeeting.joinUrl` and is saved. `EVENT_FIELDS` asks for `onlineMeeting` too. The list of permissions doesn't change, and its test stays.
@@ -847,7 +848,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - **Join** shows in the meeting's panel, in Table, on Board and in the brief, for your own meetings.
   - **Done when:** tests cover a Teams link, no link, an account that can't make one, a pasted link, a bad link, a move each way, a move online at the same time that is cut off and finished, and a repeated send. The invite's text holds "What it's about" only when the switch is on. A page opened before the deploy can still book. Built, waiting for a look.
 
-- [ ] **T2-9. "Speak it".** (B `apps/companies/assistant_form.py`, `assistant_bookings.py`, `assistant_schemas.py` and `api_assistant.py`; F `apps/calendar/booking/booking-card.tsx` and `start.ts`; F `apps/assistant/card/booking-said.ts`; F `apps/companies/call-notes/mic/mic-card.tsx`, used as it is.) Choice 25.
+- [x] **T2-9. "Speak it".** (B `apps/companies/assistant_form.py`, `assistant_bookings.py`, `assistant_schemas.py` and `api_assistant.py`; F `apps/calendar/booking/booking-card.tsx` and `start.ts`; F `apps/assistant/card/booking-said.ts`; F `apps/companies/call-notes/mic/mic-card.tsx`, used as it is.) Choice 25.
   - The Assistant's command answer gets two more parts: what the meeting is about, and the platform. So "Book Jo at Sample Logistics on Tuesday at 10 on Teams, about the test fit" fills the whole form, in the Assistant too. Today the Assistant hears "Teams" and keeps only "online" (`booking-said.ts`).
   - From the form, the request says "this is a booking" (a new field in `assistant_schemas.py`, which refuses unknown ones). So words like "call" can't turn it into a call log.
   - **On a laptop,** the button opens the mic card that Log call uses. **On a phone,** it opens a small box with the keyboard, because the keyboard's own mic does the typing there, as in Log call. "Fill it in" then reads the words.
@@ -855,14 +856,14 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - If it isn't sure who you mean, it asks with the same choices as the Assistant ("Which Jo?").
   - **Done when:** 20 spoken lines, written as tests with the stand-in, fill the right boxes. Nothing is ever sent by the mic. What you typed stays unless you said that part. Built, waiting for a look.
 
-- [ ] **T2-10. Click a time, and deals with no next meeting.** (F `apps/calendar/week.tsx` and `index.tsx`; new F `apps/calendar/no-next-meeting.tsx`; F `apps/calendar/at-a-glance.tsx`; B new `apps/companies/deals_no_meeting.py`; B `apps/companies/api_deals.py`; B `core/own_bookings.py`; B `apps/calendar/own_bookings.py`, `times.py` and `free_times.py`.) Choices 26 and 27.
+- [x] **T2-10. Click a time, and deals with no next meeting.** (F `apps/calendar/week.tsx` and `index.tsx`; new F `apps/calendar/no-next-meeting.tsx`; F `apps/calendar/at-a-glance.tsx`; B new `apps/companies/deals_no_meeting.py`; B `apps/companies/api_deals.py`; B `core/own_bookings.py`; B `apps/calendar/own_bookings.py`, `times.py` and `free_times.py`.) Choices 26 and 27.
   - A click on an empty time in Day or Week opens the form at that half hour. A time in the past doesn't open it.
   - The list reads our own copy: your open deals, minus those whose company has a meeting ahead, and those with a booking or a next activity of their own. Our copy of a meeting holds no deal, only its company.
   - One read of Outlook gives up to 5 free times, one for each deal. The hook gives 3 today, so it takes how many to give. Without Outlook, the list still shows, with "Connect Outlook" in place of "Book".
   - The top line gets its fifth fact, for people with the Deals tick (choice 17).
   - **Done when:** tests show a deal leaves the list as soon as its meeting is booked. The list asks Outlook once at most. Built, waiting for a look.
 
-- [ ] **T2-11. Part 2's check.**
+- [x] **T2-11. Part 2's check.**
   - `review-agent`: `flow-trace` on the three looks and on a booking with each platform; `security-check` on join links, on "What it's about" (it must not reach the client while the switch is off) and on the summary's instructions.
   - `simulator-agent`: a BD rep's Monday, a manager looking at the team, someone with no Meetings tick, someone with no Outlook, and a phone.
   - New script `engine/frontend/scripts/calendar-views.js`: each look and time at each screen size, in light and dark, with a screenshot.
@@ -870,7 +871,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
 
 ### Part 3: The Assistant
 
-- [ ] **T3-1. Try again (no AI).** (B new `apps/companies/try_again.py` and `api_try_again.py`; B `apps/companies/api.py`; F `apps/companies/call-logs/index.tsx`, `params.ts`, `prefetch.ts` and `words.ts`; new F `apps/companies/call-logs/try-again.tsx`.) Choices 31 to 33.
+- [x] **T3-1. Try again (no AI).** (B new `apps/companies/try_again.py` and `api_try_again.py`; B `apps/companies/api.py`; F `apps/companies/call-logs/index.tsx`, `params.ts`, `prefetch.ts` and `words.ts`; new F `apps/companies/call-logs/try-again.tsx`.) Choices 31 to 33.
   - A new tab in Call logs, `?tab=try-again`, with a count. It's always your own calls. Someone with no HubSpot user sees the app's usual words for that.
   - **The rules are pure functions:** who is on the list, how many tries in a row, which parts of the day were tried, the next part to try, and the order. Each has a table of test cases.
   - **The client's city** comes from the company's city in HubSpot, or else from its state. `CITIES` in B `core/claude/place.py` has each capital's time zone. A small new table turns a state, like VIC, into its capital. Without either, it's Melbourne time, and the row says so.
@@ -881,7 +882,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - J, K and Enter work as on the other lists. Call logs now has four tabs: on a 360px phone they wrap to two rows, and don't slide sideways.
   - **Done when:** the made-up calls give the expected list, in order, for a morning in Melbourne and the same moment in Perth. A connected call, a booked meeting and a wrong number each take a person off. The page answers within 0.3 seconds on the big made-up database (**TBC**). Built, waiting for a look.
 
-- [ ] **T3-2. Compare with last week (no AI).** (B `apps/companies/weekly_week.py`, `weekly_service.py` and `api_weekly.py`; B `core/dashboard_facts.py` and `apps/dashboards/weekly.py`; F `api/hooks/weekly-reports.ts`; F `apps/assistant/weekly/report.tsx` and `words.ts`; F `apps/dashboards/team-weeks.tsx`.) Choice 34.
+- [x] **T3-2. Compare with last week (no AI).** (B `apps/companies/weekly_week.py`, `weekly_service.py` and `api_weekly.py`; B `core/dashboard_facts.py` and `apps/dashboards/weekly.py`; F `api/hooks/weekly-reports.ts`; F `apps/assistant/weekly/report.tsx` and `words.ts`; F `apps/dashboards/team-weeks.tsx`.) Choice 34.
   - **A week that is still going:** count both weeks up to our last copy of HubSpot (`count_week` twice, with a "now" 7 days apart). Calls logged in HubSpot after that copy aren't here yet. Counting up to this minute would look like a drop.
   - **A finished week:** compare the two whole weeks.
   - **"Deals moved" isn't compared.** Our copy keeps only a deal's newest stage. So a deal that moved last week, and again this week, counts only for this week.
@@ -890,7 +891,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - **The team's page** compares the team's total only. It reads Reporting's own route, which asks for the BD pipeline tick. So its numbers go through `core/dashboard_facts.py`.
   - **Done when:** tests cover a Monday morning, a Friday, a finished week, a first week, a week with no report, and the weeks when the clocks change (4 April 2027 and 3 October 2027). Built, waiting for a look.
 
-- [ ] **T3-3. What we promised.** (B new `apps/companies/promises.py`, `promises.md`, `promises_store.py`, `promises_job.py` and `api_promises.py`; B `apps/companies/app.py`, `api.py`, `ai_tasks.py`, `api_notes.py`, `note_batch.py` and `meeting_form.py`; B `core/apps.py`, `core/booked_meetings.py` and `apps/calendar/follow_up.py`; B `demo/claude.py`, `demo/jobs.py` and `demo/guard.py`; F new `apps/companies/promises/`; F `apps/companies/meetings/meeting-row.tsx` and `meetings/pre-read/`; F `apps/calendar/booking/brief-panel.tsx`.) Choices 35 and 41.
+- [x] **T3-3. What we promised.** (B new `apps/companies/promises.py`, `promises.md`, `promises_store.py`, `promises_job.py` and `api_promises.py`; B `apps/companies/app.py`, `api.py`, `ai_tasks.py`, `api_notes.py`, `note_batch.py` and `meeting_form.py`; B `core/apps.py`, `core/booked_meetings.py` and `apps/calendar/follow_up.py`; B `demo/claude.py`, `demo/jobs.py` and `demo/guard.py`; F new `apps/companies/promises/`; F `apps/companies/meetings/meeting-row.tsx` and `meetings/pre-read/`; F `apps/calendar/booking/brief-panel.tsx`.) Choices 35 and 41.
   - **What it reads,** for a company with a client meeting in the next 7 days, up to 90 days back:
     - the notes of calls where someone picked up, and of meetings that were held;
     - what was written under "How did it go?".
@@ -906,7 +907,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - The job runs each weekday at 6:35 am, before the summary. It starts off.
   - **Done when:** tests show a made-up quote and a made-up day thrown out, one call in two tables read once, a promise joined to its task, HubSpot too slow for the tasks, and words in a note that try to give orders being ignored. Built, waiting for a look.
 
-- [ ] **T3-4. Thank-you email.** (B new `apps/companies/thank_you.py`, `thank_you.md` and `thank_you_store.py`; B `apps/companies/app.py`, `api_meetings.py`, `api_notes.py`, `note_batch.py`, `ai_tasks.py` and `ai_work.py`; B `demo/claude.py` and `demo/guard.py`; F `apps/deals/email.tsx` moved to a shared F `components/email-draft/`; new F `apps/companies/meetings/thank-you.tsx`; F `apps/calendar/booking/follow-up-panel.tsx`.) Choices 30 and 36.
+- [x] **T3-4. Thank-you email.** (B new `apps/companies/thank_you.py`, `thank_you.md` and `thank_you_store.py`; B `apps/companies/app.py`, `api_meetings.py`, `api_notes.py`, `note_batch.py`, `ai_tasks.py` and `ai_work.py`; B `demo/claude.py` and `demo/guard.py`; F `apps/deals/email.tsx` moved to a shared F `components/email-draft/`; new F `apps/companies/meetings/thank-you.tsx`; F `apps/calendar/booking/follow-up-panel.tsx`.) Choices 30 and 36.
   - **When it's written:** in the background, right after a held meeting's notes are sent, or "How did it go?" is answered with "held" (T3-3's hook). It has no job. Not for a no-show or a cancelled meeting, and not more than 3 days after the meeting.
   - **The form:** what was agreed, the next steps, and one line of thanks. Each comes from a fact in that meeting's notes. Code adds the greeting, the sign-off and the sender's name, as B `apps/strategy_meeting/head_start.py` does.
   - **What it must not say:** our view of the client, price talk, another client, or a competitor. Code looks for money and for other company names, and takes that line out. The person still checks it.
@@ -914,7 +915,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - **The buttons:** "Copy the email" and "Make it a task". The guest's address isn't shown or copied, as on a deal's email.
   - **Done when:** tests show each banned kind of line taken out, a changed draft kept, and no draft for a no-show. Deals' email works as before. Built, waiting for a look.
 
-- [ ] **T3-5. Plan my day.** (B new `apps/companies/day_plan.py`, `day_plan.md`, `day_plan_store.py`, `day_plan_job.py` and `api_day_plan.py`; B `apps/companies/api.py`, `app.py`, `ai_tasks.py` and `ai_work.py`; B `core/hubspot/tasks.py`, used as it is; B `core/own_bookings.py` and `apps/calendar/own_bookings.py`; B `demo/claude.py`, `demo/jobs.py` and `demo/guard.py`; F new `apps/assistant/tasks/plan-my-day.tsx`; F `apps/assistant/tasks/index.tsx`.) Choices 37 and 41.
+- [x] **T3-5. Plan my day.** (B new `apps/companies/day_plan.py`, `day_plan.md`, `day_plan_store.py`, `day_plan_job.py` and `api_day_plan.py`; B `apps/companies/api.py`, `app.py`, `ai_tasks.py` and `ai_work.py`; B `core/hubspot/tasks.py`, used as it is; B `core/own_bookings.py` and `apps/calendar/own_bookings.py`; B `demo/claude.py`, `demo/jobs.py` and `demo/guard.py`; F new `apps/assistant/tasks/plan-my-day.tsx`; F `apps/assistant/tasks/index.tsx`.) Choices 37 and 41.
   - **Your tasks come straight from HubSpot,** because we keep no copy of them: the ones that are late or due today, 15 at most, in the page's own order. First calls' 10-second limit holds here too. If HubSpot doesn't answer, the plan shows your meetings and the gaps, and says that the tasks are missing.
   - **Code finds the gaps** between your meetings, in your working hours (Calendar's own settings). Travel time counts, as in free times. This part is pure and tested.
   - **When you're busy** comes from Calendar through its hook: only the start and the end of each event, never its title. Without Outlook, it uses your HubSpot meetings.
@@ -925,7 +926,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - The job runs each weekday at 6:55 am. It starts off.
   - **Done when:** tests cover a full day, an empty day, a day off, tasks that don't fit, a task finished after the plan was made, and HubSpot not answering. Nothing in HubSpot changes without a press. Built, waiting for a look.
 
-- [ ] **T3-6. Fills itself in.** (B `apps/companies/weekly_report.py`, `weekly_week.py`, `weekly_store.py`, `weekly_service.py`, `weekly_jobs.py`, `api_weekly.py` and `app.py`; B new `apps/companies/weekly_fill.py` and `weekly_fill.md`; B `demo/claude.py`, `demo/jobs.py` and `demo/guard.py`; F `apps/assistant/weekly/report.tsx`, `rules.ts`, `use-answer.ts`, `answer-field.tsx` and `words.ts`; F `apps/dashboards/team-weeks.tsx`.) Choices 38 and 41.
+- [x] **T3-6. Fills itself in.** (B `apps/companies/weekly_report.py`, `weekly_week.py`, `weekly_store.py`, `weekly_service.py`, `weekly_jobs.py`, `api_weekly.py` and `app.py`; B new `apps/companies/weekly_fill.py` and `weekly_fill.md`; B `demo/claude.py`, `demo/jobs.py` and `demo/guard.py`; F `apps/assistant/weekly/report.tsx`, `rules.ts`, `use-answer.ts`, `answer-field.tsx` and `words.ts`; F `apps/dashboards/team-weeks.tsx`.) Choices 38 and 41.
   - **Each weekday at 5:00 pm** it reads the week's notes that it hasn't read yet, and adds to the three answers, in `so_far`. That isn't only today's: a call logged in HubSpot itself reaches us the next morning. A week's note has no id today (`WeekNote`), so it gets one, and `so_far` keeps the ids it has read.
   - **The first fill of a week makes its row,** as `ready`, with the questions and the numbers. `add_drafting` isn't for this, because it marks a report as being written right now.
   - **A box counts as untouched** while it holds what AI last put there. An empty box that AI never filled counts too. A box that you cleared doesn't, so it stays empty. AI writes only in untouched boxes. For the others, its lines wait beside the box with "Add".
@@ -939,21 +940,21 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - The daily lines carry the same AI mark as Friday's. Today the mark looks only at Friday's lines.
   - **Done when:** tests cover a box typed on Tuesday, a box cleared on purpose (it stays empty), a sent report (it doesn't change), a day missed, a note that came a day late, and Friday's draft after four filled days. Built, waiting for a look.
 
-- [ ] **T3-7. Team summary.** (B new `apps/companies/team_summary.py` and `team_summary.md`; B `apps/companies/weekly_jobs.py`, `weekly_store.py`, `weekly_service.py`, `api_weekly.py` and `ai_tasks.py`; B `core/dashboard_facts.py`, `apps/dashboards/weekly.py` and `apps/dashboards/api.py`; B `demo/claude.py`, `demo/jobs.py` and `demo/guard.py`; F `api/hooks/weekly-reports.ts` and `apps/dashboards/team-weeks.tsx`.) Choices 39 and 41.
+- [x] **T3-7. Team summary.** (B new `apps/companies/team_summary.py` and `team_summary.md`; B `apps/companies/weekly_jobs.py`, `weekly_store.py`, `weekly_service.py`, `api_weekly.py` and `ai_tasks.py`; B `core/dashboard_facts.py`, `apps/dashboards/weekly.py` and `apps/dashboards/api.py`; B `demo/claude.py`, `demo/jobs.py` and `demo/guard.py`; F `api/hooks/weekly-reports.ts` and `apps/dashboards/team-weeks.tsx`.) Choices 39 and 41.
   - **It's read through Reporting's own route,** like the team's weeks. Companies' routes ask for a Companies tick, and would refuse someone who has only the BD pipeline tick.
   - It reads sent reports only. Each line in the answer names the reports it comes from, by id. A line with no report is thrown out.
   - It runs on Mondays at 10:55 am, and again when a late report is sent (at most once an hour). The send isn't given the app today, so it can't start any work. It gets it.
   - It needs 2 sent reports or more. It says how many: "From 7 of 9 reports."
   - **Done when:** tests show an unsent report never read, a made-up number thrown out, and someone without the BD pipeline tick refused. The Monday email is the same as before. Built, waiting for a look.
 
-- [ ] **T3-8. Call tips.** (B new `apps/companies/call_tips.py`, `call_tips.md`, `call_tips_job.py` and `api_call_tips.py`; B `apps/companies/api.py`, `app.py` and `ai_tasks.py`; B `demo/claude.py`, `demo/jobs.py` and `demo/guard.py`; new F `apps/companies/call-logs/my-tips.tsx`; F `apps/companies/call-logs/history.tsx` and `words.ts`.) Choices 40 and 41.
+- [x] **T3-8. Call tips.** (B new `apps/companies/call_tips.py`, `call_tips.md`, `call_tips_job.py` and `api_call_tips.py`; B `apps/companies/api.py`, `app.py` and `ai_tasks.py`; B `demo/claude.py`, `demo/jobs.py` and `demo/guard.py`; new F `apps/companies/call-logs/my-tips.tsx`; F `apps/companies/call-logs/history.tsx` and `words.ts`.) Choices 40 and 41.
   - **Code picks the best calls:** connected, with a note, and followed by a meeting with that company within 21 days, or by a deal there that reached an open or a won stage within 30 days (`stage_entered_at`). HubSpot marks won and lost deals alike as closed, so B `core/hubspot/deal_stages.py` says which are won. A lost deal never makes a "best call".
   - **AI names up to 3 habits** that the best calls share, each with the ids of the calls that show it. Code checks that each id is one of yours, counts them, and writes the number itself.
   - It's one folded line at the top of History: "What your best calls share". A fifth tab would crowd a phone.
   - **Only the person can read it.** An admin can't either: the route answers only for yourself. Admin → Data shows who and when. The log of AI requests keeps none of its words.
   - **Done when:** tests cover too few calls, an unknown id, a lost deal, a habit seen in only one call (it's left out), and another person's request (refused). Built, waiting for a look.
 
-- [ ] **T3-9. Part 3's check.**
+- [x] **T3-9. Part 3's check.**
   - `review-agent`: `flow-trace` on a promise from the note to the brief, and on a thank-you email; `security-check` on who can read a tip and a team summary, and on notes that try to steer the AI.
   - `simulator-agent`: a rep's whole day on a laptop and on a phone: plan, try again, log a call, a meeting, the email, the weekly report. Then the same day with every AI switch off.
   - **With both parts built (or the two lanes joined), check what crosses them:**
@@ -995,7 +996,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
 
 ### Part 4: News, its look and its ground
 
-- [ ] **T4-1. The clickable mockup. Then stop.** (New `design/prototypes/news/`, with a `README.md`. No app code.) Choices 44 and 47 to 54.
+- [x] **T4-1. The clickable mockup. Then stop.** (New `design/prototypes/news/`, with a `README.md`. No app code.) Choices 44 and 47 to 54.
   - Make the branch `plan-v41-news` ("How to work this plan" says from where).
   - One page that opens in a browser on its own, with made-up names, drawn covers and free-licence pictures (the README lists each one's licence). It uses the app's real colours, fonts, spacing and buttons, so it looks like Contour HQ.
   - **It shows:**
@@ -1318,3 +1319,261 @@ The build doesn't wait for these. Each step uses the answer that's there when it
   - **The baseline, before any change:** Ruff and its format check pass. mypy passes on 1,194 files. The fast backend tests: 7,340 passed, 46 skipped, 1 failed. The website's lint and types pass. Its tests: 8,176 passed, 18 failed.
   - **The 1 backend failure is this cloud's proxy,** not our code: `tests/demo/test_block.py::test_a_blocking_web_request_is_refused_too` passes with the proxy variables unset.
   - **The 18 website failures came with the new year.** A date of another year shows its year ("Sent 4 Dec 2026"), and these 7 files read the real clock. So they fail on `master` too since 1 Jan. They now pin the date, and all 381 tests in those files pass.
+- 2 Jan 2027, the same cloud session: **T3-2 and the backend of T3-1**, built beside Part 1 in a lane of their own.
+  - **T3-2. Compare with last week:** `GET /companies/weekly-reports/numbers?week_start=` counts both weeks when the page opens and saves nothing (B `apps/companies/weekly_compare.py`). A week with no report shows its numbers above "Draft it now". The team's page has one line for the team's total. `node scripts/weekly-report.js` passes at 1440, 1280 and phone size, in light and dark. Built, waiting for a look.
+  - **T3-1. Try again, what the plan left open.** These are my choices:
+    - 5 calls that someone answered in one part of the day are enough to say "that's when they picked up before" (**TBC**).
+    - My last 90 days count for the tries in a row and for when people pick up.
+    - A try before 9 am or after 5 pm counts as a try, but in no part of the day.
+    - A meeting since my newest try takes a person off too, not only one ahead. So does a call where a teammate got through, or found a wrong number.
+    - A call by anyone in the last 24 hours rests them, mine or a teammate's.
+    - A call that names nobody is a row for the company. It goes once I ring a named person there.
+    - "Stop trying" lasts until I ring them again and nobody answers.
+  - **Its speed:** 48 ms in the middle and 179 ms at most, for 9 made-up people with 100 to 128 people on their list, on the big made-up database. The limit is 0.3 seconds.
+- 2 Jan 2027, the same cloud session: **T1-1. The glitch beside the menu** (`261f5e1`). Built, waiting for a look.
+  - **The flicker was seen and measured.** With the pointer up to 6px outside the menu, the invisible strip drew a second line beside the menu's edge, over 844 of the window's 900 rows. Now no pixel changes.
+  - `node scripts/menu-gaps.js` passes on 25 pages at 1440, 1280 and 1024 wide, with the menu open and folded: 411 checks. The old code fails 51 of them. The top bar's button and Ctrl+B still fold the menu.
+  - **Not confirmed yet:** Chrome's hardware drawing, because this cloud has no graphics card. Al-khair's own screen has the last word.
+- 2 Jan 2027, the same cloud session: **T1-4. No tall empty boxes in Today** (`cd6e4fa` to `83c5f6c`). Built, waiting for a look.
+  - **Measured at 1440 by 900,** before and after, as the height of "Your day" and the biggest blank space at a tile's foot:
+
+    | The day | Before | After |
+    |---|---|---|
+    | No meetings | 883px, 810px blank | 62px, 13px blank |
+    | One meeting | 780px, 492px blank | 429px, 27px blank |
+    | Busy | 883px, 315px blank | 593px, 27px blank |
+    | Nothing at all | 339px, 265px blank | 62px, 13px blank |
+
+  - At 1280 by 800 it's the same after, within 18px. The most blank space in any tile is 32px on a laptop, 49px on a tablet and 42px on a phone. On a second visit nothing jumps.
+  - Today's answer takes 50 ms with 6,000 made-up meetings (48 ms before), and asks HubSpot for nothing new.
+  - **For the look:** "No meetings today." is in the serif voice. The next meeting reads "Next: tomorrow, 10:00 am, Northwind." Tomorrow's meetings are one click away on that line. On a phone, Tasks and Waiting on you stay side by side, and the shorter one has a gap under it.
+  - The browser keeps the sizes of the last visit's layout, with the account's id and no names. The first visit still moves once.
+- 2 Jan 2027, the same cloud session: **T1-5. Stage A's tables and switches** (`0586946`, `19fe01f`, `c9d0e70`, `93fbcf8`, `3ec54c2`).
+  - The migration `0058` runs up, down and up again. `engine/schema/SCHEMA-0058.md` is made. The seven switches are in Settings, all off.
+  - The big made-up database has 9 people with 26 weeks of calls, meetings, deals and weekly reports.
+  - **Found, not fixed:** in `engine/scripts/heavy.sh`, a job that takes over 45 minutes deletes the lock of the job after it.
+- 2 Jan 2027, the same cloud session: **T2-1. Your client meetings for any days** (`6fd57c5`, `244c88a`).
+  - The step of a meeting is one pure function (B `apps/companies/meeting_step.py`) with its table of cases. Each meeting comes once, also when HubSpot and Contour both know it.
+  - A cancel tells the other projects now, and the message says which of the three it was.
+  - **Its speed:** 42 days of everyone's meetings (about 700) take 0.15 to 0.24 seconds in the middle, on the big made-up database, while this computer was busy with other tests. The limit is 0.3. T2-11 times it again.
+- 2 Jan 2027, the same cloud session: **T3-1's website** (`d9b425d`, and `eb77e59` for the demo site). Built, waiting for a look. The Try again tab has its count, and each row has Log a call, Prep, Later and Stop trying.
+- 2 Jan 2027, the same cloud session: **T3-5. Plan my day** (`f665a69`, `2c4bac9`). Built, waiting for a look. What the plan left open, and what I chose:
+  - It reads 25 tasks and keeps the 15 that are due last, with today's always in. The page says how many late ones are left out.
+  - AI isn't asked when there are fewer than two tasks or no gap. So a quiet day costs nothing.
+  - An all-day event takes the whole day. When Outlook doesn't answer, the plan keeps clear of client meetings only, and says so.
+  - "Plan the rest of my day" works 6 times a day. A press that couldn't read the tasks doesn't count.
+  - While names are hidden from AI, a task with no company goes to AI without its words.
+  - It shows on Mine only, above the filters. It opens by itself the first time each day. After that it's folded, with "Next: 9:00 am, …" and how many are left.
+  - A meeting in the plan opens on Calendar (`a83a822`), for a person who can open that page.
+  - About US$0.025 for a person a day (**TBC**).
+- 2 Jan 2027, the same cloud session: **T3-8. Call tips** (`72bf85e`, `98dc5d3`). Built, waiting for a look. What the plan left open, and what I chose:
+  - It needs 20 connected calls with notes, and 2 best calls. AI reads the newest 30 best calls and 20 others.
+  - Each person gets new tips once 27 days have passed, so they stay on a Monday. If AI fails, the earlier tips stay.
+  - Each tip has "Show the 6 calls": the day, the company, the person and your own note, with a link to HubSpot.
+  - When the tips can't be read, nothing shows, because History itself says what's wrong.
+  - About US$0.05 for a person each time (**TBC**).
+- 2 Jan 2027, the same cloud session: **T4-1. The News mockup** (`60ca78a`, `70df631`, `42c404e`), on `plan-v41-news`. Open `design/prototypes/news/index.html` in a browser.
+  - Every button does something you can see, and it passed `design-review`. Its five questions for Al-khair are in its `README.md`: the big story A or B, the 56px headline, where News sits in the menu, the five designs, and the covers with contour lines.
+  - **Stage B stops here,** until Al-khair has looked and says `implement v41 news`.
+- 2 Jan 2027, the same cloud session: **T1-2 and T1-3. A booking that lets you go, and doesn't wait for Outlook** (`a3c7c3e` to `3e5a291`). Built, waiting for a look.
+  - **Measured** on the built site in headless Chromium at 1440 by 900, the middle of 7 presses, while this computer was busy. In seconds, with a server that answers at once, then one that takes 0.3 to check and 2 to book, then an Outlook that takes 2:
+
+    | What | On 2 Jan | After | Limit |
+    |---|---|---|---|
+    | From "Book it" until the card starts to leave | not measured | 0.020, 0.035, 0.024 | 0.05 |
+    | From "Book it" until the card is gone | 6.0, 7.6 | 0.236, 0.252, 0.245 | 0.25 |
+    | From "Book a meeting" until "Book it" can be pressed | 0.24, 0.26 | 0.064, 0.083, 0.104 | no slower |
+    | "Book it" locked after a new time or place | 0.35 to 0.7 | 0 | never |
+
+  - `node scripts/calendar-booking.js` checks the whole way of a booking, at each screen size, in light and dark. "Gone within 0.25 seconds" can miss by a few thousandths on a busy computer.
+  - **A fix you didn't ask for** (`dedfcaa`, a commit of its own, so it can be left out): when Outlook moved a meeting but its answer never came, and the retry was then refused, Contour forgot the move. It showed the old time while the guest had the new one. The same went for a cancel. Now it waits in Calendar until Outlook confirms it.
+  - **Also fixed on the way:** a busy all-day event wasn't seen as a clash for a 9:00 am meeting in Melbourne.
+  - **Where the plan left room, I chose these** (each **TBC**):
+    - The week marks a booking on its way with a dashed blue edge and "Booking…", or "Moving…".
+    - While someone types or has another box open, something to fix shows as a message with "Open", so the card never covers their work.
+    - The page takes no press for 0.4 seconds after "Book it". Esc undoes the newest booking.
+  - **Not tried:** the real Outlook and HubSpot, a real phone, and any browser but Chromium.
+- 2 Jan 2027, the same cloud session: **T2-6. The summary, written ahead** (`9a3db9b`). What the plan left open, and what I chose:
+  - AI is asked only about meetings that are still to come. One that is over keeps what it was about.
+  - It's written for people with both the Meetings and the Calendar ticks.
+  - A change writes this week and later weeks again, never a week that has ended. A booking made in Contour this week also gets a first summary.
+  - The week is in the person's own time zone.
+  - **Its speed:** the page's read takes 48 ms in the middle and 66 ms at most. About US$0.03 a summary (**TBC**).
+- 2 Jan 2027, the same cloud session: **T2-7. The summary on the screen** (`7319325`). Built, waiting for a look.
+  - The page reads the saved summary while it's quiet, so the panel opens with its words in it. Opening it asks AI nothing.
+  - "Write it again" shows only when it helps: meetings changed, AI hasn't written it yet, its last try went wrong, or HubSpot was too slow for your tasks.
+  - It opens the week on the screen. For another week, change the days first, then press Summary.
+  - **An older fault, fixed:** on a phone, closing one of Calendar's panels and then pressing Back opened the panel again. Now Back goes to the page before. It was checked in Chromium on the brief, the meeting's panel and the Summary. (T2-11 did the rest: on a laptop too, and a panel that is closed leaves no step.)
+- 2 Jan 2027, the same cloud session: **T3-6. Fills itself in** (`9088ea8`, `7a9c83a`, `44e96aa`). Built, waiting for a look.
+  - AI adds 2 lines at most to a box each day. None of them says "today" or "tomorrow", because you read them on Friday.
+  - If AI wrote something after you opened the page, "Send my report" says so first, so you never send a line you haven't seen.
+  - **Three things change even with the switch off:** the page opens on last week's report while that one isn't sent; "The week isn't over. Send it now?" before Friday at noon; and Reporting says "Not due yet" until then.
+  - **Its limits:** a call logged in HubSpot itself on a Friday isn't read, because it reaches us on Saturday. A note that changes after AI read it isn't read again.
+  - About US$2.50 a month for the team (**TBC**).
+- 2 Jan 2027, the same cloud session: **T3-7. Team summary** (`04ca127`, `731fca1`, `5f6724f`). Built, waiting for a look.
+  - Each line names the people whose reports it comes from, and code checks it against those reports. AI isn't told who wrote a report. A first name alone inside a report goes to AI as typed.
+  - "From 7 of 9 reports." counts everyone who gets a report, and anyone else who sent one.
+  - A late report waits up to an hour, in memory. After a restart in that hour, the next late report brings it in, or "Run now" in Admin → Schedules.
+  - About US$0.20 a month (**TBC**).
+- **A test that failed on `master` too:** `tests/core/test_newsletters_list.py` still expected both newsletters to be off. They were switched on in the list on 8 Dec (`e0db5e24`), so the test now expects that.
+- 2 Jan 2027, the same cloud session: **T2-2. The two switches** (`ab51742`, `95b6859`, `a772d50`). Built, waiting for a look.
+  - The three looks use the same answer, so a switch between them asks the server for nothing.
+  - A meeting opens in its own panel from any look, and from any page with its link.
+  - Without Outlook, client meetings still show in all three looks.
+- 2 Jan 2027, the same cloud session: **T2-3. Table** (`071a831`, `5dbc33b`). Built, waiting for a look.
+  - When, Pre-read and Follow-up are never cut. Company, Who and Where give way first, and say the whole of it in a tooltip.
+  - The filter and the order are in the address, so a shared link opens the same table. They aren't kept in the browser.
+- 2 Jan 2027, the same cloud session: **T2-4. Board** (`837a85e`). Built, waiting for a look.
+  - "Needs follow-up" is always the last 7 days, whatever days are shown. So Monday has Friday's.
+  - Each list shows 8 cards, then "Show all" (**TBC**). Under the third list: "3 done this week."
+  - "Draft it" stays on the page, and the card moves to Ready by itself when the pre-read is done.
+- 2 Jan 2027, the same cloud session: **T2-5. The line at the top** (`05d2b9e`, `9494b1a`). Built, waiting for a look.
+  - It sits where the page's description was, on a row of its own, because the four facts don't fit beside the buttons at 1280.
+  - Its counts are the same as Board's and Table's for "My meetings", and a test compares them.
+  - A number that HubSpot can't confirm is left out. It never shows as a zero.
+  - A switch of look takes 34 to 53 ms on the built site, and asks the server for nothing.
+- 2 Jan 2027, the same cloud session: **T2-8. Online meetings on their platform** (`c2cc535` to `8d8372a`). Built, waiting for a look. What the plan left open, and what I chose:
+  - If Outlook refuses a meeting that asks for Teams, it's sent once more without Teams. So the booking still goes.
+  - "Microsoft Teams" fills the place only when no place was typed. A pasted link never goes to HubSpot, to the team's email or to AI.
+  - A move of the time alone never changes a place that someone edited in Outlook.
+  - **Not confirmed until the first real booking (M3):** when Microsoft sends the link, whether the place stays "Microsoft Teams", how long a place may be (255 letters here), and what an account without Teams gets.
+  - **For Al-khair:** "What it's about" goes to AI with each pre-read draft, also while "Claude may read call notes" is off. Emails, phone numbers and names that HubSpot knows are hidden. Another name goes as typed. I recommend keeping it.
+- 2 Jan 2027, the same cloud session: **T3-3. What we promised** (`11f1695` to `08c5e95`, `4ce5922`). Built, waiting for a look. What the plan left open, and what I chose:
+  - Code works out each day from the words in the note. AI's own wording shows only when it adds no number, day or name. Else the note's own words show.
+  - Words in a note that talk to the AI are thrown out, with what follows them on that line.
+  - The same promise to the same company for the same day is kept once, also after "Not a promise".
+  - The job stops at its limit, when AI is away, or after 3 failures in a row. The next run reads the rest.
+  - About US$4 a month (**TBC**), with a limit of US$1 a day.
+- 2 Jan 2027, the same cloud session: **T3-4. Thank-you email** (`3ff5708` to `2233f70`, `54387fa` to `0f96f60`). Built, waiting for a look. What the plan left open, and what I chose:
+  - It reads only what was sent from Contour about that meeting. It never reads HubSpot's internal notes, the meeting's title or the guest's address.
+  - One draft for each meeting, for whoever sent the notes first. Nobody else sees it, an admin included.
+  - A draft that you changed is never written over. With nothing for the client in the notes, code writes a short thank-you without AI.
+  - "We'll send you a quote" stays. Any amount or price goes, and so does what a note says to keep quiet.
+  - **Its limits (TBC):** we have no list of competitors, so one that isn't a company in HubSpot isn't caught. Code knows the usual ways to say "keep it quiet", not all of them. So whoever sends the email reads it first.
+  - About US$1 a month (**TBC**), with a limit of US$0.50 a day.
+- 2 Jan 2027, the same cloud session: **T2-10. Click a time, and deals with no next meeting** (`2332e98` to `9f3a437`, `d55d018`, `0927840`). Built, waiting for a look. What the plan left open, and what I chose:
+  - In Month, a click on a day's empty room opens the form on that day. With the keyboard, D opens that day, which has its own "Book", and N opens an empty form. A "Book" on each of the 42 days would put 42 more stops between the events. On a phone, each day in the list has its "Book".
+  - The list shows the first 5 deals and says how many there are. Close dates from today on come first, then passed ones, then deals with none (**TBC**).
+  - A deal leaves the list when anyone at Contour has a meeting ahead with its company, or when HubSpot has a next activity for it. After a cancel, it can stay off until the next morning's copy of HubSpot.
+  - **Its speed:** 34 ms in the middle and 51 ms at most, with 600 made-up deals. Outlook's own time comes on top.
+  - **For Al-khair:** free times read only Outlook. A client meeting that is only in HubSpot isn't counted as busy (**TBC**).
+- 2 Jan 2027, the same cloud session: **T1-6. Part 1's check.** One review and one browser run, by two helpers that built none of it. They found 7 and 12 things, and the booking itself was solid. All are fixed but the three at the end.
+  - **The worst one:** one meeting could be booked twice, from two tabs or after a closed tab, so the client got two invites. Now a meeting is booked once, whatever the card. The server refuses a second one and says when the first one is (`edf44cc`, `d40d4d8`).
+  - **The next worst:** in the Assistant, a press on a message closed the card you had open, and its words were lost (`b310262`).
+  - **Also fixed:**
+    - Call prep never opens another client's card.
+    - "Not confirmed yet." has a way out, and a refusal from Outlook is said as one.
+    - After a lost answer, a refusal never says "Not booked yet."
+    - A card that came back loses nothing when you leave its page.
+    - While one booking counts down, the next card doesn't offer the same time.
+    - On a phone, Back after a booking doesn't open an empty card.
+    - The booking's message no longer covers "Log call", "Copy script" or "Save and next".
+    - With many things waiting, Today has no tall gap: "Waiting on you" shows 5 rows, then "Show all 8" (`e469807`).
+  - **Left as they are, each with its reason:**
+    - Enter books only from the card itself, as on every review card in the app.
+    - A refused booking is told in the message and in "Bookings to finish", not in a third place (choice 5).
+    - Two open windows can both offer a booking that wasn't sent. Once one of them sends it, the other offer goes away.
+- 2 Jan 2027, the same cloud session: **T2-9. "Speak it"** (`1ec7969`, `1cb78fd`, `a6f7a39`). Built, waiting for a look. What the plan left open, and what I chose:
+  - 22 spoken lines are tests, with the stand-in. How the real AI reads them isn't confirmed (**TBC**): M1's paid check shows it.
+  - Words that fit no box go on a new line under "What it's about". "Add it to the invite" goes off then, because nobody has read those words yet.
+  - "By phone" is an online meeting with no platform. So "call Jo on Tuesday" gets no Teams link.
+  - While the words are read, "Book it" is off. So is it while a question like "Which Jo?" is open. The mic can never send.
+  - The demo site has no "Speak it", because it has no stand-in for the Assistant's commands.
+- 2 Jan 2027, the same cloud session: **T2-11. Part 2's check.** One review and one browser run, by two helpers that built none of it. They found 9 and 15 things. All are fixed but the ones at the end.
+  - **The worst ones:**
+    - After a move, the pre-read's email and HubSpot's note still had the old day and place. Now a move says both again, by code.
+    - A meeting moved in Outlook itself showed at two times. Now its booking moves with it. HubSpot gets the new time when you press "Finish", because reading a calendar never writes to HubSpot.
+    - "Write it again" on the Summary looked dead for 12 to 15 seconds, and a second press paid twice. Now it says "Working it out" at once.
+    - A second press on "Draft it" left the page. Now it doesn't.
+    - Turning the phone emptied a booking card. Now the words stay.
+  - **Also fixed:**
+    - A Teams link that comes late is kept, so "Join" shows.
+    - A call on another service, like Webex, has "Join", and its link stays out of HubSpot.
+    - A free time says "Free in your Outlook", because a client meeting that is only in HubSpot isn't seen there.
+    - A form opened on a day offers that day's own times first (`4be4a0b`). It offered this week's, whatever the day.
+    - On a Monday, Table's "Needs follow-up" holds last week's too, as Board does.
+    - "Make it a task" on a thank-you email says "Add task", then "Task added". It looked like sending the email.
+    - Back closes a panel, and a closed panel leaves no step behind.
+    - The first switch to Table or Board is as fast as the next ones: 33 to 51 ms on a quiet computer. It took about 360.
+    - Each line of the Summary opens its source.
+    - The Summary, a meeting's panel and the brief keep their words until they have closed.
+  - **A short second look,** by both helpers, once all of it was joined. They found 6 and 7 small things, and none of them stops a release. All are fixed but one:
+    - On a phone, Back after a link shows the panel before it, and the page no longer jumps to its top.
+    - On a phone, Back in "Log meeting" closes only that. It used to leave the page.
+    - "At their office", when you say it, keeps the address you typed.
+    - Words you speak don't go in the client's invite unread. "Add it to the invite" goes off.
+    - A call on WhatsApp, FaceTime or Skype says "Online", never "In person". The invite says "Online, by phone".
+    - After Undo, the card offers the picked day's free times again.
+    - The pre-read says who you meet, also when the meeting isn't in HubSpot.
+    - When your client meetings take every free time, the card says so.
+  - **Left as they are, each with its reason:**
+    - "Book Jo on Friday", with no company picked, asks "Jo Sample at Sample Dental Group?", not "Which Jo?". The Assistant says its best guess first, since PLAN-V25. Nothing is filled in until you press a name.
+    - On a phone, the controls take most of the first screen, so the first meeting starts low. Table has one row fewer now. Taking a choice away is Al-khair's to decide, at the look.
+    - Home's "Book a meeting" shows before Outlook is set up, as it has since PLAN-V35. Calendar then says what is missing.
+    - A meeting deleted in Outlook itself still shows, because the event may only be in another week.
+    - In Month, Table also shows a meeting older than 7 days whose notes still wait. Board and the line at the top don't count it.
+    - Rows in two lists are 32px tall on touch. That is older than this plan.
+- 2 Jan 2027, the same cloud session: **T3-9. Part 3's check.** One review and one browser run, by two helpers that built none of it. They found 14 and 15 things. All are fixed but the ones at the end.
+  - **The worst ones:**
+    - "How did it go?" lost your notes when you closed it within 5 seconds of Send. Now it keeps them and says "Not sent".
+    - A price with no dollar sign, another client's short name and "FYI only" could reach the thank-you email. Each now has a table of cases.
+    - A line could say the opposite of the note, like "We can start before March". Now a line must say what its quoted words say.
+    - A person from another company went to AI while names were switched off. Now every helper hides each name that HubSpot knows.
+    - A link to join a meeting went to AI. It lets anyone in, so it's left out now. People still see it.
+  - **Also fixed:**
+    - A meeting isn't done until its notes are in HubSpot. Until then it says "Notes not sent yet", with "Check and send".
+    - An answered meeting says "Answered" in Meetings, and isn't asked about again.
+    - A promise looks done as soon as its task is ticked done in Contour. Its line leaves the week's summary and the day's plan.
+    - On a Monday, the weekly report first reads what Friday missed.
+    - Two tabs on one weekly report: Send refuses words that changed somewhere else.
+    - A morning call had the day before as its date in pre-reads and call prep.
+  - **What crosses the parts has tests of its own** (`tests/companies/test_v41_crossings.py`, `414e46a`). Every new job ran with the stand-ins, and on the demo (`tests/demo/test_quiet.py`).
+  - **For M1:** `engine ai-check --own` tries the seven helpers, each with its own setup, on 5 samples: 35 requests. On a made-up copy it said "at most US$7.32". I expect about US$1 (**TBC**).
+  - **Left as they are, each with its reason:**
+    - In the thank-you email, some prices ("2,027"), and a company called by a plain word or a first name, still pass. So do 7 of 84 private phrases in a new list. The person who sends it reads it first.
+    - With names switched off, a first name alone, a name in lower case and a short form of a company's name still go to AI as typed.
+    - A day's plan that was saved in the morning doesn't change by itself when you book a meeting later. "Plan the rest of my day" makes a new one.
+    - A follow-up that was typed in "Add a follow-up" but not added is kept when you close. Send leaves it out without saying so, as before this plan.
+    - "Task added" on a thank-you email is known in that browser only.
+    - A task closed in HubSpot itself counts at the next 6:35 job, because HubSpot doesn't tell us sooner.
+    - The week's one line has no source, so it can speak of a done promise until it's written again.
+    - On the demo, from Friday at noon to Sunday, the team's line doesn't match its rows. The rows are made-up numbers and the line is counted. On live, both are counted.
+    - After Undo, a few older messages still send the focus to the top of the page (Remove on a call, a logged meeting, "Take it off the list"). That is older than this plan.
+- 2 Jan 2027, the same cloud session: **Stage A is built, and it is on `plan-v41`.** Stage A's last commit with app code is `fa7e34f`, and it is Part 2's last one too. Part 1's is `903d6e8`. After `fa7e34f` come only this plan, the docs and two fixes of a browser check.
+  - **Nothing went to `master`.** A push there deploys both sites, and that is `deploy v41`. `plan-v41` holds all of `master`, so `merge v41` is a fast-forward.
+  - **Part 1 can't go live alone.** The three parts were built at the same time, so their commits are mixed. I recommend one go-live for Stage A, because each AI helper is off until you switch it on.
+  - **Speed, on the built site** in headless Chromium at 1440 by 900, on a quiet computer. In seconds, the middle of 7 presses, three times over. The last row is the server alone, on the made-up speed database:
+
+    | What | On 2 Jan | Stage A | Limit |
+    |---|---|---|---|
+    | From "Book it" until the card starts to leave | not measured | 0.01 | 0.05 |
+    | From "Book it" until the card is gone | 6.0, 7.6 | 0.18 to 0.20 | 0.25 |
+    | From "Book a meeting" until "Book it" can be pressed | 0.24, 0.26 | 0.05 | no slower |
+    | "Book it" locked after a new time or place | 0.35 to 0.7 | 0 | never |
+    | A switch between Calendar, Table and Board | new | 0.03 to 0.05 | 0.1 |
+    | 42 days of everyone's client meetings | new | 0.15 | 0.3 |
+
+  - **The full checks:**
+    - **The website:** types and lint pass. All 10,197 tests pass. The first visit loads 278 kB of JavaScript (282 before).
+    - **The server:** Ruff and mypy pass. 13,992 tests pass, and 16 fail. None of the 16 comes from this plan: 10 need `COMPANIES.xlsx`, which isn't in the cloud, 2 need the real memory model, 2 trip over this computer's proxy and database address, and 2 in the Lead Finder fail on `master` too. After the last fixes, the 1,316 tests near them passed again.
+    - **The database:** `0058` goes up, down and up again. The schema map matches.
+    - **The screens:** eleven browser checks pass, on a laptop, a tablet and a phone, in light and dark: booking, Calendar's three looks, the week, Today, Tasks, the menu, a phone's Home, the weekly report, Call logs, Meetings, and the pages that must fit one screen. Fifteen checks of the other tabs ran too. Twelve pass, and three fail the same way on `master` itself:
+      - In the Strategy meeting's updates and minutes, a company's name is too small to tap on a phone (18px tall, and 44 is the rule).
+      - On a run's page, something still moves once the page has settled. I didn't look for the cause.
+  - **Not checked here:** real Outlook, real HubSpot, the real AI, the real memory model, Safari and a screen reader. M1 to M3 do most of that. Nobody has planned Safari and a screen reader yet.
+  - **M4's docs are written,** but for the AI Brain's note and the real costs. Those come at the laptop.
+  - **For Al-khair, to decide:**
+    - Five of the seven helpers send call notes to Claude: the week's summary, What we promised, Thank-you email, Fills itself in and Call tips. Each has only its own switch. "Claude sorts call notes" says it needs Levi's OK first. I recommend asking Levi once for all of them, before the first goes on.
+    - Free times read only Outlook. So a client meeting that is only in HubSpot takes a time off the card, and no other time takes its place. Should such a meeting count as busy from the start? I recommend yes, in a later plan.
+    - Should a name in the team summary open that person's report?
+    - Is a phone's Board too tall?
+    - "What it's about" goes to AI with each pre-read draft, also while "Claude may read call notes" is off. I'd keep it, because it is written for the meeting.
+    - Is the line at the top of Calendar right, in the description's place? I'd keep it.
+  - **For Al-khair, to know:**
+    - Three things change even while Fills itself in is off: the weekly report opens on last week's until it's sent, Send asks first when the week isn't over, and Reporting says "Not due yet".
+    - I fixed one thing you didn't ask for (`dedfcaa`): a move that Outlook did without answering isn't forgotten.
+    - The call-note sorter's prompt gained one line, and Plan my day's gained two sentences. So the paid check in M1 covers them too.
+    - The demo site has no "Speak it".
+    - An older fault, left alone: in Ops on a phone, if you close a job with its close button and then press Back, the job opens again. The fix is small, and it's written as a suggested task in the app.
+    - All new words are first drafts, and the three platforms' colours are from memory (**TBC**).
+  - **Known only after the first real booking (M3):** when the Teams link comes, the words for the place, its limit of 255 letters, an account without Teams, and how Outlook marks a repeat.

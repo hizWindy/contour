@@ -48,6 +48,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Kbd } from '@/components/ui/kbd'
 import { Progress } from '@/components/ui/progress'
+import { toastsAbove } from '@/lib/toasts-above'
 import { cn } from '@/lib/utils'
 import { ChoiceItem } from '../../choice-item'
 import { clockText } from '../words'
@@ -549,7 +550,10 @@ export default function MicCard({
         ) : null}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 border-t bg-popover px-5 py-3">
+      <div
+        ref={toastsAbove}
+        className="flex flex-wrap items-center gap-2 border-t bg-popover px-5 py-3"
+      >
         {noteBox && !snapshot.problem && phase !== 'writing' ? (
           <Button
             type="button"

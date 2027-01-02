@@ -419,12 +419,16 @@ async def _record(
             return Outcome(False, problem.detail or problem.title)
     else:
         words = change.field == "next_action"  # typed words: no email or phone kept in a line
+        before, after = (
+            scrub(value, keep_links=True) if words and value else value
+            for value in (change.before, change.after)
+        )
         project_store.note(
             session,
             project_id,
             change.field,
-            scrub(change.before) if words and change.before else change.before,
-            scrub(change.after) if words and change.after else change.after,
+            before,
+            after,
             by=user_id,
             via="update",
             at=now,

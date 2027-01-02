@@ -137,6 +137,7 @@ from apps.companies.deals.verdict import (
 from apps.companies.facts import (
     COMPANY_MARK,
     EMAIL_GONE,
+    LINK_GONE,
     PHONE_GONE,
     day,
     hide,
@@ -1637,7 +1638,7 @@ def check_answer(answer: DealReviewAnswer, pack: ReviewPack) -> Checked:
         safe = (
             bool(value)
             and scrub(value) == value
-            and not any(gone in value for gone in (EMAIL_GONE, PHONE_GONE))
+            and not any(gone in value for gone in (EMAIL_GONE, PHONE_GONE, LINK_GONE))
         )
         if (
             name not in pack.fillable

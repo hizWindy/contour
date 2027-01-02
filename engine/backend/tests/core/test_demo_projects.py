@@ -279,6 +279,11 @@ COMPANIES_ROUTES = {
     "meetings": "assistant",
     "call-notes": "assistant",
     "weekly-reports": "assistant",
+    "try-again": "assistant",
+    "call-tips": "assistant",
+    "day-plan": "assistant",
+    "promises": "assistant",
+    "week-summary": "assistant",
     "search": "both",
     "team": "both",
 }

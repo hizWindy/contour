@@ -5,7 +5,9 @@ with no company or person name in it. Claude is always a fake here.
 
 PLAN-V40 T2-4 (choice 14): the fifth setup, "Claude Opus 5.5, high", and `--task`, which runs
 one task alone, like the deal review. Done when: the free part lists the requests and the most
-they could cost, with the new setup."""
+they could cost, with the new setup.
+
+PLAN-V41 T3-9: `--own`, the AI helpers, each sample once with its task's own setup."""
 
 import json
 import random
@@ -40,8 +42,9 @@ from core.ai_check import (
     score_folder,
     score_text,
 )
+from core.ai_tasks import tasks_of
 from core.apps import AppSpec, load_apps
-from core.claude.client import Claude, ClaudeError, Reply, claude_holder
+from core.claude.client import Claude, ClaudeError, Reply, claude_holder, output_limit
 from core.claude.daily import DailyLimitReached
 from core.claude.pricing import Usage
 from core.config import Settings
@@ -181,6 +184,47 @@ def test_a_task_can_be_run_alone_and_an_unknown_one_is_refused_in_words() -> Non
     )
 
 
+def test_the_five_setups_leave_the_helpers_out_and_own_tries_only_them() -> None:
+    """PLAN-V41 T3-9. A task that is named runs either way."""
+    review = AICheck("companies", "deal_review", "Deal review", Answer, 1, made_by([]))
+    tips = AICheck("companies", "call_tips", "Call tips", Answer, 1, made_by([]), helper=True)
+    spec = replace(load_apps(["companies"])[0], ai_checks=(review, tips))
+    assert ai_check.checks_of([spec]) == [review]
+    assert ai_check.checks_of([spec], own=True) == [tips]
+    assert ai_check.checks_of([spec], "call_tips") == [tips]
+    assert ai_check.checks_of([spec], "deal_review", own=True) == [review]
+    assert ai_check.names_of([spec]) == {"deal_review": "Deal review", "call_tips": "Call tips"}
+
+
+def test_every_check_has_a_row_in_admins_ai_tasks_to_read_its_own_setup_from() -> None:
+    specs = load_apps(Settings(_env_file=None).apps)
+    rows = {task.key for task in tasks_of(specs)}
+    assert {check.task for spec in specs for check in spec.ai_checks} <= rows
+
+
+def test_a_tasks_own_setup_is_the_one_in_settings_now() -> None:
+    spec = load_apps(["companies"])[0]
+    settings = Settings(
+        _env_file=None,
+        model_call_tips="claude-opus-5-5",
+        effort_call_tips="high",
+        max_tokens_call_tips=9_000,
+    )
+    checks = [
+        AICheck("companies", key, key, Answer, 1, made_by([])) for key in ("call_tips", "promises")
+    ]
+    setups = ai_check.own_setups(settings, [spec], checks)
+    tips, promises = setups["call_tips"], setups["promises"]
+    assert (tips.key, tips.name) == ("own", "claude-opus-5-5, high")
+    assert (tips.model, tips.effort, tips.max_tokens) == ("claude-opus-5-5", "high", 9_000)
+    assert tips.most_tokens == 9_000
+    assert promises.most_tokens == (promises.max_tokens or output_limit(promises.effort))
+    # The most it could cost counts its own output limit, not the effort's.
+    one = Sample("call_tips", 1, "Northwind", "s" * 300, "p" * 2_700)  # 1,000 tokens at most
+    assert most_cost([one], [replace(tips, max_tokens=None)]) == Decimal("0.965")
+    assert most_cost([one], [tips]) == Decimal("0.185")  # 0.005, and 9,000 tokens of output
+
+
 def test_the_score_adds_up_for_each_setup() -> None:
     results = [
         result(1, "sonnet-low", ms=4_000, cost="0.01"),
@@ -232,6 +276,7 @@ def test_the_paid_part_runs_only_with_yes(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     asked: list[tuple[Path, int, bool, str | None]] = []
+    with_own: list[bool] = []
 
     async def send(
         folder: Path,
@@ -240,8 +285,10 @@ def test_the_paid_part_runs_only_with_yes(
         paid: bool,
         specs: Sequence[AppSpec],
         task: str | None = None,
+        own: bool = False,
     ) -> tuple[str, bool]:
         asked.append((folder, count, paid, task))
+        with_own.append(own)
         return "done", True
 
     monkeypatch.setattr(cli, "_ai_check_send", send)
@@ -251,6 +298,16 @@ def test_the_paid_part_runs_only_with_yes(
     # The deal review alone (PLAN-V40 T2-4): still free without --yes.
     assert cli.main(["ai-check", "--task", "deal_review", "--folder", str(tmp_path)]) == 0
     assert asked.pop() == (tmp_path, 10, False, "deal_review")
+    assert with_own == [False, False, False]
+    # The helpers with their own setup (PLAN-V41 T3-9): 5 samples, still free without --yes.
+    assert cli.main(["ai-check", "--own", "--folder", str(tmp_path)]) == 0
+    assert (asked.pop(), with_own.pop()) == ((tmp_path, 5, False, None), True)
+    line = ["ai-check", "--own", "--yes", "--task", "call_tips", "--samples", "20"]
+    assert cli.main([*line, "--folder", str(tmp_path)]) == 0
+    assert (asked.pop(), with_own.pop()) == ((tmp_path, 20, True, "call_tips"), True)
+    capsys.readouterr()
+    assert cli.main(["ai-check", "--own", "--score", "--folder", str(tmp_path)]) == 1
+    assert "nothing to grade with --own: read own-answers.md" in capsys.readouterr().err
     with pytest.raises(SystemExit):
         cli.main(["ai-check", "--yes", "--score"])
     with pytest.raises(SystemExit):
@@ -392,6 +449,74 @@ async def test_the_paid_part_stops_at_the_daily_limit_and_keeps_what_it_paid_for
     assert "Not sent: the run stopped first." in (tmp_path / "answers.md").read_text("utf-8")
 
 
+@pytest.mark.integration
+async def test_own_sends_each_sample_once_with_its_tasks_own_setup(
+    session_factory: async_sessionmaker[AsyncSession], session: AsyncSession, tmp_path: Path
+) -> None:
+    """PLAN-V41 T3-9: 2 helpers on 2 samples are 4 requests, not 20, and nothing to grade."""
+    checks = tuple(
+        AICheck("companies", key, name, Answer, 1, made_by(REQUESTS), helper=True)
+        for key, name in (("call_tips", "Call tips"), ("promises", "What we promised"))
+    )
+    review = AICheck("companies", "deal_review", "Deal review", Answer, 1, made_by(REQUESTS))
+    specs = [replace(load_apps(["companies"])[0], ai_checks=(review, *checks))]
+    settings = Settings(
+        _env_file=None,
+        model_call_tips="claude-opus-5-5",
+        effort_call_tips="medium",
+        max_tokens_call_tips=9_000,
+        model_promises="claude-sonnet-5-5",
+        effort_promises="low",
+    )
+    graded = tmp_path / "answers.md"  # of a five-setup test, still being graded
+    graded.write_text("Graded so far", encoding="utf-8")
+    text, ok = await ai_check.free(
+        tmp_path, 5, sessions=session_factory, settings=settings, specs=specs, own=True
+    )
+    assert ok, text
+    assert "The paid part sends 4 requests (2 tasks, each with its own setup, x up to 5" in text
+    assert "  Call tips (claude-opus-5-5, medium): 2 requests, at most US$" in text
+    assert text.endswith("Nothing was sent. To send them: engine ai-check --own --yes")
+    assert "Northwind" not in text
+
+    claude = Recorder()
+    text, ok = await ai_check.paid(
+        tmp_path,
+        5,
+        sessions=session_factory,
+        settings=settings,
+        specs=specs,
+        claude=cast(Claude, claude),
+        own=True,
+    )
+    assert ok, text
+    sent = sorted((o["model"], o["effort"], o["max_tokens"], o["prompt"]) for o in claude.asked)
+    assert sent == [
+        ("claude-opus-5-5", "medium", 9_000, "Deal 1."),
+        ("claude-opus-5-5", "medium", 9_000, "Deal 2."),
+        ("claude-sonnet-5-5", "low", settings.max_tokens_promises, "Deal 1."),
+        ("claude-sonnet-5-5", "low", settings.max_tokens_promises, "Deal 2."),
+    ]
+    assert text.splitlines() == [
+        "Sent 4 requests: US$0.20, 0 cut off, 0 failed.",
+        "  Call tips (claude-opus-5-5, medium): 2 requests, US$0.10, 0 cut off, 0 failed, "
+        "median 12.0 s",
+        "  What we promised (claude-sonnet-5-5, low): 2 requests, US$0.10, 0 cut off, 0 failed, "
+        "median 3.0 s",
+        f"Read the answers in {tmp_path / 'own-answers.md'}.",
+    ]
+    page = (tmp_path / "own-answers.md").read_text(encoding="utf-8")
+    assert "## Call tips, sample 2: Northwind" in page
+    assert "claude-sonnet-5-5, low: 3.0 seconds, US$0.0500" in page
+    assert graded.read_text(encoding="utf-8") == "Graded so far"
+    assert not (tmp_path / "grades.csv").exists()
+    logged = list(await session.scalars(select(SearchLog)))
+    assert {(row.step, row.note) for row in logged} == {
+        ("ai_check:call_tips", "ai-check, own"),
+        ("ai_check:promises", "ai-check, own"),
+    }
+
+
 async def copy_of_hubspot(session: AsyncSession) -> None:
     """Two open deals and a closed one, and a company with a call to Jo Sample."""
     now = datetime.now(UTC)
@@ -521,6 +646,7 @@ async def test_the_free_part_for_the_deal_review_alone_lists_its_requests_and_th
     text, ok = await cli._ai_check_send(other, 10, paid=False, specs=specs, task="deal_reveiw")
     assert not ok and not other.exists()
     assert text == (
-        "No AI task is called 'deal_reveiw'. Use one of: deal_review, prep_script. Nothing was "
-        "built or sent."
+        "No AI task is called 'deal_reveiw'. Use one of: deal_review, prep_script, week_summary, "
+        "promises, thank_you, day_plan, weekly_fill, team_summary, call_tips. Nothing was built or "
+        "sent."
     )

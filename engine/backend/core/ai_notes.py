@@ -1,15 +1,17 @@
 """What the AI helpers share (PLAN-V35 T5-1, choices 31, 32 and 38): who may ask Claude now, and
 the number check on what Claude wrote.
 
-An AI helper is one of five small tasks whose text is **written ahead**: a job (or one click)
-asks Claude, code checks the answer, and the checked text is saved. A page only reads the saved
-text, so no page asks Claude when it opens. The five: the weekly report, who to call today, what
-changed and why, ask your numbers, and leads that worked (`HELPERS`).
+An AI helper is a small task whose text is **written ahead**: a job (or one click) asks Claude,
+code checks the answer, and the checked text is saved. A page only reads the saved text, so no page
+asks Claude when it opens. PLAN-V35's five: the weekly report, who to call today, what changed and
+why, ask your numbers, and leads that worked. PLAN-V41's seven (`REP_HELPERS`): the week's summary,
+what we promised, the thank-you email, Plan my day, the weekly report that fills itself in, the
+team summary, and call tips. All are in `HELPERS`, with Card coding and the Strategy meeting's ten.
 
-**The gate** (`may_ask`): every helper asks it before a request starts, so all five refuse the
+**The gate** (`may_ask`): every helper asks it before a request starts, so they all refuse the
 same way, in the same words:
 
-1. its switch (Admin, Settings, "AI helpers"; all five start off);
+1. its switch (Admin, Settings, "AI helpers"; all start off);
 2. its own cap for the day, counted from the request log since midnight in Melbourne;
 3. the daily limit for all Claude spending (`core/claude/daily.py`), with room for one request:
    the part the work's lane may use, 80% for a job and its estimate, all of it for a person.
@@ -100,6 +102,14 @@ HelperKey = Literal[
     "strategy_handover",
     "strategy_head_start",
     "strategy_total",
+    # PLAN-V41 choice 29: the seven of a rep's own week, each behind the same gate
+    "week_summary",
+    "promises",
+    "thank_you",
+    "day_plan",
+    "weekly_fill",
+    "team_summary",
+    "call_tips",
 ]
 
 
@@ -133,6 +143,19 @@ STRATEGY_HELPERS: Final[tuple[tuple[HelperKey, str, tuple[str, ...]], ...]] = (
     ("strategy_handover", "The handover note", ("strategy_handover",)),
     ("strategy_head_start", "A head start", ("strategy_head_start",)),
     ("strategy_total", "The realistic total", ("strategy_total",)),
+)
+
+# The seven helpers of a rep's own week (PLAN-V41 choice 29): (key, name). All are Companies'.
+# Each has its own switch, off to start, and its own cap for one day, and its one step in the
+# request log is its key.
+REP_HELPERS: Final[tuple[tuple[HelperKey, str], ...]] = (
+    ("week_summary", "The week's summary"),  # on Calendar
+    ("promises", "What we promised"),
+    ("thank_you", "The thank-you email"),
+    ("day_plan", "Plan my day"),
+    ("weekly_fill", "The weekly report's daily fill"),  # Fills itself in
+    ("team_summary", "The team summary"),
+    ("call_tips", "Call tips"),
 )
 
 HELPERS: Final[Mapping[HelperKey, Helper]] = {
@@ -191,6 +214,11 @@ HELPERS: Final[Mapping[HelperKey, Helper]] = {
         key: Helper(key, name, f"ai_{key}_enabled", f"ai_{key}_cap_usd", "strategy_meeting", steps)
         for key, name, steps in STRATEGY_HELPERS
     },
+    # PLAN-V41's seven, each with its own switch and cap.
+    **{
+        key: Helper(key, name, f"ai_{key}_enabled", f"ai_{key}_cap_usd", "companies", (key,))
+        for key, name in REP_HELPERS
+    },
 }
 
 GateCode = Literal["ok", "off", "cap", "daily_limit"]
@@ -226,6 +254,11 @@ DAILY_LIMIT_WORDS: Final = (
     "Claude has reached today's limit for all of Contour. It starts again tomorrow. An admin can "
     "raise the limit."
 )
+
+
+def melbourne_day(moment: datetime) -> date:
+    """The day it is in Melbourne then. A call at 8:50 am on 31 Dec is still 30 Dec in UTC."""
+    return moment.astimezone(MELBOURNE).date()
 
 
 def melbourne_midnight(now: datetime) -> datetime:

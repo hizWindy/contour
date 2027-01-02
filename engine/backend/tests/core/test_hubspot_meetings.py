@@ -8,6 +8,7 @@ import asyncio
 import logging
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 from fastapi import FastAPI
@@ -116,8 +117,13 @@ async def reads(factory: Factory) -> list[HubSpotMeetingRead]:
         (None, f"Call {JO_PHONE}", None, "unknown"),
         ("CUSTOM", f"Call Jo on {JO_PHONE}", None, "unknown"),
         (None, "https://webex.com/meet/jo.sample", None, "unknown"),
+        (None, "WhatsApp", None, "unknown"),
+        ("CUSTOM", "Skype call", None, "unknown"),
         (None, "TBC", None, "unknown"),
         (None, "Online", None, "unknown"),
+        ("CUSTOM", "by phone", None, "unknown"),
+        (None, "Over the phone", None, "unknown"),
+        (None, "The boardroom, by the lift", None, "in_person"),
         (None, None, None, "unknown"),
     ],
 )
@@ -125,6 +131,22 @@ def test_where_is_a_video_call_an_address_or_neither(
     location_type: str | None, location: str | None, link: str | None, where: MeetingWhere
 ) -> None:
     assert meetings.where_of(location_type, location, link) == where
+
+
+@pytest.mark.parametrize(
+    ("place", "words"),
+    [
+        (None, ""),
+        ("https://webex.sample.example/jo", ""),
+        ("<https://webex.sample.example/jo>", ""),  # as an email writes it
+        ("Webex: https://webex.sample.example/jo", "Webex"),
+        ("Level 3 https://maps.sample.example/7 and ask for Jo", "Level 3 and ask for Jo"),
+        ("1 Sample Street, www.sample.example", "1 Sample Street"),
+        ("Level 3, 1 Sample Street", "Level 3, 1 Sample Street"),
+    ],
+)
+def test_a_place_without_its_links(place: str | None, words: str) -> None:
+    assert meetings.place_without_links(place) == words
 
 
 @pytest.mark.parametrize(
@@ -144,6 +166,7 @@ def test_where_is_a_video_call_an_address_or_neither(
         ("https://us02web.zoom.us/j/91234567890?pwd=abc", None),
         ("https://teams.microsoft.com/meet/41234567890?p=abc", None),
         ("www.zoom.us/j/91234567890", None),
+        ("https://sample.webex.com/join/91234567890", None),
         ("Text Jo https://wa.me/61400000000", "Text Jo https://wa.me/[number left out]"),
         (
             "https://zoom.us.sample.example/61400000000",
@@ -590,6 +613,56 @@ async def test_upcoming_and_past_keep_to_their_windows_and_the_owner(
         assert await ids("past", "303", 30) == ["404"]
         assert await meetings.get(session, "406") is not None  # in our copy, outside the 30
         assert await meetings.get(session, "999") is None
+
+
+@pytest.mark.integration
+async def test_between_reads_any_days_and_any_meeting_by_its_id(session_factory: Factory) -> None:
+    """PLAN-V41 T2-1: several stretches of days at once, and meetings by their id beside them."""
+    fake = FakeHubSpot()
+    day = timedelta(days=1)
+    a_meeting(fake, "401", NOW, hs_internal_meeting_notes="Long notes nobody reads in a list")
+    a_meeting(fake, "402", NOW + day, hubspot_owner_id="302", hs_attendee_owner_ids="301")
+    a_meeting(
+        fake,
+        "403",
+        NOW + 2 * day - timedelta(seconds=1),
+        companies=("102",),
+        hubspot_owner_id="303",
+    )
+    a_meeting(fake, "404", NOW + 2 * day)
+    a_meeting(fake, "405", NOW - 3 * day)
+    await meetings.copy_meetings(session_factory, fake, clock=Clock())
+    near, before = (NOW, NOW + 2 * day), (NOW - 4 * day, NOW - 2 * day)
+
+    async with session_factory() as session:
+
+        async def ids(*windows: tuple[datetime, datetime], **more: Any) -> list[str]:
+            return [meeting.id for meeting in await meetings.between(session, windows, **more)]
+
+        assert await ids(near) == ["401", "402", "403"]  # soonest first, without the last moment
+        assert await ids(near, before) == ["405", "401", "402", "403"]
+        assert await ids(near, near) == ["401", "402", "403"]  # once each
+        assert await ids(near, owner_id="301") == ["401", "402"]  # owner, then attendee
+        assert await ids(near, owner_id="999") == []
+        # By id: whoever owns it, and whenever it starts.
+        assert await ids(near, owner_id="301", ids=["405", "403", "999"]) == [
+            "405",
+            "401",
+            "402",
+            "403",
+        ]
+        assert await ids(ids=["404"]) == ["404"]
+        assert await ids() == [] and await ids(owner_id="301") == []
+        # Of these companies only (T2-10), and none when none is named.
+        assert await ids(near, company_ids={"102", "103"}) == ["403"]
+        assert await ids(near, company_ids={"101"}, owner_id="302") == ["402"]
+        assert await ids(near, company_ids=[]) == []
+        assert await ids(near, company_ids=["102"], ids=["405"]) == ["405", "403"]
+        # The notes stay in the table: no list shows them, and many days of them are long.
+        [first] = await meetings.between(session, ids=["401"])
+        whole = await meetings.get(session, "401")
+        assert whole is not None and whole.notes and first.notes is None
+        assert first == whole.model_copy(update={"notes": None})
 
 
 @pytest.mark.integration

@@ -1140,11 +1140,26 @@ class TeamMember(Out):
     is_me: bool = Field(description="True when linked to the signed-in user")
 
 
+# Where a meeting's notes wait while HubSpot has nothing of them (PLAN-V41 T3-9): a tab of my own
+# Call logs, or a teammate's.
+NotesTab = Literal["to_confirm", "needs_look"]
+NotesWait = Literal["to_confirm", "needs_look", "teammate"]
+
+
 class MeetingItem(Out):
     """One client meeting in a list: the meeting as HubSpot has it, and where its pre-read is."""
 
     model_config = ConfigDict(
-        json_schema_extra=optional_in_types("owner_name", "mine", "booked_here", "in_meetings")
+        json_schema_extra=optional_in_types(
+            "owner_name",
+            "mine",
+            "booked_here",
+            "notes_wait",
+            "answered",
+            "in_meetings",
+            "promises",
+            "thank_you",
+        )
     )
 
     meeting: Meeting
@@ -1177,12 +1192,43 @@ class MeetingItem(Out):
         "lists",
         json_schema_extra=no_default_in_types,
     )
+    notes_wait: NotesWait | None = Field(
+        None,
+        description="Notes are linked to it (`notes_logged`), and HubSpot has nothing of them yet "
+        "(PLAN-V41 T3-9): where they wait. `to_confirm` or `needs_look`: mine, in that tab of Call "
+        'logs. `teammate`: theirs. The row then says "Notes not sent yet" in place of "Notes '
+        'logged". None: nothing of them waits',
+        json_schema_extra=no_default_in_types,
+    )
+    answered: bool = Field(
+        False,
+        description='True when "How did it go?" was answered for it in Calendar (PLAN-V41 T3-9), '
+        'so HubSpot has how it went: the row says "Answered" in place of "No notes yet". Only for '
+        "one that is `booked_here`",
+        json_schema_extra=no_default_in_types,
+    )
     in_meetings: bool = Field(
         True,
         description="True when the Meetings page lists it: it starts in the next 7 days or the "
         "last 30 (PLAN-V40 T4-5). True by default, and always in Meetings' own lists. A "
         "company's record can carry one from outside those days: then its row has no link to "
         "Meetings",
+        json_schema_extra=no_default_in_types,
+    )
+    promises: int = Field(
+        0,
+        description="What we promised this meeting's company and nobody ticked off yet "
+        '(PLAN-V41 T3-3): the row says "2 promises" when it is more than 0, and opening it '
+        "lists them (GET /companies/promises). 0 while the helper is off, and outside Meetings' "
+        "own lists",
+        json_schema_extra=no_default_in_types,
+    )
+    thank_you: bool = Field(
+        False,
+        description="True when this meeting has a thank-you email of mine (PLAN-V41 T3-4): the row "
+        'says "Thank-you email", and opening it asks for it (GET /companies/meetings/thank-you), '
+        "which says whether it is ready, still being written, or couldn't be written. False for "
+        "anyone else's, while the helper is off, and outside Meetings' own lists",
         json_schema_extra=no_default_in_types,
     )
 
@@ -1274,6 +1320,220 @@ class MeetingSummary(Out):
         description="My upcoming meetings (the next 7 days) with no pre-read, or one that failed"
     )
     draft_ready: int = Field(description="My upcoming meetings whose pre-read waits for me")
+
+
+# --- Client meetings for any days (PLAN-V41 T2-1) ------------------------------------------------
+
+# A client meeting's one step (choice 14). `meeting_step.py` has the rules, and nothing else does.
+MeetingStep = Literal["to_prepare", "ready", "needs_follow_up", "done", "no_notes", "cancelled"]
+MeetingFollowUp = Literal[
+    "not_yet",
+    "waiting",
+    "not_sent",
+    "notes",
+    "answered",
+    "held",
+    "no_show",
+    "skipped",
+    "missed",
+    "none",
+]
+MeetingButton = Literal["draft_it", "open_pre_read", "how_did_it_go", "log_meeting", "send_notes"]
+MeetingPlatform = Literal["teams", "zoom", "meet"]
+
+
+class MeetingPreRead(Out):
+    """A meeting's pre-read, in short. Who got it is left out."""
+
+    id: uuid.UUID = Field(description="Opens it: GET /companies/meetings/forms/{form_id}")
+    status: FormStatus = Field(
+        description="drafting (being written now), draft (ready to check), sent, or failed"
+    )
+    sent_at: datetime | None = Field(description="When it was last sent, or none")
+
+
+class MeetingRangeItem(Out):
+    """One client meeting, once, wherever it comes from: our copy of HubSpot, a booking made in
+    Contour HQ, or a pre-read typed by hand. No email address and no phone number is ever in it."""
+
+    model_config = ConfigDict(json_schema_extra=optional_in_types("notes_wait"))
+
+    key: str = Field(
+        description="Names the meeting on the page: one key, one meeting. A booking keeps its key "
+        "when it moves, is cancelled or gets its HubSpot copy. Not for showing"
+    )
+    meeting_id: str | None = Field(
+        description="HubSpot's id for it, to start its pre-read or log it. None: it isn't in "
+        "HubSpot, isn't there yet, or has no client company there"
+    )
+    booking_id: uuid.UUID | None = Field(
+        description="My own booking of it: the same id as `booking_id` in GET /calendar/week, and "
+        "the one a brief, a move, a cancel and 'How did it go?' take. None when someone else "
+        "booked it, or when it wasn't booked in Contour HQ"
+    )
+    title: str
+    starts_at: datetime
+    ends_at: datetime | None = Field(
+        description="None: no end time was given. Its step counts it as one hour long"
+    )
+    company_key: str | None = Field(
+        description="The company's HubSpot id, or lead:<id> for a typed pre-read on a lead. None: "
+        "my own booking with no company"
+    )
+    company_name: str | None = Field(description="The company's name. None with no company")
+    where: MeetingWhere = Field(
+        description="online (a video call), in_person (an office or another address), or unknown"
+    )
+    platform: MeetingPlatform | None = Field(
+        description="For an online one: teams, zoom or meet. None for any other, and for an online "
+        "booking that doesn't say which: show 'Online'"
+    )
+    place: str | None = Field(
+        description="Where, in words: the address, or what was typed. Never a link. None for an "
+        "online one (`platform` says it), and when nobody said"
+    )
+    people: list[str] = Field(
+        description="The client's people on it, by name: 3 at most, in HubSpot's order"
+    )
+    more_people: int = Field(
+        description="How many more of the client's people are on it, for '+2 more'. It also counts "
+        "those whose name we don't have"
+    )
+    pre_read: MeetingPreRead | None = Field(description="Its pre-read, or none yet")
+    follow_up: MeetingFollowUp = Field(
+        description="What was written about it. not_yet: it hasn't ended. waiting: it ended in the "
+        "last 7 days, and nothing is written. not_sent: notes are written, and HubSpot has nothing "
+        "of them yet (`notes_wait`). notes: notes are in HubSpot. answered: 'How "
+        "did it go?' was answered. held or no_show: HubSpot says so. skipped: 'How did it go?' was "
+        "skipped. "
+        "missed: it ended more than 7 days ago, and nothing was written. none: there is nothing "
+        "to follow up (cancelled, typed by hand, or a booking with no company)"
+    )
+    step: MeetingStep = Field(
+        description="Its one step, decided here only. to_prepare: still to come or under way, and "
+        "its pre-read isn't ready. ready: still to come or under way, with a pre-read that is "
+        "ready or sent. needs_follow_up: it ended in the last 7 days, and HubSpot has nothing "
+        "about how it went; or longer ago, with notes that wait to be sent. "
+        "done: it ended, and it is written up. no_notes: it ended more than 7 days ago, with "
+        "nothing written. cancelled: in Contour HQ or in HubSpot. It can change as time passes, "
+        "so ask again"
+    )
+    button: MeetingButton | None = Field(
+        description="The one button, for a person who may make changes. draft_it: POST "
+        "/companies/meetings/forms with `meeting_id`, or when that is none with `company_key`, "
+        "`title`, `starts_at`, `ends_at` and `where` from here. open_pre_read: its page. "
+        "how_did_it_go: with `booking_id`. log_meeting: 'Log meeting', with `meeting_id`. "
+        "send_notes: my notes of it aren't in HubSpot yet: open Call logs on `notes_wait`. None: "
+        "there is nothing to do, or only a teammate can (they know how it went)"
+    )
+    owner_name: str | None = Field(
+        description="Whose it is: its owner in HubSpot, or who booked it. None when we don't know"
+    )
+    mine: bool = Field(
+        description="I own it or am on it in HubSpot, I booked it, or I typed its pre-read"
+    )
+    booked_here: bool = Field(description="It was booked in Contour HQ, by me or by a teammate")
+    typed: bool = Field(
+        description="A pre-read typed by hand, with no meeting in HubSpot and no booking. Only my "
+        "own are here"
+    )
+    join_url: str | None = Field(
+        description="The link that joins it, https only. Only on my own online booking that isn't "
+        "cancelled, and only when it has a link"
+    )
+    notes_wait: NotesWait | None = Field(
+        None,
+        description="Where its notes wait while HubSpot has nothing of them (`follow_up` is "
+        "`not_sent`, T3-9): `to_confirm` or `needs_look`, a tab of my own Call logs, or a "
+        "`teammate`'s. None: nothing of them waits",
+        json_schema_extra=no_default_in_types,
+    )
+
+
+class MeetingTopLine(Out):
+    """The line at the top of Calendar (choice 17): always about me and about now, whatever days
+    or people were asked for. Each number is the one Board and Table show for this week and My
+    meetings."""
+
+    # Added in PLAN-V41 T2-10: the API always sends it, and the website's types leave it optional.
+    model_config = ConfigDict(json_schema_extra=optional_in_types("deals_no_meeting"))
+
+    week_start: date = Field(description="This week's Monday, in my time zone")
+    next: MeetingRangeItem | None = Field(
+        description="My next meeting that hasn't started and isn't cancelled, or none"
+    )
+    this_week: int = Field(description="My client meetings this week, without the cancelled ones")
+    pre_reads_missing: int = Field(description="My meetings this week whose step is to_prepare")
+    follow_ups_waiting: int = Field(
+        description="My meetings of the last 7 days whose step is needs_follow_up"
+    )
+    deals_no_meeting: int | None = Field(
+        None,
+        description="The fifth fact: how many of my open deals have no next meeting, the `total` "
+        "of GET /companies/deals/no-next-meeting. null: leave the fact out (I have no Deals tick, "
+        "no deals can be mine, or HubSpot's meetings aren't read yet)",
+        json_schema_extra=no_default_in_types,
+    )
+
+
+class MeetingRange(Out):
+    """Client meetings for any days, with each one's step, and the line at the top."""
+
+    start: date = Field(description="The first day")
+    days: int = Field(description="How many days, from 1 to 42")
+    time_zone: str = Field(description="The time zone the days are in: mine, like Australia/Perth")
+    starts_at: datetime = Field(description="When the first day begins")
+    ends_at: datetime = Field(description="When the last day ends")
+    who: MeetingWho = Field(description="Whose meetings: mine, team or all")
+    items: list[MeetingRangeItem] = Field(
+        description="The client meetings that start in these days, the soonest first, the "
+        "cancelled ones too"
+    )
+    follow_ups: list[MeetingRangeItem] = Field(
+        description="Every meeting that needs a follow-up, for the same `who`: the last 7 days, "
+        "whatever days were asked for. The soonest first. Board's third list"
+    )
+    done_this_week: int = Field(
+        description="How many of this week's meetings are done, for the same `who`, whatever days "
+        "were asked for. Under Board's third list: '3 done this week.'"
+    )
+    top: MeetingTopLine
+    held_from: date = Field(
+        description="The first day our copy of HubSpot holds: 90 days back. Before it, only "
+        "bookings and typed pre-reads can show"
+    )
+    held_to: date = Field(
+        description="The last day our copy of HubSpot holds: 60 days ahead. After it, only "
+        "bookings and typed pre-reads can show"
+    )
+    meetings_state: MeetingsState = Field(
+        description="ready, waiting (HubSpot's meetings aren't read yet) or off. The ones booked "
+        "or typed in Contour HQ show in any state"
+    )
+    sentence: str | None = Field(
+        description="One plain sentence when this can't show everything asked for: HubSpot's "
+        "meetings aren't ready, or My meetings or My team can't pick them out (my account isn't "
+        "linked to a HubSpot owner, I'm in no HubSpot team, or nobody is signed in)"
+    )
+    linked: bool = Field(
+        description="My account is linked to a HubSpot owner. False with sign-in off"
+    )
+    team_state: TeamState = Field(
+        description="ready (I'm in a HubSpot team), not_linked (my account has no HubSpot owner, "
+        "or nobody is signed in), no_team (I'm in none) or none_in_hubspot (HubSpot has no "
+        "teams: hide My team)"
+    )
+    team_names: list[str] = Field(description="My HubSpot teams' names, by name, or an empty list")
+    checked_at: datetime | None = Field(
+        description="When the last good read of HubSpot's meetings finished, or none"
+    )
+    syncing: bool = Field(
+        description="A read of HubSpot's meetings is running: ask again until it is false"
+    )
+    sync_problem: str | None = Field(
+        description="One plain sentence when the newest read of HubSpot's meetings failed or is "
+        "waiting for a permission, or none"
+    )
 
 
 class FormMeeting(Out):

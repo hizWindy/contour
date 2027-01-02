@@ -35,7 +35,7 @@ import {
   LEAVE_BOX,
   LISTENING,
   LISTENING_SEND_IT,
-  LISTENING_SEND_IT_TOUCH,
+  listeningTouch,
   SEND,
   SPEAK,
   TYPE_CHANGE,
@@ -254,7 +254,8 @@ function Hint({ keys, words }: { keys: string; words: string }) {
 }
 
 /**
- * Real key caps: on the card, or inside a box. Not on a touch screen. `escape` is what Esc does
+ * Real key caps: on the card, or inside a box. Not on a touch screen. `send` is what Enter does, by
+ * its button's words: Send, or "Add task" on a task (PLAN-V41 T2-11). `escape` is what Esc does
  * on the card: Cancel, or Later on a call (PLAN-V23 T4-2). V shows only while "Use V to speak" is
  * on (T4-1), and not while the voice bar's pill beside the card shows V's key on its own button
  * (`v` null, PLAN-V24 T5-1). In the company's search box (`find`), Enter finds, and nothing can be
@@ -263,11 +264,13 @@ function Hint({ keys, words }: { keys: string; words: string }) {
 export function HintBar({
   inBox,
   find = false,
+  send = SEND,
   escape = CANCEL,
   v = SPEAK,
 }: {
   inBox: boolean
   find?: boolean
+  send?: string
   escape?: string
   v?: string | null
 }) {
@@ -287,12 +290,12 @@ export function HintBar({
         </>
       ) : inBox ? (
         <>
-          <Hint keys={`${ctrl}+Enter`} words={SEND} />
+          <Hint keys={`${ctrl}+Enter`} words={send} />
           <Hint keys="Esc" words={LEAVE_BOX} />
         </>
       ) : (
         <>
-          <Hint keys="Enter" words={SEND} />
+          <Hint keys="Enter" words={send} />
           <Hint keys="Esc" words={escape} />
           {vOn && v ? <Hint keys="V" words={v} /> : null}
         </>
@@ -322,7 +325,7 @@ export const TOUCH = '(pointer: coarse), (max-width: 639px)'
 export function ListenStrip({
   id,
   words = LISTENING_SEND_IT,
-  touchWords = LISTENING_SEND_IT_TOUCH,
+  touchWords = listeningTouch(),
   held = false,
 }: {
   id: string

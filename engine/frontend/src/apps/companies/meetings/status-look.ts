@@ -7,6 +7,7 @@ import {
   Ban,
   CircleCheck,
   CircleX,
+  ClipboardCheck,
   FileCheck,
   FilePlus,
   Hourglass,
@@ -23,6 +24,8 @@ export const STATUS_LOOK: Readonly<Record<RowStatus, { icon: LucideIcon; ink: st
   sent: { icon: MailCheck, ink: 'text-pass-ink' },
   failed: { icon: CircleX, ink: 'text-destructive-ink' },
   notes_logged: { icon: CircleCheck, ink: 'text-pass-ink' },
+  answered: { icon: CircleCheck, ink: 'text-pass-ink' },
+  not_sent: { icon: ClipboardCheck, ink: 'text-foreground' },
   no_notes: { icon: Notebook, ink: 'text-muted-foreground' },
   cancelled: { icon: Ban, ink: 'text-muted-foreground' },
 }

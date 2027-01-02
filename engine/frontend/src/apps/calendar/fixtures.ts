@@ -2,6 +2,8 @@
  * Made-up Calendar answers for the tests (PLAN-V35 Part 6), in the routes' own shapes. The week is
  * 7 to 13 December 2026 (a Monday to a Sunday) in Melbourne, which is 11 hours ahead of UTC then.
  * Made-up names only: Northwind, Sample Logistics Pty Ltd, Jo Sample and Pat Sample.
+ *
+ * The client meetings of the same week (PLAN-V41 T2-2) are in `fixtures-meetings.ts`.
  */
 import type { CalendarEvent, CalendarWeek, OutlookConnection } from '@/api/hooks/calendar'
 
@@ -107,15 +109,16 @@ export const EVENTS: CalendarEvent[] = [
 ]
 
 /** The UTC moment a day starts in Melbourne that December (11 hours ahead). */
-function melbourneMidnight(day: string): string {
+export function melbourneMidnight(day: string): string {
   return new Date(Date.parse(`${day}T00:00:00Z`) - 11 * 3_600_000).toISOString()
 }
 
-/** A connected week, from its Monday, in Melbourne. */
+/** A connected week, from its Monday, in Melbourne: or as many days as asked. */
 export function weekOut(
   events: CalendarEvent[] = EVENTS,
   overrides: Partial<CalendarWeek> = {},
   monday: string = THIS_MONDAY,
+  days = 7,
 ): CalendarWeek {
   const start = Date.parse(melbourneMidnight(monday))
   return {
@@ -123,7 +126,7 @@ export function weekOut(
     error: null,
     time_zone: MELBOURNE,
     starts_at: new Date(start).toISOString(),
-    ends_at: new Date(start + 7 * 86_400_000).toISOString(),
+    ends_at: new Date(start + days * 86_400_000).toISOString(),
     day_start: '08:30',
     day_end: '17:30',
     events,

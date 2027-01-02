@@ -9,14 +9,25 @@
  *
  * It is drawn only while the hold runs, so its own first moment is the hold's.
  */
-import { useEffect, useRef, type Ref } from 'react'
+import { useEffect, useRef, type ComponentProps, type Ref } from 'react'
 import { Button } from '@/components/ui/button'
 import { UNDO } from './words'
 
 /** Undo takes no press this soon after the hold starts. */
 export const UNDO_GUARD_MS = 400
 
-export function HoldUndo({ onUndo, ref }: { onUndo: () => void; ref?: Ref<HTMLButtonElement> }) {
+export function HoldUndo({
+  onUndo,
+  ref,
+  variant = 'outline',
+  size,
+}: {
+  onUndo: () => void
+  ref?: Ref<HTMLButtonElement>
+  /** In a message it looks as the other messages' Undo does. */
+  variant?: ComponentProps<typeof Button>['variant']
+  size?: ComponentProps<typeof Button>['size']
+}) {
   // A timer, not the clock: it holds whatever the computer's clock does meanwhile.
   const ready = useRef(false)
   useEffect(() => {
@@ -31,7 +42,8 @@ export function HoldUndo({ onUndo, ref }: { onUndo: () => void; ref?: Ref<HTMLBu
     <Button
       ref={ref}
       type="button"
-      variant="outline"
+      variant={variant}
+      size={size}
       data-slot="hold-undo"
       onKeyDown={(event) => {
         if (event.repeat) event.preventDefault()

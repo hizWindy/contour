@@ -40,6 +40,7 @@ import { toastProblem } from '@/lib/problems'
 import { FadeSwap } from './fade-swap'
 import { FormSection } from './form-section'
 import { SUMMARY_MAX_CHARS, SUMMARY_NAMES, type SummaryName } from './rules'
+import { SaveNote } from './save-note'
 import type { SaveState } from './use-blank'
 import {
   LEFT_EMPTY,
@@ -54,7 +55,6 @@ import {
   tooLongWords,
   withEstimate,
 } from './words'
-import { SaveNote } from './your-part'
 
 /** "Written by AI" or "Edited by you": the shared AI-made mark, short, fading from one to the other. */
 function SummaryMark({ by }: { by: SummaryBy }) {

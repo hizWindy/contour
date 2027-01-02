@@ -12,6 +12,11 @@ The app asks for three delegated permissions only: `Calendars.ReadWrite`, `User.
 `offline_access`. Reading the mailbox's settings needs a fourth, so the time zone comes from
 `getSchedule`'s `workingHours.timeZone` instead (`zone_of`), else Melbourne.
 
+**Microsoft Teams** (PLAN-V41 T2-8) needs no other permission. An event made or moved with
+`isOnlineMeeting` and `onlineMeetingProvider` comes back with its link, `onlineMeeting.joinUrl`.
+Outlook can't take a link off again, so a meeting that is online already is never asked to be.
+Which platforms an account may use is the calendar's own `allowedOnlineMeetingProviders`.
+
 The rules:
 
 - **Every call has a time limit** (15 seconds, 5 to connect).
@@ -26,7 +31,8 @@ The rules:
   or a `repr`. Errors carry fixed plain words, and never Microsoft's own text. A page link from
   Microsoft is followed only on Graph's own host, so a token never goes anywhere else.
 
-The addresses and field names are Microsoft's, read from its docs' source on 7 Dec 2026. They are
+The addresses and field names are Microsoft's, read from its docs' source on 7 Dec 2026, and the
+ones for Teams from its pages on online meetings on 2 Jan 2027 (PLAN-V41's sources). They are
 **TBC until one real sign-in and booking at the laptop** (PLAN-V35 M1); the list is in the plan's
 Log. Tests use the fake Microsoft (`tests/calendar/microsoft_fake.py`), which answers this client
 over the HTTP library's test transport, so the wire format is tested too.
@@ -47,6 +53,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx2
 
+from apps.calendar.links import https_link
 from core.config import Settings
 
 log = logging.getLogger(__name__)
@@ -67,12 +74,20 @@ RETRY_STATUSES: Final = frozenset({429, 500, 502, 503, 504})
 # Failures before a request leaves this computer: nothing reached Microsoft.
 NOT_SENT: Final = (httpx2.ConnectError, httpx2.ConnectTimeout, httpx2.PoolTimeout)
 PAGE_SIZE: Final = 100
-MAX_PAGES: Final = 5  # 500 events in one window is more than any week holds
+MAX_PAGES: Final = 5  # 500 events is more than any week holds
+# A longer window than a week, with its day either side (`times.py`) and the hour the clocks can
+# add, is a month on the screen: up to 1,000 events (PLAN-V41 T2-1, TBC).
+WEEK_READ: Final = timedelta(days=9, hours=1)
+MAX_PAGES_LONG: Final = 10
 DEFAULT_ZONE: Final = "Australia/Melbourne"
 EVENT_FIELDS: Final = (
-    "id,subject,start,end,location,showAs,isAllDay,isCancelled,isOnlineMeeting,"
-    "transactionId,webLink"
+    "id,subject,start,end,location,showAs,isAllDay,isCancelled,isOnlineMeeting,onlineMeeting,"
+    "type,transactionId,webLink"
 )
+REPEATS: Final = frozenset({"occurrence", "exception", "seriesMaster"})  # an event's `type`
+TEAMS: Final = "teamsForBusiness"  # Microsoft's name for Teams at work
+# What makes an event a Teams meeting, in a create or a move.
+ON_TEAMS: Final[Mapping[str, Any]] = {"isOnlineMeeting": True, "onlineMeetingProvider": TEAMS}
 # Refusals of a refresh that only the person can fix, by signing in again.
 SIGN_IN_AGAIN: Final = frozenset({"invalid_grant", "interaction_required", "consent_required"})
 ERROR_CODE: Final = re.compile(r"[A-Za-z_]{1,60}")
@@ -205,8 +220,12 @@ class Event:
     all_day: bool = False
     cancelled: bool = False
     online: bool = False
+    repeats: bool = False  # one of a series, or the series itself
     transaction_id: str | None = None
     link: str | None = None
+    # The link to join it, when it is a Teams meeting. Never logged, and shown only on a booking
+    # made here, to the person who booked it.
+    join_url: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -226,9 +245,11 @@ class NewEvent:
     title: str
     start: datetime
     end: datetime
-    body: str  # plain text, built by code: never private notes
-    place: str | None = None
+    # Plain text, built by code: never private notes. It can hold a link that was pasted.
+    body: str = field(repr=False)
+    place: str | None = field(default=None, repr=False)
     guests: tuple[Guest, ...] = ()
+    teams: bool = False  # ask Outlook to make it a Teams meeting, with its own link
 
 
 @dataclass(frozen=True)
@@ -269,10 +290,19 @@ class Microsoft(Protocol):
     async def create_event(self, access: str, new: NewEvent) -> Event: ...
 
     async def move_event(
-        self, access: str, event_id: str, start: datetime, end: datetime, place: str | None = None
+        self,
+        access: str,
+        event_id: str,
+        start: datetime,
+        end: datetime,
+        place: str | None = None,
+        *,
+        teams: bool = False,
     ) -> Event: ...
 
     async def cancel_event(self, access: str, event_id: str, comment: str) -> None: ...
+
+    async def makes_teams(self, access: str) -> bool | None: ...
 
     async def aclose(self) -> None: ...
 
@@ -363,6 +393,8 @@ def _event(data: Any) -> Event | None:
     place = _text(location.get("displayName")) if isinstance(location, dict) else ""
     transaction = data.get("transactionId")
     link = data.get("webLink")
+    meeting = data.get("onlineMeeting")
+    join = meeting.get("joinUrl") if isinstance(meeting, dict) else None
     return Event(
         id=event_id,
         title=_text(data.get("subject")),
@@ -373,8 +405,10 @@ def _event(data: Any) -> Event | None:
         all_day=data.get("isAllDay") is True,
         cancelled=data.get("isCancelled") is True,
         online=data.get("isOnlineMeeting") is True,
+        repeats=data.get("type") in REPEATS,
         transaction_id=transaction if isinstance(transaction, str) and transaction else None,
         link=link if isinstance(link, str) and link.startswith("https://") else None,
+        join_url=https_link(join) if isinstance(join, str) else None,
     )
 
 
@@ -546,7 +580,7 @@ class HttpMicrosoft:
             "$top": str(PAGE_SIZE),
         }
         found: list[Event] = []
-        for _ in range(MAX_PAGES):
+        for _ in range(MAX_PAGES if end - start <= WEEK_READ else MAX_PAGES_LONG):
             if url is None:
                 break
             data = await self._read(access, "GET", url, params=params)
@@ -559,6 +593,8 @@ class HttpMicrosoft:
             # Only Graph's own host ever gets the token.
             url = more if isinstance(more, str) and more.startswith(f"{GRAPH}/") else None
             params = None  # the next page's address carries its own
+        if url is not None:  # more than the pages hold: the days past the last one look free
+            log.warning("outlook_events_cut", extra={"events": len(found)})
         return sorted(found, key=lambda event: (event.start, event.id))
 
     async def schedule(self, access: str, email: str, start: datetime, end: datetime) -> Schedule:
@@ -599,6 +635,22 @@ class HttpMicrosoft:
             return None
         return _event(data)
 
+    async def makes_teams(self, access: str) -> bool | None:
+        """Whether this account can make Teams meetings: its calendar's own list of the platforms
+        it may use. None when Outlook doesn't say."""
+        data = await self._read(
+            access,
+            "GET",
+            f"{GRAPH}/me/calendar",
+            params={"$select": "allowedOnlineMeetingProviders"},
+        )
+        allowed = data.get("allowedOnlineMeetingProviders") if isinstance(data, dict) else None
+        if not isinstance(allowed, list):
+            return None
+        if TEAMS in allowed:
+            return True
+        return None if "unknown" in allowed else False
+
     # --- The calendar: writes, each sent once ----------------------------------------------------
 
     async def create_event(self, access: str, new: NewEvent) -> Event:
@@ -618,6 +670,8 @@ class HttpMicrosoft:
         }
         if new.place:
             body["location"] = {"displayName": new.place}
+        if new.teams:
+            body |= ON_TEAMS
         data = await self._write(access, "POST", f"{GRAPH}/me/events", body)
         event = _event(data)
         if event is None:
@@ -625,11 +679,22 @@ class HttpMicrosoft:
         return event
 
     async def move_event(
-        self, access: str, event_id: str, start: datetime, end: datetime, place: str | None = None
+        self,
+        access: str,
+        event_id: str,
+        start: datetime,
+        end: datetime,
+        place: str | None = None,
+        *,
+        teams: bool = False,
     ) -> Event:
+        """The new times, and the place when it changes. Never the invite's text: Outlook keeps the
+        link to join in it, and sending the text again would take it out."""
         body: dict[str, Any] = {"start": _time_slot(start), "end": _time_slot(end)}
         if place is not None:
             body["location"] = {"displayName": place}
+        if teams:
+            body |= ON_TEAMS
         data = await self._write(
             access, "PATCH", f"{GRAPH}/me/events/{quote(event_id, safe='')}", body
         )
@@ -777,8 +842,18 @@ def get_microsoft(
 # --- Writes that land once ----------------------------------------------------------------------
 
 
-def _same_times(event: Event, start: datetime, end: datetime) -> bool:
-    return event.start == start.astimezone(UTC) and event.end == end.astimezone(UTC)
+def _moved_already(
+    event: Event, start: datetime, end: datetime, place: str | None, teams: bool
+) -> bool:
+    """Whether the event is where a move would put it: at the same times, at the same place when
+    the move sends one, and online when it asks for Teams (PLAN-V41 T2-8). So a meeting that moves
+    online at its own time isn't taken for one that has moved."""
+    return (
+        event.start == start.astimezone(UTC)
+        and event.end == end.astimezone(UTC)
+        and (place is None or _text(event.place) == _text(place))
+        and (not teams or event.online)
+    )
 
 
 async def find_created(
@@ -843,6 +918,16 @@ async def create_once(
     return await client.create_event(access, new)
 
 
+async def read_link(client: Microsoft, access: str, event: Event) -> Event:
+    """The event, read once more for the Teams link that didn't come with it. It never raises: the
+    meeting is made, so an Outlook that doesn't answer now leaves it as it was, with no link."""
+    try:
+        again = await client.get_event(access, event.id)
+    except MicrosoftError:
+        return event
+    return again if again is not None and again.join_url is not None else event
+
+
 async def move_once(
     client: Microsoft,
     access: str,
@@ -851,15 +936,17 @@ async def move_once(
     end: datetime,
     place: str | None = None,
     *,
+    teams: bool = False,
     look_first: bool = False,
 ) -> Event:
-    """Moves the event. When Outlook doesn't answer, the event is read: already at the new
-    time, it is done. Otherwise the same change is sent once more (it sets the times; it adds
-    nothing). `look_first`: a move that may have landed before (its answer never came) is read
-    before anything is sent, so the guest never gets a second update."""
+    """Moves the event. When Outlook doesn't answer, the event is read: already where the move
+    puts it (`_moved_already`), it is done. Otherwise the same change is sent once more (it sets
+    the times, the place and the platform; it adds nothing). `look_first`: a move that may have
+    landed before (its answer never came) is read before anything is sent, so the guest never gets
+    a second update."""
     if not look_first:
         try:
-            return await client.move_event(access, event_id, start, end, place)
+            return await client.move_event(access, event_id, start, end, place, teams=teams)
         except MicrosoftUncertain:
             pass
     try:
@@ -868,9 +955,9 @@ async def move_once(
         raise MicrosoftUncertain from None
     if now is None:
         raise MicrosoftNotFound
-    if _same_times(now, start, end):
+    if _moved_already(now, start, end, place, teams):
         return now
-    return await client.move_event(access, event_id, start, end, place)
+    return await client.move_event(access, event_id, start, end, place, teams=teams)
 
 
 async def cancel_once(client: Microsoft, access: str, event_id: str, comment: str) -> None:

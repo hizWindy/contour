@@ -15,6 +15,7 @@
  *   transcript is kept for this meeting while the page is open.
  * - **The transcript holds the client's words:** it is only ever shown as text.
  * - **Keys:** Ctrl+Enter (Cmd+Enter on a Mac) saves. Esc closes.
+ * - **On a phone, Back closes it,** as it closes every sheet, and the page stays (PLAN-V41 T2-11).
  *
  * Only a meeting from HubSpot that wasn't cancelled has "Log meeting" (`row-parts.tsx`), while call
  * notes are on.
@@ -26,12 +27,14 @@ import { toast } from 'sonner'
 import { useMe } from '@/api/hooks'
 import { useCallNoteOptions, useCallNoteSummary } from '@/api/hooks/call-notes'
 import type { MeetingItem } from '@/api/types'
+import { useBackStep } from '@/components/bottom-sheet/back-step'
 import { Button } from '@/components/ui/button'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Textarea } from '@/components/ui/textarea'
 import { melbourneDate } from '@/lib/format'
 import { isMac } from '@/lib/platform'
+import { toastsAbove } from '@/lib/toasts-above'
 import { cn } from '@/lib/utils'
 import { draftOwner } from '../call-notes/draft'
 import {
@@ -77,8 +80,14 @@ const FILE_WORDS: Readonly<Record<Exclude<FileRead['kind'], 'ok'>, string>> = {
   unreadable: FILE_UNREADABLE,
 }
 
+/** What it needs of a meeting: a row of Meetings has it, and so has one on Calendar (PLAN-V41 T2-4). */
+export interface MeetingToLog {
+  company_name: MeetingItem['company_name']
+  meeting: Pick<MeetingItem['meeting'], 'id' | 'title' | 'starts_at'>
+}
+
 interface TranscriptViewProps {
-  item: MeetingItem
+  item: MeetingToLog
   onPhone: boolean
   /** Saved: the panel closes. */
   onSaved: () => void
@@ -279,13 +288,19 @@ function TranscriptView({ item, onPhone, onSaved }: TranscriptViewProps) {
         </div>
       </div>
       {onPhone ? (
-        <div className="border-t bg-popover p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div
+          ref={toastsAbove}
+          className="border-t bg-popover p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+        >
           <Button type="button" size="lg" className="w-full" disabled={saving} onClick={save}>
             {saving ? SAVING_NOTES : SAVE_NOTES}
           </Button>
         </div>
       ) : (
-        <div className="flex items-center justify-end gap-3 border-t bg-popover px-5 py-3">
+        <div
+          ref={toastsAbove}
+          className="flex items-center justify-end gap-3 border-t bg-popover px-5 py-3"
+        >
           <KbdGroup aria-hidden="true" className="touch:hidden">
             <Kbd>{mac ? 'Cmd' : 'Ctrl'}</Kbd>
             <Kbd>Enter</Kbd>
@@ -306,18 +321,21 @@ function TranscriptView({ item, onPhone, onSaved }: TranscriptViewProps) {
 
 export interface LogMeetingSheetProps {
   /** The past meeting whose notes are being logged, or null while closed. */
-  target: MeetingItem | null
+  target: MeetingToLog | null
   onPhone: boolean
   onClose: () => void
+  /** Where the focus goes as it closes, when what opened it is gone by then. */
+  returnFocus?: () => HTMLElement | null
 }
 
 /** The transcript box in a panel from the right, 576px wide, or the whole screen on a phone. */
-export function LogMeetingSheet({ target, onPhone, onClose }: LogMeetingSheetProps) {
+export function LogMeetingSheet({ target, onPhone, onClose, returnFocus }: LogMeetingSheetProps) {
   // While the panel slides shut, it keeps showing what it had.
   const [shown, setShown] = useState(target)
   if (target !== null && target !== shown) {
     setShown(target)
   }
+  useBackStep(onPhone && target !== null, onClose)
   const panel = useRef<HTMLDivElement>(null)
   return (
     <Sheet
@@ -339,6 +357,12 @@ export function LogMeetingSheet({ target, onPhone, onClose }: LogMeetingSheetPro
           // The box takes the focus as it opens, so Ctrl+V pastes at once.
           event.preventDefault()
           panel.current?.querySelector('textarea')?.focus()
+        }}
+        onCloseAutoFocus={(event) => {
+          const to = returnFocus?.()
+          if (!to) return
+          event.preventDefault()
+          to.focus()
         }}
       >
         {shown ? (

@@ -4,18 +4,20 @@
  * small card opens it at any time.
  *
  * It is built by code from saved data, with no AI, and says so. Top to bottom, in the order a
- * rep reads it on the way in: when and where, who is coming, the last contact and what was said,
- * the deal, and the news since. Then the pre-read, when one has started.
+ * rep reads it on the way in: when and where, with "Join" for an online one, what it's about
+ * (PLAN-V41 T2-8, both in `brief-parts.tsx`), who is coming, the last contact and what was said,
+ * what we promised (PLAN-V41 T3-3, the one part AI found), the deal, and the news since. Then the
+ * pre-read, when one has started.
  *
  * - **Times** are in the booking's own time zone, as the week view's are.
  * - **Outlook's link** is the server's: an https address on one of Outlook's own hosts, or none.
  * - **A booking that is half-done** says so here too, with Finish; a cancelled one says so.
- * - **Move and Cancel** sit at the foot for a meeting still to come, each asking once.
+ * - **Move and Cancel** sit at the foot for a meeting still to come, each asking once. Both are off
+ *   while a change to it is on its way (PLAN-V41 T1-2).
  * - **Every state:** a still skeleton after 200ms, a meeting that isn't mine or is gone in plain
  *   words, and a failed read with Try again.
  */
 import { CalendarCheck, ExternalLink, TriangleAlert } from 'lucide-react'
-import { useId, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { isMissing } from '@/api/client'
 import {
@@ -25,6 +27,7 @@ import {
   type BookingBrief,
 } from '@/api/hooks/bookings'
 import { preReadHref } from '@/apps/companies/meetings/params'
+import { BriefNote, PromisesInBrief } from '@/apps/companies/promises/in-brief'
 import { useCan, useCanWrite } from '@/auth/can'
 import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
@@ -32,11 +35,12 @@ import { Pending, SkeletonLines } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { formatMoney } from '@/lib/money'
 import { toastProblem } from '@/lib/problems'
+import { KeptPanel } from '../kept-panel'
 import { shortDay, wallTime } from '../time'
-import { PanelShell } from './panel-shell'
+import { AboutInBrief, Part, WhereInBrief } from './brief-parts'
+import { SourceButton } from './source-button'
 import {
   BRIEF_FAILED,
-  BRIEF_NOTE,
   BRIEF_TITLE,
   CANCEL_MEETING,
   CANCELLED_TITLE,
@@ -56,7 +60,6 @@ import {
   OPEN_IN_OUTLOOK,
   OPEN_PRE_READ,
   outcomeWords,
-  PLACE_WORDS,
   startsIn,
   TALK_KIND,
   THE_DEAL,
@@ -72,18 +75,8 @@ export interface BriefPanelProps {
   /** Move and Cancel, for a meeting still to come. Left out: neither shows. */
   onMove?: (booking: Booking) => void
   onCancel?: (booking: Booking) => void
-}
-
-function Part({ title, children }: { title: string; children: ReactNode }) {
-  const id = useId()
-  return (
-    <section aria-labelledby={id} className="flex flex-col gap-1.5">
-      <h3 id={id} className="text-ui font-semibold text-foreground">
-        {title}
-      </h3>
-      {children}
-    </section>
-  )
+  /** What Move says while it is off: "Moving…". Null: it is on. */
+  off?: string | null
 }
 
 /** A moment's day in the booking's zone: "Wed 2 Dec". */
@@ -101,11 +94,8 @@ function Brief({
   brief,
   onMove,
   onCancel,
-}: {
-  brief: BookingBrief
-  onMove?: (booking: Booking) => void
-  onCancel?: (booking: Booking) => void
-}) {
+  off,
+}: Pick<BriefPanelProps, 'onMove' | 'onCancel'> & { brief: BookingBrief; off: string | null }) {
   const { booking, deal, last_contact: last, news, who } = brief
   const zone = booking.time_zone
   const canMeetings = useCan('companies.meetings')
@@ -113,7 +103,6 @@ function Brief({
   const finish = useFinishBooking()
   const cancelled = booking.status === 'cancelled'
   const live = !cancelled && brief.starts_in_minutes !== null
-  const where = [PLACE_WORDS[booking.place_kind], booking.place?.trim()].filter(Boolean).join(': ')
   const dealFacts = deal
     ? [
         deal.stage,
@@ -166,8 +155,10 @@ function Brief({
             </span>
           )}
         </p>
-        {where ? <p className="break-words text-muted-foreground">{where}</p> : null}
+        <WhereInBrief booking={booking} />
       </div>
+
+      <AboutInBrief booking={booking} />
 
       <Part title={WHO_IS_COMING}>
         {who.length === 0 ? (
@@ -210,6 +201,8 @@ function Brief({
           <p className="text-muted-foreground">{NO_LAST_CONTACT}</p>
         )}
       </Part>
+
+      <PromisesInBrief company={booking.company} />
 
       <Part title={THE_DEAL}>
         {deal ? (
@@ -264,31 +257,27 @@ function Brief({
           </Button>
         ) : null}
         {live && canWrite && onMove ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
+          <SourceButton
+            off={off}
             onClick={() => {
               onMove(booking)
             }}
           >
             {MOVE}
-          </Button>
+          </SourceButton>
         ) : null}
         {live && canWrite && onCancel ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
+          <SourceButton
+            off={off === null ? null : CANCEL_MEETING}
             onClick={() => {
               onCancel(booking)
             }}
           >
             {CANCEL_MEETING}
-          </Button>
+          </SourceButton>
         ) : null}
       </div>
-      <p className="text-caption text-muted-foreground">{BRIEF_NOTE}</p>
+      <BriefNote company={booking.company} />
     </div>
   )
 }
@@ -299,12 +288,13 @@ export default function BriefPanel({
   returnFocus,
   onMove,
   onCancel,
+  off = null,
 }: BriefPanelProps) {
   const read = useBookingBrief(bookingId)
   const open = bookingId !== null
   const brief = open ? read.data : undefined
   const body = !open ? null : brief ? (
-    <Brief brief={brief} onMove={onMove} onCancel={onCancel} />
+    <Brief brief={brief} onMove={onMove} onCancel={onCancel} off={off} />
   ) : read.error && isMissing(read.error) ? (
     <EmptyState title={NOT_MINE_TITLE} description={NOT_MINE_WORDS} headingLevel={3} />
   ) : read.error ? (
@@ -320,7 +310,7 @@ export default function BriefPanel({
   )
   const name = brief?.booking.company?.name?.trim()
   return (
-    <PanelShell
+    <KeptPanel
       open={open}
       onClose={onClose}
       slot="brief"
@@ -330,6 +320,6 @@ export default function BriefPanel({
       returnFocus={returnFocus}
     >
       {body}
-    </PanelShell>
+    </KeptPanel>
   )
 }

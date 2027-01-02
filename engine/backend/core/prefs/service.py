@@ -77,10 +77,13 @@ log = logging.getLogger(__name__)
 # 7_244_001 the checkpoint setup, 7_244_002 the one-backend lock that a running backend holds
 # for its whole life (so sharing it would make every settings change wait for ever). Call prep
 # (PLAN-V15 Track 3, apps/companies): 7_244_501 the team style notes' count, and 7_244_502 in
-# the two-key form with hashtext(company_key), one call prep web check per company. Core Signal
+# the two-key form with hashtext(company_key), one call prep web check per company. What we
+# promised (PLAN-V41, apps/companies): 7_244_503 in the same form, one save a company, and the
+# week's summary: 7_244_504 with hashtext(the person's id), one start a person. Core Signal
 # (PLAN-V30): 7_244_601, one check of the month's credit budget at a time. Finance (PLAN-V35,
 # apps/finance): 7_244_711 in the two-key form with hashtext(the person's id), one person's
-# claim sends at a time.
+# claim sends at a time. Calendar (PLAN-V41, apps/calendar): 7_244_811 in the same form, one
+# person's bookings at a time.
 SETTINGS_LOCK = 7_244_003
 
 # Shown as read-only rows. They change only in engine/.env, then a restart.
@@ -397,6 +400,20 @@ TEXT: dict[str, tuple[str, str]] = {
         "Today lists each of your open deals whose company has had no contact in HubSpot (no "
         "call, email, meeting, note or task) for this many days, so it gets a nudge. A deal whose "
         "close date has passed is listed too. 14 days to start, TBC with Levi.",
+    ),
+    # PLAN-V41 choice 31: Try again, a tab in Call logs. It asks no AI.
+    "try_again_days": (
+        "Try again: how many days back",
+        "Try again lists people whose last call got no answer in this many days. 14 to start, TBC.",
+    ),
+    "try_again_most": (
+        "Try again: tries before an email",
+        "After this many tries in a row with no answer, Try again suggests an email instead. 6 to "
+        "start, TBC.",
+    ),
+    "try_again_gap_hours": (
+        "Try again: hours between two tries",
+        "Someone comes back on the list this many hours after the last try. 24 to start, TBC.",
     ),
     "name_hints_max": (
         "Names the mic listens for",
@@ -905,6 +922,19 @@ TEXT: dict[str, tuple[str, str]] = {
     ),
     "think_first_leads_worked": ("Leads that worked: Think first", THINK_FIRST_WORDS),
     "max_tokens_leads_worked": ("Leads that worked: output limit", OUTPUT_LIMIT_WORDS),
+    # PLAN-V41 choice 37: how long Plan my day keeps for a task. Code uses them with the AI off too.
+    "plan_call_minutes": (
+        "Plan my day: minutes for a call",
+        "How long Plan my day keeps for each call in the day's tasks. 10 to start, TBC.",
+    ),
+    "plan_email_minutes": (
+        "Plan my day: minutes for an email",
+        "How long Plan my day keeps for each email in the day's tasks. 15 to start, TBC.",
+    ),
+    "plan_task_minutes": (
+        "Plan my day: minutes for any other task",
+        "How long Plan my day keeps for a task that is not a call or an email. 30 to start, TBC.",
+    ),
     "model_meeting_follow_up": (
         "Meeting follow-up: model",
         'The Claude model that sorts a rep\'s answer to "How did it go?" after a booked '
@@ -1172,6 +1202,123 @@ def _strategy_meeting_text() -> dict[str, tuple[str, str]]:
 
 
 TEXT |= _strategy_meeting_text()
+
+
+@dataclass(frozen=True)
+class _HelperWords:
+    """One AI helper's words (PLAN-V41 choice 29). All costs are the plan's estimates."""
+
+    name: str  # before a colon: "Call tips: model"
+    switch: str  # the switch's own label, a statement: Yes or No
+    does: str  # what Claude does, and what shows while it is off
+    cap: str  # "The most that {cap} may cost in one day"
+    at_cap: str  # what shows once the limit is reached
+    start: str  # the limit it starts with, in US$
+
+
+# The seven helpers of a rep's own week (PLAN-V41 choice 29), beside PLAN-V35's five.
+_REP_AI: Final[dict[str, _HelperWords]] = {
+    "week_summary": _HelperWords(
+        "The week's summary",
+        "AI writes the week's summary",
+        "Lets Claude write the summary on Calendar for each person with client meetings that "
+        "week: one line for the week, then what each meeting is about and one suggestion, each "
+        "with its source. It is written each weekday morning, and again when a meeting changes. "
+        "Claude reads the notes of the last meeting and the last 3 calls with each company. About "
+        "US$7 a month for 10 people (estimate). Off: the summary shows what we know, with no AI.",
+        "the week's summaries",
+        "a summary that isn't written yet shows what we know, with no AI",
+        "1",
+    ),
+    "promises": _HelperWords(
+        "What we promised",
+        "AI finds what we promised",
+        "Lets Claude read the notes of calls and meetings with a company someone meets soon, and "
+        "list what we said we would do, each with the words that show it. Each note is read once. "
+        "About US$4 a month for 10 people (estimate). Off: no promises show.",
+        "reading the notes",
+        "the notes that are left wait for the next time",
+        "1",
+    ),
+    "thank_you": _HelperWords(
+        "Thank-you email",
+        "AI drafts the thank-you email",
+        "Lets Claude draft a thank-you email from a meeting's notes once they are sent. The rep "
+        "checks it and sends it from Outlook: Contour HQ never sends it. About US$1 a month for 10 "
+        "people (estimate). Off: no draft shows.",
+        "the drafts",
+        "no new draft is written until tomorrow",
+        "0.50",
+    ),
+    "day_plan": _HelperWords(
+        "Plan my day",
+        "AI plans the day's tasks",
+        "Lets Claude put each person's tasks for the day in order, each with a short reason. Code "
+        "finds the gaps between their meetings and how long each task takes. It is written each "
+        "weekday morning. About US$5 a month for 10 people (estimate). Off: the plan shows code's "
+        "own order.",
+        "the plans",
+        "a plan that isn't written yet shows code's own order",
+        "1",
+    ),
+    "weekly_fill": _HelperWords(
+        "Weekly report fills itself in",
+        "AI fills in the weekly report each day",
+        "Lets Claude add each weekday's wins, help and focus to a rep's weekly report, from their "
+        "own notes. It never changes words the rep wrote. About US$2.50 a month for 10 people "
+        "(estimate). Off: the report gets its draft on Friday only.",
+        "filling in the reports",
+        "the day is added the next weekday",
+        "0.50",
+    ),
+    "team_summary": _HelperWords(
+        "Team summary",
+        "AI writes the team summary",
+        "Lets Claude write three short parts from the weekly reports people sent: the wins, where "
+        "people need help, and the week's focus. Each line says whose report it comes from. About "
+        "US$0.20 a month (estimate). Off: no team summary shows.",
+        "the team's summary",
+        "it isn't written again until tomorrow",
+        "0.50",
+    ),
+    "call_tips": _HelperWords(
+        "Call tips",
+        "AI writes call tips",
+        "Lets Claude read the notes of a person's own calls every 4 weeks, and find up to 3 things "
+        "their best calls share. Only that person can read their tips. About US$0.50 a month for "
+        "10 people (estimate). Off: no tips show.",
+        "everyone's tips",
+        "the people who are left get theirs the next time",
+        "0.50",
+    ),
+}
+
+
+def _rep_ai_text() -> dict[str, tuple[str, str]]:
+    """The seven helpers' settings words: each one's switch, its cap and its row in AI tasks."""
+    words: dict[str, tuple[str, str]] = {}
+    for task, helper in _REP_AI.items():
+        words[f"ai_{task}_enabled"] = (helper.switch, helper.does)
+        words[f"ai_{task}_cap_usd"] = (
+            f"{helper.name}: AI limit for one day (US$)",
+            f"The most that {helper.cap} may cost in one day, from midnight in Melbourne. At the "
+            f"limit, {helper.at_cap}. It also counts in the cap for one day. US${helper.start} to "
+            "start, TBC.",
+        )
+        words[f"model_{task}"] = (
+            f"{helper.name}: model",
+            "The Claude model it uses. Empty: the model for call notes.",
+        )
+        words[f"effort_{task}"] = (
+            f"{helper.name}: effort",
+            "How hard Claude thinks. Higher costs more and takes longer.",
+        )
+        words[f"think_first_{task}"] = (f"{helper.name}: Think first", THINK_FIRST_WORDS)
+        words[f"max_tokens_{task}"] = (f"{helper.name}: output limit", OUTPUT_LIMIT_WORDS)
+    return words
+
+
+TEXT |= _rep_ai_text()
 
 # The demo's switches (PLAN-V39 choice 10): the label is the menu's name for the project, and
 # Settings → Demo writes "Show in the demo" beside it.

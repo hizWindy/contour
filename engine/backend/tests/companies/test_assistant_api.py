@@ -737,7 +737,7 @@ async def test_no_command_writes_to_hubspot_sends_an_email_or_keeps_the_words(
     assert {row.user_id for row in logged} == {mia}  # who asked (PLAN-V26 T3-1)
     for row in logged:
         assert (row.app, row.step) == ("companies", "assistant:command")
-        assert row.prompt_version == "assistant-8"
+        assert row.prompt_version == "assistant-9"
         no_words = (row.queries, row.sources, row.subject, row.note, row.job_id)
         assert no_words == ([], [], None, None, None)
         assert row.cost_usd == Decimal("0.0001") and row.answer_ok
@@ -756,6 +756,24 @@ async def test_no_email_address_or_phone_number_reaches_claude(
     assert "[number left out]" in prompt and "[email left out]" in prompt
     assert "Mia Sample" not in prompt and "Lee" not in prompt and "c1" not in prompt
     assert "0412" not in found["note_text"] and "@" not in found["note_text"]
+
+
+async def test_a_link_to_join_stays_in_the_calls_note_and_never_reaches_claude(
+    world: World, settings: dict[str, Any], claude: CommandClaude, meetings: FakeMeetings
+) -> None:
+    """PLAN-V41 T3-9: the card's note is the rep's own words, so "Join" works from it."""
+    await a_copy(world)
+    claude.replies = [
+        said("log_call", company="Sample Logistics", note_cut="Log a call with Sample Logistics")
+    ]
+    link = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_sample"
+    async with rep(world) as client:
+        found = await ask(
+            client, f"Log a call with Sample Logistics: join {link} or ring 0412 345 678"
+        )
+    prompt = claude.asked[0]["prompt"]
+    assert "join [link left out] or ring [number left out]" in prompt and "teams" not in prompt
+    assert found["note_text"] == f"Join {link} or ring [number left out]"
 
 
 # --- Who may use it, and when it is off -----------------------------------------------------------

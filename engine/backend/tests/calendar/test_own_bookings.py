@@ -5,9 +5,12 @@ asked, and the guest's email is never told.
 The Strategy meeting's head start (PLAN-V38 T6-5) also reads free times and books one through
 the hook: only for a person Calendar lets book, and once a send key, through Calendar's own path.
 
+Plan my day (PLAN-V41 T3-5) asks when a person is busy: times alone, never what or with whom.
+
 Every company, person and address here is made up.
 """
 
+import uuid
 from dataclasses import fields
 from datetime import timedelta
 
@@ -19,7 +22,19 @@ from apps.calendar.connect import CONNECT_FIRST, OFF_WORDS, RECONNECT_WORDS
 from apps.calendar.own_bookings import DESK, NOT_ALLOWED_WORDS
 from apps.calendar.tables import Connection
 from core.hubspot.models import HubSpotCompany, HubSpotContact
-from core.own_bookings import BookAsk, CanBook, OwnBooking, book, can_book, free_times, upcoming
+from core.own_bookings import (
+    BookAsk,
+    BusyTime,
+    BusyTimes,
+    CanBook,
+    FreeTimes,
+    OwnBooking,
+    book,
+    busy_times,
+    can_book,
+    free_times,
+    upcoming,
+)
 from tests.calendar.microsoft_fake import MS_SETTINGS
 from tests.calendar.test_bookings_api import (
     ADDRESS,
@@ -224,3 +239,156 @@ async def test_free_times_and_one_booking_for_another_projects_button(cal: Cal) 
     assert mine is not None and [row.id for row in mine] == [made.booking_id]
     assert (mine[0].company_id, mine[0].contact_id) == (COMPANY, PAT)
     assert GUEST not in repr((made, again, mine))
+
+
+async def test_one_read_of_outlook_gives_a_free_time_to_each_of_several_meetings(cal: Cal) -> None:
+    """PLAN-V41 T2-10: "Deals with no next meeting" asks for up to 5 at once. Left out, the hook
+    gives the best 3, as before."""
+    jo = await cal.person()
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+    cal.fake.add_event("All morning", START - timedelta(hours=1), START + timedelta(hours=3))
+    app, specs, now = cal.world.app, [APP], cal.world.clock.now
+
+    async def asked(most: int | None = None) -> FreeTimes:
+        before = len(cal.fake.requests)
+        async with cal.factory() as db:
+            found = await free_times(
+                db,
+                specs,
+                app,
+                cal.settings,
+                jo.id,
+                now,
+                minutes=60,
+                place_kind="their_office",
+                most=most,
+            )
+        assert len(cal.fake.requests) == before + 1  # one read, however many were asked for
+        assert found is not None and found.state == "connected"
+        return found
+
+    five, three = await asked(5), await asked()
+    assert [slot.label for slot in five.slots] == [
+        "Thu 5 Nov, 10:00 am",
+        "Thu 5 Nov, 2:00 pm",  # today is over, so four days have room: one of them has two
+        "Fri 6 Nov, 10:00 am",
+        "Mon 9 Nov, 10:00 am",
+        "Tue 10 Nov, 2:00 pm",  # its morning is taken
+    ]
+    assert [slot.label for slot in three.slots] == [
+        "Thu 5 Nov, 10:00 am",
+        "Fri 6 Nov, 10:00 am",
+        "Mon 9 Nov, 10:00 am",
+    ]
+    assert five.minutes == 60 and five.time_zone == "Australia/Melbourne"
+    assert cal.fake.invites_sent == 0
+
+
+@pytest.mark.parametrize("unsure", [False, True])
+async def test_an_online_booking_from_another_project_gets_teams_and_books_once(
+    cal: Cal, unsure: bool
+) -> None:
+    """PLAN-V41 T2-8: the Strategy meeting's "A head start" names no platform, so its online
+    meeting gets Teams. That is filled in before the same-booking check, so a second click finds
+    the first one, even when Outlook never answered it."""
+    jo = await cal.person()
+    await seed(cal)
+    app, specs, now = cal.world.app, [APP], cal.world.clock.now
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+    ask = BookAsk(
+        send_key="strategy-action:0002",
+        source_ref="strategy-action:0002",
+        title="Sample Logistics Pty Ltd and Contour: Catch-up",
+        starts_at=START,
+        ends_at=END,
+        place_kind="online",
+        place=None,
+        company_id=COMPANY,
+        contact_id=PAT,
+        deal_id=DEAL,
+    )
+    if unsure:
+        cal.fake.fail("create", "timeout_after")
+        cal.fake.fail("events", "timeout", "timeout", "timeout")
+    async with cal.factory() as db:
+        first = await book(db, specs, app, cal.settings, jo.id, now, ask)
+        again = await book(db, specs, app, cal.settings, jo.id, now, ask)
+    assert first is not None and again is not None
+    assert (again.booked, again.booking_id) == (True, first.booking_id)
+    [event] = cal.fake.live_events()
+    assert (event.place, event.online) == ("Microsoft Teams", True) and cal.fake.invites_sent == 1
+    assert cal.fake.count("POST /v1.0/me/events") == 1
+    async with cal.signed_in() as browser:
+        mine = (await browser.get(f"{BOOKINGS}/{first.booking_id}")).json()
+    assert (mine["online_with"], mine["join_url"]) == ("teams", event.join_url)
+    assert event.join_url and event.join_url not in repr((first, again))  # only the booker's
+
+
+# --- When a person is busy (PLAN-V41 T3-5) -------------------------------------------------------
+
+
+async def test_when_i_am_busy_says_only_when_and_whether_it_takes_travel(
+    cal: Cal, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Plan my day's question: the day's events as times alone. One that is free, cancelled or on
+    another day isn't there, and one somewhere else says so."""
+    jo = await cal.person()
+    hour = timedelta(hours=1)
+    day = START - timedelta(minutes=90)  # 8:30 am in Melbourne
+    there = "Level 3, 1 Sample Street, Melbourne"
+    cal.fake.add_event("Team catch-up", START - hour, START, place="Contour office")
+    cal.fake.add_event("Northwind: a walk-through", START + hour, START + 2 * hour, place=there)
+    cal.fake.add_event("Maybe lunch", START + 3 * hour, START + 4 * hour, show_as="free")
+    cal.fake.add_event("Tomorrow's", START + timedelta(days=1), END + timedelta(days=1))
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+    async with cal.factory() as db:
+        found = await busy_times(
+            db,
+            [APP],
+            cal.world.app,
+            cal.settings,
+            jo.id,
+            cal.world.clock.now,
+            begins=day,
+            ends=day + 9 * hour,
+        )
+    assert found == BusyTimes(
+        "connected",
+        times=(
+            BusyTime(START - hour, START),
+            BusyTime(START + hour, START + 2 * hour, travel=True),
+        ),
+    )
+    # There is no field for a title, a place or who is on it, and no log line tells one.
+    assert {field.name for field in fields(BusyTime)} == {"starts_at", "ends_at", "travel"}
+    assert "Northwind" not in caplog.text and "Team catch-up" not in caplog.text
+
+
+async def test_a_calendar_that_cant_be_read_says_why_and_never_raises(cal: Cal) -> None:
+    jo = await cal.person()
+    lee = await cal.person("lee", features=("companies.call_logs",))  # may not use Calendar
+    now = cal.world.clock.now
+
+    async def asked(who: uuid.UUID) -> BusyTimes | None:
+        async with cal.factory() as db:
+            return await busy_times(
+                db, [APP], cal.world.app, cal.settings, who, now, begins=START, ends=END
+            )
+
+    assert await asked(jo.id) == BusyTimes("not_connected", CONNECT_FIRST)
+    assert await asked(lee.id) == BusyTimes("not_connected", NOT_ALLOWED_WORDS)
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+    assert await asked(jo.id) == BusyTimes("connected")  # a free calendar has no times
+    cal.outlook.kept.drop(jo.id)
+    cal.fake.fail("events", "500", "500", "500")  # a read is asked at most 3 times
+    failed = await asked(jo.id)
+    assert failed is not None and failed.state == "failed" and failed.words and not failed.times
+    async with cal.factory() as db:  # with no project that books meetings, nobody tells
+        nobody = await busy_times(
+            db, [], cal.world.app, cal.settings, jo.id, now, begins=START, ends=END
+        )
+    assert nobody is None

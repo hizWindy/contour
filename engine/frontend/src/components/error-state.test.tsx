@@ -4,6 +4,7 @@
  */
 import { useQuery } from '@tanstack/react-query'
 import { screen, waitFor, within } from '@testing-library/react'
+import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiProblem, api, unwrap } from '@/api/client'
 import { renderWithProviders } from '@/test/render'
@@ -66,6 +67,61 @@ describe('ErrorState', () => {
     await user.click(screen.getByRole('button', { name: 'Load again' }))
 
     expect(onRetry).toHaveBeenCalledOnce()
+  })
+
+  it('stays while it is asked for again, when the page says so', async () => {
+    const onRetry = vi.fn()
+    const box = (busy: boolean) => <ErrorState error={SERVER_FAULT} busy={busy} onRetry={onRetry} />
+    const { user, rerender } = renderWithProviders(box(false))
+    const button = screen.getByRole('button', { name: 'Try again' })
+    const said = (): string | null | undefined =>
+      button.parentElement?.querySelector('[aria-live]')?.textContent
+    expect(said()).toBe('')
+    await user.click(button)
+    expect(onRetry).toHaveBeenCalledOnce()
+
+    rerender(box(true))
+    expect(button).toHaveFocus()
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    expect(said()).toBe('Trying again.')
+    await user.keyboard('{Enter}')
+    expect(onRetry).toHaveBeenCalledOnce()
+
+    rerender(box(false))
+    expect(button).toHaveFocus()
+    expect(button).not.toHaveAttribute('aria-disabled')
+    expect(said()).toBe("That didn't work.")
+  })
+
+  it('hands the focus to the panel it is in, when it goes with its own press', async () => {
+    function Panel() {
+      const [failed, setFailed] = useState(true)
+      return (
+        <div role="dialog" aria-label="A panel" tabIndex={-1}>
+          {failed ? (
+            <ErrorState
+              error={SERVER_FAULT}
+              onRetry={() => {
+                setFailed(false)
+              }}
+            />
+          ) : null}
+        </div>
+      )
+    }
+    const { user } = renderWithProviders(<Panel />)
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'A panel' })).toHaveFocus()
+  })
+
+  it('asked for again with no press, once a minute: a screen reader hears nothing of it', () => {
+    const box = (busy: boolean) => <ErrorState error={SERVER_FAULT} busy={busy} />
+    const { rerender } = renderWithProviders(box(false))
+    for (const busy of [true, false, true, false]) {
+      rerender(box(busy))
+      expect(screen.getByRole('alert').querySelector('[aria-live]')?.textContent).toBe('')
+    }
   })
 
   it('folds the details for support away, and they hold what an admin needs', async () => {

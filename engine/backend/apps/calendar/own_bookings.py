@@ -19,12 +19,19 @@ same code as Calendar's own routes: `times.best` (the best 3 free times over the
 days, picked by code) and `booking.book` (Outlook, then HubSpot, then the pre-read, under a send
 key, so a second click books nothing new). Both check Calendar's own rule first: the person may
 book (`connect.may_book`). What went wrong comes back in Calendar's own plain words, never
-Microsoft's or HubSpot's. Never a token, and never the guest's email.
+Microsoft's or HubSpot's. Never a token, and never the guest's email. A caller that asks for
+several meetings' times at once (`most`, PLAN-V41 T2-10) gets one for each (`times.one_each`).
+
+**When a person is busy** (PLAN-V41 T3-5): Plan my day asks for one day of their own Outlook
+calendar, and gets the start and the end of each event, and whether it takes travel. It reads the
+events as the week view does, kept for 30 seconds, and a booking empties what is kept: so a plan
+made right after a booking keeps clear of it.
 """
 
 import asyncio
 import uuid
 from datetime import datetime
+from functools import partial
 from typing import Any, Final
 from zoneinfo import ZoneInfo
 
@@ -54,6 +61,8 @@ from core.hubspot.connection import open_hubspot
 from core.own_bookings import (
     BookAsk,
     Booked,
+    BusyTime,
+    BusyTimes,
     CanBook,
     FreeSlot,
     FreeTimes,
@@ -128,14 +137,17 @@ async def free_times(
     now: datetime,
     minutes: int,
     place_kind: str,
+    most: int | None,
 ) -> FreeTimes:
     """The best 3 free times in this person's own Outlook calendar, as Calendar's own route
-    finds them. Outlook not answering comes back as "failed", in Calendar's own words."""
+    finds them, or with `most` one for each of that many meetings. Outlook not answering comes
+    back as "failed", in Calendar's own words."""
     place: PlaceKind = next((kind for kind in PLACE_KINDS if kind == place_kind), "their_office")
     if not await _allowed(session, user_id, now):
         return FreeTimes("failed", NOT_ALLOWED_WORDS, times.DEFAULT_ZONE, minutes)
+    find = times.best if most is None else partial(times.one_each, most=most)
     try:
-        found = await times.best(
+        found = await find(
             session,
             settings,
             outlook_of_app(app, settings),
@@ -235,4 +247,35 @@ async def book(
     )
 
 
-DESK = OwnBookings(can_book=can_book, upcoming=upcoming, free_times=free_times, book=book)
+# --- When a person is busy, for Plan my day (PLAN-V41 T3-5) --------------------------------------
+
+
+async def busy(
+    session: AsyncSession,
+    app: FastAPI,
+    settings: Settings,
+    user_id: uuid.UUID,
+    now: datetime,
+    begins: datetime,
+    ends: datetime,
+) -> BusyTimes:
+    """When this person is busy between two moments, by their own Outlook calendar. Someone who
+    may not use Calendar (any more) counts as not connected: their calendar isn't read."""
+    if not await _allowed(session, user_id, now):
+        return BusyTimes("not_connected", NOT_ALLOWED_WORDS)
+    outlook = outlook_of_app(app, settings)
+    try:
+        found = await times.busy(session, settings, outlook, user_id, now, begins, ends)
+    except (CalendarOff, NotConnected, NeedsReconnect) as error:
+        return BusyTimes(*times.state_of(error))
+    except MicrosoftError as error:
+        return BusyTimes("failed", f"{error.title}. {error.detail}")
+    return BusyTimes(
+        "connected",
+        times=tuple(BusyTime(block.start, block.end, block.elsewhere) for block in found),
+    )
+
+
+DESK = OwnBookings(
+    can_book=can_book, upcoming=upcoming, free_times=free_times, book=book, busy=busy
+)

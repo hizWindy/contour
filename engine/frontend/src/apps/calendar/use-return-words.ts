@@ -10,9 +10,9 @@
  */
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { calendarChanged } from '@/api/hooks/calendar'
+import { useAddress } from './use-address'
 import { readResult, RESULT_WORDS, type ConnectTrouble } from './words'
 
 /** The address's word for how the sign-in went. */
@@ -20,7 +20,7 @@ const RESULT_PARAM = 'outlook'
 
 /** The note to draw, if any, and how to close it. */
 export function useReturnWords(): { note: ConnectTrouble | null; close: () => void } {
-  const [params, setParams] = useSearchParams()
+  const [params, change] = useAddress()
   const queryClient = useQueryClient()
   const value = params.get(RESULT_PARAM)
   const [seen, setSeen] = useState<string | null>(null)
@@ -49,15 +49,14 @@ export function useReturnWords(): { note: ConnectTrouble | null; close: () => vo
         void calendarChanged(queryClient)
       }
     }
-    setParams(
+    change(
       (current) => {
-        const next = new URLSearchParams(current)
-        next.delete(RESULT_PARAM)
-        return next
+        current.delete(RESULT_PARAM)
+        return current
       },
       { replace: true },
     )
-  }, [value, setParams, queryClient])
+  }, [value, change, queryClient])
 
   return {
     note,

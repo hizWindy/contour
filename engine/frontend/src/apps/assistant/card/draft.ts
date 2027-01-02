@@ -174,6 +174,12 @@ export interface TaskDraft extends Base {
   dueChoices?: readonly string[]
   /** No subject was said: `subject` is a suggestion, and the card asks "Use it" or "Type it". */
   subjectSuggested?: boolean
+  /** The row of Try again it is for (PLAN-V41 T3-9): it says "Task added" once HubSpot has it. */
+  tryAgainRow?: string
+  /** The promise to a client it is for (PLAN-V41 T3-3): told its task once HubSpot has it. */
+  promiseId?: string
+  /** The thank-you email it is for (PLAN-V41 T2-11): it says "Task added" once HubSpot has it. */
+  thankYouId?: string
 }
 
 export interface EmailDraft extends Base {
@@ -781,7 +787,7 @@ function namesOf(to: readonly Recipient[]): string {
 }
 
 /** "Mon 30 Nov", as the server's read-back says a day; with its year only when that isn't this one. */
-function readBackDay(date: string, today: string): string {
+export function readBackDay(date: string, today: string): string {
   const text = dueDateText(date)
   return date.slice(0, 4) === today.slice(0, 4) ? text.replace(/ \d{4}$/, '') : text
 }

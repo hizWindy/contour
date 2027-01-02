@@ -2,7 +2,8 @@
 
 Only the columns listed here are ever shown. The connection's tokens and the columns of a
 sign-in on its way (the state, the browser's mark and the verifier) are not listed, so they
-never reach the screen. The Microsoft address is always masked.
+never reach the screen. The Microsoft address is always masked. A booking's online link isn't
+listed either (PLAN-V41 T2-1): only its own person joins with it.
 """
 
 from typing import Final
@@ -24,6 +25,8 @@ DATA_TABLES: Final = (
             C("email", "Microsoft address", mask="email"),
             C("time_zone", "Time zone"),
             C("expires_at", "Sign-in renews by"),
+            C("teams_ok", "Can make Teams meetings"),
+            C("teams_checked_at", "Teams asked"),
             C("last_error", "Last error"),
             C("last_error_at", "When it went wrong"),
             C("updated_at", "Changed"),
@@ -45,6 +48,9 @@ DATA_TABLES: Final = (
             C("status", "Status"),
             C("place_kind", "Where"),
             C("place", "Place"),
+            C("online_with", "Online with"),
+            C("about", "What it's about"),
+            C("about_in_invite", "Added to the invite"),
             C("source", "Booked from"),
             C("hubspot_state", "In HubSpot"),
             C("hubspot_meeting_id", "HubSpot meeting (id)"),

@@ -1,15 +1,19 @@
 /**
  * Call logs (PLAN-V17 T3-6, "The screens" part 3; called Activity until PLAN-V18 T3-2), at
  * /assistant/call-logs (the Assistant's since PLAN-V22 T2-1; the code stays here, choice 3): the
- * calls the rep logged, in three tabs with a sliding underline (`TabIndicator`). The old addresses,
+ * calls the rep logged, in four tabs with a sliding underline (`TabIndicator`). The old addresses,
  * /companies/call-logs and /companies/activity, send you on (`apps/assistant/old-route.tsx`).
  *
  * - **To confirm:** one card per call, to check and fix, then one Navy button sends them all to
  *   HubSpot (`to-confirm.tsx`).
+ * - **Try again:** who didn't answer, and when to ring them next (`try-again.tsx`, PLAN-V41 T3-1).
+ *   Its count is everyone on that list, so the page reads the list whichever tab is open.
  * - **History:** every call you logged, newest first, by day, with a search and filters; a call
  *   opens in place (`history.tsx`, PLAN-V18 T3-6). It took the place of Activity's Logged.
  * - **Needs a look:** a save that failed, or one HubSpot may or may not have, with what to do
  *   (`needs-look.tsx`).
+ *
+ * On a narrow phone the four tabs wrap to two rows. They never slide sideways (PLAN-V41).
  *
  * Above the tabs, "Needs a company" (PLAN-V24 T3-3) lists the calls saved before their company
  * was found, with their count, and only when there are some (`needs-company.tsx`). The page waits
@@ -26,9 +30,10 @@
  */
 import { useQueryClient } from '@tanstack/react-query'
 import { Hourglass, PhoneLog } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useCallNoteOptions, useCallNoteSummary } from '@/api/hooks/call-notes'
+import { useTryAgainCount } from '@/api/hooks/try-again'
 import { useCanWrite } from '@/auth/can'
 import { FeatureGuard } from '@/auth/guard'
 import { ErrorState } from '@/components/error-state'
@@ -53,6 +58,8 @@ import {
 import { warmOtherTabs } from './prefetch'
 import { CallNotesOff, CardsPending } from './states'
 import { ToConfirm } from './to-confirm'
+import { TryAgain } from './try-again'
+import { focusActiveRow } from './try-again-focus'
 import { useBatch } from './use-batch'
 import {
   CALL_LOGS_DESCRIPTION,
@@ -61,11 +68,13 @@ import {
   TAB_HISTORY,
   TAB_NEEDS_LOOK,
   TAB_TO_CONFIRM,
+  TAB_TRY_AGAIN,
   waitingLine,
 } from './words'
 
 const TAB_LABELS: Readonly<Record<CallLogsTab, string>> = {
   to_confirm: TAB_TO_CONFIRM,
+  try_again: TAB_TRY_AGAIN,
   history: TAB_HISTORY,
   needs_look: TAB_NEEDS_LOOK,
 }
@@ -84,8 +93,11 @@ function CallLogsContent() {
   const [logPanel, setLogPanel] = useState<LogCallState | null>(null)
   const notes = options.data
   const on = notes?.enabled === true
+  const tryAgain = useTryAgainCount(on)
+  // Log call was opened from a row of Try again: as it closes, the focus goes back to that list.
+  const fromTryAgain = useRef(false)
 
-  // Once this tab's list is in, the other two are asked for quietly (Improvements 1, #10), so a
+  // Once this tab's list is in, the others are asked for quietly (Improvements 1, #10), so a
   // click on a tab shows its rows at once, not grey blocks. It joins this tab's own request.
   const client = useQueryClient()
   const search = params.toString()
@@ -113,9 +125,10 @@ function CallLogsContent() {
     }
   }, [asked, notes, setParams])
 
-  // The counts on the tabs (To confirm and Needs a look), when there are some.
+  // The counts on the tabs (all but History's), when there are some.
   const counts: Partial<Record<CallLogsTab, number>> = {
     to_confirm: summary.data?.to_confirm,
+    try_again: tryAgain.data,
     needs_look: summary.data?.needs_look,
   }
   // The calls saved before their company was found (PLAN-V24): the group above the tabs.
@@ -161,9 +174,10 @@ function CallLogsContent() {
           }}
           className="gap-4"
         >
+          {/* The row grows to hold its tabs when they wrap. */}
           <TabsList
             aria-label="Your calls by where they stand"
-            className="w-full justify-start overflow-x-auto [scrollbar-width:none] max-sm:-mx-4 max-sm:w-[calc(100%+2rem)] max-sm:px-4"
+            className="w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto"
           >
             {CALL_LOGS_TABS.map((value) => {
               const count = counts[value]
@@ -171,7 +185,7 @@ function CallLogsContent() {
                 <TabsTrigger
                   key={value}
                   value={value}
-                  className="flex-none touch:min-h-11 focus-visible:outline-offset-[-2px]"
+                  className="h-9 flex-none touch:h-11 focus-visible:outline-offset-[-2px]"
                 >
                   {TAB_LABELS[value]}{' '}
                   {count ? (
@@ -191,6 +205,21 @@ function CallLogsContent() {
               onPhone={onPhone}
               batch={batch}
               needsCompany={needsCompany}
+            />
+          </TabsContent>
+          <TabsContent value="try_again">
+            <TryAgain
+              today={today}
+              onLogCall={
+                canLog
+                  ? (target: LogTarget | null) => {
+                      fromTryAgain.current = true
+                      setLogPanel(
+                        target ? { from: 'direct', target } : { from: 'picker', picked: null },
+                      )
+                    }
+                  : undefined
+              }
             />
           </TabsContent>
           <TabsContent value="history">
@@ -225,6 +254,7 @@ function CallLogsContent() {
           on && canLog ? (
             <LogCallButton
               onOpen={() => {
+                fromTryAgain.current = false
                 setLogPanel({ from: 'picker', picked: null })
               }}
             />
@@ -246,6 +276,12 @@ function CallLogsContent() {
         }}
         onClose={() => {
           setLogPanel(null)
+        }}
+        // Back to the row it was opened from, or to the next one when the call took it off.
+        focusBack={() => {
+          const from = fromTryAgain.current
+          fromTryAgain.current = false
+          return from && focusActiveRow()
         }}
       />
     </>

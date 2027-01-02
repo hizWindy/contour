@@ -6,6 +6,9 @@ It keeps what a test asks about: the events, each event's guests, how many invit
 cancellations went out, and every request made. Failures on demand (`fail`): a timeout before
 or after the work was done, a refused refresh, a busy answer (429), a server error.
 
+An event made or moved as a Microsoft Teams meeting gets a made-up link (PLAN-V41 T2-8), as Outlook
+gives one. `providers` are the platforms the account may use, and `links` says when a link comes.
+
 Every name, address and token here is made up.
 """
 
@@ -16,7 +19,7 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import parse_qs, urlsplit
 
 import httpx2
@@ -36,6 +39,11 @@ MS_SETTINGS: dict[str, Any] = {
 LOGIN = "login.microsoftonline.com"
 GRAPH = "graph.microsoft.com"
 SCOPES = {"offline_access", "User.Read", "Calendars.ReadWrite"}
+TEAMS = "teamsForBusiness"
+TEAMS_LINK = "https://teams.microsoft.com/l/meetup-join/made-up-"  # and the event's id
+ONLINE = {"isOnlineMeeting", "onlineMeetingProvider"}
+CREATES = {"subject", "body", "start", "end", "location", "attendees", "transactionId"} | ONLINE
+MOVES = {"start", "end", "location"} | ONLINE
 Clock = Callable[[], datetime]
 
 
@@ -48,7 +56,9 @@ class FakeEvent:
     place: str | None = None
     show_as: str = "busy"
     all_day: bool = False
+    repeats: bool = False  # one of a series
     online: bool = False
+    join_url: str | None = None  # a Teams meeting's link
     transaction_id: str | None = None
     guests: list[str] = field(default_factory=list)
     body: str = ""
@@ -64,7 +74,10 @@ class FakeEvent:
             "showAs": self.show_as,
             "isAllDay": self.all_day,
             "isCancelled": self.cancelled,
+            "type": "occurrence" if self.repeats else "singleInstance",
             "isOnlineMeeting": self.online,
+            "onlineMeetingProvider": TEAMS if self.online else "unknown",
+            "onlineMeeting": {"joinUrl": self.join_url} if self.join_url else None,
             "transactionId": self.transaction_id,
             "webLink": f"https://outlook.office365.com/owa/?itemid={self.id}",
         }
@@ -107,6 +120,11 @@ class FakeMicrosoft:
         # The demo site's: every sign-in and refresh gives this one pair (access, refresh), so
         # tokens saved before a restart still work on the new fake. None: a new pair each time.
         self.shared_tokens: tuple[str, str] | None = None
+        # The platforms this account may use for an online meeting. None: Outlook doesn't say.
+        self.providers: list[str] | None = [TEAMS]
+        # When a Teams link comes: with the event ("now"), only when it is read again ("later"), or
+        # not at all ("never").
+        self.links: Literal["now", "later", "never"] = "now"
         self.events: dict[str, FakeEvent] = {}
         self.codes: dict[str, dict[str, str]] = {}
         self.access: dict[str, datetime] = {}  # token -> when it stops working
@@ -136,8 +154,8 @@ class FakeMicrosoft:
         )
 
     def fail(self, what: str, *how: str) -> None:
-        """Queues failures for the next calls of one kind. `what`: token, refresh, me, events,
-        schedule, create, move, cancel or get. `how`: "timeout" (nothing was done),
+        """Queues failures for the next calls of one kind. `what`: token, refresh, me, teams,
+        events, schedule, create, move, cancel or get. `how`: "timeout" (nothing was done),
         "timeout_after" (the work was done, then no answer), "429", "500" (nothing done),
         "500_after", "401", "403", or for a refresh "refused" (invalid_grant)."""
         self.failures.setdefault(what, []).extend(how)
@@ -293,6 +311,8 @@ class FakeMicrosoft:
         body = json.loads(request.content) if request.content else None
         if (method, path) == ("GET", "/me"):
             return self._do("me", request, lambda: _answer(200, self._me()))
+        if (method, path) == ("GET", "/me/calendar"):
+            return self._do("teams", request, lambda: self._calendar(request))
         if (method, path) == ("GET", "/me/calendarView"):
             return self._do("events", request, lambda: self._view(request))
         if (method, path) == ("POST", "/me/calendar/getSchedule"):
@@ -329,6 +349,34 @@ class FakeMicrosoft:
             "displayName": self.name,
         }
 
+    def _calendar(self, request: httpx2.Request) -> httpx2.Response:
+        """The calendar itself: only which platforms it may use is ever asked."""
+        assert request.url.params["$select"] == "allowedOnlineMeetingProviders"
+        answer: dict[str, Any] = {"id": "calendar-made-up"}
+        if self.providers is not None:
+            answer["allowedOnlineMeetingProviders"] = self.providers
+        return _answer(200, answer)
+
+    def _go_online(self, event: FakeEvent, body: Any) -> None:
+        """What Outlook does with a create or a move that asks for Teams: the event gets a link of
+        its own, when the account may use Teams. An event that is online stays online, with the
+        link it had."""
+        if not body.get("isOnlineMeeting"):
+            return
+        assert body["onlineMeetingProvider"] == TEAMS, "the app only ever asks for Teams"
+        if event.online or (self.providers is not None and TEAMS not in self.providers):
+            return
+        event.online = True
+        if self.links != "never":
+            event.join_url = f"{TEAMS_LINK}{event.id}"
+
+    def _written(self, status: int, event: FakeEvent) -> httpx2.Response:
+        """The answer to a create or a move. With "later", its link isn't there yet."""
+        answer = event.as_json()
+        if self.links == "later":
+            answer["onlineMeeting"] = None
+        return _answer(status, answer)
+
     def _view(self, request: httpx2.Request) -> httpx2.Response:
         params = request.url.params
         start = datetime.fromisoformat(params["startDateTime"].replace("Z", "+00:00"))
@@ -360,10 +408,11 @@ class FakeMicrosoft:
         return _answer(200, {"value": [answer]})
 
     def _create(self, body: Any) -> httpx2.Response:
+        assert set(body) <= CREATES, "an event has no other field"
         transaction = body.get("transactionId")
         for event in self.events.values():  # one event for one id, however often it is sent
             if transaction and event.transaction_id == transaction:
-                return _answer(201, event.as_json())
+                return self._written(201, event)
         guests = [item["emailAddress"]["address"] for item in body.get("attendees", [])]
         event = FakeEvent(
             id=f"evt-{next(self._ids)}",
@@ -376,19 +425,21 @@ class FakeMicrosoft:
             body=body["body"]["content"],
         )
         assert body["body"]["contentType"] == "text"
+        self._go_online(event, body)
         self.events[event.id] = event
         self.invites_sent += len(guests)
-        return _answer(201, event.as_json())
+        return self._written(201, event)
 
     def _move(self, event_id: str, body: Any) -> httpx2.Response:
         event = self.events.get(event_id)
         if event is None or event.cancelled:
             return _graph_error(404, "ErrorItemNotFound")
-        assert set(body) <= {"start", "end", "location"}, "a move sends the times and the place"
+        assert set(body) <= MOVES, "a move sends the times and the place, never the text"
         event.start, event.end = _moment(body["start"]), _moment(body["end"])
         if "location" in body:
             event.place = body["location"]["displayName"]
-        return _answer(200, event.as_json())
+        self._go_online(event, body)
+        return self._written(200, event)
 
     def _cancel(self, event_id: str, body: Any) -> httpx2.Response:
         event = self.events.get(event_id)

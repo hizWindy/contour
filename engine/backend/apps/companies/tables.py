@@ -19,7 +19,8 @@ T3-1).
 
 `companies.meeting_forms` keeps each pre-read for a client meeting (PLAN-V17 T2-10): the meeting it
 is for, the facts and the three summaries, the rep's two blanks, who it went to, and its copy in
-HubSpot.
+HubSpot. For a meeting booked in Calendar it also keeps what the booking said it is about
+(PLAN-V41 T2-8).
 
 `companies.learned_names` keeps the names the team taught the mic (PLAN-V23 T1-2): words as heard,
 and the company they mean.
@@ -37,8 +38,10 @@ My accounts' monthly scan, the news it checked and its picks (PLAN-V29 T4-1) are
 `deals/models.py`, imported here for the same reason.
 
 `companies.weekly_reports` and `companies.call_picks` keep two AI helpers' saved text (PLAN-V35
-T5-1): the weekly report and the morning's first calls. Their models are in `helper_models.py`,
-imported here for the same reason.
+T5-1): the weekly report and the morning's first calls. PLAN-V41 T1-5 adds `week_summaries`,
+`promises` and `promise_reads`, `thank_yous`, `day_plans`, `weekly_summaries` and `call_tips`, and
+Try again's `call_rests`. Their models are in `helper_models.py`, imported here for the same
+reason.
 """
 
 import uuid
@@ -66,7 +69,7 @@ from sqlalchemy.sql.elements import TextClause
 
 import apps.companies.accounts.models  # My accounts' scan and picks, PLAN-V29
 import apps.companies.deals.models  # the deal reviews, PLAN-V29
-import apps.companies.helper_models  # the weekly reports and first calls, PLAN-V35
+import apps.companies.helper_models  # the AI helpers' saved text, PLAN-V35 and PLAN-V41
 import apps.companies.live_voice.models  # live voice's talks, PLAN-V28
 import apps.companies.research.models  # noqa: F401  (the research reports, PLAN-V29)
 import core.auth.models  # a prep points at core.users
@@ -372,6 +375,7 @@ FORM_STATUSES: Final = ("drafting", "draft", "sent", "failed")
 # off (no copy is made); failed.
 HUBSPOT_COPIES: Final = ("saved", "waiting", "off", "failed")
 FORM_TRIGGERS: Final = ("person", "job")  # a person asked, or the morning job (T2-13)
+ABOUT_MAX_CHARS: Final = 1_000  # what the booking said it is about, as on calendar.bookings
 
 
 class MeetingForm(Base):
@@ -394,6 +398,7 @@ class MeetingForm(Base):
         CheckConstraint(_in_list("hubspot_copy", HUBSPOT_COPIES), name="hubspot_copy"),
         CheckConstraint(_in_list("trigger", FORM_TRIGGERS), name="trigger"),
         CheckConstraint("version >= 1", name="version"),
+        CheckConstraint(f"char_length(about) <= {ABOUT_MAX_CHARS}", name="about"),
         # One form for each HubSpot meeting, so a second start (or the job) never drafts twice.
         Index(
             "ux_meeting_forms_meeting",
@@ -454,6 +459,9 @@ class MeetingForm(Base):
         DateTime(timezone=True), server_default=_now(), onupdate=func.now()
     )
     drafted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # "What it's about" from the booking (PLAN-V41 T2-8), copied here each time the pre-read is
+    # drafted. None: nothing was written, or it wasn't booked in Calendar.
+    about: Mapped[str | None] = mapped_column(Text)
 
 
 HEARD_MAX_CHARS: Final = 80  # the words as heard (the contract's part 2)

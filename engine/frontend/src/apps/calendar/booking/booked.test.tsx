@@ -19,12 +19,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { preReadHref } from '@/apps/companies/meetings/params'
 import { renderWithProviders } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
-import { outlookDown, refused } from '../fake-server'
+import { atTheFoot, toastRoom } from '@/test/toast-room'
+import { outlookDown, refused, sentTo, WEEK_PATH } from '../fake-server'
 import { event, NORTHWIND, NOW, weekOut } from '../fixtures'
 import CalendarPage from '../index'
 import { connectingDone } from '../use-connect'
-import { bookingServer, type BookingServer } from './fake-server'
+import {
+  bookingServer,
+  BOOKINGS_PATH,
+  forgetBookings,
+  type BookingServer,
+  type BookingServerOptions,
+} from './fake-server'
 import { UNDO_GUARD_MS } from './hold-undo'
+import { InFrame } from './in-frame'
+import { ASK_AGAIN_MS, ASK_FOR_MS, forgetOnItsWay } from './on-its-way'
 import {
   BOOKING_ID,
   BOOKING_WORDS,
@@ -33,12 +42,19 @@ import {
   draftOut,
   followUpCard,
   FORM_ID,
+  FRI_1030,
+  FRI_930,
+  NEW_BOOKING_ID,
+  NO_TEAMS_LINK,
   NORTHWIND_BOOKING,
+  ON_TEAMS,
   PAST_BOOKING,
   PAST_BOOKING_ID,
+  TEAMS_LINK,
   THU_2,
   THU_3,
   THU_LABEL,
+  UNDER_WHEN,
 } from './fixtures'
 
 const LAZY = 5000
@@ -47,7 +63,14 @@ const NORTHWIND_NAME = /^Northwind fit-out meeting, /
 function renderCalendar(path = '/calendar') {
   const router = createMemoryRouter(
     [
-      { path: '/calendar', element: <CalendarPage /> },
+      {
+        path: '/calendar',
+        element: (
+          <InFrame>
+            <CalendarPage />
+          </InFrame>
+        ),
+      },
       { path: '/', element: <h1>Home</h1> },
     ],
     { initialEntries: [path] },
@@ -83,10 +106,12 @@ const AHEAD = event({
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(NOW) })
   connectingDone()
+  forgetBookings()
 })
 
 afterEach(() => {
   connectingDone()
+  forgetBookings()
   toast.dismiss()
 })
 
@@ -136,7 +161,7 @@ describe('Move and Cancel on a booked event', () => {
       { name: 'Move the meeting' },
       { timeout: LAZY },
     )
-    await within(dialog).findByText(THU_LABEL)
+    await within(dialog).findByText(THU_LABEL, UNDER_WHEN)
     expect(server.drafts()[0]).toEqual({ booking_id: BOOKING_ID })
     // A move keeps who is invited: the company and the person can't be changed here.
     expect(within(dialog).queryByRole('button', { name: 'Change the person' })).toBeNull()
@@ -144,18 +169,22 @@ describe('Move and Cancel on a booked event', () => {
 
     await user.click(await within(dialog).findByRole('button', { name: 'Fri 11 Dec, 9:30 am' }))
     await within(dialog).findByText('Fri 11 Dec, 9:30 am to 10:30 am')
-    const moveIt = within(dialog).getByRole('button', { name: 'Move it' })
-    await waitFor(() => {
-      expect(moveIt).toBeEnabled()
-    })
-    await user.click(moveIt)
-    expect(dialog.querySelector('[data-slot="booking-hold"] [aria-hidden]')).toHaveTextContent(
-      /^Moving in \d s\. Nothing has been sent yet\.$/,
-    )
+    await user.click(within(dialog).getByRole('button', { name: 'Move it' }))
+    // The card closes at once, and the message counts (PLAN-V41 T1-2).
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(
+      await screen.findByText('Moving Northwind to Fri 11 Dec, 9:30 am to 10:30 am'),
+    ).toBeVisible()
+    expect(screen.getByText('Moving in 5 s. Nothing has been sent yet.')).toBeInTheDocument()
+    // The week shows it at its new time, marked, and only there.
+    const moving = screen.getAllByRole('button', { name: NORTHWIND_NAME })
+    expect(moving).toHaveLength(1)
+    expect(moving[0]).toHaveAccessibleName(/Friday 11 December/)
+    expect(moving[0]).toHaveTextContent('Moving…')
     expect(server.wrote('move')).toEqual([])
 
     await pass(5000)
-    expect(await screen.findByText('Meeting moved.')).toBeVisible()
+    expect(await screen.findByText('Moved. Outlook told the guest.')).toBeVisible()
     const moves = server.wrote('move')
     expect(moves).toHaveLength(1)
     expect(moves[0]?.path).toBe(`/api/v1/calendar/bookings/${BOOKING_ID}/move`)
@@ -169,6 +198,119 @@ describe('Move and Cancel on a booked event', () => {
     await waitFor(() => {
       expect(screen.getByRole('button', { name: NORTHWIND_NAME })).toHaveFocus()
     })
+  })
+
+  it('takes no second Move or Cancel while the meeting is being moved', async () => {
+    const { user } = renderCalendar()
+    await user.click(within(await eventCard(user)).getByRole('button', { name: /^Move/ }))
+    const dialog = await screen.findByRole('dialog', {}, { timeout: LAZY })
+    await user.click(await within(dialog).findByRole('button', { name: 'Fri 11 Dec, 9:30 am' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Move it' }))
+    await pass(UNDO_GUARD_MS)
+
+    const actions = await eventCard(user)
+    for (const name of [/^Moving…: Northwind/, /^Cancel meeting: Northwind/]) {
+      const off = within(actions).getByRole('button', { name })
+      expect(off).toHaveAttribute('aria-disabled', 'true')
+      await user.click(off)
+    }
+    expect(screen.queryByRole('dialog', { name: 'Move the meeting' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    await pass(5000)
+    await screen.findByText('Moved. Outlook told the guest.')
+    expect(server.wrote('move')).toHaveLength(1)
+    expect(server.wrote('cancel')).toEqual([])
+  })
+
+  describe('when nobody knows whether it moved (T1-6)', () => {
+    /** Moved to Friday, and the connection drops as it goes. */
+    async function dropped(onMove: BookingServerOptions['move'] | 'lost') {
+      server.set(
+        onMove === 'lost' ? { lost: ({ path }) => path.endsWith('/move') } : { move: onMove },
+      )
+      const app = renderCalendar()
+      await app.user.click(within(await eventCard(app.user)).getByRole('button', { name: /^Move/ }))
+      const dialog = await screen.findByRole('dialog', {}, { timeout: LAZY })
+      await app.user.click(
+        await within(dialog).findByRole('button', { name: 'Fri 11 Dec, 9:30 am' }),
+      )
+      await app.user.click(within(dialog).getByRole('button', { name: 'Move it' }))
+      await pass(5000)
+      await screen.findByText('Not confirmed yet.')
+      return app
+    }
+
+    it('Check Calendar reads the days again, and the meeting can be moved or cancelled', async () => {
+      const { user } = await dropped(() => Promise.reject(new TypeError('Failed to fetch')))
+      const held = await eventCard(user)
+      for (const name of [/^Not confirmed yet: Northwind/, /^Cancel meeting: Northwind/]) {
+        expect(within(held).getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true')
+      }
+      await user.keyboard('{Escape}')
+      await user.click(screen.getByRole('button', { name: 'Check Calendar' }))
+      await waitFor(() => {
+        expect(screen.queryByText('Not confirmed yet.')).not.toBeInTheDocument()
+      })
+      expect(sentTo(server, 'GET', WEEK_PATH).at(-1)?.search.get('fresh')).toBe('true')
+      // It never moved, so it is where it was: once, and with both its buttons on.
+      const event = await screen.findByRole('button', { name: NORTHWIND_NAME })
+      expect(event).toHaveAccessibleName(/Thursday 10 December/)
+      const actions = await eventCard(user)
+      for (const name of [/^Move: Northwind/, /^Cancel meeting: Northwind/]) {
+        expect(within(actions).getByRole('button', { name })).not.toHaveAttribute('aria-disabled')
+      }
+      await user.click(within(actions).getByRole('button', { name: /^Cancel meeting/ }))
+      expect(await screen.findByRole('alertdialog')).toBeVisible()
+    })
+
+    it('shows the new time when Outlook has it', async () => {
+      const { user } = await dropped('lost')
+      server.set({
+        week: weekOut([{ ...AHEAD, starts_at: FRI_930, ends_at: FRI_1030 }]),
+      })
+      await user.click(screen.getByRole('button', { name: 'Check Calendar' }))
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: NORTHWIND_NAME })).toHaveAccessibleName(
+          /Friday 11 December/,
+        )
+      })
+      expect(server.wrote('move')).toHaveLength(1)
+    })
+  })
+
+  it('opens the new time that a closed tab didn’t send: one card, one change (T1-6)', async () => {
+    const app = renderCalendar()
+    await app.user.click(within(await eventCard(app.user)).getByRole('button', { name: /^Move/ }))
+    const dialog = await screen.findByRole('dialog', {}, { timeout: LAZY })
+    fireEvent.change(await within(dialog).findByLabelText('Day'), {
+      target: { value: '2026-12-11' },
+    })
+    fireEvent.change(within(dialog).getByLabelText('Time'), { target: { value: '15:30' } })
+    await pass(500)
+    await app.user.click(within(dialog).getByRole('button', { name: 'Move it' }))
+    await pass(2000)
+    act(() => {
+      window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }))
+    })
+    app.unmount()
+    forgetOnItsWay()
+    await pass(20_000)
+    expect(server.wrote('move')).toEqual([])
+
+    const { user } = renderCalendar()
+    const offer = await screen.findByText("Your new time with Northwind wasn't sent.")
+    await user.click(within(await eventCard(user)).getByRole('button', { name: /^Move/ }))
+    const back = await screen.findByRole('dialog', {}, { timeout: LAZY })
+    expect(await within(back).findByLabelText('Day')).toHaveValue('2026-12-11')
+    expect(within(back).getByLabelText('Time')).toHaveValue('15:30')
+    await waitFor(() => {
+      expect(offer).not.toBeInTheDocument()
+    })
+    await pass(500)
+    await user.click(within(back).getByRole('button', { name: 'Move it' }))
+    await pass(5000)
+    await screen.findByText('Moved. Outlook told the guest.')
+    expect(server.wrote('move')).toHaveLength(1)
   })
 
   it('cancels after asking once, and "Keep it" changes nothing', async () => {
@@ -281,7 +423,7 @@ describe('a booking that is half-done', () => {
       return found
     })
     expect(within(list).getByRole('heading', { name: '1 booking to finish' })).toBeVisible()
-    expect(within(list).getByText('Northwind, Wed 9 Dec, 10:00 am to 11:00 am')).toBeVisible()
+    expect(within(list).getByText('Northwind, Wed 9 Dec, 10:00 am')).toBeVisible()
     expect(within(list).getByText(BOOKING_WORDS.timedOut)).toBeVisible()
 
     await user.click(within(list).getByRole('button', { name: /^Finish/ }))
@@ -290,6 +432,51 @@ describe('a booking that is half-done', () => {
     await waitFor(() => {
       expect(document.querySelector('[data-slot="unfinished-bookings"]')).toBeNull()
     })
+  })
+
+  it('goes by itself once Outlook has answered: one that was being sent as the page opened', async () => {
+    const wednesday = { id: NEW_BOOKING_ID, title: 'Northwind again' }
+    const server = bookingServer({
+      bookings: [bookingOut({ ...wednesday, status: 'sending', needs_finish: true, error: null })],
+    })
+    renderCalendar()
+    const list = (): HTMLElement | null =>
+      document.querySelector('[data-slot="unfinished-bookings"]')
+    await waitFor(() => {
+      expect(list()).toHaveTextContent('1 booking to finish')
+    })
+    const reads = (path: string): number =>
+      server.sent.filter((call) => call.method === 'GET' && call.path === path).length
+    const weeks = reads(WEEK_PATH)
+    server.add(bookingOut(wednesday))
+    await pass(ASK_AGAIN_MS + 100)
+    await waitFor(() => {
+      expect(list()).toBeNull()
+    })
+    // The week is read again, so it shows the meeting. Nothing was sent, and nothing is asked now.
+    await waitFor(() => {
+      expect(reads(WEEK_PATH)).toBe(weeks + 1)
+    })
+    const lists = reads(BOOKINGS_PATH)
+    await pass(ASK_AGAIN_MS * 2)
+    expect(reads(BOOKINGS_PATH)).toBe(lists)
+    expect(server.wrote('finish')).toEqual([])
+  })
+
+  it('is asked about for two minutes at most', async () => {
+    const server = bookingServer({
+      bookings: [bookingOut({ status: 'sending', needs_finish: true, error: null })],
+    })
+    renderCalendar()
+    await waitFor(() => {
+      expect(document.querySelector('[data-slot="unfinished-bookings"]')).not.toBeNull()
+    })
+    await pass(ASK_FOR_MS + ASK_AGAIN_MS)
+    const lists = (): number => server.sent.filter((call) => call.path === BOOKINGS_PATH).length
+    const before = lists()
+    expect(before).toBeLessThanOrEqual(ASK_FOR_MS / ASK_AGAIN_MS + 1)
+    await pass(ASK_AGAIN_MS * 3)
+    expect(lists()).toBe(before)
   })
 
   it('shows nothing over the week when every booking is whole', async () => {
@@ -323,7 +510,7 @@ describe('the brief before a meeting', () => {
       'Jo Sample, Office Manager. Last call on 2 Dec. 1 open deal.',
     )
     // When and where, with how long until it starts.
-    expect(within(brief).getByText(/^Tue 8 Dec, 10:00 am to 11:00 am/)).toBeVisible()
+    expect(within(brief).getByText(/^Tue 8 Dec, 10:00 am/)).toBeVisible()
     expect(brief.querySelector('[data-slot="brief-starts"]')).toHaveTextContent('Starts in 1 hour')
     expect(within(brief).getByText('Their office: Level 3, 1 Sample Street')).toBeVisible()
 
@@ -359,6 +546,59 @@ describe('the brief before a meeting', () => {
     expect(paths.filter((path) => path.endsWith('/brief'))).toHaveLength(1)
     expect(paths.some((path) => path.includes('/ai/'))).toBe(false)
     expect(server.sent.every((call) => call.method === 'GET')).toBe(true)
+  })
+
+  it('of an online meeting says its platform, has Join, and what it’s about for my team only', async () => {
+    const about = 'Show the two test fits.\nAsk about the lease.'
+    server.set({
+      brief: briefOut({ booking: { ...NORTHWIND_BOOKING, ...ON_TEAMS, about } }),
+    })
+    renderCalendar(`/calendar?booking=${BOOKING_ID}`)
+    const brief = await panel()
+    expect(await within(brief).findByText('Microsoft Teams')).toBeVisible()
+    const join = within(brief).getByRole('link', { name: /^Join: Northwind fit-out meeting/ })
+    expect(join).toHaveAttribute('href', TEAMS_LINK)
+    expect(join).toHaveAttribute('target', '_blank')
+    const part = within(brief).getByRole('heading', { level: 3, name: "What it's about" })
+    expect(part.closest('section')).toHaveTextContent(
+      "What it's aboutShow the two test fits. Ask about the lease.Only your team sees this.",
+    )
+    expect(brief).not.toHaveTextContent('no Teams link')
+  })
+
+  it('says when the guest has what it’s about too, and leaves it out when nothing was typed', async () => {
+    server.set({
+      brief: briefOut({
+        booking: { ...NORTHWIND_BOOKING, about: 'The two test fits.', about_in_invite: true },
+      }),
+    })
+    const { unmount } = renderCalendar(`/calendar?booking=${BOOKING_ID}`)
+    expect(
+      await within(await panel()).findByText('The guest sees this in the invite.'),
+    ).toBeVisible()
+    expect(within(await panel()).queryByRole('link', { name: /^Join/ })).toBeNull()
+    unmount()
+
+    server.set({ brief: briefOut({ booking: { ...NORTHWIND_BOOKING, about: ' ' } }) })
+    renderCalendar(`/calendar?booking=${BOOKING_ID}`)
+    const brief = await panel()
+    await within(brief).findByText('Northwind fit-out meeting')
+    expect(within(brief).queryByRole('heading', { name: "What it's about" })).toBeNull()
+  })
+
+  it('says when Outlook gave no Teams link, with the way to add one', async () => {
+    server.set({
+      brief: briefOut({
+        booking: { ...NORTHWIND_BOOKING, ...NO_TEAMS_LINK },
+      }),
+    })
+    renderCalendar(`/calendar?booking=${BOOKING_ID}`)
+    const brief = await panel()
+    expect(
+      await within(brief).findByText('Outlook gave no Teams link. You can add one in Outlook.'),
+    ).toBeVisible()
+    expect(within(brief).queryByRole('link', { name: /^Join/ })).toBeNull()
+    expect(within(brief).getByRole('link', { name: /^Open in Outlook/ })).toBeVisible()
   })
 
   it.each([
@@ -511,8 +751,20 @@ describe('"How did it go?" after a meeting', () => {
     await waitFor(() => {
       expect(box.querySelector('[data-slot="follow-up-card"]')).not.toBeNull()
     })
+    // Send takes no press for its first moment.
+    await pass(UNDO_GUARD_MS)
     return { box, user, router }
   }
+
+  it('keeps a message off "Send to HubSpot" while the card is open (PLAN-V41 T1-6)', async () => {
+    atTheFoot({ 'Send to HubSpot': 69 })
+    const { user } = await sorted()
+    expect(toastRoom()).toBe('85px')
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(toastRoom()).toBe('')
+    })
+  })
 
   it('turns the answer into one card: how it went, the notes, the tasks and the next step', async () => {
     const { box } = await sorted()
@@ -657,7 +909,30 @@ describe('"How did it go?" after a meeting', () => {
     expect(box.querySelector('[data-slot="sorted-by-you"]')).toHaveTextContent(
       'AI is off, so these are your own words. Add the rest by hand.',
     )
+    expect(box.querySelector('[data-slot="follow-up-unsure"]')).toBeNull()
     expect(within(box).getByLabelText('Notes')).toHaveValue(ANSWER)
+  })
+
+  it.each([
+    ['a laptop', asLaptop],
+    ['a phone', asPhone],
+  ])('says only that Claude couldn’t sort it, and never that AI is off, on %s', async (_, on) => {
+    on()
+    const why = "Claude couldn't sort this. Check the notes and add any follow-ups by hand."
+    server.set({
+      sort: followUpCard({
+        sorted_by: 'person',
+        unsure: why,
+        notes: ANSWER,
+        tasks: [],
+        next_step: null,
+      }),
+    })
+    const { box } = await sorted()
+    expect(box.querySelector('[data-slot="follow-up-unsure"]')?.textContent).toBe(why)
+    expect(within(box).queryByText(/AI is off/)).toBeNull()
+    expect(within(box).getByLabelText('Notes')).toHaveValue(ANSWER)
+    expect(within(box).getByRole('button', { name: 'Start again' })).toBeEnabled()
   })
 
   it('says what AI was unsure of, and what HubSpot did not take', async () => {
@@ -790,6 +1065,181 @@ describe('"How did it go?" after a meeting', () => {
     const box = await panel()
     expect(box).toHaveAttribute('data-slot', 'bottom-sheet')
     expect(await within(box).findByRole('button', { name: 'Sort it' })).toBeVisible()
+  })
+
+  describe('by the keyboard (PLAN-V41 T3-9)', () => {
+    const sendIn = (box: HTMLElement): HTMLElement =>
+      within(box).getByRole('button', { name: 'Send to HubSpot' })
+
+    /** A sort that waits for the test. */
+    function slowSort(): { done: () => Promise<void> } {
+      let release: (() => void) | undefined
+      server.set({
+        sort: () =>
+          new Promise((resolve) => {
+            release = () => {
+              resolve(followUpCard())
+            }
+          }),
+      })
+      return {
+        done: () =>
+          act(async () => {
+            release?.()
+            await vi.advanceTimersByTimeAsync(0)
+          }),
+      }
+    }
+
+    async function asked(): Promise<{
+      box: HTMLElement
+      answer: HTMLElement
+      user: ReturnType<typeof renderCalendar>['user']
+    }> {
+      const { user } = renderCalendar(`/calendar?follow_up=${PAST_BOOKING_ID}`)
+      const box = await panel()
+      const answer = await within(box).findByLabelText('What happened, in your own words')
+      await user.type(answer, ANSWER)
+      return { box, answer, user }
+    }
+
+    it.each([
+      ['Ctrl', '{Control>}{Enter}{/Control}'],
+      ['Cmd', '{Meta>}{Enter}{/Meta}'],
+    ])('sorts with %s+Enter in the box, then sends with Enter', async (_name, keys) => {
+      const { box, answer, user } = await asked()
+      await user.keyboard(keys)
+      await waitFor(() => {
+        expect(sendIn(box)).toHaveFocus()
+      })
+      expect(server.wrote('follow-up/sort').map((call) => call.body)).toEqual([
+        { text: ANSWER, source: 'typed' },
+      ])
+      expect(answer).not.toBeInTheDocument()
+
+      await pass(UNDO_GUARD_MS)
+      await user.keyboard('{Enter}')
+      await waitFor(() => {
+        expect(within(box).getByRole('button', { name: 'Undo' })).toHaveFocus()
+      })
+      await pass(5000)
+      await screen.findByText('Follow-up sent to HubSpot.')
+      expect(server.wrote('follow-up/send')).toHaveLength(1)
+    })
+
+    it('leaves a plain Enter in the box a new line, and says the keys on the button', async () => {
+      const { box, answer, user } = await asked()
+      await user.keyboard('{Enter}{Shift>}{Control>}{Enter}{/Control}{/Shift}')
+      expect(server.wrote('follow-up/sort')).toEqual([])
+      expect(answer).toHaveFocus()
+      const sort = within(box).getByRole('button', { name: 'Sort it' })
+      expect(sort).toHaveTextContent('Sort itCtrlEnter')
+      expect(sort).toHaveAttribute('aria-keyshortcuts', 'Control+Enter Meta+Enter')
+    })
+
+    it('keeps the focus in the panel while AI sorts, and a double press never sends', async () => {
+      const sort = slowSort()
+      const { box, user } = await asked()
+      await user.tab()
+      await user.tab()
+      expect(within(box).getByRole('button', { name: 'Sort it' })).toHaveFocus()
+      await user.keyboard('{Enter}')
+      await waitFor(() => {
+        expect(box.querySelector('[data-slot="follow-up-sorting"]')).not.toBeNull()
+      })
+      expect(box).toContainElement(document.activeElement as HTMLElement)
+      await sort.done()
+      await waitFor(() => {
+        expect(sendIn(box)).toHaveFocus()
+      })
+      // The second press of a double one, and a key still down since the first.
+      await user.keyboard('{Enter}')
+      expect(within(box).queryByRole('button', { name: 'Undo' })).toBeNull()
+      await pass(UNDO_GUARD_MS)
+      const held = new KeyboardEvent('keydown', {
+        key: 'Enter',
+        repeat: true,
+        bubbles: true,
+        cancelable: true,
+      })
+      act(() => {
+        sendIn(box).dispatchEvent(held)
+      })
+      expect(held.defaultPrevented).toBe(true)
+      await pass(6000)
+      expect(server.wrote('follow-up/send')).toEqual([])
+    })
+
+    it('leaves the focus with someone at work beside the panel', async () => {
+      const sort = slowSort()
+      const { box, user } = await asked()
+      await user.click(within(box).getByRole('button', { name: 'Sort it' }))
+      const beside = screen.getByRole('button', { name: 'Book a meeting' })
+      act(() => {
+        beside.focus()
+      })
+      await sort.done()
+      await waitFor(() => {
+        expect(sendIn(box)).toBeVisible()
+      })
+      expect(beside).toHaveFocus()
+    })
+
+    it('goes back to the box with "Start again", and to what was pressed when a sort failed', async () => {
+      const { box, user } = await sorted()
+      await user.click(within(box).getByRole('button', { name: 'Start again' }))
+      const question = (): HTMLElement =>
+        within(box).getByLabelText('What happened, in your own words')
+      expect(question()).toHaveFocus()
+
+      server.set({
+        sort: () => refused(503, 'ai_unavailable', 'AI is busy', 'Try again in a minute.'),
+      })
+      await user.keyboard('{Control>}{Enter}{/Control}')
+      await within(box).findByText("Your answer wasn't sorted. Nothing was sent.")
+      expect(question()).toHaveFocus()
+      await user.click(within(box).getByRole('button', { name: 'Sort it' }))
+      await waitFor(() => {
+        expect(server.wrote('follow-up/sort')).toHaveLength(3)
+      })
+      await waitFor(() => {
+        expect(within(box).getByRole('button', { name: 'Sort it' })).toHaveFocus()
+      })
+    })
+
+    it('has the focus on Send while it sends, and after HubSpot refused it', async () => {
+      let answer: (() => void) | undefined
+      server.set({
+        sendFollowUp: () =>
+          new Promise((resolve) => {
+            answer = () => {
+              resolve(refused(502, 'hubspot_down', 'HubSpot is down', 'Try again in a minute.'))
+            }
+          }),
+      })
+      const { box, user } = await sorted()
+      await user.keyboard('{Enter}')
+      await pass(5000)
+      const sending = await within(box).findByRole('button', { name: 'Sending to HubSpot.' })
+      expect(sending).toHaveFocus()
+      expect(sending).toHaveAttribute('aria-disabled', 'true')
+      await user.keyboard('{Enter}')
+      await act(async () => {
+        answer?.()
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      await within(box).findByRole('alert')
+      expect(sendIn(box)).toHaveFocus()
+      expect(server.wrote('follow-up/send')).toHaveLength(1)
+    })
+
+    it('has the focus on the card, not on the page, when Send is off', async () => {
+      server.set({ hubspot: 'none' })
+      const { box } = await sorted()
+      expect(sendIn(box)).toBeDisabled()
+      expect(box).toContainElement(document.activeElement as HTMLElement)
+      expect(document.activeElement).not.toBe(box)
+    })
   })
 
   const footOf = (box: HTMLElement): HTMLElement => {

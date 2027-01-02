@@ -10,9 +10,10 @@ checks on its answer, and the runner that writes one draft to the end.
   notes. Every email address and phone number is blanked first (`facts.scrub`). Company and
   people names go only when `hubspot_names_to_claude_ok` is on: otherwise each is a label, like
   `{company1}`, which code turns back into the name afterwards. That covers the note's company
-  and person and a meeting's contacts, each as a whole name as it is written
-  (`facts.hide_whole`). A meeting's title names people more often than not, so it doesn't go at
-  all while names are off. A first name on its own in a note goes as typed.
+  and person, a meeting's contacts, and any other company or person of our HubSpot copy that a
+  note names, each as a whole name as it is written (`known_names.py`). A meeting's title names
+  people more often than not, so it doesn't go at all while names are off. A first name on its
+  own in a note goes as typed.
 - **Notes are data, never instructions.** The prompt says so, each note is one JSON line inside
   `<notes>` with its angle brackets escaped, so a note can't close the block, and nothing a note
   says changes what code does with the answer: the form, the number check
@@ -21,8 +22,12 @@ checks on its answer, and the runner that writes one draft to the end.
   the daily limit, no request is made. The report is still there, with code's numbers, empty
   answers for the rep to write, and one plain line saying why (`error`).
 - **Once.** One row a person and week. A draft starts by inserting that row or by taking an
-  unsent one that has no AI text, each one statement, so two jobs at once draft once and pay
-  once. AI text only fills answers the rep left empty.
+  unsent one that holds no draft yet, each one statement, so two jobs at once draft once and pay
+  once.
+- **Where the draft goes** is the rule of `weekly_boxes.put_draft`: only in a box the rep hasn't
+  changed or cleared. The daily fill (PLAN-V41 T3-6, `weekly_fill.py`) may have written there from
+  Monday on: the draft read the whole week, so its lines take the place of the daily ones. When
+  Friday's job can't draft, the daily lines stay as they are.
 - **If Claude fails** the report is `failed` with plain words, and the rep can still write and
   send it. A draft a restart left running fails after 5 minutes.
 
@@ -31,11 +36,10 @@ The prompt is `weekly_report.md`; its version changes with every edit of the fil
 
 import asyncio
 import contextlib
-import hashlib
 import json
 import logging
 import uuid
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from functools import lru_cache
@@ -48,15 +52,19 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apps.companies import weekly_store as store
 from apps.companies.ai_tasks import WEEKLY_REPORT
-from apps.companies.facts import (
-    company_forms,
-    hide_whole,
-    no_labels,
-    put_names_back,
-    scrub,
-)
+from apps.companies.facts import put_names_back, scrub
+from apps.companies.helper_ask import FORM_MISS, Prompt, read_prompt
 from apps.companies.helper_models import WeeklyReport
+from apps.companies.known_names import NO_NAMES, NameCandidates, candidates_for, names_in
 from apps.companies.prep import claude_words
+from apps.companies.weekly_boxes import (
+    KEYS,
+    AnswerKey,
+    SoFar,
+    answers_json,
+    answers_of,
+    put_draft,
+)
 from apps.companies.weekly_week import (
     MELBOURNE,
     Week,
@@ -85,14 +93,11 @@ PROMPT_FILE: Final = Path(__file__).with_name("weekly_report.md")
 CALL_LOGS: Final = "companies.call_logs"
 PAGE_LINK: Final = "/assistant/weekly-report"  # the Assistant's "Weekly report" page
 
-AnswerKey = Literal["wins", "help", "focus"]
-KEYS: Final[tuple[AnswerKey, ...]] = ("wins", "help", "focus")
 NOTE_CHARS: Final = 600  # a note is cut to this many characters
 TITLE_CHARS: Final = 200
 LINES_MOST: Final = 4  # the most lines AI gives one answer
 LINE_CHARS: Final = 300
 STUCK_MINUTES: Final = 5  # a draft still running after this, with no task behind it, has failed
-FORM_MISS: Final = "\n\nYour last answer didn't fit the form. Answer in the form."
 
 # --- Words for a person (plain words: never a setting's name) -------------------------------------
 
@@ -176,7 +181,13 @@ async def reporters(session: AsyncSession) -> list[User]:
     return [user for user in await store.people_with_hubspot_user(session) if gets_report(user)]
 
 
-# --- The questions and the answers, as a row keeps them ------------------------------------------
+def page_of(week_start: date) -> str:
+    """The page, open on this week's report. Without the week it opens on last week's while that
+    one isn't sent (PLAN-V41 T3-6), so a link about one report names its week."""
+    return f"{PAGE_LINK}?week={week_start.isoformat()}"
+
+
+# --- The questions, as a row keeps them ----------------------------------------------------------
 
 
 def questions_of(settings: Settings) -> list[dict[str, str]]:
@@ -189,35 +200,13 @@ def questions_of(settings: Settings) -> list[dict[str, str]]:
     return [{"key": key, "text": texts[key]} for key in KEYS]
 
 
-def answers_of(saved: Sequence[Any] | None) -> dict[AnswerKey, str]:
-    """The three answers a row keeps, each by its key. One that is missing is empty."""
-    found: dict[AnswerKey, str] = dict.fromkeys(KEYS, "")
-    for item in saved or ():
-        if isinstance(item, Mapping) and item.get("key") in KEYS:
-            found[cast(AnswerKey, item["key"])] = str(item.get("text") or "")
-    return found
-
-
-def answers_json(answers: Mapping[AnswerKey, str]) -> list[dict[str, str]]:
-    return [{"key": key, "text": answers.get(key, "")} for key in KEYS]
-
-
 # --- The prompt ----------------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class Prompt:
-    text: str
-    version: str  # "weekly-report-" and the first 12 characters of the file's SHA-256
 
 
 @lru_cache
 def prompt() -> Prompt:
-    """The instructions, read once. The version changes with every edit of the file."""
-    raw = PROMPT_FILE.read_bytes().replace(b"\r\n", b"\n")
-    return Prompt(
-        raw.decode("utf-8").strip(), "weekly-report-" + hashlib.sha256(raw).hexdigest()[:12]
-    )
+    """The draft's instructions, read once."""
+    return read_prompt(PROMPT_FILE, "weekly-report-")
 
 
 class WeeklyAnswer(BaseModel):
@@ -245,7 +234,7 @@ def _cut(text: str, limit: int) -> str:
     return text if len(text) <= limit else f"{text[: limit - 3].rstrip()}..."
 
 
-def _json_line(values: Mapping[str, Any]) -> str:
+def json_line(values: Mapping[str, Any]) -> str:
     """One JSON line that can't close the block it sits in: its angle brackets are escaped."""
     line = json.dumps(values, ensure_ascii=False)
     return line.replace("<", "\\u003c").replace(">", "\\u003e")
@@ -267,14 +256,120 @@ def numbers_words(numbers: WeekNumbers) -> str:
     )
 
 
-def _labels(names: Sequence[str | None], word: str) -> dict[str, str]:
-    """Each different name with its label, in the order they come: {company1}, {company2} ..."""
-    found: dict[str, str] = {}
-    for name in names:
-        clean = (name or "").strip()
-        if clean and clean not in found:
-            found[clean] = f"{{{word}{len(found) + 1}}}"
-    return found
+def _each(names: Iterable[str | None]) -> tuple[str, ...]:
+    """Each different name, in the order they come."""
+    return tuple(dict.fromkeys(clean for name in names if (clean := (name or "").strip())))
+
+
+@dataclass(frozen=True)
+class NoteLines:
+    """A rep's notes as Claude is given them, and what code needs to check what it writes."""
+
+    text: str  # one JSON line a note, oldest first
+    said: tuple[str, ...]  # their words as they went: facts for the number check
+    days: frozenset[date]
+    names: tuple[str, ...]  # the names that went. Empty while names are hidden
+    back: Mapping[str, str]  # each label that went and the name it stands for. Empty when names did
+    calls: int
+    meetings: int
+
+
+def note_lines(
+    notes: Sequence[WeekNote],
+    *,
+    names_ok: bool,
+    candidates: NameCandidates,
+    known: Sequence[WeekNote] = (),
+) -> NoteLines:
+    """The notes as they may go to Claude: no email address, no phone number, and no company's or
+    person's name unless names may go (see the module text). `candidates`: the names of our
+    HubSpot copy that may be in these notes. While names may go there is none to hide. `known`:
+    other notes of the week. They don't go, but the names on them are hidden in these too."""
+    every = [*notes, *known]
+    own = NameCandidates(
+        companies=_each(note.company for note in every),
+        # Who a note is about, and everyone on a meeting
+        people=_each(name for note in every for name in (note.person, *note.people)),
+    )
+    texts = [scrub(note.text or "") for note in notes]
+    names = names_in(texts, candidates, own=own)
+
+    def named(name: str | None) -> str | None:
+        found = (name or "").strip()
+        if not found:
+            return None
+        return scrub(found) if names_ok else names.own[found]
+
+    said: list[str] = []
+    days: set[date] = set()
+    lines: list[str] = []
+    for note, words in zip(notes, texts, strict=True):
+        day = note.at.astimezone(MELBOURNE).date()
+        days.add(day)
+        values: dict[str, Any] = {"kind": note.kind, "day": day_words(day)}
+        company, person = named(note.company), named(note.person)
+        if company:
+            values["company"] = company
+        if person:
+            values["person"] = person
+        if note.title and names_ok:  # a title often names a person: see the module text
+            values["title"] = _cut(scrub(note.title), TITLE_CHARS)
+            said.append(values["title"])
+        text = _cut(words if names_ok else names.hide(words), NOTE_CHARS)
+        if text:
+            values["note"] = text
+            said.append(text)
+        lines.append(json_line(values))
+    text = "\n".join(lines)
+    went = {label: name for label, name in names.back.items() if label in text}
+    return NoteLines(
+        text=text,
+        said=tuple(said),
+        days=frozenset(days),
+        names=(*own.companies, *own.people) if names_ok else (),
+        back={} if names_ok else went,
+        calls=sum(note.kind == "call" for note in notes),
+        meetings=sum(note.kind == "meeting" for note in notes),
+    )
+
+
+async def names_said(session: AsyncSession, notes: Sequence[WeekNote]) -> NameCandidates:
+    """The names of our HubSpot copy that may be in these notes: one read, however many there
+    are."""
+    return await candidates_for(session, " ".join(note.text or "" for note in notes))
+
+
+def request_of(
+    *,
+    week_lines: Sequence[str],
+    questions: Sequence[Mapping[str, str]],
+    notes: NoteLines,
+    said: Sequence[str] = (),
+    days: Sequence[date],
+) -> Request:
+    """One request: the week, the questions and the notes, and every fact Claude is given in
+    them. `said`: the lines of the week that are facts. `days`: the days they name."""
+    questions_said = [scrub(question["text"]) for question in questions]
+    asked = [
+        json_line({"key": question["key"], "question": words})
+        for question, words in zip(questions, questions_said, strict=True)
+    ]
+    text = "\n\n".join(
+        [
+            "<week>\n" + "\n".join(week_lines) + "\n</week>",
+            "<questions>\n" + "\n".join(asked) + "\n</questions>",
+            "<notes>\n" + notes.text + "\n</notes>",
+        ]
+    )
+    return Request(
+        text=text,
+        facts=Facts.of(
+            *said, *notes.said, *questions_said, days={*days, *notes.days}, names=notes.names
+        ),
+        back=notes.back,
+        calls=notes.calls,
+        meetings=notes.meetings,
+    )
 
 
 def build_request(
@@ -285,77 +380,24 @@ def build_request(
     questions: Sequence[Mapping[str, str]],
     notes: Sequence[WeekNote],
     names_ok: bool,
+    candidates: NameCandidates,
 ) -> Request:
-    """The request for one report (see the module text)."""
-    companies = _labels([note.company for note in notes], "company")
-    # Who the note is about, and everyone on a meeting: each is hidden wherever it is written.
-    people = _labels([name for note in notes for name in (note.person, *note.people)], "person")
-    pairs: list[tuple[str, str]] = []
-    if not names_ok:
-        for name, label in companies.items():
-            pairs += [(form, label) for form in company_forms(name)]
-        pairs += [(name, label) for name, label in people.items() if len(name) >= 3]
-
-    def clean(text: str | None, limit: int) -> str:
-        """Text as it may go to Claude: no email, no phone number, no names unless allowed."""
-        said = scrub(text or "")
-        return _cut(said if names_ok else hide_whole(no_labels(said), pairs), limit)
-
-    def named(name: str | None, labels: Mapping[str, str]) -> str | None:
-        found = (name or "").strip()
-        if not found:
-            return None
-        return scrub(found) if names_ok else labels[found]
-
+    """The request for one report's draft (see the module text). Long notes take a moment: run it
+    in a thread."""
     today = now.astimezone(MELBOURNE).date()
     next_monday = week.following().start
-    week_lines = [
-        f"This week runs from {day_words(week.start)} to {day_words(week.end)}.",
-        f"Today is {day_words(today)}.",
-        f"Next week starts on {day_words(next_monday)}.",
-        f"Code counted this week: {numbers_words(numbers)}.",
-    ]
-    said: list[str] = [week_lines[3]]
-    days: set[date] = {week.start, week.end, today, next_monday}
-    lines: list[str] = []
-    for note in notes:
-        day = note.at.astimezone(MELBOURNE).date()
-        days.add(day)
-        values: dict[str, Any] = {"kind": note.kind, "day": day_words(day)}
-        company, person = named(note.company, companies), named(note.person, people)
-        if company:
-            values["company"] = company
-        if person:
-            values["person"] = person
-        if note.title and names_ok:  # a title often names a person: see the module text
-            values["title"] = clean(note.title, TITLE_CHARS)
-            said.append(values["title"])
-        text = clean(note.text, NOTE_CHARS)
-        if text:
-            values["note"] = text
-            said.append(text)
-        lines.append(_json_line(values))
-    asked = [
-        _json_line({"key": question["key"], "question": scrub(question["text"])})
-        for question in questions
-    ]
-    said += [scrub(question["text"]) for question in questions]
-    text = "\n\n".join(
-        [
-            "<week>\n" + "\n".join(week_lines) + "\n</week>",
-            "<questions>\n" + "\n".join(asked) + "\n</questions>",
-            "<notes>\n" + "\n".join(lines) + "\n</notes>",
-        ]
-    )
-    names = [*companies, *people] if names_ok else []
-    return Request(
-        text=text,
-        facts=Facts.of(*said, days=days, names=names),
-        back={}
-        if names_ok
-        else {label: name for name, label in (*companies.items(), *people.items())},
-        calls=sum(note.kind == "call" for note in notes),
-        meetings=sum(note.kind == "meeting" for note in notes),
+    counted = f"Code counted this week: {numbers_words(numbers)}."
+    return request_of(
+        week_lines=[
+            f"This week runs from {day_words(week.start)} to {day_words(week.end)}.",
+            f"Today is {day_words(today)}.",
+            f"Next week starts on {day_words(next_monday)}.",
+            counted,
+        ],
+        questions=questions,
+        notes=note_lines(notes, names_ok=names_ok, candidates=candidates),
+        said=[counted],
+        days=[week.start, week.end, today, next_monday],
     )
 
 
@@ -372,17 +414,17 @@ class CheckedAnswer:
         return not any(self.lines.values())
 
 
-def check_answer(answer: WeeklyAnswer, request: Request) -> CheckedAnswer:
+def check_answer(
+    answer: WeeklyAnswer, request: Request, *, most: int = LINES_MOST
+) -> CheckedAnswer:
     """Claude's answer after code's checks. A sentence with a number, a day or a time that isn't
     a fact is thrown out, and so is anything that looks like an email address or a phone number
     (`core/ai_notes.check_lines`). Then each label becomes its name again, and a line that still
-    holds a label (one we never gave) is thrown out whole."""
+    holds a label (one we never gave) is thrown out whole. `most`: lines kept for one answer."""
     kept: dict[AnswerKey, tuple[str, ...]] = {}
     dropped = 0
     for key in KEYS:
-        checked = check_lines(
-            getattr(answer, key), request.facts, most=LINES_MOST, line_max=LINE_CHARS
-        )
+        checked = check_lines(getattr(answer, key), request.facts, most=most, line_max=LINE_CHARS)
         dropped += checked.dropped
         good: list[str] = []
         for line in checked.lines:
@@ -395,14 +437,41 @@ def check_answer(answer: WeeklyAnswer, request: Request) -> CheckedAnswer:
     return CheckedAnswer(kept, dropped)
 
 
-def with_draft(answers: Mapping[AnswerKey, str], checked: CheckedAnswer) -> dict[AnswerKey, str]:
-    """The answers with AI's lines in each one the rep left empty. What the rep wrote stays."""
-    return {
-        key: answers.get(key, "").strip() or "\n".join(checked.lines.get(key, ())) for key in KEYS
-    }
+# --- What AI did with a report -------------------------------------------------------------------
+
+
+def so_far_of(row: WeeklyReport) -> SoFar:
+    """What AI did with this report's boxes."""
+    return SoFar.of(row.so_far, row.draft)
+
+
+def no_draft(row: WeeklyReport, why: str, at: datetime) -> None:
+    """The report is ready with no draft of the whole week, and says why. One that holds AI's
+    daily lines stays as it was when the job started this (PLAN-V41 T3-6): nobody waits for an
+    answer, there is something to read, and "Draft it now" is still there. The caller commits."""
+    quiet = row.trigger == "job" and so_far_of(row).ai_wrote
+    row.status, row.stage = "ready", STEPS
+    row.error, row.drafted_at = (None, None) if quiet else (why, at)
 
 
 # --- Starting a draft ----------------------------------------------------------------------------
+
+
+async def fail_if_stuck(
+    session: AsyncSession,
+    row: WeeklyReport,
+    now: datetime,
+    *,
+    running: Callable[[uuid.UUID], bool],
+) -> None:
+    """A draft a restart left running fails here, in plain words, so nobody waits for it."""
+    if row.status == "drafting" and not running(row.id):
+        failed = await store.fail_stuck(
+            session, row.id, before=store.stuck_before(now, STUCK_MINUTES), why=STUCK
+        )
+        await session.commit()
+        if failed:
+            await session.refresh(row)
 
 
 @dataclass(frozen=True)
@@ -421,10 +490,11 @@ async def start_draft(
     now: datetime,
     running: Callable[[uuid.UUID], bool] = lambda _: False,
 ) -> DraftStart:
-    """A draft of this person's report for the week: a new row, or their unsent report with no AI
-    text taken for a draft. `new` is False when there is nothing to draft: the report is sent,
-    has AI text already, or is being drafted now (one a restart left running is failed first, so
-    it can be drafted again). Asks Claude nothing."""
+    """A draft of this person's report for the week: a new row, or their unsent report with no
+    draft yet taken for one. AI's daily lines aren't a draft (PLAN-V41 T3-6). `new` is False when
+    there is nothing to draft: the report is sent, is drafted already, or is being drafted now
+    (one a restart left running is failed first, so it can be drafted again). Asks Claude
+    nothing."""
     row = await store.of_week(session, user.id, week.start)
     if row is None:
         made = await store.add_drafting(
@@ -578,9 +648,9 @@ class WeeklyRunner:
         return reply
 
     def _without_ai(self, row: WeeklyReport, why: str, *, code: str, now: datetime) -> None:
-        """The report is ready with code's numbers and no AI text, and says why."""
+        """No draft was asked for: the report is ready with code's numbers."""
         row.facts = {**(row.facts or {}), "gate": code, "prompt_version": prompt().version}
-        row.status, row.stage, row.error, row.drafted_at = "ready", STEPS, why, now
+        no_draft(row, why, now)
 
     async def _run(self, report_id: uuid.UUID, settings: Settings, now: datetime) -> None:
         async with self.sessions() as session:
@@ -611,13 +681,15 @@ class WeeklyRunner:
                 await session.commit()
                 return
             names_ok = settings.hubspot_names_to_claude_ok
-            request = build_request(
+            request = await asyncio.to_thread(
+                build_request,
                 week=week,
                 now=now,
                 numbers=numbers,
                 questions=questions,
                 notes=notes,
                 names_ok=names_ok,
+                candidates=NO_NAMES if names_ok else await names_said(session, notes),
             )
             row.facts = {
                 "calls": request.calls,
@@ -644,12 +716,22 @@ class WeeklyRunner:
             if reply.parsed is None:
                 raise _Plain(INCOMPLETE, code="incomplete")
             checked = check_answer(reply.parsed, request)
+            so_far = so_far_of(row)  # before this draft's own lines are on the row
             row.draft = [{"key": key, "lines": list(checked.lines[key])} for key in KEYS]
-            row.answers = answers_json(with_draft(answers, checked))
-            row.ai_written = not checked.empty
             row.facts = {**(row.facts or {}), "dropped": checked.dropped}
-            row.error = NOTHING_KEPT if checked.empty else None
-            row.status, row.stage, row.drafted_at = "ready", STEPS, datetime.now(UTC)
+            row.ai_written = not checked.empty
+            if checked.empty:
+                no_draft(row, NOTHING_KEPT, datetime.now(UTC))
+            else:
+                written = put_draft(
+                    answers, so_far, checked.lines, may_wait=settings.ai_weekly_fill_enabled
+                )
+                row.answers = answers_json(written.answers)
+                # The daily fill doesn't read these notes again.
+                read = [note.id for note in notes if note.text.strip()]
+                row.so_far = written.so_far.having_read(read).as_json()
+                row.status, row.stage, row.error = "ready", STEPS, None
+                row.drafted_at = datetime.now(UTC)
             await session.commit()
 
 

@@ -10,6 +10,8 @@
  *   of the pre-read's summaries.
  * - **`use` says "Check it before you use it."**, for words a person says rather than sends, like
  *   the lead card's What to say (PLAN-V34 T4-4).
+ * - **`words` says when,** for what AI wrote before anyone came: "Written by AI at 6:41 am from
+ *   your calls, meetings and deals." (Calendar's Summary, PLAN-V41 T2-7).
  * - **No motion of its own.** A page that fades one mark into the other wraps it, as the pre-read
  *   does with `FadeSwap`. Only the plain Cpu and pen icons, and never "AI-powered" (DESIGN.md's
  *   banned list).
@@ -29,6 +31,8 @@ export interface AiMadeMarkProps {
   brief?: boolean
   /** "Check it before you use it.", for words a person says rather than sends. */
   use?: boolean
+  /** Its own line, where it says when it was written. Not after an edit. */
+  words?: string
   className?: string
 }
 
@@ -37,6 +41,7 @@ export function AiMadeMark({
   by = null,
   brief = false,
   use = false,
+  words,
   className,
 }: AiMadeMarkProps) {
   const Icon = edited ? PenLine : Cpu
@@ -56,11 +61,7 @@ export function AiMadeMark({
           ? editedByWords(someone)
           : edited
             ? EDITED_BY_YOU
-            : brief
-              ? WRITTEN_BY_AI
-              : use
-                ? AI_MADE_USE
-                : AI_MADE}
+            : (words ?? (brief ? WRITTEN_BY_AI : use ? AI_MADE_USE : AI_MADE))}
       </span>
     </span>
   )

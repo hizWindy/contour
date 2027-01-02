@@ -21,7 +21,12 @@
  * 4. the other states: a draft that failed (code's numbers stay, with "Draft it again"), AI
  *    switched off (no Draft button), a past week (read-only), and not on the list;
  * 5. on a laptop the report and "Your weeks" sit side by side; on a phone the weeks are under it,
- *    and the Assistant's five tabs fit the width with no name cut.
+ *    and the Assistant's five tabs fit the width with no name cut;
+ * 6. a report AI fills in during the week (PLAN-V41 T3-6), on the Wednesday evening, also at 768 by
+ *    1024 and 360 by 780: "AI added 2 lines today.", a changed box with its line waiting beside it,
+ *    Enter on Add puts it in and saves it with the words the page showed, "Draft it now" keeps the
+ *    words in view while AI writes, Send asks once that the week isn't over, a send AI wrote after
+ *    is refused and shows the new line, and the page opens on last week's while that one isn't sent.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. Nothing is sent
  * anywhere: an API call it doesn't know gets a 404 here, and the dev server's own `/api` proxy
@@ -43,10 +48,17 @@ const SIZES = [
   { name: '1280x800', viewport: { width: 1280, height: 800 }, phone: false },
   { name: 'phone', viewport: { width: 390, height: 844 }, phone: true },
 ]
+/** The two widths more that a report filled in during the week is looked at in. */
+const MORE_SIZES = [
+  { name: '768x1024', viewport: { width: 768, height: 1024 }, phone: true },
+  { name: '360x780', viewport: { width: 360, height: 780 }, phone: true },
+]
 /** A fingertip's room, each way (DESIGN.md "Touch"). */
 const TAP = 44
 /** A Friday afternoon in the tests' week, Melbourne time. */
 const NOW = new Date('2026-12-11T14:00:00+11:00')
+/** The Wednesday evening before it: an hour after AI added the day, and two days before it's due. */
+const WEDNESDAY = new Date('2026-12-09T18:00:00+11:00')
 
 // Any call that slips past the page's routes fails at once, and never reaches a backend.
 process.env.API_PROXY_TARGET = 'http://127.0.0.1:9'
@@ -84,14 +96,17 @@ const ME = {
 }
 
 const EARLIER = '2026-11-16'
+const LAST = fx.LAST_WEEK
 const LIST = '/companies/weekly-reports'
 
 /**
  * A fake server for one page. It remembers a draft, a save and a send, as the real one does, and
- * counts each write. A draft is `drafting` for two reads, then ready with AI's answers.
+ * counts each write. A draft is `drafting` for two reads, then ready with AI's answers. A send that
+ * AI wrote after (`ai_at`), or whose words were saved after (`edited_at`), is refused, as the real
+ * one refuses it.
  */
-function serverFor(start) {
-  const state = { list: start, reads: 0, drafts: 0, saves: [], sends: 0 }
+function serverFor(start, now = NOW) {
+  const state = { list: start, reads: 0, drafts: 0, saves: [], sends: 0, sendBodies: [] }
   const put = (report) => {
     const had = state.list.reports.some((one) => one.id === report.id)
     const reports = had
@@ -117,7 +132,7 @@ function serverFor(start) {
           stage: one.stage,
           steps: 2,
           status: 'running',
-          started_at: NOW.toISOString(),
+          started_at: now.toISOString(),
           finished_at: null,
           error: null,
           link: '/assistant/weekly-report',
@@ -131,17 +146,59 @@ function serverFor(start) {
         everyone_running: 0,
       })
     }
-    if (path === LIST) return json(state.list)
+    if (path === LIST) {
+      return json({ ...state.list, opens_on: fx.opensOn(state.list.reports) })
+    }
+    if (path === `${LIST}/numbers`) {
+      // Against the week before (PLAN-V41 T3-2), up to this morning.
+      const week = fx.weekNumbersNow({ week_start: url.searchParams.get('week_start') })
+      const until = `${now.toISOString().slice(0, 10)}T19:04:00Z`
+      const before = new Date(Date.parse(until) - 24 * 60 * 60_000).toISOString()
+      return json({ ...week, change: week.change ? { ...week.change, until: before } : null })
+    }
     if (path === `${LIST}/draft` && method === 'POST') {
       state.drafts += 1
       state.reads = 0
       const week = request.postDataJSON()?.week_start ?? fx.THIS_WEEK
-      return json(put(fx.draftingReport({ week_start: week })), 202)
+      // AI's daily lines, and what the person wrote, stay in the report while AI writes.
+      const before = state.list.reports.find((one) => one.week_start === week)
+      const over = before
+        ? { id: before.id, answers: before.answers, edited_at: before.edited_at }
+        : {}
+      return json(put(fx.draftingReport({ week_start: week, ...over })), 202)
     }
     const one = /^\/companies\/weekly-reports\/([^/]+)(\/send)?$/.exec(path)
     const found = one ? state.list.reports.find((report) => report.id === one[1]) : undefined
     if (one && found) {
       if (one[2] && method === 'POST') {
+        const body = request.postDataJSON()
+        state.sendBodies.push(body)
+        if (body.ai_at !== found.ai_at) {
+          return json(
+            {
+              title: 'AI added to your report',
+              status: 409,
+              detail:
+                'It wrote in your report after you opened this page, so nothing was sent. Check it, then send it.',
+              code: 'weekly_report_ai_added',
+              request_id: 'W6',
+            },
+            409,
+          )
+        }
+        if ((found.edited_at ?? '') > (body.edited_at ?? '')) {
+          return json(
+            {
+              title: 'Your report was changed',
+              status: 409,
+              detail:
+                'Its words were changed in another tab or on another device, so nothing was sent. Check it, then send it.',
+              code: 'weekly_report_changed',
+              request_id: 'W7',
+            },
+            409,
+          )
+        }
         state.sends += 1
         return json(
           put({
@@ -150,7 +207,9 @@ function serverFor(start) {
             can_edit: false,
             can_send: false,
             can_draft: false,
-            sent_at: '2026-12-11T03:14:00Z',
+            sent_at: new Date(now.getTime() + 14 * 60_000).toISOString(),
+            added_today: 0,
+            answers: found.answers.map((answer) => ({ ...answer, waiting: [] })),
           }),
         )
       }
@@ -160,10 +219,13 @@ function serverFor(start) {
         return json(
           put({
             ...found,
-            edited_at: NOW.toISOString(),
+            edited_at: now.toISOString(),
             answers: found.answers.map((answer) => {
               const edit = body.answers.find((item) => item.key === answer.key)
-              return edit ? { ...answer, text: edit.text.trim() } : answer
+              if (!edit) return answer
+              const text = edit.text.trim()
+              const waiting = answer.waiting.filter((line) => !text.includes(line))
+              return { ...answer, text, waiting }
             }),
           }),
         )
@@ -172,9 +234,8 @@ function serverFor(start) {
         if (found.status !== 'drafting') return json(found)
         state.reads += 1
         // Two reads as it is written, then the draft: code's numbers and AI's three answers.
-        return json(
-          state.reads < 3 ? found : put(fx.report({ id: found.id, week_start: found.week_start })),
-        )
+        const { id, week_start, edited_at } = found
+        return json(state.reads < 3 ? found : put(fx.report({ id, week_start, edited_at })))
       }
     }
     return json(
@@ -188,7 +249,7 @@ function serverFor(start) {
       404,
     )
   }
-  return { state, answer }
+  return { state, answer, put }
 }
 
 /**
@@ -245,10 +306,19 @@ async function fits(page, at, taps, root = '#page') {
   }
 }
 
+/** A screenshot: of the window, or of the whole page in a window as tall as it is. */
 async function shot(page, name, whole = true) {
   if (!SHOTS) return
   mkdirSync(SHOTS, { recursive: true })
-  await page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: whole })
+  const path = join(SHOTS, `${name}.png`)
+  const size = page.viewportSize()
+  if (whole) {
+    const height = await page.evaluate(() => document.documentElement.scrollHeight)
+    await page.setViewportSize({ width: size.width, height: Math.max(height, size.height) })
+    await page.waitForTimeout(700)
+  }
+  await page.screenshot({ path })
+  if (whole) await page.setViewportSize(size)
 }
 
 /** The name of what has the focus: its label, or its words. */
@@ -271,7 +341,7 @@ function focused(page) {
   })
 }
 
-async function newPage(browser, size, dark, start) {
+async function newPage(browser, size, dark, start, now = NOW) {
   const page = await browser.newPage({
     viewport: size.viewport,
     colorScheme: dark ? 'dark' : 'light',
@@ -283,15 +353,17 @@ async function newPage(browser, size, dark, start) {
       window.localStorage.setItem('lead-finder-theme', 'dark')
     })
   }
-  const fake = serverFor(start)
+  const fake = serverFor(start, now)
   await page.route('**/api/v1/**', fake.answer)
-  await page.clock.setFixedTime(NOW)
-  return { page, state: fake.state }
+  await page.clock.setFixedTime(now)
+  return { page, state: fake.state, put: fake.put }
 }
 
 async function open(page, search = '') {
   await page.goto(`${base}assistant/weekly-report${search}`)
   await page.getByRole('heading', { level: 1, name: 'Weekly report' }).waitFor({ timeout: 30_000 })
+  // The splash plays over the page as the website opens, then lifts away.
+  await page.locator('#splash').waitFor({ state: 'detached', timeout: 30_000 })
 }
 
 /** Draft, edit and send, by keyboard only. */
@@ -366,9 +438,15 @@ async function flow(browser, size, dark) {
     state.saves.length === 1 &&
       JSON.stringify(state.saves[0]) ===
         JSON.stringify({
-          answers: [{ key: 'wins', text: 'Two first meetings booked with Northwind.' }],
+          answers: [
+            {
+              key: 'wins',
+              text: 'Two first meetings booked with Northwind.',
+              based_on: fx.AI_LINES.wins.join('\n'),
+            },
+          ],
         }),
-    `${at}: leaving the box saves that answer once, with the words typed`,
+    `${at}: leaving the box saves that answer once, with the words typed and the ones it showed`,
   )
   check(
     await page.getByText('Edited by you').isVisible(),
@@ -397,7 +475,12 @@ async function flow(browser, size, dark) {
   await page.keyboard.press('Tab')
   check((await focused(page)) === 'Send my report', `${at}: Tab goes to Send my report`)
   await page.keyboard.press('Enter')
-  // A second Enter, as a double press: nothing more is sent.
+  // A second Enter, as a double press, and a third while the question closes: nothing more is sent.
+  await page.keyboard.press('Enter').catch(() => undefined)
+  await page
+    .locator('[data-slot=alert-dialog-content][data-state=closed]')
+    .waitFor({ timeout: 5_000 })
+    .catch(() => undefined)
   await page.keyboard.press('Enter').catch(() => undefined)
   await page.getByText(/^Sent 11 Dec 2026, 2:14 pm\./).waitFor()
   await dialog.waitFor({ state: 'hidden' })
@@ -518,12 +601,171 @@ async function states(browser, size) {
   }
 }
 
+/** A week that fills itself in (PLAN-V41 T3-6), on the Wednesday evening. */
+async function midweek(browser, size, dark) {
+  const look = dark ? 'dark' : 'light'
+  const at = `${size.name}, ${look}, a Wednesday`
+  const file = (step) => `weekly-${size.name}-${look}-midweek-${step}`
+  const own = 'A price for the Perth floor.'
+  const line = fx.LATER_LINES.help
+  const last = fx.sentReport({ week_start: LAST, sent_at: '2026-12-04T03:00:00Z' })
+  const start = fx.weeks({ reports: [fx.dailyReport(), last] })
+  const { page, state, put } = await newPage(browser, size, dark, start, WEDNESDAY)
+  await open(page)
+  const help = page.getByRole('textbox', { name: fx.QUESTIONS.help })
+  await help.waitFor()
+  await page.waitForTimeout(400)
+  check(
+    (await page.getByText('AI added 2 lines today.', { exact: true }).count()) === 1,
+    `${at}: it says what AI added today`,
+  )
+  check(
+    (await page.locator('[data-slot=field-label] + [data-slot=ai-made]').count()) >= 2,
+    `${at}: the two boxes AI filled in carry its mark`,
+  )
+  const waiting = page.locator('[data-slot=weekly-waiting]')
+  check((await waiting.count()) === 1, `${at}: one box has a line waiting beside it`)
+  check((await help.inputValue()) === own, `${at}: the person's own words are as they wrote them`)
+  const box = await help.boundingBox()
+  const beside = await waiting.boundingBox()
+  check(
+    box && beside && beside.y >= box.y + box.height && beside.y - box.y - box.height < 16,
+    `${at}: the line is right under its box`,
+  )
+  await fits(page, `${at}`, size.phone)
+  await shot(page, file('1-filled'))
+
+  // Add, by keyboard. The focus goes on to the answer, and the line is saved with the words.
+  const add = waiting.getByRole('button')
+  await add.focus()
+  await page.keyboard.press('Enter')
+  await page.getByText('Saved.').waitFor()
+  check((await help.inputValue()) === `${own}\n${line}`, `${at}: Add puts it under the words`)
+  check((await waiting.count()) === 0, `${at}: nothing waits beside the box any more`)
+  check(
+    JSON.stringify(state.saves) ===
+      JSON.stringify([{ answers: [{ key: 'help', text: `${own}\n${line}`, based_on: own }] }]),
+    `${at}: Add saves the box once`,
+  )
+  check(
+    (await focused(page)) === fx.QUESTIONS.help,
+    `${at}: after Add, the focus is on the answer (${await focused(page)})`,
+  )
+  await fits(page, `${at}, after Add`, size.phone)
+  await shot(page, file('2-added'))
+
+  // AI writes once more, after this page was read: the send is refused, and the line shows.
+  const fresh = 'Northwind signed.'
+  const found = state.list.reports.find((one) => one.week_start === fx.THIS_WEEK)
+  put({
+    ...found,
+    ai_at: '2026-12-09T07:10:00Z',
+    added_today: 3,
+    answers: found.answers.map((one) =>
+      one.key === 'wins'
+        ? { ...one, text: `${one.text}\n${fresh}`, ai_lines: [...one.ai_lines, fresh] }
+        : one,
+    ),
+  })
+  const send = page.getByRole('button', { name: 'Send my report' })
+  await send.focus()
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('alertdialog', { name: "The week isn't over. Send it now?" })
+  await dialog.waitFor()
+  await page.waitForTimeout(350)
+  check((await focused(page)) === 'Keep editing', `${at}: the question opens on Keep editing`)
+  await fits(page, `${at}, the question`, size.phone, '[data-slot=alert-dialog-content]')
+  await shot(page, file('3-question'), false)
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await page.getByText('AI added to your report').first().waitFor()
+  await dialog.waitFor({ state: 'hidden' })
+  await page.waitForTimeout(400)
+  check(state.sends === 0, `${at}: a send AI wrote after sends nothing`)
+  const wins = page.getByRole('textbox', { name: fx.QUESTIONS.wins })
+  check((await wins.inputValue()).endsWith(fresh), `${at}: the page shows AI's new line`)
+  check((await focused(page)) === 'Send my report', `${at}: the focus is back on Send my report`)
+  await shot(page, file('4-refused'), false)
+
+  // Once it has been seen, it goes: one question, one send.
+  await page.keyboard.press('Enter')
+  await dialog.waitFor()
+  await page.waitForTimeout(350)
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  await page.getByText(/^Sent 9 Dec 2026, 6:14 pm\./).waitFor()
+  await dialog.waitFor({ state: 'hidden' })
+  await page.waitForTimeout(400)
+  check(state.sends === 1, `${at}: then it is sent once`)
+  check(
+    JSON.stringify(state.sendBodies.map((body) => body.ai_at)) ===
+      JSON.stringify(['2026-12-09T06:00:20Z', '2026-12-09T07:10:00Z']),
+    `${at}: each send says when AI had last written in what was on screen`,
+  )
+  check(
+    (await page.locator('[data-slot=weekly-added]').count()) === 0,
+    `${at}: a sent report says nothing of today's lines`,
+  )
+  await page.close()
+
+  // "Draft it now" on a week of daily lines: the words stay in view while AI writes.
+  const again = await newPage(
+    browser,
+    size,
+    dark,
+    fx.weeks({ reports: [fx.dailyReport()] }),
+    WEDNESDAY,
+  )
+  await open(again.page)
+  const draft = again.page.getByRole('button', { name: 'Draft it now' })
+  await draft.waitFor()
+  await draft.focus()
+  await again.page.keyboard.press('Enter')
+  await again.page
+    .getByText('Writing your weekly report for the week of 7 December', { exact: true })
+    .waitFor()
+  check(again.state.drafts === 1, `${at}: Draft it now starts one draft`)
+  check(
+    await again.page.getByText(own, { exact: true }).isVisible(),
+    `${at}: what is in the boxes stays in view while AI writes`,
+  )
+  check(
+    (await focused(again.page)) === 'This week, 7 Dec to 13 Dec',
+    `${at}: while AI writes, the focus is on the report's title`,
+  )
+  await fits(again.page, `${at}, AI writing`, size.phone)
+  await shot(again.page, file('5-drafting'))
+  await again.page.close()
+
+  // Last week's report isn't sent: the page opens on it, with this week's filling in meanwhile.
+  const both = await newPage(
+    browser,
+    size,
+    dark,
+    fx.weeks({ reports: [fx.dailyReport(), fx.report({ week_start: LAST })] }),
+    WEDNESDAY,
+  )
+  await open(both.page)
+  await both.page.getByRole('heading', { level: 2 }).first().waitFor()
+  check(
+    await both.page
+      .getByRole('heading', { level: 2, name: 'Last week, 30 Nov to 6 Dec' })
+      .isVisible(),
+    `${at}: the page opens on last week's while it isn't sent`,
+  )
+  await both.page.close()
+}
+
 const browser = await chromium.launch()
 try {
   for (const size of SIZES) {
     await flow(browser, size, false)
     await flow(browser, size, true)
     await states(browser, size)
+  }
+  for (const size of [...SIZES, ...MORE_SIZES]) {
+    await midweek(browser, size, false)
+    await midweek(browser, size, true)
   }
 } finally {
   await browser.close()

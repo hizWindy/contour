@@ -5,17 +5,27 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
+  addMonths,
   browserZone,
   clockMinutes,
   daysBetween,
+  daysFrom,
+  fullDay,
   hourWords,
   longDay,
   mondayOf,
+  monthDays,
+  monthName,
+  monthOf,
+  monthWeeks,
+  monthWords,
+  nowIn,
   rangeWords,
   readDay,
   safeZone,
   sameClock,
   shortDay,
+  shortTimeWords,
   timeWords,
   utcDay,
   wallTime,
@@ -154,5 +164,55 @@ describe('the words for times and days', () => {
     expect(weekWords('2026-12-07')).toBe('7 to 13 December 2026')
     expect(weekWords('2026-11-30')).toBe('30 November to 6 December 2026')
     expect(weekWords('2026-12-28')).toBe('28 December 2026 to 3 January 2027')
+  })
+})
+
+describe('months (PLAN-V41 T2-2)', () => {
+  it('start on the 1st, and step across a year', () => {
+    expect(monthOf('2026-12-31')).toBe('2026-12-01')
+    expect(addMonths('2026-12-31', 1)).toBe('2027-01-01')
+    expect(addMonths('2027-01-31', -1)).toBe('2026-12-01')
+    expect(addMonths('2027-03-10', -15)).toBe('2025-12-01')
+    expect(addMonths('2027-03-10', 0)).toBe('2027-03-01')
+  })
+
+  it('have all their days, a leap February too', () => {
+    expect(monthDays('2026-12-08')).toHaveLength(31)
+    expect(monthDays('2027-02-08')).toHaveLength(28)
+    expect(monthDays('2028-02-08')).toHaveLength(29)
+    expect(monthDays('2026-12-08')[30]).toBe('2026-12-31')
+  })
+
+  it.each([
+    ['2027-02-10', '2027-02-01', 28],
+    ['2026-12-08', '2026-11-30', 35],
+    ['2027-05-01', '2027-04-26', 42],
+  ])('are drawn in whole weeks: %s', (day, start, days) => {
+    expect(monthWeeks(day)).toEqual({ start, days })
+    const all = daysFrom(start, days)
+    expect(all).toHaveLength(days)
+    for (const own of monthDays(day)) expect(all).toContain(own)
+  })
+
+  it('are said in words', () => {
+    expect(monthWords('2027-01-15')).toBe('January 2027')
+    expect(monthName('2027-01-15')).toBe('January')
+    expect(fullDay('2027-01-04')).toBe('Monday 4 January 2027')
+  })
+})
+
+describe('now on a wall clock', () => {
+  it('is always a day and a time', () => {
+    const now = new Date('2026-12-07T23:15:00Z')
+    expect(nowIn(now, MELBOURNE)).toEqual({ day: '2026-12-08', minutes: 615 })
+    expect(nowIn(now, PERTH)).toEqual({ day: '2026-12-08', minutes: 435 })
+    // A zone the browser doesn't know is Melbourne's, as everywhere else.
+    expect(nowIn(now, 'Nowhere/Here')).toEqual({ day: '2026-12-08', minutes: 615 })
+  })
+
+  it('is short in a month’s narrow day', () => {
+    expect(shortTimeWords(600)).toBe('10 am')
+    expect(shortTimeWords(870)).toBe('2:30 pm')
+    expect(shortTimeWords(720)).toBe('12 pm')
   })
 })

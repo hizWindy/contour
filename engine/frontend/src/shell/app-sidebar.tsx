@@ -25,7 +25,6 @@ import {
   SidebarMenuSub,
   SidebarMenuSubButton,
   SidebarMenuSubItem,
-  SidebarRail,
   useSidebar,
 } from '@/components/ui/sidebar'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
@@ -387,7 +386,6 @@ export function AppSidebar() {
           </SidebarMenu>
         </SidebarFooter>
       </GlassMenu>
-      <SidebarRail />
     </Sidebar>
   )
 }

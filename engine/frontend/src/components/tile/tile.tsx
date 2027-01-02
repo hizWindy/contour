@@ -130,8 +130,18 @@ export function TileLine({
  * A tile's foot: a link ("See all tasks", with an arrow, because it opens a page) over a line, or,
  * `plain`, the tile's one button at its bottom with no line, as the Strategy meeting's tiles have.
  */
-export function TileFoot({ children, plain = false }: { children: ReactNode; plain?: boolean }) {
+export function TileFoot({
+  children,
+  plain = false,
+  className,
+}: {
+  children: ReactNode
+  plain?: boolean
+  className?: string
+}) {
   return (
-    <div className={cn('mt-auto px-4 sm:px-6', plain ? 'pb-4' : 'border-t py-3')}>{children}</div>
+    <div className={cn('mt-auto px-4 sm:px-6', plain ? 'pb-4' : 'border-t py-3', className)}>
+      {children}
+    </div>
   )
 }

@@ -24,9 +24,9 @@ reads the settings.
 import asyncio
 import json
 import uuid
-from collections.abc import Awaitable, Callable, Collection
+from collections.abc import Awaitable, Callable, Collection, Mapping
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -1934,24 +1934,354 @@ HELPER_DRAFT = (
     ("focus", ("Send Sample Engineering their pre-read.", "Follow up Sample Dental Group.")),
 )
 HELPER_NUMBERS = ((6, 2, 1, 1), (9, 1, 2, 0), (4, 1, 0, 1))  # the newest week first
+# What each rep wrote about the Dashboards' made-up calls (PLAN-V41 T3-8), so a tip has words to
+# point at, and so has a promise (T3-3): (the call, the note).
+TIP_NOTES = (
+    ("990000401", "Asked when their lease ends: the middle of next year. No plan to move yet."),
+    ("990000402", "Asked who else decides: their practice manager. They may stay and redo it."),
+    (
+        "990000404",
+        "Asked when their lease ends. We agreed to meet and walk the floor. I'll send the agenda "
+        "before we meet. I'll send two floor layouts by Friday, and I'll ask our builder about the "
+        "power on level 2.",
+    ),
+    ("990000406", "Their team has grown. Asked who else decides, and agreed on a first meeting."),
+    ("990000407", "Asked when their lease ends. I send a sample layout, then we talk again."),
+    (
+        "990000409",
+        "They liked the meeting. Asked when their lease ends, and agreed on a next call.",
+    ),
+    ("990000403", "Asked about the lease before I talked about us. They want to meet."),
+    ("990000405", "Asked about the lease first. They have two floors and want one. We set a time."),
+    ("990000408", "They want the front desk moved. I'll bring two options when we meet."),
+)
+# Each account's call tips: (how many best calls, (the habit, the calls that show it)).
+HELPER_TIPS: dict[str, tuple[int, tuple[tuple[str, tuple[str, ...]], ...]]] = {
+    PAT: (
+        6,
+        (
+            (
+                "You asked when their lease ends",
+                ("990000407", "990000409", "990000404", "990000401"),
+            ),
+            (
+                "You agreed on the next step before you hung up",
+                ("990000409", "990000404", "990000406"),
+            ),
+            ("You asked who else decides", ("990000402", "990000406")),
+        ),
+    ),
+    JO: (
+        2,
+        (("You asked about the lease before you talked about us", ("990000403", "990000405")),),
+    ),
+}
+TIPS_AGE = timedelta(days=5)  # so they are due again in about three weeks
+# The demo Admin's tasks that are late or due today, in the order of the plan (PLAN-V41 T3-5): (the
+# task in the fake HubSpot, company id, company, what, its HubSpot type, due in days from today, why
+# it goes there, as AI writes it).
+DAY_TASKS: tuple[tuple[str, str, str, str, str, int, str], ...] = (
+    ("990000971", "990000204", "Sample Engineering", "Send the agenda for our first meeting",
+     "EMAIL", 0, "You meet them next, so have this ready."),
+    ("990000972", "990000202", "Sample Dental Group", "Ring them back about the second floor",
+     "CALL", -1, "It was due yesterday."),
+    ("990000973", "990000221", "Sample Labs", "Ask what they thought of the layout", "CALL", 0,
+     "Their deal is at Qualified Deal."),
+    ("990000974", "990000207", "Sample Accounting", "Send two dates for a walk through", "EMAIL", 0,
+     "It's due today."),
+    ("990000975", "990000230", "Sample Clinic", "Put the signed contract in the folder", "TODO", 0,
+     "It's due today."),
+)  # fmt: skip
+
+
+def add_day_tasks(fake: Any, today: date) -> None:
+    """The demo Admin's tasks for today in the fake HubSpot, so Tasks lists them and "Plan the rest
+    of my day" has something to plan."""
+    for task_id, company, _, what, kind, days, _ in DAY_TASKS:
+        fake.add_task(
+            task_id,
+            companies=[company],
+            hs_task_subject=what,
+            hs_task_type=kind,
+            hs_task_status="NOT_STARTED",
+            hubspot_owner_id=DEMO_OWNER,
+            # 9:00 am in Melbourne's summer, as a task made in Contour is due
+            hs_timestamp=f"{(today + timedelta(days=days - 1)).isoformat()}T22:00:00Z",
+        )
+
+
+# Who the demo Admin rang and nobody picked up (PLAN-V41 T3-1), so Try again has someone to ring:
+# the people, and each call (its id, the person, working days ago, when in Melbourne, HubSpot's
+# outcome). Their companies last picked up before these calls (`DASH_CALLS`).
+MISSED_PEOPLE = (
+    ("990000611", "990000202", "Sam Sample", "Office Manager"),
+    ("990000612", "990000207", "Priya Sample", "Operations Manager"),
+)
+MISSED_CALLS = (
+    ("990000411", "990000611", 3, time(10, 20), "No answer"),
+    ("990000412", "990000611", 2, time(15, 10), "Left voicemail"),
+    ("990000413", "990000612", 2, time(11, 40), "No answer"),
+)
+
+
+def add_missed_people(fake: Any) -> None:
+    """Who didn't pick up, in the fake HubSpot, so "Later" can put a task on them."""
+    for person, company, name, title in MISSED_PEOPLE:
+        first, _, last = name.partition(" ")
+        fake.add_contact(
+            person, firstname=first, lastname=last, jobtitle=title, associatedcompanyid=company
+        )
+
+
+async def add_missed_calls(session: Any, now: datetime) -> None:
+    """The calls of `MISSED_CALLS` in our copy, written afresh, with the people they were to."""
+    from sqlalchemy import delete
+
+    from core.ai_notes import MELBOURNE
+    from core.hubspot.models import HubSpotCall, HubSpotContact
+
+    calls = [call for call, *_ in MISSED_CALLS]
+    people = [person for person, *_ in MISSED_PEOPLE]
+    await session.execute(delete(HubSpotCall).where(HubSpotCall.hubspot_id.in_(calls)))
+    await session.execute(delete(HubSpotContact).where(HubSpotContact.hubspot_id.in_(people)))
+    session.add_all(
+        HubSpotContact(hubspot_id=person, hubspot_company_id=company, name=name, job_title=title)
+        for person, company, name, title in MISSED_PEOPLE
+    )
+    companies = {person: company for person, company, *_ in MISSED_PEOPLE}
+    for call, person, ago, at, outcome in MISSED_CALLS:
+        day = now.astimezone(MELBOURNE).date()
+        for _ in range(ago):  # back over the weekend
+            day -= timedelta(days=3 if day.weekday() == 0 else max(1, day.weekday() - 4))
+        session.add(
+            HubSpotCall(
+                hubspot_id=call,
+                hubspot_company_id=companies[person],
+                hubspot_contact_id=person,
+                called_at=datetime.combine(day, at, tzinfo=MELBOURNE),
+                outcome=outcome,
+                owner=next(name for owner, name, *_ in DASH_OWNERS if owner == DEMO_OWNER),
+                owner_id=DEMO_OWNER,
+            )
+        )
+
+
+# What we promised in those calls (PLAN-V41 T3-3), to two companies with a meeting in the next days:
+# (the call, what, the note's words that show it, the words in them that say by when, its task in
+# the fake HubSpot, and that task's state). One is in HubSpot's tasks, one is late, one looks done,
+# and one has no day.
+HELPER_PROMISES: tuple[tuple[str, str, str, str, str | None, str | None], ...] = (
+    ("990000404", "Send the agenda for our first meeting", "I'll send the agenda before we meet",
+     "", "990000971", "open"),
+    ("990000404", "Send two floor layouts", "I'll send two floor layouts by Friday",
+     "by Friday", None, None),
+    ("990000404", "Ask our builder about the power on level 2",
+     "I'll ask our builder about the power on level 2", "", "990000981", "done"),
+    ("990000408", "Bring two options for the front desk",
+     "They want the front desk moved. I'll bring two options when we meet", "", None, None),
+)  # fmt: skip
+
+
+def add_promise_tasks(fake: Any, today: date) -> None:
+    """The done task of a sample promise in the fake HubSpot, so the promise still looks done once
+    its job has asked. The open one's task is one of today's (`DAY_TASKS`)."""
+    called = {call: (company, owner) for call, company, owner, _ in DASH_CALLS}
+    for call, what, _, _, task_id, state in HELPER_PROMISES:
+        if task_id is not None and state == "done":
+            company, owner = called[call]
+            fake.add_task(
+                task_id,
+                companies=[company],
+                hs_task_subject=what,
+                hs_task_type="TODO",
+                hs_task_status="COMPLETED",
+                hubspot_owner_id=owner,
+                hs_timestamp=f"{(today - timedelta(days=3)).isoformat()}T22:00:00Z",
+            )
+
+
+def sample_promises(
+    now: datetime, accounts: Mapping[str, uuid.UUID]
+) -> tuple[list[Any], list[Any]]:
+    """The rows of the sample promises: each call's note as read, then what was promised in them.
+    The day is worked out as the real reading does. `accounts`: HubSpot's owner id to the
+    account."""
+    from apps.companies.helper_models import Promise, PromiseRead
+    from apps.companies.note_words import due_day
+    from core.ai_notes import MELBOURNE
+
+    names = {company: name for company, name, *_ in (*DASH_LEADS, *DASH_CLIENTS)}
+    called = {call: (company, owner, days) for call, company, owner, days in DASH_CALLS}
+    reads: dict[str, Any] = {}
+    rows: list[Any] = []
+    for call, what, quote, by_when, task_id, state in HELPER_PROMISES:
+        company, owner, days = called[call]
+        said_at = now - timedelta(days=days)
+        if call not in reads:
+            reads[call] = PromiseRead(
+                id=uuid.uuid4(),
+                source="call",
+                source_id=call,
+                company_key=company,
+                status="read",
+                found=0,
+                facts={"sample": True},
+                finished_at=now,
+            )
+        read = reads[call]
+        rows.append(
+            Promise(
+                read_id=read.id,
+                position=read.found,
+                source="call",
+                source_id=call,
+                company_key=company,
+                company_name=names[company],
+                user_id=accounts.get(owner),
+                owner_id=owner,
+                words=what,
+                quote=quote,
+                due_on=due_day(by_when, said_at.astimezone(MELBOURNE).date()),
+                said_at=said_at,
+                hubspot_task_id=task_id,
+                task_link="made" if task_id else None,
+                task_state=state,
+                task_checked_at=now,
+            )
+        )
+        read.found += 1
+    return [*reads.values()], rows
+
+
+# The demo Admin's thank-you email after a meeting last month (PLAN-V41 T3-4): what the notes of
+# the meeting gave, and one line about money that was left out.
+HELPER_THANKS = (
+    ("thanks", "Thank you for showing us around your office.", "They showed us around the office"),
+    ("agreed", "You'd like two meeting rooms near the front desk.",
+     "They'd like two meeting rooms near the front desk"),
+    ("agreed", "You want to keep your team on one floor.", "want to keep the team on one floor"),
+    ("next_steps", "We'll send you two floor layouts.", "I'll send two floor layouts"),
+    ("next_steps", "You'll ask the building about the lifts.",
+     "Priya will ask the building about the lifts"),
+)  # fmt: skip
+
+
+def sample_thank_you(now: datetime, user: Any | None) -> Any:
+    """The row of the sample thank-you email, for this person (None: nobody signed in). Code writes
+    the email around its lines, as it does for everyone."""
+    from apps.companies.helper_models import ThankYou
+    from apps.companies.thank_you import Draft, Line, write_email
+    from core.auth.users import first_name
+
+    (meeting_id, company, _, days, _) = next(
+        one for one in DASH_MEETINGS if one[2] == DEMO_OWNER and one[3] < 0
+    )
+    parts = {
+        part: tuple(Line(said, quote) for which, said, quote in HELPER_THANKS if which == part)
+        for part in ("thanks", "agreed", "next_steps")
+    }
+    draft = Draft(parts["thanks"][0], parts["agreed"], parts["next_steps"])
+    held_at = now + timedelta(days=days)
+    subject, body = write_email(
+        draft,
+        to_first="Priya",
+        from_first=first_name(user.name) if user is not None else None,
+        held_at=held_at,
+        now=now,
+    )
+    written = held_at + timedelta(hours=2)
+    return ThankYou(
+        meeting_id=meeting_id,
+        user_id=user.id if user is not None else None,
+        trigger="notes",
+        company_key=company,
+        company_name=next(name for key, name, *_ in DASH_LEADS if key == company),
+        person_name="Priya Sample",
+        title="First meeting",
+        held_at=held_at,
+        status="ready",
+        stage=2,
+        draft=draft.as_json(),
+        subject=subject,
+        body=body,
+        facts={"sample": True, "left_out": {"price": 1}},
+        ai_written=True,
+        started_at=written,
+        finished_at=written,
+        written_at=written,
+    )
+
+
+def sample_day_plan(today: date) -> Any:
+    """The demo Admin's plan for today: their tasks around the morning catch-up their made-up
+    Outlook has each working day. Code fits them in, as it does for everyone."""
+    from apps.companies.day_plan import Day, Order, Taken, TaskFacts, fit
+    from core.ai_notes import MELBOURNE
+    from core.hubspot.tasks import OpenTask
+
+    def at(hour: int, minute: int = 0) -> datetime:
+        return datetime.combine(today, time(hour, minute), tzinfo=MELBOURNE).astimezone(UTC)
+
+    kinds: dict[str, Any] = {"CALL": "call", "EMAIL": "email", "TODO": "todo"}
+    tasks = [
+        (
+            TaskFacts(
+                OpenTask(
+                    id=task_id,
+                    subject=what,
+                    kind=kinds[kind],
+                    status="NOT_STARTED",
+                    priority=None,
+                    due_at=at(9) + timedelta(days=days),
+                    owner_id=DEMO_OWNER,
+                    company_id=company,
+                ),
+                company=name,
+            ),
+            why,
+        )
+        for task_id, company, name, what, kind, days, why in DAY_TASKS
+    ]
+    day = Day(
+        today=today,
+        zone=MELBOURNE,
+        starts_at=at(8, 30),
+        ends_at=at(17, 30),
+        taken=(Taken(at(9), at(9, 30)),),
+        minutes={"call": 10, "email": 15, "todo": 30},
+    )
+    return fit(day, Order(tuple(tasks)))
 
 
 async def add_sample_helpers(session: Any, now: datetime, admin_email: str | None = None) -> str:
     """The AI helpers' made-up rows in the e2e database, for the demo Admin (with --auth) and for
     Jo Sample's account: three weekly reports each (the demo Admin's newest is ready to check,
-    the rest are sent) and today's three first calls. Written afresh on every start. No Claude
-    request: every word here is made up."""
+    the rest are sent), today's three first calls, and what their best calls share. The demo Admin
+    has a plan for today too, a thank-you email from a past meeting, and two people who didn't pick
+    up. And two companies with a meeting soon have what we promised them, for everyone to see.
+    Written afresh on every start. No Claude request: every word here is made up."""
     from typing import cast
 
-    from sqlalchemy import delete, select
+    from sqlalchemy import delete, select, update
 
+    from apps.companies.call_tips import Tip
+    from apps.companies.day_plan_job import saved
     from apps.companies.first_calls import Candidate, Kind, Pick, Reason, as_json
-    from apps.companies.helper_models import CallPicks, WeeklyReport
+    from apps.companies.helper_models import (
+        CallPicks,
+        CallTips,
+        DayPlan,
+        PromiseRead,
+        ThankYou,
+        WeeklyReport,
+    )
     from apps.companies.weekly_jobs import draft_week
     from apps.companies.weekly_report import questions_of
     from apps.companies.weekly_week import WeekNumbers
     from apps.dashboards.words import melbourne_day
+    from core.ai_notes import MELBOURNE
     from core.auth.models import User
+    from core.hubspot.models import HubSpotCall
     from core.prefs.service import effective_settings
 
     people = (
@@ -1964,6 +2294,25 @@ async def add_sample_helpers(session: Any, now: datetime, admin_email: str | Non
     ids = [user.id for user in people]
     await session.execute(delete(WeeklyReport).where(WeeklyReport.user_id.in_(ids)))
     await session.execute(delete(CallPicks).where(CallPicks.user_id.in_(ids)))
+    await session.execute(delete(CallTips).where(CallTips.user_id.in_(ids)))
+    await session.execute(delete(DayPlan).where(DayPlan.user_id.in_(ids)))
+    for call, note in TIP_NOTES:
+        await session.execute(
+            update(HubSpotCall).where(HubSpotCall.hubspot_id == call).values(note=note)
+        )
+    await add_missed_calls(session, now)
+    # Each note once, and its promises go with it.
+    calls_read = sorted({call for call, *_ in HELPER_PROMISES})
+    await session.execute(delete(PromiseRead).where(PromiseRead.source_id.in_(calls_read)))
+    accounts = {user.hubspot_owner_id: user.id for user in people if user.hubspot_owner_id}
+    notes_read, promises = sample_promises(now, accounts)
+    session.add_all(notes_read)
+    await session.flush()
+    session.add_all(promises)
+    admin = next((user for user in people if user.email == admin_email), None)
+    thanks = sample_thank_you(now, admin)  # with sign-in off it is nobody's, so everybody sees it
+    await session.execute(delete(ThankYou).where(ThankYou.meeting_id == thanks.meeting_id))
+    session.add(thanks)
     questions = questions_of(await effective_settings(session))
     answers = [{"key": key, "text": "\n".join(lines)} for key, lines in HELPER_DRAFT]
     draft = [{"key": key, "lines": list(lines)} for key, lines in HELPER_DRAFT]
@@ -2031,11 +2380,153 @@ async def add_sample_helpers(session: Any, now: datetime, admin_email: str | Non
                     finished_at=now,
                 )
             )
+        best_calls, habits = HELPER_TIPS.get(user.hubspot_owner_id or "", (0, ()))
+        if habits:
+            tips = [
+                Tip(text=habit, times=len(calls), call_ids=[f"hubspot:{call}" for call in calls])
+                for habit, calls in habits
+            ]
+            session.add(
+                CallTips(
+                    user_id=user.id,
+                    status="ready",
+                    tips=[tip.model_dump() for tip in tips],
+                    best_calls=best_calls,
+                    facts={"sample": True},
+                    written_at=now - TIPS_AGE,
+                    finished_at=now - TIPS_AGE,
+                    copied_at=now - TIPS_AGE,
+                )
+            )
+        if user.hubspot_owner_id == DEMO_OWNER:
+            plan = saved(sample_day_plan(today))
+            made_at = min(now, datetime.combine(today, time(6, 56), tzinfo=MELBOURNE))
+            session.add(
+                DayPlan(
+                    user_id=user.id,
+                    day=today,
+                    status="ready",
+                    stage=2,
+                    items=list(plan.items),
+                    did_not_fit=list(plan.did_not_fit),
+                    facts={"sample": True, "tasks": len(DAY_TASKS), "calendar": "connected"},
+                    planned_from=datetime.combine(today, time(8, 30), tzinfo=MELBOURNE),
+                    copied_at=now,
+                    ai_written=True,
+                    started_at=made_at,
+                    finished_at=made_at,
+                    written_at=made_at,
+                )
+            )
     await session.commit()
     return (
-        f"Added the AI helpers' made-up rows: {reports} weekly reports and today's first calls "
-        f"for {len(people)} {'person' if len(people) == 1 else 'people'}."
+        f"Added the AI helpers' made-up rows: {reports} weekly reports, today's first calls and "
+        f"call tips for {len(people)} {'person' if len(people) == 1 else 'people'}, "
+        f"{len(promises)} promises and a thank-you email."
     )
+
+
+# --- The week's summary in Calendar (PLAN-V41 T2-6) ----------------------------------------------
+
+# The demo Admin's summary of this week, by the client's HubSpot id: what the meeting is about, one
+# thing to do in it, and the calls it rests on. Anyone else they meet is new to us.
+WEEK_LINES: dict[str, tuple[str, str, tuple[str, ...]]] = {
+    "990000204": (
+        "A first look at their floor, and when their lease ends.",
+        "Bring the two floor layouts we promised, and the builder's answer about the power.",
+        ("990000404",),
+    ),
+}
+
+
+async def add_sample_week_summary(session: Any, now: datetime, admin_email: str | None) -> str:
+    """The demo Admin's summary of this week, over the client meetings the samples before it made:
+    the week is read with Calendar's own reader, so the lines sit on the meetings it shows. Written
+    afresh on every start, and only while one of `WEEK_LINES`'s meetings is still to come this week.
+    No Claude request: every word here is made up."""
+    from types import SimpleNamespace
+
+    from sqlalchemy import delete, select
+
+    from apps.companies.helper_models import WeekSummary
+    from apps.companies.meeting_store import MeetingSource
+    from apps.companies.week_summary import Known, own_week_line, source_label
+    from apps.companies.week_summary_gather import (
+        Person,
+        SavedLines,
+        SavedSource,
+        monday_of,
+        read_week,
+    )
+    from core.ai_notes import MELBOURNE
+    from core.apps import load_apps
+    from core.auth.models import User
+    from core.config import get_settings
+    from core.hubspot.meetings import MeetingsStatus
+
+    async def ready(session: Any) -> MeetingsStatus:
+        return MeetingsStatus(state="ready")  # the samples are the copy, synced or not
+
+    user = (
+        await session.scalar(select(User).where(User.email == admin_email)) if admin_email else None
+    )
+    if user is None:
+        return "No demo Admin, so there is no summary of a week."
+    await session.execute(delete(WeekSummary).where(WeekSummary.user_id == user.id))
+    await session.commit()
+    today = now.astimezone(MELBOURNE).date()
+    monday = monday_of(today)
+    app: Any = SimpleNamespace(
+        state=SimpleNamespace(
+            apps=load_apps(get_settings().apps), meeting_source=MeetingSource(status=ready)
+        )
+    )
+    mine = await read_week(session, app, Person.of(user), monday)
+    coming = mine.to_come(now)
+    if not any(item.company_key in WEEK_LINES for item in coming):
+        return "The demo Admin's week in Calendar has no summary: their first meeting is next week."
+    called = {call: now - timedelta(days=days) for call, _, _, days in DASH_CALLS}
+    sources: list[SavedSource] = []
+    lines: list[SavedLines] = []
+    for item in coming:
+        about, suggestion, calls = WEEK_LINES.get(item.company_key or "", (None, None, ()))
+        rests_on = [len(sources) + place for place, _ in enumerate(calls)]
+        for call in calls:
+            day = called[call].astimezone(MELBOURNE).date()
+            label = source_label(Known("promise", "", day=day), today)
+            sources.append(SavedSource(kind="promise", label=label, link=None))
+        lines.append(
+            SavedLines(
+                key=item.key,
+                company=item.company_key,
+                about=about,
+                suggestion=suggestion,
+                suggestion_sources=rests_on,
+                nothing=about is None,
+            )
+        )
+    written_at = now - timedelta(minutes=40)
+    session.add(
+        WeekSummary(
+            user_id=user.id,
+            week_start=monday,
+            status="ready",
+            trigger="job",
+            stage=2,
+            headline=f"{own_week_line(mine.days)} Sample Engineering wait for two floor layouts.",
+            meetings=[line.model_dump(mode="json") for line in lines],
+            sources=[source.model_dump(mode="json") for source in sources],
+            facts={"sample": True},
+            copied_at=now,
+            fingerprint=mine.fingerprint,
+            ai_written=True,
+            started_at=written_at,
+            finished_at=written_at,
+            written_at=written_at,
+        )
+    )
+    await session.commit()
+    return f"The demo Admin's week in Calendar has a summary of {len(mine.items)} client meetings."
 
 
 # --- Reporting's AI helpers (PLAN-V35 T5-7) -----------------------------------------------------
@@ -2160,6 +2651,58 @@ def sample_worked_months(now: datetime) -> list[Any]:
             )
         )
     return months
+
+
+# What the sample weekly reports say, as the team's summary of them (PLAN-V41 T3-7).
+TEAM_LINES = (
+    ("wins", "A first meeting with Sample Engineering is booked, and Sample Accounting rang back."),
+    ("help", "A price guide for Sample Dental Group is missing."),
+    ("focus", "Send Sample Engineering their pre-read, and follow up Sample Dental Group."),
+)
+
+
+async def add_sample_team_summary(session: Any, now: datetime) -> str | None:
+    """The team's summary in the e2e database, of the newest week that two sample people sent a
+    report for (with no demo Admin there is none). Written afresh on every start, after the weekly
+    reports. It shows under Reporting's BD pipeline while the team summary is switched on. No
+    Claude request: every word here is made up."""
+    from sqlalchemy import delete, func, select
+
+    from apps.companies.helper_models import TeamSummary, WeeklyReport
+
+    week = await session.scalar(
+        select(WeeklyReport.week_start)
+        .where(WeeklyReport.status == "sent")
+        .group_by(WeeklyReport.week_start)
+        .having(func.count() >= 2)
+        .order_by(WeeklyReport.week_start.desc())
+        .limit(1)
+    )
+    if week is None:
+        return None
+    sent = await session.scalars(
+        select(WeeklyReport.id).where(
+            WeeklyReport.week_start == week, WeeklyReport.status == "sent"
+        )
+    )
+    reports = [str(report) for report in sent]
+    await session.execute(delete(TeamSummary).where(TeamSummary.week_start == week))
+    session.add(
+        TeamSummary(
+            week_start=week,
+            status="ready",
+            lines={part: [{"text": text, "reports": reports}] for part, text in TEAM_LINES},
+            report_ids=reports,
+            reports_due=len(reports),
+            facts={"sample": True},
+            ai_written=True,
+            started_at=now,
+            finished_at=now,
+            written_at=now,
+        )
+    )
+    await session.commit()
+    return f"Added the team's summary of {len(reports)} of them, for Reporting's BD pipeline."
 
 
 async def add_sample_report_helpers(session: Any, now: datetime) -> str:
@@ -2788,6 +3331,8 @@ async def add_sample_calendar(
             expires_at=now + timedelta(days=30),
             time_zone="Australia/Melbourne",
             connected_at=now,
+            teams_ok=True,
+            teams_checked_at=now,
         )
     )
     session.add(
@@ -2923,7 +3468,14 @@ async def _card(told: Fill) -> str:
 
 async def _helpers(told: Fill) -> str:
     async with told.sessions() as session:
-        return await add_sample_helpers(session, told.now, told.admin_email)
+        said = await add_sample_helpers(session, told.now, told.admin_email)
+        team = await add_sample_team_summary(session, told.now)
+        return f"{said} {team}" if team else said
+
+
+async def _week_summary(told: Fill) -> str:
+    async with told.sessions() as session:
+        return await add_sample_week_summary(session, told.now, told.admin_email)
 
 
 async def _report_helpers(told: Fill) -> str:
@@ -2959,6 +3511,8 @@ STEPS: tuple[Step, ...] = (
     Step("claims", _claims, needs=("dashboards", "admin")),  # Jo's, and the demo Admin's own
     Step("card", _card, needs=("claims",)),  # Pat, who coded the lines
     Step("helpers", _helpers, needs=("dashboards", "admin")),
+    # Calendar's own reader finds the meetings: the Dashboards' and the one booked here
+    Step("week_summary", _week_summary, needs=("calendar", "helpers"), admin=True),
     Step("report_helpers", _report_helpers, needs=("dashboards",)),
     Step("strategy", _strategy, needs=("dashboards", "admin")),  # its deals, Jo and Pat
     # PLAN-V39 T2-2: the made-up HubSpot companies, where the client export would be. Last, so

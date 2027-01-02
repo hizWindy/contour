@@ -6,7 +6,8 @@
  * **One centered form** (PLAN-V18 T2-5), about 840px wide (TBC after Al-khair's look), one card on
  * the page's background, like a sheet of paper, in HubSpot's form pattern with Contour's look. Top
  * to bottom: the meeting's title and company with the status (`header.tsx`), who got it if it was
- * sent (`sent.tsx`), then the card: the draft's steps while AI drafts it (`draft-progress.tsx`),
+ * sent (`sent.tsx`), what we promised the company if anything (`../../promises/`, PLAN-V41 T3-3:
+ * never part of what is sent), then the card: the draft's steps while AI drafts it (`draft-progress.tsx`),
  * four numbered sections (1 The meeting and 2 The company, the facts with no AI, `facts.tsx`; 3
  * The summaries, boxes the rep types into, `summaries.tsx`; 4 Your part, two required blanks,
  * `your-part.tsx`), and a footer that stays at the bottom of the form with the status and "Check
@@ -66,6 +67,7 @@ import { isTyping } from '@/lib/is-typing'
 import { useBarRoom } from '@/lib/use-bar-room'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
+import { WhatWePromised } from '../../promises/what-we-promised'
 import { MEETINGS_PATH } from '../params'
 import { MeetingFormsOff } from '../states'
 import { DraftProgress } from './draft-progress'
@@ -298,6 +300,11 @@ function PreReadView({ form }: { form: MeetingFormOut }) {
           setSendFirst(false)
           setSending(true)
         }}
+      />
+      <WhatWePromised
+        companyKey={form.meeting.company_key}
+        companyName={form.meeting.company_name}
+        level={2}
       />
       <article
         data-slot="pre-read-form"

@@ -73,3 +73,40 @@ export function asWidth(width: number, touch = width < 1024): void {
     dispatchEvent: () => false,
   }))
 }
+
+/**
+ * A window that changes its width while the test runs, like a phone that is turned on its side. What
+ * it gives turns it:
+ *
+ *     const turnTo = asTurning(390)
+ *     renderWithProviders(<Page />)
+ *     act(() => turnTo(844))
+ */
+export function asTurning(width: number, touch = true): (width: number) => void {
+  let now = width
+  const heard = new Set<EventListenerOrEventListenerObject>()
+  vi.spyOn(window, 'matchMedia').mockImplementation((query: string): MediaQueryList => ({
+    get matches() {
+      return matchesAt(query, now, touch)
+    },
+    media: query,
+    onchange: null,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    addEventListener: (_type: string, listener: EventListenerOrEventListenerObject) => {
+      heard.add(listener)
+    },
+    removeEventListener: (_type: string, listener: EventListenerOrEventListenerObject) => {
+      heard.delete(listener)
+    },
+    dispatchEvent: () => false,
+  }))
+  return (next) => {
+    now = next
+    const change = new Event('change')
+    for (const listener of [...heard]) {
+      if (typeof listener === 'function') listener(change)
+      else listener.handleEvent(change)
+    }
+  }
+}

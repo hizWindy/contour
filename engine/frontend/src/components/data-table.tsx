@@ -6,7 +6,7 @@
  * - Rows are 48px, or 40px with `compact` (the `DensityToggle` below goes in the toolbar).
  * - A column with `meta: { align: 'right' }` is right-aligned in its header and every cell (numbers).
  * - Headers are real column headers. A sortable one is a button, and the header says how it sorts
- *   (`aria-sort`).
+ *   (`aria-sort`). On touch the button fills its header's height, 44px (DESIGN.md "Touch").
  * - One row can be active (the Navy selection). Clicking a row makes it active and opens it. With
  *   `onActiveRowChange`, J and K move the active row, Enter opens it and Esc calls `onEscape`
  *   (`useListKeyboard`). `rowLetters` adds a page's own keys for the active row, like P.
@@ -269,7 +269,7 @@ export function DataTable<TData>({
                       type="button"
                       onClick={header.column.getToggleSortingHandler()}
                       className={cn(
-                        '-mx-1 inline-flex items-center gap-1 rounded-sm px-1 font-semibold hover:text-foreground',
+                        '-mx-1 inline-flex items-center gap-1 rounded-sm px-1 font-semibold hover:text-foreground touch:min-h-11 touch:min-w-11',
                         right && 'flex-row-reverse',
                       )}
                     >

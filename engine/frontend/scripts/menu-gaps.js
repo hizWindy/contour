@@ -1,12 +1,14 @@
 /**
- * PLAN-V33 T1-2's browser check: every row of the side menu the same distance from the next.
+ * The side menu's browser check: every row the same distance from the next (PLAN-V33 T1-2), and
+ * nothing in the menu past its edge (PLAN-V41 T1-1).
  *
  *   node scripts/menu-gaps.js                      # from engine/frontend
  *   SHOTS=/some/folder node scripts/menu-gaps.js   # and a screenshot of each menu there
  *
  * It starts the website with Vite on a free port (no backend: every API call is answered here, as
  * a made-up Platform admin with every tick, so every project and page shows), opens Home in
- * Chromium 1440px wide, and measures the space from each row of the side menu to the next:
+ * Chromium at 1440, 1280 and 1024px wide, and measures the space from each row of the side menu to
+ * the next:
  *
  * 1. with a mouse, the menu open (with "To be developed" opened too) and folded to icons: every
  *    gap is 2px, and every row 32px tall (the account 48px, while the menu is open);
@@ -20,10 +22,15 @@
  * invisible box over it, like a folded group's name).
  *
  * Folded, it also checks (10 Dec 2026) that the menu is short: a project with several pages is one
- * icon, which opens its pages in a list to the right of the menu, and nothing reaches past the
- * menu's edge (the account's arrows did). It prints each gap, then "All checks passed." and code 0,
- * or the failed checks and code 1. The window is 1,600px tall, so the whole menu shows without
- * scrolling.
+ * icon, which opens its pages in a list to the right of the menu.
+ *
+ * Open and folded, nothing inside the menu reaches past its edge, with no exception (PLAN-V41 T1-1:
+ * an invisible button along the edge hung 7px over the page, so the browser drew the menu wider
+ * than it is, and the page beside it flickered). The pointer finds only the page beside the menu,
+ * also on each page the menu opens, and nothing there folds it. The top bar's button and Ctrl+B do.
+ *
+ * It prints each gap, then "All checks passed." and code 0, or the failed checks and code 1. The
+ * window is 1,600px tall, so the whole menu shows without scrolling.
  *
  * Nothing is sent anywhere: an API call it doesn't know gets a 404 here, and the dev server's own
  * `/api` proxy points at a closed port while it runs. Made-up names only.
@@ -39,7 +46,9 @@ const { chromium } = require('playwright')
 
 const ROOT = resolve(import.meta.dirname, '..')
 const SHOTS = process.env.SHOTS ?? null
-const SIZE = { width: 1440, height: 1600 }
+/** The laptop widths the menu is checked at. It starts open at each (`app-frame.tsx`). */
+const WIDTHS = [1440, 1280, 1024]
+const HEIGHT = 1600
 /** The gap between two rows, and a row's height (DESIGN.md "Touch", PLAN-V33 choice 7). */
 const MOUSE = { gap: 2, row: 32 }
 const TOUCH = { gap: 4, row: 44 }
@@ -217,27 +226,131 @@ function checkGaps(rows, sizes, at, folded = false) {
   )
 }
 
-/** Folded: what reaches past the menu's right edge (the rail, which straddles it, aside). */
+/**
+ * What reaches past the menu's edge, seen or not. Every element inside the menu counts. So does
+ * what no element says about itself, like a `::after`: the browser's own width for all the menu
+ * holds (`scrollWidth`) is then wider than the menu.
+ */
 function spillOf(page) {
   return page.evaluate(() => {
     const menu = document.querySelector('[data-slot=sidebar-container]')
     if (!menu) return ['no menu']
-    const edge = menu.getBoundingClientRect().right
+    const edge = menu.getBoundingClientRect()
     const out = []
-    for (const element of menu.querySelectorAll('svg, span, a, button, img')) {
-      if (element.closest('[data-sidebar=rail]')) continue
+    for (const element of menu.querySelectorAll('*')) {
       const rect = element.getBoundingClientRect()
       const style = getComputedStyle(element)
       if (rect.width === 0 || style.display === 'none' || style.visibility === 'hidden') continue
-      if (rect.right > edge + 0.5) {
+      const past = Math.max(rect.right - edge.right, edge.left - rect.left)
+      if (past > 0.5) {
         const name = element.getAttribute('aria-label') ?? element.getAttribute('class') ?? ''
         out.push(
-          `${element.tagName.toLowerCase()} ${name.slice(0, 40)} ends ${(rect.right - edge).toFixed(1)}px past it`,
+          `${element.tagName.toLowerCase()} ${name.slice(0, 40)} ends ${past.toFixed(1)}px past it`,
         )
       }
     }
+    const wider = menu.scrollWidth - menu.clientWidth
+    if (wider > 0) out.push(`what it holds is ${wider.toString()}px wider than it`)
     return out
   })
+}
+
+/**
+ * What the pointer finds just beside the menu, from its top to its bottom, when it isn't the page:
+ * a part of the menu that hangs over it, by its label.
+ */
+function besideOf(page) {
+  return page.evaluate(() => {
+    const menu = document.querySelector('[data-slot=sidebar-container]')
+    if (!menu) return ['no menu']
+    const edge = menu.getBoundingClientRect().right
+    const found = new Set()
+    for (let down = 1; down < window.innerHeight; down += 8) {
+      for (const out of [0.5, 2, 4, 6, 8, 12, 16]) {
+        const hit = document.elementFromPoint(edge + out, down)
+        if (!hit) found.add('nothing at all')
+        else if (menu.contains(hit)) {
+          const name = hit.getAttribute('aria-label') ?? hit.getAttribute('data-sidebar')
+          found.add(`"${name ?? hit.tagName.toLowerCase()}" ${out.toString()}px past the edge`)
+        }
+      }
+    }
+    return [...found]
+  })
+}
+
+/** Nothing in the menu reaches past its edge, and the pointer finds only the page beside it. */
+async function checkEdge(page, at) {
+  const spill = await spillOf(page)
+  check(
+    spill.length === 0,
+    `${at}: nothing reaches past the menu's edge${spill.length > 0 ? `, but ${spill.join('; ')}` : ''}`,
+  )
+  const beside = await besideOf(page)
+  check(
+    beside.length === 0,
+    `${at}: the pointer finds only the page beside the menu${beside.length > 0 ? `, but ${beside.join('; ')}` : ''}`,
+  )
+}
+
+/** Whether the menu is open or folded, once its 250ms are over. */
+async function stateOf(page) {
+  await page.waitForTimeout(500)
+  return page.locator('[data-slot=sidebar]').getAttribute('data-state')
+}
+
+/**
+ * What folds the menu: the top bar's button and Ctrl+B, each both ways. A click on the page just
+ * beside the menu doesn't. It starts and ends with the menu folded.
+ */
+async function checkFolding(page, at) {
+  const button = page.getByRole('button', { name: 'Show or hide the menu' })
+  await page.keyboard.press('Control+b')
+  check((await stateOf(page)) === 'expanded', `${at}: Ctrl+B opens the menu`)
+  const open = await page.locator('[data-slot=sidebar-container]').boundingBox()
+  await page.mouse.click((open?.width ?? 0) + 4, HEIGHT / 2)
+  check((await stateOf(page)) === 'expanded', `${at}: a click just beside the menu doesn't fold it`)
+  await page.keyboard.press('Control+b')
+  check((await stateOf(page)) === 'collapsed', `${at}: Ctrl+B folds the menu`)
+  await button.click()
+  check((await stateOf(page)) === 'expanded', `${at}: the top bar's button opens the menu`)
+  await button.click()
+  check((await stateOf(page)) === 'collapsed', `${at}: the top bar's button folds the menu`)
+}
+
+/**
+ * Each page the menu opens, with the menu open and folded: nothing past the menu's edge, and the
+ * pointer finds only the page beside it. Every page is here, as this made-up person has every tick.
+ * With less motion asked for, the menu opens and folds at once, so this stays quick.
+ */
+async function checkPages(page, at) {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const menu = page.getByRole('navigation', { name: 'Main menu' })
+  const now = (state) => page.locator(`[data-slot=sidebar][data-state=${state}]`).waitFor()
+  await page.keyboard.press('Control+b')
+  await now('expanded')
+  const links = await menu
+    .locator('a[href^="/"]')
+    .evaluateAll((found) => found.map((link) => link.getAttribute('href')))
+  const wrong = []
+  for (const href of links) {
+    await menu.locator(`a[href="${href}"]`).click()
+    await page.waitForFunction((to) => window.location.pathname === to, href, { timeout: 30_000 })
+    for (const [state, next] of [
+      ['open', 'collapsed'],
+      ['folded', 'expanded'],
+    ]) {
+      const bad = [...(await spillOf(page)), ...(await besideOf(page))]
+      if (bad.length > 0) wrong.push(`${href} ${state}: ${bad.join('; ')}`)
+      await page.keyboard.press('Control+b')
+      await now(next)
+    }
+  }
+  check(links.length > 15, `${at}: the menu opens ${links.length.toString()} pages`)
+  check(
+    wrong.length === 0,
+    `${at}: on each of them, open and folded, nothing is beside the menu but the page${wrong.length > 0 ? `, but ${wrong.join(' | ')}` : ''}`,
+  )
 }
 
 /**
@@ -316,41 +429,42 @@ async function measure(page, sizes, kind) {
       Math.abs(words.home - words.planned) <= NEAR + 0.5,
     `${kind}, open: "To be developed" starts at ${words.planned?.toFixed(1) ?? '?'}px, the rows' words at ${words.home?.toFixed(1) ?? '?'}px`,
   )
+  await checkEdge(page, `${kind}, open`)
   await shot(page, `menu-${kind}-open`)
 
   // Folded to icons: the top bar's button folds the menu on a laptop.
   await page.getByRole('button', { name: 'Show or hide the menu' }).click()
-  await page.waitForTimeout(500)
-  const state = await page.locator('[data-slot=sidebar]').getAttribute('data-state')
-  check(state === 'collapsed', `${kind}: the menu folds to icons`)
+  check((await stateOf(page)) === 'collapsed', `${kind}: the menu folds to icons`)
   const folded = await rowsOf(page)
   checkGaps(folded, sizes, `${kind}, folded`, true)
   // One icon a project, not one a page: about 13 rows, not 23 (10 Dec 2026).
   check(folded.length <= 14, `${kind}, folded: ${folded.length.toString()} icons, 14 at most`)
-  const spill = await spillOf(page)
-  check(
-    spill.length === 0,
-    `${kind}, folded: nothing reaches past the menu's edge${spill.length > 0 ? `, but ${spill.join('; ')}` : ''}`,
-  )
+  await checkEdge(page, `${kind}, folded`)
   await shot(page, `menu-${kind}-folded`)
   await checkFoldedProject(page, kind)
+  await checkFolding(page, kind)
 }
 
 const browser = await chromium.launch()
 try {
-  const mouse = await browser.newPage({ viewport: SIZE })
-  await open(mouse)
-  await measure(mouse, MOUSE, 'mouse')
-  await mouse.close()
+  for (const width of WIDTHS) {
+    const viewport = { width, height: HEIGHT }
+    const mouse = await browser.newPage({ viewport })
+    await open(mouse)
+    await measure(mouse, MOUSE, `${width.toString()}-mouse`)
+    await checkPages(mouse, `${width.toString()}-mouse`)
+    await mouse.close()
 
-  // A touch screen at the same width: the `touch:` sizes come from a coarse pointer.
-  const context = await browser.newContext({ viewport: SIZE, isMobile: true, hasTouch: true })
-  const touch = await context.newPage()
-  await open(touch)
-  const coarse = await touch.evaluate(() => window.matchMedia('(pointer: coarse)').matches)
-  check(coarse, 'touch: the window has a coarse pointer, so the touch sizes apply')
-  if (coarse) await measure(touch, TOUCH, 'touch')
-  await context.close()
+    // A touch screen at the same width: the `touch:` sizes come from a coarse pointer.
+    const context = await browser.newContext({ viewport, isMobile: true, hasTouch: true })
+    const touch = await context.newPage()
+    await open(touch)
+    const coarse = await touch.evaluate(() => window.matchMedia('(pointer: coarse)').matches)
+    const at = `${width.toString()}-touch`
+    check(coarse, `${at}: the window has a coarse pointer, so the touch sizes apply`)
+    if (coarse) await measure(touch, TOUCH, at)
+    await context.close()
+  }
 } finally {
   await browser.close()
   await server.close()

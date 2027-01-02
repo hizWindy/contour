@@ -13,6 +13,8 @@
  *   its line ("Due today, 2:00 pm"); once it is late, in Ochre with its clock, as a task does.
  * - **No colour:** a call that needs a look keeps its triangle and its words (choice 28 keeps
  *   colour for what is overdue or Off track).
+ * - **A long list** (PLAN-V41 T1-6) shows its first 5 rows, then "Show all 8" (`waitingShown`), so
+ *   the tile beside it has no tall gap under it. J and K move through the rows that show.
  * - **Nothing waiting:** one quiet line, "Nothing waiting on you." (choice 27).
  */
 import {
@@ -26,12 +28,13 @@ import {
 import { useId } from 'react'
 import { Link } from 'react-router'
 import { callLogsHref } from '@/apps/companies/call-logs/params'
+import { ShowAll } from '@/apps/companies/show-all'
 import { formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { ITEM_ICON, ITEM_ICONS } from '../needs-you-lines'
 import { itemDue } from './context'
 import { ActButton, RowShell, type RowBase } from './row-shell'
-import { itemLate, type TodayRow } from './rows'
+import { itemLate, waitingShown, WAITING_SHOWN, type TodayRow } from './rows'
 import { Tile, TileLine } from './tile'
 import {
   callsNeedLookTail,
@@ -40,6 +43,7 @@ import {
   itemCountFirst,
   NOTHING_WAITING,
   preReadsForYouTail,
+  THINGS_WAITING,
   WAITING_ON_YOU,
 } from './words'
 
@@ -162,6 +166,9 @@ function ItemLine({
 
 export interface WaitingTileProps {
   rows: readonly TodayRow[]
+  /** All of them show, and what "Show all" and "Show less" do. */
+  open: boolean
+  onOpen: (open: boolean) => void
   rowProps: (row: TodayRow) => RowBase
   /** Today in Melbourne ("2026-11-19") and the time now, for when an item is due. */
   day: string
@@ -169,23 +176,51 @@ export interface WaitingTileProps {
   className?: string
 }
 
-export function WaitingTile({ rows, rowProps, day, now, className }: WaitingTileProps) {
+export function WaitingTile({
+  rows,
+  open,
+  onOpen,
+  rowProps,
+  day,
+  now,
+  className,
+}: WaitingTileProps) {
+  const listId = useId()
+  // The same with the list shut and open, so the button stays while it is open.
+  const folds = waitingShown(rows, false).length < rows.length
   return (
     <Tile name="waiting" title={WAITING_ON_YOU} className={className}>
       {rows.length === 0 ? (
         <TileLine serif>{NOTHING_WAITING}</TileLine>
       ) : (
-        <ul className="flex flex-col divide-y border-t">
-          {rows.map((row) => (
-            <li key={row.id}>
-              {row.kind === 'item' ? (
-                <ItemLine {...rowProps(row)} row={row} day={day} now={now} />
-              ) : (
-                <WaitingLine {...rowProps(row)} row={row} />
-              )}
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul id={listId} className="flex flex-col divide-y border-t">
+            {waitingShown(rows, open).map((row) => (
+              <li key={row.id}>
+                {row.kind === 'item' ? (
+                  <ItemLine {...rowProps(row)} row={row} day={day} now={now} />
+                ) : (
+                  <WaitingLine {...rowProps(row)} row={row} />
+                )}
+              </li>
+            ))}
+          </ul>
+          {folds ? (
+            // The button's words line up with the title above them.
+            <div className="flex border-t px-1 py-2 sm:px-3">
+              <ShowAll
+                open={open}
+                onChange={onOpen}
+                controls={listId}
+                count={rows.length}
+                what={THINGS_WAITING}
+                shown={WAITING_SHOWN}
+                // The first new row, where J, K and Enter go on from.
+                focusIn="[data-row]"
+              />
+            </div>
+          ) : null}
+        </>
       )}
     </Tile>
   )

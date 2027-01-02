@@ -215,6 +215,11 @@ class Scope:
         return item.owner_id in self.owners
 
 
+def my_scope(me: str) -> Scope:
+    """Mine: this HubSpot owner's own tasks."""
+    return Scope("mine", owners=frozenset({me}), me=me)
+
+
 @dataclass(frozen=True)
 class TaskSet:
     """One view's read: its open tasks, and Done lately (Mine only)."""
@@ -344,6 +349,18 @@ class TasksCopy:
             if found is not None:
                 return found
         return None
+
+    def changed(self, now: datetime) -> tuple[TaskItem, ...]:
+        """The tasks changed or made here in the last 2 minutes, each as it is now. HubSpot's
+        search may not show them yet, so a fresh read of it needs them (Plan my day)."""
+        self._prune(now)
+        return tuple(item for item, _, _ in self._changes.values())
+
+    def read_since(self, scope: Scope, moment: datetime) -> bool:
+        """Whether this view was read from HubSpot after `moment`. Then a task it doesn't know
+        isn't in the view any more: deleted, or someone else's now."""
+        entry = self._kept.get(scope)
+        return entry is not None and entry.read_at is not None and entry.read_at > moment
 
     def _forget(self, now: datetime) -> None:
         """Lets go of each view nobody asked for in an hour, like a team that has changed or a
@@ -563,7 +580,7 @@ async def build_tasks(
     scope: Scope | None = None
     given: list[str] = []
     if view == "mine" and me is not None:
-        scope = Scope(view, owners=frozenset({me}), me=me)
+        scope = my_scope(me)
     elif view == "team":
         teams = await source.teams_of(session, me)
         team = team_state_of(me, teams)

@@ -437,10 +437,10 @@ def just_before(moment: datetime) -> datetime:
 
 async def my_calls(session: AsyncSession, me: str, since: datetime, now: datetime) -> int:
     """My calls from `since` to `now`, each once (Reporting's `merge_calls`)."""
-    logged = await dashboard_facts.calls_logged_by(session, me, since, now)
+    logged = await dashboard_facts.calls_logged_by(session, [me], since, now)
     landed = {call.hubspot_call_id for call in logged if call.hubspot_call_id}
     copied = await today_store.copied_calls(
-        session, owner_id=me, since=since, until=now, ids=landed
+        session, owners=[me], since=since, until=now, ids=landed
     )
     links = {call.made_by: me for call in logged if call.made_by is not None}
     calls, _ = merge_calls(copied, logged, links, now)
@@ -451,7 +451,7 @@ async def my_first_meetings(session: AsyncSession, me: str, since: datetime, now
     """My first meetings with new leads from `since` to `now` (Reporting's `first_meetings_in`,
     on the meetings and deals of the companies I met in that time)."""
     meetings, deals = await today_store.first_meeting_facts(
-        session, owner_id=me, since=since, until=now
+        session, owners=[me], since=since, until=now
     )
     found = first_meetings_in(
         first_meetings_of(held_by_company(meetings)),

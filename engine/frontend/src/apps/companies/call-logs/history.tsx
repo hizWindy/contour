@@ -15,6 +15,8 @@
  *   follow-ups, each step's result, how it was logged, "Open in HubSpot", and "Log another call
  *   with" the company. The rows under it glide down (Motion's `layout`, as a transform), but not
  *   in a list of more than 50 rows, which never moves (DESIGN.md "Speed budget").
+ * - **First, one folded line:** "What your best calls share", my own call tips (`my-tips.tsx`,
+ *   PLAN-V41 T3-8).
  * - **The search and the filters** are in `history-filters.tsx`: all in the open, or behind one
  *   Filters button on a phone. All of them live in the address, so Back and a link keep them.
  * - **"Show older"** brings 50 more; the older days rise 4px and fade in.
@@ -56,6 +58,7 @@ import { formatTime, melbourneDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { HistoryToolbar } from './history-filters'
 import type { LogTarget } from './log-call'
+import { MyTips } from './my-tips'
 import { isCallNotesOff } from './notes'
 import { OpenInHubSpot } from './open-in-hubspot'
 import {
@@ -664,6 +667,7 @@ export function History({ options, today, onLogCall }: HistoryProps) {
 
   return (
     <div className="flex flex-col gap-4">
+      <MyTips today={today} />
       {toolbar}
       {body}
     </div>

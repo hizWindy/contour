@@ -6,7 +6,8 @@
  *   behind dims over 250ms, and it closes in 150ms. With reduced motion it simply appears.
  * - **Its first line is the read-back** (choice 21), the dialog's title, so a screen reader hears it.
  * - **Keys** (choice 19): it is a dialog, so the page behind hears none of them, and the focus
- *   starts on Send. Enter sends and Esc cancels (the draft is kept). In a box, Enter adds a line,
+ *   starts on Send. Enter sends and Esc cancels (the draft is kept). On a task that button says
+ *   "Add task", as a task goes to nobody but HubSpot (PLAN-V41 T2-11). In a box, Enter adds a line,
  *   Ctrl+Enter (Cmd on a Mac) sends, and the first Esc leaves the box. Enter does nothing for the
  *   first half second, and Enter with a choice still to make or an empty required box goes there
  *   instead of sending. V on the card (not in a box) speaks a change, like "make the follow-up
@@ -77,7 +78,7 @@
  * Its code loads with the voice bar's, late, never in the first visit (`host.tsx`).
  */
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { Send } from 'lucide-react'
+import { ListPlus, Send } from 'lucide-react'
 import {
   useCallback,
   useDeferredValue,
@@ -140,6 +141,7 @@ import { Button } from '@/components/ui/button'
 import { useDebounced } from '@/hooks/useDebounced'
 import { melbourneDate } from '@/lib/format'
 import { changeDetail, toastProblem } from '@/lib/problems'
+import { toastsAbove } from '@/lib/toasts-above'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { CALL_LOGS_PATH, MEETINGS_PATH, type NewPreReadState } from '../paths'
 import { BarSession, type BarProblem, type BarSnapshot, type CardTook } from '../voice/bar-session'
@@ -233,15 +235,16 @@ import {
   DRAFT_KEPT,
   KEPT_NEEDS_COMPANY,
   LATER,
+  listeningTouch,
+  MAIN_BUTTON,
   noOneHereWords,
   OPEN,
   OPEN_CALL_LOGS,
   PICK_ONE,
   SAY_COMPANY,
   SAY_SEND_IT,
-  SAY_SEND_IT_TOUCH,
+  saySendItTouch,
   SAY_YES,
-  SEND,
   SEND_OR_KEEP,
   SENT,
   TYPING_HOLDS,
@@ -452,7 +455,7 @@ function PreReadCard({
         />
         {problem ? <PartProblem>{problem}</PartProblem> : null}
       </div>
-      <div className="flex justify-end gap-2 border-t px-5 py-3">
+      <div ref={toastsAbove} className="flex justify-end gap-2 border-t px-5 py-3">
         <Button type="button" variant="outline" size="sm" className="touch:h-11" onClick={onClose}>
           {CANCEL}
         </Button>
@@ -1641,12 +1644,13 @@ function DraftCard({
     draft.company.found === null &&
     (isSuggested(draft.company) ||
       (draft.action === 'log_call' && isPersonFirst(draft) && isSuggested(draft.person)))
+  const sends = MAIN_BUTTON[draft.action]
   const pillHint = suggested
     ? SAY_YES
     : draft.action !== 'email' && draft.company.found === null
       ? SAY_COMPANY
       : touch
-        ? SAY_SEND_IT_TOUCH
+        ? saySendItTouch(sends)
         : SAY_SEND_IT
 
   // A call is put off, not cancelled: it waits in Call logs (PLAN-V23 T4-2).
@@ -1815,7 +1819,10 @@ function DraftCard({
         </div>
         {/* Kept in view at the card's foot while its boxes scroll: a call's boxes make the card
             taller than a phone (PLAN-V23 T4-2). */}
-        <div className="sticky bottom-0 flex flex-col gap-3 border-t bg-popover px-5 py-3">
+        <div
+          ref={toastsAbove}
+          className="sticky bottom-0 flex flex-col gap-3 border-t bg-popover px-5 py-3"
+        >
           {voice ? (
             <VoiceStrip
               ref={changeLine}
@@ -1837,11 +1844,17 @@ function DraftCard({
               }
             />
           ) : listening || heldBack ? (
-            <ListenStrip id={stripId} held={!listening} />
+            <ListenStrip id={stripId} touchWords={listeningTouch(sends)} held={!listening} />
           ) : null}
           <div className="flex flex-wrap items-center gap-2">
             {/* V's key cap is on the pill while it shows: said once (principles 03 #2). */}
-            <HintBar inBox={inBox} find={inFind} escape={putOff} v={pillShown ? null : undefined} />
+            <HintBar
+              inBox={inBox}
+              find={inFind}
+              send={sends}
+              escape={putOff}
+              v={pillShown ? null : undefined}
+            />
             <div className="ml-auto flex items-center gap-2">
               <Button
                 type="button"
@@ -1864,8 +1877,12 @@ function DraftCard({
                   trySend('click')
                 }}
               >
-                <Send aria-hidden="true" />
-                {SEND}
+                {draft.action === 'task' ? (
+                  <ListPlus aria-hidden="true" />
+                ) : (
+                  <Send aria-hidden="true" />
+                )}
+                {sends}
               </Button>
             </div>
           </div>

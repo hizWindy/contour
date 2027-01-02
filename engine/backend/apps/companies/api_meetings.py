@@ -4,21 +4,37 @@ Behind the Companies tick, like every Companies route. Each answers 409 `meeting
 meetings and pre-reads are switched off. A rep sees everyone's meetings, their own, or their
 HubSpot team's (PLAN-V18 T1-4). The fixed
 paths come before `/meetings/{meeting_id}`, and the whole router before `/{key}`. The services
-are meeting_store.py (the reads), meeting_form.py (the pre-read's draft), meeting_send.py
-(sending it, T2-14) and meeting_log.py (a past meeting's transcript, T2-15).
+are meeting_store.py (the reads), meeting_range.py (any days, with each meeting's step, PLAN-V41
+T2-1), deals_no_meeting.py (the line at the top's fifth fact, T2-10), meeting_form.py (the
+pre-read's draft), meeting_send.py (sending it, T2-14), meeting_log.py (a past meeting's transcript,
+T2-15) and thank_you_service.py (the thank-you email after a meeting, PLAN-V41 T3-4).
+
+The thank-you email shows on a meeting in Meetings and in Calendar, behind the same Meetings tick,
+and only its own person gets it. It has its own switch, so it stays while pre-reads are off.
 """
 
 import uuid
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response
 
-from apps.companies import meeting_form, meeting_log, meeting_send, meeting_store, note_store
+from apps.companies import (
+    deals_no_meeting,
+    meeting_form,
+    meeting_log,
+    meeting_range,
+    meeting_send,
+    meeting_store,
+    note_store,
+    thank_you_service,
+)
 from apps.companies.api_notes import SorterDep
 from apps.companies.deps import LeadsDep
 from apps.companies.meeting_form import MeetingFormRunner
 from apps.companies.meeting_store import MeetingSource
 from apps.companies.note_batch import ActivityWriter
+from apps.companies.promises_service import mark_promises
 from apps.companies.schemas import (
     CallNoteOut,
     FormEmailPreview,
@@ -29,6 +45,7 @@ from apps.companies.schemas import (
     MeetingFormPatch,
     MeetingFormStart,
     MeetingPage,
+    MeetingRange,
     MeetingsSyncOut,
     MeetingSummary,
     MeetingTranscriptIn,
@@ -36,13 +53,15 @@ from apps.companies.schemas import (
     MeetingWho,
     TeamMember,
 )
+from apps.companies.thank_you_service import ThankYouOut, ThankYouPatch
 from core import demo
 from core.api.access import SignedInDep, need
 from core.api.deps import SessionDep, SettingsDep
-from core.api.models import OFFSET_MAX, SafeText
+from core.api.models import FIRST_DAY, LAST_DAY, OFFSET_MAX, SafeText
 from core.api.runs import IDEMPOTENCY_PATTERN
 from core.api.signin import NowDep
 from core.auth.features import is_viewer
+from core.booked_meetings import bookings_on
 from core.claude.client import get_claude
 from core.config import Settings
 from core.db.engine import get_sessionmaker
@@ -69,7 +88,12 @@ def meeting_form_runner(request: Request, source: SourceDep) -> MeetingFormRunne
     runner: MeetingFormRunner | None = getattr(request.app.state, "meeting_form_runner", None)
     if runner is None:
         sessions = getattr(request.app.state, "session_factory", None) or get_sessionmaker()
-        runner = MeetingFormRunner(sessions=sessions, claude=get_claude, meetings=source)
+        runner = MeetingFormRunner(
+            sessions=sessions,
+            claude=get_claude,
+            meetings=source,
+            bookings=bookings_on(request.app),
+        )
         request.app.state.meeting_form_runner = runner
     return runner
 
@@ -191,6 +215,72 @@ async def list_meetings(
     # "Booked here" (PLAN-V35 T6-7): Calendar says which, through the core's hook.
     # Nothing while the demo site hides Calendar (PLAN-V39 choice 11).
     await meeting_store.mark_booked_here(session, demo.shown_apps(request.app), page.items)
+    # "2 promises" (PLAN-V41 T3-3) and "Thank-you email" (T3-4) on a meeting's row.
+    user = auth.user if auth is not None else None
+    await mark_promises(session, settings, page.items, now)
+    await thank_you_service.mark_thank_yous(session, user, settings, page.items)
+    return page
+
+
+@router.get(
+    "/meetings/range",
+    response_model=MeetingRange,
+    dependencies=[Depends(need("companies.meetings"))],
+    summary="Client meetings for any days",
+    description=(
+        "Client meetings for 1 to 42 days from `start` (a day in my time zone; left out: this "
+        "week's Monday), each with its one step, for Calendar's three looks. They come from our "
+        "copy of HubSpot, from the bookings made in Contour HQ and from my own pre-reads typed by "
+        "hand, and one meeting shows once. `who`: `mine` (the default: the ones I own, am on, "
+        "booked or typed), `team` (my HubSpot team's) or `all`. A booking with no company shows "
+        "only to whoever booked it. `step` is decided here and nowhere else, and it can change as "
+        "time passes. `top` is the line at the top: always about me and now, whatever days or "
+        "people were asked for. Its `deals_no_meeting` is for people with the Deals tick (null "
+        "without it). `follow_ups` and `done_this_week` are always about the last 7 "
+        "days and this week. No email address, phone number or anyone else's join link is ever "
+        "in it. No AI, and no wait for HubSpot: opening it asks HubSpot for changed meetings in "
+        "the background (at most every 15 minutes), and `syncing` is true while that runs. 409 "
+        "`meeting_forms_off`."
+    ),
+)
+async def meeting_range_of(
+    request: Request,
+    session: SessionDep,
+    settings: MeetingsOnDep,
+    auth: SignedInDep,
+    source: SourceDep,
+    now: NowDep,
+    start: Annotated[
+        date | None,
+        Query(
+            ge=FIRST_DAY,
+            le=LAST_DAY,
+            description="The first day, like 2027-01-04",
+            examples=["2027-01-04"],
+        ),
+    ] = None,
+    days: Annotated[
+        int, Query(ge=1, le=meeting_range.MOST_DAYS, description="How many days, from 1 to 42")
+    ] = meeting_range.WEEK_DAYS,
+    who: Annotated[MeetingWho, Query(description="Whose meetings: mine, team or all")] = "mine",
+) -> MeetingRange:
+    refresh_meetings_soon(request.app)  # in the background, at most every 15 minutes
+    specs = demo.shown_apps(request.app)  # no bookings while the demo site hides Calendar
+    page = await meeting_range.read_range(
+        session,
+        specs,
+        auth,
+        source=source,
+        settings=settings,
+        who=who,
+        start=start,
+        days=days,
+        now=now,
+    )
+    # The line at the top's fifth fact, for people with the Deals tick (PLAN-V41 T2-10).
+    page.top.deals_no_meeting = await deals_no_meeting.how_many(
+        session, specs, auth, source=source, ready=page.meetings_state == "ready", now=now
+    )
     return page
 
 
@@ -458,6 +548,111 @@ async def retry_form_tasks(
         session, form, app=request.app, settings=settings, writer=writer, now=now
     )
     return await meeting_store.form_out(session, updated)
+
+
+# --- The thank-you email after a meeting (PLAN-V41 T3-4) -----------------------------------------
+
+ThankYouId = Annotated[uuid.UUID, Path(description="The draft's `id`")]
+
+
+@router.get(
+    "/meetings/thank-you",
+    response_model=ThankYouOut,
+    dependencies=[Depends(need("companies.meetings"))],
+    summary="My thank-you email after a meeting",
+    description=(
+        "The email that waits for me after I sent a held meeting's notes ('Log meeting'), or "
+        "answered 'How did it go?' with 'held': for the meeting in Meetings, and for Calendar's "
+        "'How did it go?'. AI wrote its lines from that meeting's notes only, and code checked "
+        "each and wrote the greeting and the sign-off. Give `meeting_id`, `booking_id` or both "
+        "(422 `thank_you_no_meeting` with neither). `state` is `none` when there is nothing to "
+        "show: no notes, a no-show or a cancelled meeting, notes sent more than 3 days after it, "
+        "somebody else's draft (an admin's view included), or the helper is switched off. Right "
+        "after a send it says `drafting`: ask again every 2 seconds until it doesn't. Contour "
+        "emails no client: I copy it, and send it from Outlook. The client's address is never in "
+        "the answer. Behind the Meetings tick, in Calendar too: without it, don't ask, and show "
+        "nothing. Free."
+    ),
+)
+async def get_thank_you(
+    request: Request,
+    session: SessionDep,
+    settings: SettingsDep,
+    auth: SignedInDep,
+    now: NowDep,
+    meeting_id: Annotated[
+        str | None,
+        Query(max_length=32, pattern=r"^[0-9]+$", description="HubSpot's id of the meeting"),
+    ] = None,
+    booking_id: Annotated[
+        uuid.UUID | None, Query(description="Our booking's id, in Calendar")
+    ] = None,
+) -> ThankYouOut:
+    return await thank_you_service.of_meeting(
+        session,
+        request.app,
+        auth.user if auth is not None else None,
+        settings,
+        meeting_id=meeting_id,
+        booking_id=booking_id,
+        now=now,
+    )
+
+
+@router.patch(
+    "/meetings/thank-you/{draft_id}",
+    response_model=ThankYouOut,
+    dependencies=[Depends(need("companies.meetings", write=True))],
+    summary="Change my thank-you email",
+    description=(
+        "My own words for the subject, the email, or both, saved as I left them. From then on "
+        "nothing writes over them, new notes included, and there is no Try again. An email address "
+        "or a phone number in them is kept as [email left out] or [number left out], so show the "
+        "answer's words. 404 `thank_you_not_found` when it isn't mine. 409 `thank_you_drafting` "
+        "while the first draft is still being written. 403 `viewer_read_only` for a Viewer."
+    ),
+)
+async def change_thank_you(
+    draft_id: ThankYouId,
+    body: ThankYouPatch,
+    request: Request,
+    session: SessionDep,
+    settings: SettingsDep,
+    auth: SignedInDep,
+    now: NowDep,
+) -> ThankYouOut:
+    user = auth.user if auth is not None else None
+    shown = await thank_you_service.change(
+        session, request.app, user, settings, draft_id, body, now
+    )
+    await session.commit()
+    return shown
+
+
+@router.post(
+    "/meetings/thank-you/{draft_id}/try-again",
+    response_model=ThankYouOut,
+    status_code=202,
+    dependencies=[Depends(need("companies.meetings", write=True))],
+    summary="Try again to write my thank-you email",
+    description=(
+        "When the last writing failed (`can_try_again`): it starts once more, and the answer says "
+        "`drafting`, to ask again every 2 seconds. One or two Claude requests, within the "
+        "helper's limit for the day. 404 `thank_you_not_found` when it isn't mine. 409 "
+        "`thank_you_no_retry`, with why in `detail`: I changed it, it is here or being written "
+        "already, or the meeting was more than 3 days ago. 403 `viewer_read_only` for a Viewer."
+    ),
+)
+async def try_thank_you_again(
+    draft_id: ThankYouId,
+    request: Request,
+    session: SessionDep,
+    settings: SettingsDep,
+    auth: SignedInDep,
+    now: NowDep,
+) -> ThankYouOut:
+    user = auth.user if auth is not None else None
+    return await thank_you_service.try_again(session, request.app, user, settings, draft_id, now)
 
 
 @router.get(

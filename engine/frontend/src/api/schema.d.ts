@@ -279,7 +279,7 @@ export interface paths {
         put?: never;
         /**
          * Book a meeting
-         * @description Books a client meeting: my Outlook makes the event and sends the invite to the contact, HubSpot gets the meeting (while "Also log in HubSpot" is on), and the pre-read starts. `send_key` is made by the card, once: a key whose meeting is booked books nothing new and answers 200 with that booking, doing only what was missing. A key means one meeting. A send that never reached Outlook (409 `outlook_not_connected`, `outlook_reconnect` or `calendar_off`) keeps nothing, so the key can be sent again with other details. A send Outlook refused (`failed`) sent again as it was is tried again (it looks in the calendar first); with other details it is a new booking. A send Outlook never confirmed (`sending`) sent again with other details is 409 `booking_unfinished`: finish it, then move it. The answer's `status` is booked, or sending when Outlook didn't answer in time (finish it: there is never a second invite). `hubspot_state` says how HubSpot's half went: the booking stands either way. 404 `contact_not_found`, 409 `guest_no_email` (nothing is booked) or `in_past`, 422 `contact_not_at_company` when our copy of HubSpot links the contact to a different company (a contact with no company in our copy is taken). 409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses.
+         * @description Books a client meeting: my Outlook makes the event and sends the invite to the contact, HubSpot gets the meeting (while "Also log in HubSpot" is on), and the pre-read starts. `send_key` is made by the card, once: a key whose meeting is booked books nothing new and answers 200 with that booking, doing only what was missing. A key means one meeting. A send that never reached Outlook (409 `outlook_not_connected`, `outlook_reconnect` or `calendar_off`) keeps nothing, so the key can be sent again with other details. A send Outlook refused (`failed`) sent again as it was is tried again (it looks in the calendar first); with other details it is a new booking. A send Outlook never confirmed (`sending`) sent again with other details is 409 `booking_unfinished`: finish it, then move it. A meeting is booked once, whatever the key: 409 `already_booked` when I have booked, or am booking, the same call note's meeting, or one with the same guest at the same start. The answer's `status` is booked, or sending when Outlook didn't answer in time (finish it: there is never a second invite). `hubspot_state` says how HubSpot's half went: the booking stands either way. 404 `contact_not_found`, 409 `guest_no_email` (nothing is booked) or `in_past`, 422 `contact_not_at_company` when our copy of HubSpot links the contact to a different company (a contact with no company in our copy is taken), 422 `link_missing` or `link_unreadable` when Zoom or Google Meet is named with no link, or with one that can't be read (nothing is booked). An online meeting on Teams gets its link from Outlook: when Outlook gives none, the meeting is booked and `link_missing` is true. The link is in my answers only: HubSpot and the team see the platform's name. "What it's about" (`about`) is in the invite and in HubSpot only with `about_in_invite`. 409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses. Any of these four carries `booking_id` only when the booking is kept here: it waits in Calendar, and the same key or finish sends it again. Without one, nothing was kept.
          */
         post: operations["book_a_meeting"];
         delete?: never;
@@ -299,7 +299,7 @@ export interface paths {
         put?: never;
         /**
          * Check a booking before it is sent
-         * @description The booking card, checked by code (no AI, and nothing is saved or sent): who, when, where, the title and the invite's text, any clash in my Outlook calendar, and what still stops Book it (`problems`). Send what the card knows so far: ids, or words as they were said (`who`, `day`, `time`), which code reads in my own time zone against `said_at`. The guest comes from our copy of HubSpot, with their email for me to see: the browser never sends an email back. A name that fits nobody, or more than one person, gives up to 5 people to pick from. A day with no time is `time_missing`: code never picks one. With `booking_id` it is a move: that booking's own event never clashes with it. A clash doesn't stop the booking. 503 `outlook_unavailable` when Outlook doesn't answer.
+         * @description The booking card, checked by code (no AI, and nothing is saved or sent): who, when, where, the title and the invite's text, and what still stops Book it (`problems`). Send what the card knows so far: ids, or words as they were said (`who`, `day`, `time`), which code reads in my own time zone against `said_at`. The guest comes from our copy of HubSpot, with their email for me to see: the browser never sends an email back. A name that fits nobody, or more than one person, gives up to 5 people to pick from. A day with no time is `time_missing`: code never picks one. With `booking_id` it is a move, which keeps what isn't sent. Outlook isn't asked, so the answer never waits for it: whether my calendar is connected (`state`) comes from our own record, and `clashes` is always empty. `POST /calendar/clash` says what the time clashes with; a clash never stops a booking. An online meeting is on a platform (`online_with`), Teams when none is named. Zoom and Google Meet need their link pasted (`join_url`): without one, or with one that can't be read, it is a problem. `warnings` are quiet lines that stop nothing, like an Outlook account that can't make Teams meetings.
          */
         post: operations["draft_a_booking"];
         delete?: never;
@@ -337,7 +337,7 @@ export interface paths {
         };
         /**
          * The brief before a meeting
-         * @description The brief for a meeting I booked, built by code from saved data only (no AI, and no HubSpot request): who is coming, the last contact and what was said, the deal, the news since, and the pre-read to open. Emails and phone numbers are left out of every text. Today links here an hour before the meeting. Only for a meeting I booked myself: anyone else's answers 404.
+         * @description The brief for a meeting I booked, built by code from saved data only (no AI, and no HubSpot request): what it's about, who is coming, the last contact and what was said, the deal, the news since, and the pre-read to open. `booking` has the link to join an online meeting (`join_url`). Emails and phone numbers are left out of every text. Today links here an hour before the meeting. Only for a meeting I booked myself: anyone else's answers 404.
          */
         get: operations["brief_for_a_booking"];
         put?: never;
@@ -359,7 +359,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel a booking
-         * @description Cancels the meeting: Outlook first (it tells the guest, once), then HubSpot's meeting is marked cancelled. A second cancel changes nothing. A cancelled meeting gets no brief and no "How did it go?". Only for a meeting I booked myself: anyone else's answers 404. 409 `booking_not_sent`. 409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses.
+         * @description Cancels the meeting: Outlook first (it tells the guest, once), then HubSpot's meeting is marked cancelled. A second cancel changes nothing. A cancelled meeting gets no brief and no "How did it go?". Only for a meeting I booked myself: anyone else's answers 404. 409 `booking_not_sent`. 409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses. A change Outlook never confirmed is a 200 whose `needs_finish` is true. One it refuses isn't kept: the meeting stays as it was. Only a refused retry of a change Outlook never confirmed carries `booking_id`: that one still waits in Calendar.
          */
         post: operations["cancel_a_booking"];
         delete?: never;
@@ -379,7 +379,7 @@ export interface paths {
         put?: never;
         /**
          * Finish a half-sent booking
-         * @description Does only what is missing for a booking whose `needs_finish` is true: Outlook's half when Outlook never answered (it looks in the calendar first, so there is never a second invite), a move or a cancel that was on its way, then HubSpot's half and the pre-read. Safe to press twice. Only for a meeting I booked myself: anyone else's answers 404. 409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses.
+         * @description Does only what is missing for a booking whose `needs_finish` is true: Outlook's half when Outlook never answered (it looks in the calendar first, so there is never a second invite), a move or a cancel that was on its way, then HubSpot's half and the pre-read. It ends as it was asked, on the same platform with the same link. Safe to press twice. Only for a meeting I booked myself: anyone else's answers 404. 409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses. Any of these four carries `booking_id` when the booking still waits in Calendar.
          */
         post: operations["finish_a_booking"];
         delete?: never;
@@ -459,7 +459,7 @@ export interface paths {
         put?: never;
         /**
          * Move a booking
-         * @description Moves the meeting to another time: Outlook first (it tells the guest), then HubSpot. `change_key` is made by the card, once: the same key again changes nothing. "How did it go?" is asked afresh after the new time. Only for a meeting I booked myself: anyone else's answers 404. 409 `booking_cancelled`, `booking_not_sent`, `in_past` or `outlook_event_gone`. 409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses.
+         * @description Moves the meeting to another time: Outlook first (it tells the guest), then HubSpot. `change_key` is made by the card, once: the same key again changes nothing. "How did it go?" is asked afresh after the new time. With no `place_kind` it stays where it is, with its platform and its link. A move to online names its platform (`online_with`), and the same time in another place is a move too. Outlook can't take a Teams link off, so a meeting that moves to an office keeps its old link there. Only for a meeting I booked myself: anyone else's answers 404. 409 `booking_cancelled`, `booking_not_sent`, `in_past` or `outlook_event_gone`, 422 `link_missing`, `link_unreadable` or `link_too_long`. 409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses. A change Outlook never confirmed is a 200 whose `needs_finish` is true. One it refuses isn't kept: the meeting stays as it was. Only a refused retry of a change Outlook never confirmed carries `booking_id`: that one still waits in Calendar.
          */
         post: operations["move_a_booking"];
         delete?: never;
@@ -479,7 +479,7 @@ export interface paths {
         put?: never;
         /**
          * Is this time free?
-         * @description Checks one time against my Outlook calendar, for the booking card: the events it overlaps, and the events whose travel time it cuts into (`travel`: true). Also says whether it is outside the working day, or in the past. Nothing is changed. `ignore_event_id`: the event being moved. `state` says why it couldn't check: off, not_connected or reconnect. 503 `outlook_unavailable` when Outlook doesn't answer.
+         * @description Checks one time against my Outlook calendar, for the booking card: the events it overlaps, and the events whose travel time it cuts into (`travel`: true). Also says whether it is outside the working day, or in the past. Nothing is changed, and a clash never stops a booking. For a move, `booking_id` is my booking being moved: its own event is left out. The whole week that holds the time is read, and kept in memory for 30 seconds, so trying a few times in one week reads Outlook once. `state` says why it couldn't check: off, not_connected or reconnect (Microsoft refused the saved sign-in). 503 `outlook_unavailable` when Outlook doesn't answer.
          */
         post: operations["check_clash"];
         delete?: never;
@@ -537,7 +537,7 @@ export interface paths {
         };
         /**
          * My Outlook calendar
-         * @description Whether my own Outlook calendar is connected: `off` (Calendar isn't set up on this server, or sign-in is off), `not_connected`, `connected` or `reconnect` (Microsoft refused the saved sign-in). Never a token. 403 without the Book meetings tick.
+         * @description Whether my own Outlook calendar is connected: `off` (Calendar isn't set up on this server, or sign-in is off), `not_connected`, `connected` or `reconnect` (Microsoft refused the saved sign-in). `teams_ok` says whether the account can make Teams meetings, as Outlook last said. Never a token. 403 without the Book meetings tick.
          */
         get: operations["my_connection"];
         put?: never;
@@ -585,7 +585,7 @@ export interface paths {
         };
         /**
          * My best 3 free times
-         * @description The best 3 free times in my Outlook calendar over the next 5 working days, picked by code (no AI): within the working hours, never within the next hour, one on each of three different days, the slot nearest 10:00 or 14:00. A meeting somewhere else keeps the travel time free before and after it; with `place_kind` their_office or other, the new meeting needs that gap from every event. Tentative counts as busy; an all-day event blocks its day unless shown as free. Public holidays aren't known. `state` says why there are none: off, not_connected or reconnect. 503 `outlook_unavailable` when Outlook doesn't answer.
+         * @description The best 3 free times in my Outlook calendar over the next 5 working days, picked by code (no AI): within the working hours, never within the next hour, one on each of three different days, the slot nearest 10:00 or 14:00. A meeting somewhere else keeps the travel time free before and after it; with `place_kind` their_office or other, the new meeting needs that gap from every event. Tentative counts as busy; an all-day event blocks its day unless shown as free. Public holidays aren't known. With `day`, that day's best two come first, then one on the next working day. `state` says why there are none: off, not_connected or reconnect. 503 `outlook_unavailable` when Outlook doesn't answer.
          */
         get: operations["free_times_for_me"];
         put?: never;
@@ -605,7 +605,7 @@ export interface paths {
         };
         /**
          * My week in Outlook
-         * @description My own Outlook events for 7 days from `start` (a day in my time zone; left out: this week's Monday), for the week view: each event's start, end, title and place, whether it holds the time, and whether it is a client meeting booked here (with its booking and the client's name). Never an event's text or its guests. `state` says why there are none: off, not_connected or reconnect. 503 `outlook_unavailable` when Outlook doesn't answer.
+         * @description My own Outlook events for a week, or for `days` days (1 to 42, for a day or a month), from `start` (a day in my time zone; left out: this week's Monday): each event's start, end, title and place, whether it holds the time, and whether it is a client meeting booked here (with its booking and the client's name). Never an event's text or its guests. What is read from Outlook is kept in memory for 30 seconds. A booking, a move, a cancel or a finish made here empties it, and so does `fresh=true` (Sync), which then reads Outlook again. A meeting booked here that was moved in Outlook itself moves its booking too, and waits for a Finish when it is in HubSpot; a Teams link that came late is kept. `state` says why there are none: off, not_connected or reconnect. 503 `outlook_unavailable` when Outlook doesn't answer.
          */
         get: operations["my_week"];
         put?: never;
@@ -707,7 +707,7 @@ export interface paths {
         put?: never;
         /**
          * Read a command
-         * @description Turns one thing a rep said or typed into one action for the review card: `pre_read`, `log_call`, `task`, `email`, `open` or `research`, or on an open card (`card`) `change`, `send` or `cancel`. `research` (PLAN-V27 T4-1, 'Research Northwind') comes with `research`: what we know and what happens next, settled from our copies with no Claude request (see GET /assistant/research); plainly 'research' and a name, or 'research' alone, needs no Claude request at all. `book_meeting`, `move_meeting` and `cancel_meeting` (PLAN-V35 T6-4, 'Meeting with Jo at Northwind, Tuesday 10') come with `booking`: the company and the guest as HubSpot ids, the day and the time read by code in my own time zone, the length and the place, named as POST /calendar/bookings/draft takes them, and for a move or a cancel which of my own upcoming bookings is meant (`found`, or `choices` when several fit or none does). They book, move and cancel nothing: the review card is the confirm, and it calls Calendar's own routes. Without the Book meetings tick, with Calendar off or Outlook not connected, `booking.state` says which and `read_back` says so in plain words. Anything else is `unknown`, and `read_back` lists what the Assistant can do. Words too unclear to make a command are `unclear` (PLAN-V23): `read_back` holds the words as heard and `unsure` the stop line; words too short to be a command (like 'um') are `unclear` with no Claude request. One small Claude request, on the call notes' model and within their cap for one note; a card's plain 'send it' or 'cancel' needs none. Claude gets only the words (emails and phone numbers blanked), today's date and an open card's box names. Code finds the company, the person, the meeting and the teammates in our HubSpot copy: each comes back as `heard`, then `found` (one match) or `choices` (two or more, best first). With no company named, the one on screen (`on_page`). A company is found in this order: the one on screen when the words are close to it, the team's learned names, our copy, then HubSpot's own search (one free request), which reads what it finds into our copy (`from_hubspot`). Found nowhere after HubSpot was searched: `can_add`, so the card may offer to add it. With no HubSpot connection it isn't searched, and `can_add` is false. It writes nothing to HubSpot, sends nothing and keeps no copy of the words; its cost goes to the search log. Behind the Call logs or the Meetings tick; a Viewer gets 403 `viewer_read_only`. 409 `assistant_off` while call notes or their AI sort are off, or Claude isn't set up. 422 `command_empty`, or `command_too_long` over 2,000 characters. 429 `too_many_commands` over 20 in a minute for one person, with `Retry-After`. 503 `claude_unavailable` when Claude takes over 15 seconds, is down, or today's limit is reached, with `Retry-After`.
+         * @description Turns one thing a rep said or typed into one action for the review card: `pre_read`, `log_call`, `task`, `email`, `open` or `research`, or on an open card (`card`) `change`, `send` or `cancel`. `research` (PLAN-V27 T4-1, 'Research Northwind') comes with `research`: what we know and what happens next, settled from our copies with no Claude request (see GET /assistant/research); plainly 'research' and a name, or 'research' alone, needs no Claude request at all. `book_meeting`, `move_meeting` and `cancel_meeting` (PLAN-V35 T6-4, 'Meeting with Jo at Northwind, Tuesday 10') come with `booking`: the company and the guest as HubSpot ids, the day and the time read by code in my own time zone, the length, the place and an online meeting's platform, named as POST /calendar/bookings/draft takes them, for a new meeting what it is about (`about`) and what was heard and fits no part (`unplaced`), and for a move or a cancel which of my own upcoming bookings is meant (`found`, or `choices` when several fit or none does). They book, move and cancel nothing: the review card is the confirm, and it calls Calendar's own routes. Without the Book meetings tick, with Calendar off or Outlook not connected, `booking.state` says which and `read_back` says so in plain words. With `is_booking` (PLAN-V41 T2-9, the booking form's 'Speak it') the words are one meeting to book, whatever they say, so the answer is only ever `book_meeting` or `unclear`: a part that wasn't said is null, `unsure` doesn't ask for it, and 'send it' sends nothing. Anything else is `unknown`, and `read_back` lists what the Assistant can do. Words too unclear to make a command are `unclear` (PLAN-V23): `read_back` holds the words as heard and `unsure` the stop line; words too short to be a command (like 'um') are `unclear` with no Claude request. One small Claude request, on the call notes' model and within their cap for one note; a card's plain 'send it' or 'cancel' needs none. Claude gets only the words (emails and phone numbers blanked), today's date and an open card's box names. Code finds the company, the person, the meeting and the teammates in our HubSpot copy: each comes back as `heard`, then `found` (one match) or `choices` (two or more, best first). With no company named, the one on screen (`on_page`). A company is found in this order: the one on screen when the words are close to it, the team's learned names, our copy, then HubSpot's own search (one free request), which reads what it finds into our copy (`from_hubspot`). Found nowhere after HubSpot was searched: `can_add`, so the card may offer to add it. With no HubSpot connection it isn't searched, and `can_add` is false. It writes nothing to HubSpot, sends nothing and keeps no copy of the words; its cost goes to the search log. Behind the Call logs or the Meetings tick; a Viewer gets 403 `viewer_read_only`. 409 `assistant_off` while call notes or their AI sort are off, or Claude isn't set up. 422 `command_empty`, or `command_too_long` over 2,000 characters. 429 `too_many_commands` over 20 in a minute for one person, with `Retry-After`. 503 `claude_unavailable` when Claude takes over 15 seconds, is down, or today's limit is reached, with `Retry-After`.
          */
         post: operations["read_assistant_command"];
         delete?: never;
@@ -1284,6 +1284,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/call-tips": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What my best calls share
+         * @description Up to 3 things my best calls share, like 'You asked about the lease in 6 of your 9 best calls.', each with the calls that show it. A best call got through, has a note, and led to a meeting there within 21 days or to a deal within 30. AI names them every 4 weeks, on a Monday, and code counts them. Without them, `state` and `sentence` say why, like too few calls. **Only mine, for an Admin too:** nobody can ask for someone else's. Free: our own tables only.
+         */
+        get: operations["get_my_call_tips"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/day-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My plan for today
+         * @description The signed-in person's own plan for today: their tasks that are late or due today (15 at most) in the gaps between their client meetings and what their Outlook calendar has, each with a length and a short reason, then the tasks that didn't fit. It is made each weekday morning, and by POST. `state` of a task says what happened to it since, as far as Tasks knows: read this again after Tasks' own list, and after a Done or a Move. While one is being made (`making`), read it every 2 seconds. Code's own order is here first, and AI's takes its place. A busy time never says what it is. Free: our own tables only, never HubSpot, Outlook or Claude. Behind the Call logs or the Meetings tick (403 `feature_not_allowed`); a Viewer may read it.
+         */
+        get: operations["read_my_day_plan"];
+        put?: never;
+        /**
+         * Plan the rest of my day
+         * @description Makes the signed-in person's plan again, from now to the end of their working day: 202, `making`. Read it with GET every 2 seconds. Their tasks are read from HubSpot and the busy times from their own Outlook calendar, each in 10 seconds at most, then AI picks the order inside Plan my day's switch, its own limit for the day and the daily limit. Without AI the tasks are in the order they're due, and `notes` says why. 200 with the plan as it is while one is being made. At most 6 times a day (409 `day_plan_limit`); a plan whose tasks are missing doesn't count. 409 `day_plan_day_over` once the working day is over, `day_plan_weekend` at a weekend, and `day_plan_not_for_you` for someone with no HubSpot tasks of their own. It changes nothing in HubSpot or Outlook. One small Claude request, about US$0.03 (TBC). Behind the Call logs or the Meetings tick; a Viewer gets 403 `viewer_read_only`.
+         */
+        post: operations["plan_rest_of_my_day"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/deals": {
         parameters: {
             query?: never;
@@ -1296,6 +1340,26 @@ export interface paths {
          * @description The active deals (HubSpot doesn't mark their stage closed) of one owner: `me` (the default), `everyone`, or an owner id from /deals/owners. Each row has the deal, its company, stage, days in stage and the day it entered it, amount, close date, last contact, HubSpot's created date, its rating from the free checks, its flags, its top flag, its next-step button (`next_step`) and its two scores (`scores`: Admin and Engagement, each a number from 0 to 100 and a word, PLAN-V40). `sort`: `newest` (the default) is HubSpot's created date, newest first, deals with none last; `rating` is red, then amber, then green; `admin` is the lowest Admin score first; `engagement` is the lowest Engagement score first, a deal whose engagement isn't known yet last; newest first inside each; then the name and the id: the order Next deal (J and K) follows. `q` (words in the deal's or company's name), `flag` (one of the checks' ids, like close_date_passed) and `rating` narrow it. `groups` are each rating group's count and open value for the whole list after `q` and `flag`, before `rating`; `counts` are this owner's before all three. Paged with `limit` (1 to 200) and `offset`. With `me` and an account not linked to a HubSpot owner, the list is empty and `sentence` says why. With sign-in off, `me` is everyone. It reads our HubSpot copy only, so it is free. 422 `unknown_flag` for a flag the checks don't have. Behind the Deals tick (403 `feature_not_allowed`); a Viewer may read it.
          */
         get: operations["list_deals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/deals/no-next-meeting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My deals with no next meeting
+         * @description My own open deals whose company has no meeting ahead, and that have no booking and no next activity in HubSpot: how many (`total`), and the first 5, the soonest close date first (a date that has passed comes after the ones to come, and no date comes last). A meeting counts when it hasn't started and isn't cancelled, whoever at Contour it is with, from our copy of HubSpot (`days_ahead` days) or booked in Contour HQ. So a deal leaves the list as soon as its meeting is booked. Each deal has one free time from my own Outlook calendar (`time`), none at a time that another one has. Outlook is read once at most, and not at all for an empty list. Without it the deals still come, and `times` says why there are no times: not_connected, reconnect, off, no_access or failed (it gets 10 seconds). With no deals that can be mine the list is empty, and `state` and `sentence` say why. No AI, and HubSpot is never asked. Behind the Deals tick (403 `feature_not_allowed`); a Viewer may read it, and gets no times.
+         */
+        get: operations["deals_with_no_next_meeting"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1632,6 +1696,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/meetings/range": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Client meetings for any days
+         * @description Client meetings for 1 to 42 days from `start` (a day in my time zone; left out: this week's Monday), each with its one step, for Calendar's three looks. They come from our copy of HubSpot, from the bookings made in Contour HQ and from my own pre-reads typed by hand, and one meeting shows once. `who`: `mine` (the default: the ones I own, am on, booked or typed), `team` (my HubSpot team's) or `all`. A booking with no company shows only to whoever booked it. `step` is decided here and nowhere else, and it can change as time passes. `top` is the line at the top: always about me and now, whatever days or people were asked for. Its `deals_no_meeting` is for people with the Deals tick (null without it). `follow_ups` and `done_this_week` are always about the last 7 days and this week. No email address, phone number or anyone else's join link is ever in it. No AI, and no wait for HubSpot: opening it asks HubSpot for changed meetings in the background (at most every 15 minutes), and `syncing` is true while that runs. 409 `meeting_forms_off`.
+         */
+        get: operations["meeting_range_of"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/meetings/summary": {
         parameters: {
             query?: never;
@@ -1666,6 +1750,66 @@ export interface paths {
          * @description Sync on Meetings: a full read of HubSpot's meetings in our window (90 days back to 60 days ahead, TBC), so it also finds meetings that moved or were deleted. It answers at once: `started` (the read runs in the background, and the list's `syncing` is true until it ends), `running` (a read was going already: nothing new starts) or `fresh` (a good read finished under a minute ago: HubSpot isn't asked). One read at a time for the whole site. It only reads HubSpot, and costs nothing. A HubSpot failure doesn't fail this request: the list's `sync_problem` says it, and the list stays as it was. 503 `hubspot_not_connected` when HubSpot isn't connected. 409 `meeting_forms_off`.
          */
         post: operations["sync_meetings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/meetings/thank-you": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My thank-you email after a meeting
+         * @description The email that waits for me after I sent a held meeting's notes ('Log meeting'), or answered 'How did it go?' with 'held': for the meeting in Meetings, and for Calendar's 'How did it go?'. AI wrote its lines from that meeting's notes only, and code checked each and wrote the greeting and the sign-off. Give `meeting_id`, `booking_id` or both (422 `thank_you_no_meeting` with neither). `state` is `none` when there is nothing to show: no notes, a no-show or a cancelled meeting, notes sent more than 3 days after it, somebody else's draft (an admin's view included), or the helper is switched off. Right after a send it says `drafting`: ask again every 2 seconds until it doesn't. Contour emails no client: I copy it, and send it from Outlook. The client's address is never in the answer. Behind the Meetings tick, in Calendar too: without it, don't ask, and show nothing. Free.
+         */
+        get: operations["get_thank_you"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/meetings/thank-you/{draft_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change my thank-you email
+         * @description My own words for the subject, the email, or both, saved as I left them. From then on nothing writes over them, new notes included, and there is no Try again. An email address or a phone number in them is kept as [email left out] or [number left out], so show the answer's words. 404 `thank_you_not_found` when it isn't mine. 409 `thank_you_drafting` while the first draft is still being written. 403 `viewer_read_only` for a Viewer.
+         */
+        patch: operations["change_thank_you"];
+        trace?: never;
+    };
+    "/companies/meetings/thank-you/{draft_id}/try-again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Try again to write my thank-you email
+         * @description When the last writing failed (`can_try_again`): it starts once more, and the answer says `drafting`, to ask again every 2 seconds. One or two Claude requests, within the helper's limit for the day. 404 `thank_you_not_found` when it isn't mine. 409 `thank_you_no_retry`, with why in `detail`: I changed it, it is here or being written already, or the meeting was more than 3 days ago. 403 `viewer_read_only` for a Viewer.
+         */
+        post: operations["try_thank_you_again"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1765,6 +1909,66 @@ export interface paths {
          */
         get: operations["get_prep"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/promises": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What we promised a company
+         * @description What Contour said it would do for this company in the last 90 days and nobody ticked off yet, for a meeting's row, the top of its pre-read and its brief (`limit=3` there). Each was found by AI in the note of a call somebody picked up or a meeting that was held, and checked by code: its quoted words are in the note, and its day was worked out from them. `on` is false while the helper is switched off: show nothing then. A company nobody promised anything has an empty list: show nothing either. Everyone with the Meetings tick sees the same ones. They are for Contour's own people: never in what goes to a client. Free: our own tables only.
+         */
+        get: operations["list_promises"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/promises/{promise_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Done, Not a promise, or Undo
+         * @description `done` and `not_a_promise` take it off the list for everyone; `open` is Undo, and puts it back. Nothing goes to HubSpot: a task it has stays as it is. Pressed twice, it changes nothing. 404 `promise_not_found`; 403 `viewer_read_only` for a Viewer.
+         */
+        patch: operations["decide_promise"];
+        trace?: never;
+    };
+    "/companies/promises/{promise_id}/task": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Join a promise to the task I made for it
+         * @description The last step of 'Make it a task'. The app's own task form opens with the company, the promise's words and its day, has its 5 seconds to undo, and makes the task (POST /companies/assistant/tasks). Then send the `id` of that answer here as `write_id`. The promise stays on the list, with `task_state` open, until its task is done. This sends nothing to HubSpot, and twice is fine. If it fails, say nothing: the morning's look finds the task by its words. 404 `promise_not_found`; 422 `promise_task_unknown` when it isn't a task I made for this company; 403 `viewer_read_only` for a Viewer.
+         */
+        put: operations["join_promise_task"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2084,6 +2288,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/try-again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who to ring again
+         * @description The people whose newest call from me was No answer, Left voicemail, Left live message or Busy in the last `try_again_days` days, and nobody got through since. Each comes with the part of the day to try next, in the client's own city, and one line that says why. First the ones that are good to ring right now (`good_now`), then people at a company with an open deal or on my newest My accounts list, then the newest call. Not on it: a wrong number, someone we meet or met since, someone rung in the last `try_again_gap_hours` hours, and someone I pressed Stop trying for. Nobody at a weekend (`weekend`). After `try_again_most` tries in a row it suggests an email. A call logged in Contour counts at once, also before it is sent; HubSpot's own calls are in it up to `copied_until`. `total` is the tab's count. Always my own calls, for an Admin too: with no linked HubSpot user, `state` and `sentence` say so. Free: our own tables only.
+         */
+        get: operations["list_try_again"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/try-again/stops": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop trying
+         * @description Takes someone off my Try again list: the row's contact, or its company when the row has no contact. Only my own list changes, and nothing goes to HubSpot. They come back when I ring them again and nobody answers. Pressed twice, it is one row. Undo is DELETE with the `id` it gives. 422 `try_again_who` with neither a contact nor a company; 409 `try_again_signed_out` while sign-in is off; 403 `viewer_read_only` for a Viewer.
+         */
+        post: operations["stop_trying"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/try-again/stops/{stop_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Undo Stop trying
+         * @description Puts them back on my list, when the rules still have them on it. Twice is fine.
+         */
+        delete: operations["undo_stop_trying"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/week-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My week, summed up
+         * @description The signed-in person's client meetings of one week, the soonest first, with one line for the week, and for each meeting what it's about and one suggestion with its sources. AI writes it ahead: each weekday at 6:40 am (on a Friday next week's too), again about 3 minutes after a meeting changes, and by POST. The meetings are always the ones of now, so one booked since is here with code's own lines, and `changed` is true. Show the code's lines and `notes` whenever AI's aren't here. While one is being written (`writing`), read it every 2 seconds. Free: our own tables only, never Claude and never HubSpot. Behind the Meetings tick (403 `feature_not_allowed`); a Viewer may read it.
+         */
+        get: operations["read_my_week_summary"];
+        put?: never;
+        /**
+         * Write my week's summary again
+         * @description Starts the signed-in person's summary of one week again, in the background: 202, `writing`. Read it with GET every 2 seconds. The text from before stays until the new one is saved over it, and when the new one fails. Their open tasks are read from HubSpot, in 10 seconds at most, then AI is asked once, inside the week's summary's switch, its own limit for the day and the daily limit. 200 with the summary as it is while one is being written. At most 6 times a day for one person, over all weeks (409 `week_summary_limit`); a try that AI never answered doesn't count. 409 `ai_off` while it is switched off, `week_summary_ai_limit` once its limit or the daily limit is reached, and `week_summary_nothing_to_write` with no client meeting still to come. It changes nothing in HubSpot or Outlook. One Claude request, about US$0.03 (TBC). Behind the Meetings tick; a Viewer gets 403 `viewer_read_only`.
+         */
+        post: operations["write_my_week_summary_again"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/weekly-reports": {
         parameters: {
             query?: never;
@@ -2093,7 +2381,7 @@ export interface paths {
         };
         /**
          * My weekly reports, this week first
-         * @description The signed-in person's own weekly reports, the newest week first, paged with `limit` (1 to 52) and `offset`. Each has code's four numbers (calls, first meetings, pre-reads sent, deals moved), the three answers, whether AI wrote part of it (`ai_written`), and `note`, one plain line on why there is no AI text. `week_start` and `week_end` are this week's (Melbourne time); `can_draft` says whether 'Draft it now' would start this week's draft, and `ai_enabled` whether AI would write it (false: the draft has code's numbers only). `gets_report` is false, with `why_not` in plain words, for someone with no HubSpot user or whose weekly report an admin switched off. With sign-in off the list is empty. A draft a restart left running fails here, in plain words. Free: it reads saved rows only and never asks Claude. Behind the Call logs tick (403 `feature_not_allowed`); a Viewer may read it.
+         * @description The signed-in person's own weekly reports, the newest week first, paged with `limit` (1 to 52) and `offset`. Each has code's four numbers (calls, first meetings, pre-reads sent, deals moved), the three answers, whether AI wrote part of it (`ai_written`), and `note`, one plain line on why there is no AI text. `week_start` and `week_end` are this week's (Melbourne time), and `opens_on` is the week the page opens on: last week's while that report isn't sent. With AI's daily fill on, this week's report is there from Monday 5:00 pm: AI adds a few lines each weekday to the boxes that still hold its own last words, and for the others they wait in `waiting`. `can_draft` says whether 'Draft it now' would start this week's draft, and `ai_enabled` whether AI would write it (false: the draft has code's numbers only). `gets_report` is false, with `why_not` in plain words, for someone with no HubSpot user or whose weekly report an admin switched off. With sign-in off the list is empty. A draft a restart left running fails here, in plain words. Free: it reads saved rows only and never asks Claude. Behind the Call logs tick (403 `feature_not_allowed`); a Viewer may read it.
          */
         get: operations["list_my_weekly_reports"];
         put?: never;
@@ -2115,9 +2403,29 @@ export interface paths {
         put?: never;
         /**
          * Draft it now
-         * @description Starts the signed-in person's own draft for this week, or with `week_start` for last week: 202, `status` `drafting`. Read it every 2 seconds with GET /weekly-reports/{report_id} until it is `ready` or `failed`. Code counts the numbers first; then AI drafts the three answers from the person's own call notes and meetings, inside the weekly report's switch, its own limit for the day and the daily limit. While AI is off or at a limit the report is still made, with the numbers, empty answers and `note` saying why. AI text only fills answers the person left empty. 200 with the report as it is when there is nothing to draft: it is sent, has AI text already, or is being drafted now. One small Claude request, about US$0.03 (TBC). 409 `weekly_report_not_for_you` for someone who gets no weekly report (no HubSpot user, or switched off by an admin); 422 `weekly_report_week` for any other week. Behind the Call logs tick; a Viewer gets 403 `viewer_read_only`.
+         * @description Starts the signed-in person's own draft for this week, or with `week_start` for last week: 202, `status` `drafting`. Read it every 2 seconds with GET /weekly-reports/{report_id} until it is `ready` or `failed`. Code counts the numbers first; then AI drafts the three answers from the person's own call notes and meetings, inside the weekly report's switch, its own limit for the day and the daily limit. While AI is off or at a limit the report is still made, with the numbers, empty answers and `note` saying why. AI text only goes in a box that still holds AI's own last words, or that is empty and AI never filled. 200 with the report as it is when there is nothing to draft: it is sent, has AI text already, or is being drafted now. One small Claude request, about US$0.03 (TBC). 409 `weekly_report_not_for_you` for someone who gets no weekly report (no HubSpot user, or switched off by an admin); 422 `weekly_report_week` for any other week. Behind the Call logs tick; a Viewer gets 403 `viewer_read_only`.
          */
         post: operations["draft_my_weekly_report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/weekly-reports/numbers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One of my weeks in numbers, against the week before
+         * @description The signed-in person's own week (`week_start`, a Monday: this week, or one of the 52 before it), also one with no report yet. `numbers` are code's four, up to now. `change` says how three of them stand against the week before. A week that is still going is counted up to our last copy of HubSpot (`until`), and the week before up to the same weekday and time. A finished week compares two whole weeks. `change` is null when there is nothing fair to compare. Free: it reads our own tables, never HubSpot or Claude, and saves nothing. 422 `weekly_report_week` for any other day; 409 `weekly_report_not_for_you` with sign-in off. Behind the Call logs tick; a Viewer may read it.
+         */
+        get: operations["count_my_week"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2143,7 +2451,7 @@ export interface paths {
         head?: never;
         /**
          * Edit my answers
-         * @description Saves the answers given (`wins`, `help`, `focus`); one left out stays as it is. An email address or a phone number typed in is blanked. 409 `weekly_report_sent` once it is sent (a sent report can't be changed), `weekly_report_drafting` while AI writes it. 404 `weekly_report_not_found`. Behind the Call logs tick; a Viewer gets 403 `viewer_read_only`.
+         * @description Saves the answers given (`wins`, `help`, `focus`); one left out stays as it is. An email address or a phone number typed in is blanked. A box saved with other words than AI's is the person's from then on: AI's next lines wait beside it (`waiting`). 'Add' is a save too: the box's words with the waiting line under them. Give `based_on`, the words the page showed, so a line AI added in the meantime waits instead of being lost. 409 `weekly_report_sent` once it is sent (a sent report can't be changed), `weekly_report_drafting` while AI writes it. 404 `weekly_report_not_found`. Behind the Call logs tick; a Viewer gets 403 `viewer_read_only`.
          */
         patch: operations["edit_my_weekly_report"];
         trace?: never;
@@ -2159,7 +2467,7 @@ export interface paths {
         put?: never;
         /**
          * Send my report
-         * @description Sends the report: its numbers are counted once more, and it is marked sent. It then shows under Reporting's BD pipeline and in Monday's email as sent. Sent once: a second click answers with the sent report and changes nothing. There is no approval step. 409 `weekly_report_drafting` while AI writes it. 404 `weekly_report_not_found`. Behind the Call logs tick; a Viewer gets 403 `viewer_read_only`.
+         * @description Sends the report: its numbers are counted once more, and it is marked sent. It then shows under Reporting's BD pipeline and in Monday's email as sent. Sent once: a second click answers with the sent report and changes nothing. There is no approval step. Lines that wait beside a box aren't sent. Give the report's `ai_at` as the page showed it: 409 `weekly_report_ai_added` when AI has written in the report since, and nothing is sent, so nobody sends words they haven't seen. Give its `edited_at` too: 409 `weekly_report_changed` when its words were changed since, in another tab or on a phone. Before `due_at` the page asks first; the server sends it all the same. 409 `weekly_report_drafting` while AI writes it. 404 `weekly_report_not_found`. Behind the Call logs tick; a Viewer gets 403 `viewer_read_only`.
          */
         post: operations["send_my_weekly_report"];
         delete?: never;
@@ -2321,7 +2629,7 @@ export interface paths {
         };
         /**
          * Everyone's weekly reports, by week
-         * @description For the past weeks under BD pipeline (PLAN-V35): each week that has a weekly report, the newest first (this week too), paged by week with `limit` (1 to 26) and `offset`. Each week lists each person's name, code's four numbers (calls, first meetings, pre-reads sent, deals moved) and whether they sent it. A report's answers show only once it is sent; before that `answers` is empty. Free: saved rows only, never Claude or HubSpot. 403 `feature_not_allowed` without the BD pipeline tick.
+         * @description For the past weeks under BD pipeline (PLAN-V35): each week that has a weekly report, the newest first (this week too), paged by week with `limit` (1 to 26) and `offset`. Each week lists each person's name, code's four numbers (calls, first meetings, pre-reads sent, deals moved) and whether they sent it. A report's answers show only once it is sent; before that `answers` is empty. This week's reports may be there from the Monday on: one that isn't sent is 'Not due yet' until the week's `due_at`, and 'Not sent' from then on. `summary` is AI's short summary of the week, written ahead from the sent reports only (PLAN-V41): the wins, where people need help and the focus, each line with the reports it comes from and whose they are. It is null while it is switched off. Free: saved rows only, never Claude or HubSpot. 403 `feature_not_allowed` without the BD pipeline tick.
          */
         get: operations["list_team_weekly_reports"];
         put?: never;
@@ -4647,7 +4955,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a person
-         * @description Deletes a person and keeps the record (PLAN-V37 choices 9 to 11), in one step: they are signed out everywhere and can't sign in (`active` false), their HubSpot user is cleared so it's free for someone else, their invite link stops, and their Outlook calendar is disconnected (its keys deleted). Their calls, notes, claims and runs stay, with their name. Nothing is written to HubSpot. The sign-in log gets 'account deleted' with what it changed. Answers the person, with `deleted_at`. A person already deleted is answered as they are. 409 `cannot_delete` for your own account or the Platform admin's. Platform admin only.
+         * @description Deletes a person and keeps the record (PLAN-V37 choices 9 to 11), in one step: they are signed out everywhere and can't sign in (`active` false), their HubSpot user is cleared so it's free for someone else, their invite link stops, and their Outlook calendar is disconnected (its keys deleted). What AI wrote for them alone goes too: their day plans, call tips and week summaries. Their calls, notes, claims and runs stay, with their name. Nothing is written to HubSpot. The sign-in log gets 'account deleted' with what it changed. Answers the person, with `deleted_at`. A person already deleted is answered as they are. 409 `cannot_delete` for your own account or the Platform admin's. Platform admin only.
          */
         delete: operations["delete_person"];
         options?: never;
@@ -6857,15 +7165,15 @@ export interface components {
             /**
              * Id
              * Format: uuid
-             * @description Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's or the run's
+             * @description Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's, the run's, and so on
              */
             id: string;
             /**
              * Kind
-             * @description What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), or a Lead Finder run
+             * @description What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), a Lead Finder run, a weekly report's draft, a card statement's codes, the week's summary on Calendar, a thank-you email, or a day's plan
              * @enum {string}
              */
-            kind: "deal_review" | "call_prep" | "pre_read" | "call_notes" | "research" | "lead_finder_run" | "weekly_report" | "card_coding";
+            kind: "deal_review" | "call_prep" | "pre_read" | "call_notes" | "research" | "lead_finder_run" | "weekly_report" | "card_coding" | "week_summary" | "thank_you" | "day_plan";
             /**
              * Link
              * @description The website page that shows it, like '/deals/501'
@@ -6892,7 +7200,7 @@ export interface components {
             status: "running" | "ready" | "failed";
             /**
              * Steps
-             * @description How many steps it has: 3, or 2 for call notes
+             * @description How many steps it has: 3, or 2 for the shorter kinds, like call notes
              * @example 3
              */
             steps: number | null;
@@ -7043,13 +7351,18 @@ export interface components {
          */
         AssistantBooking: {
             /**
+             * About
+             * @description For book_meeting: "What it's about", in the rep's own words, on one or more lines. Never an email address or a phone number. None: it wasn't said, or this is a move or a cancel, which don't change it
+             */
+            about?: string | null;
+            /**
              * Choices
              * @description For a move or a cancel with no `found`: my upcoming bookings to pick from, the soonest first, at most 5. With a company found, its own; when it has none (or no company was found), my other ones
              */
             choices: components["schemas"]["AssistantBookingHit"][];
             /**
              * Company Id
-             * @description The company's HubSpot id, once one company is found (the command's `company`). None: not found yet, or a lead that isn't in HubSpot
+             * @description The company's HubSpot id, once one company is found (the command's `company`). None: not found yet, or a lead that isn't in HubSpot. With `is_booking` also None when no company was said: the form keeps its own
              * @example 201
              */
             company_id: string | null;
@@ -7077,8 +7390,13 @@ export interface components {
              */
             minutes: number | null;
             /**
+             * Online With
+             * @description An online meeting's platform, when it was said: teams (Microsoft Teams), zoom or meet (Google Meet). `place_kind` is then online. None: none of the three was said, so Calendar picks Teams for an online meeting with no `place`
+             */
+            online_with?: ("teams" | "zoom" | "meet") | null;
+            /**
              * Place
-             * @description For `other`: the address or the place as said. None otherwise: the draft reads their office's address from our copy of HubSpot
+             * @description For `other`: the address or the place as said. For `online`: what it is held on when that is none of the three in `online_with`, as said, like Webex or by phone. None otherwise: the draft reads their office's address from our copy of HubSpot
              */
             place: string | null;
             /**
@@ -7114,6 +7432,11 @@ export interface components {
              * @example Australia/Perth
              */
             time_zone: string;
+            /**
+             * Unplaced
+             * @description For book_meeting: what was heard and fits no other part, like "Time: morning", on one or more lines. Add it under what "What it's about" holds, so nothing is lost. None: everything fitted
+             */
+            unplaced?: string | null;
             /**
              * Who
              * @description The person's name as heard, while there is no `contact_id`: the draft looks them up among the company's people
@@ -7327,6 +7650,11 @@ export interface components {
         AssistantCommandIn: {
             /** @description The open review card, if any. Then the only actions are change, send and cancel, and anything else comes back as unknown */
             card?: components["schemas"]["AssistantCardIn"] | null;
+            /**
+             * Is Booking
+             * @description True from the booking form's 'Speak it' (PLAN-V41 T2-9): the words are about one meeting to book, so the answer is `book_meeting`, whatever they say ('call Jo on Tuesday' is no call log), or `unclear`. A part that wasn't said is null, and `unsure` doesn't ask for it, because the form may hold it already. Nothing is sent: 'send it' fills in nothing. `card` isn't read then. Send the form's own company as `on_page`: it helps to find a person, and isn't in `booking` unless it was said. Left out: false
+             */
+            is_booking?: boolean;
             /** @description The conversation's last turn, if any (PLAN-V25 T5-1): 'same company', 'her' and 'and Jo too' use it. Left out when the conversation is new */
             last_turn?: components["schemas"]["AssistantLastTurn"] | null;
             /** @description What is on screen, if anything */
@@ -8735,6 +9063,7 @@ export interface components {
          *     HubSpot request.
          */
         BookingBriefOut: {
+            /** @description The meeting itself, with what it's about, its platform and its link to join */
             booking: components["schemas"]["BookingOut"];
             deal: components["schemas"]["BookingBriefDeal"] | null;
             last_contact: components["schemas"]["BookingBriefTalk"] | null;
@@ -8876,8 +9205,18 @@ export interface components {
          */
         BookingDraftIn: {
             /**
+             * About
+             * @description "What it's about", so the invite can be shown with it. A move never reads it: the draft gives the booking's own
+             */
+            about?: string | null;
+            /**
+             * About In Invite
+             * @description "Add it to the invite"
+             */
+            about_in_invite?: boolean;
+            /**
              * Booking Id
-             * @description A move: my booking this draft changes. Its own event never clashes with it, and its people, place and title are kept unless sent
+             * @description A move: my booking this draft changes. Its people, place and title are kept unless sent
              */
             booking_id?: string | null;
             /** Company Id */
@@ -8893,15 +9232,29 @@ export interface components {
             /** Deal Id */
             deal_id?: string | null;
             /**
+             * Join Url
+             * @description The pasted link for zoom or meet: it starts with https://. Never read for teams. Send it with `online_with`
+             * @example https://zoom.us/j/81234567890
+             */
+            join_url?: string | null;
+            /**
              * Minutes
              * @description Left out: the Calendar setting
              */
             minutes?: number | null;
-            /** Place */
+            /**
+             * Online With
+             * @description The platform of an online meeting. With no `place_kind` it means online, and with any other kind it isn't read. teams: Outlook makes the link. zoom and meet (Google Meet): their link is pasted, in `join_url`. Left out, an online meeting gets teams, unless a `place` was typed: then it stays as typed
+             */
+            online_with?: ("teams" | "zoom" | "meet") | null;
+            /**
+             * Place
+             * @description The address, or a few words. With `other`, one https link and nothing else is a call on another service, like Webex: the meeting is online, with that link to join
+             */
             place?: string | null;
             /**
              * Place Kind
-             * @description Left out: their office
+             * @description Left out: online when a platform is named (`online_with`), else their office. A move starts from where it is
              */
             place_kind?: ("their_office" | "our_office" | "online" | "other") | null;
             /**
@@ -8934,13 +9287,20 @@ export interface components {
         };
         /**
          * BookingDraftOut
-         * @description The booking card, checked by code: who, when (with any clash), where, the title and the
-         *     invite's text. Nothing is saved or sent.
+         * @description The booking card, checked by code: who, when, where, the title and the invite's text.
+         *     Nothing is saved or sent, and Outlook isn't asked.
          */
         BookingDraftOut: {
             /**
+             * About
+             * @description "What it's about" as it will be kept, with any email address or phone number left out. A move has the booking's own, and can't change it
+             */
+            about?: string | null;
+            /** About In Invite */
+            about_in_invite?: boolean;
+            /**
              * Clashes
-             * @description What the time clashes with. Empty: it is free
+             * @description Always empty: ask `POST /calendar/clash`. It stays so a page opened before this changed still works
              */
             clashes: components["schemas"]["Clash"][];
             company: components["schemas"]["BookingCompany"] | null;
@@ -8959,9 +9319,14 @@ export interface components {
             in_past: boolean;
             /**
              * Invite Text
-             * @description The invite's text, as the guest will read it: the title, where, and one fixed line. Built by code: never notes
+             * @description The invite's text, as the guest will read it: the title, where (with the platform, and the pasted link), "What it's about" only with `about_in_invite`, and one fixed line. Built by code: never notes. Outlook adds a Teams link itself. A move doesn't send it: the guest keeps the text they have
              */
             invite_text: string;
+            /**
+             * Join Url
+             * @description The link this books with: the pasted one, tidied, or the one a move keeps. null for a new Teams meeting: Outlook makes its link when it is booked
+             */
+            join_url?: string | null;
             /**
              * Log To Hubspot
              * @description "Also log in HubSpot", as the setting has it
@@ -8969,9 +9334,20 @@ export interface components {
             log_to_hubspot: boolean;
             /** Minutes */
             minutes: number;
-            /** Outside Hours */
+            /**
+             * Online With
+             * @description The platform this books on, filled in with teams for an online meeting that names none. null for any other place, and for an online one whose place was typed. A move starts from the booking's own
+             */
+            online_with?: ("teams" | "zoom" | "meet") | null;
+            /**
+             * Outside Hours
+             * @description The time is outside the working day
+             */
             outside_hours: boolean;
-            /** Place */
+            /**
+             * Place
+             * @description Where it will be, to send back as it is. A call on another service is `other` with its link, as it was typed
+             */
             place: string | null;
             /**
              * Place Kind
@@ -8985,7 +9361,7 @@ export interface components {
             problems: components["schemas"]["BookingDraftProblem"][];
             /**
              * Ready
-             * @description Nothing stops Book it. A clash doesn't: it is shown
+             * @description Nothing stops Book it. A clash never does: `POST /calendar/clash` says it
              */
             ready: boolean;
             /**
@@ -8995,10 +9371,15 @@ export interface components {
             starts_at: string | null;
             /**
              * State
-             * @description My Outlook calendar: anything but connected means the clash couldn't be checked, and nothing can be booked yet
+             * @description My Outlook calendar, as our own record of the connection has it: anything but connected means nothing can be booked yet
              * @enum {string}
              */
             state: "off" | "not_connected" | "connected" | "reconnect";
+            /**
+             * Teams Ok
+             * @description As on `GET /calendar/connection`: false when my Outlook account can't make Teams meetings, null when that isn't known yet
+             */
+            teams_ok?: boolean | null;
             /**
              * Time Zone
              * @description My own, from Outlook, else Melbourne's
@@ -9006,6 +9387,11 @@ export interface components {
             time_zone: string;
             /** Title */
             title: string;
+            /**
+             * Warnings
+             * @description What to know before Book it, each a quiet line. None of them stops it
+             */
+            warnings?: components["schemas"]["BookingDraftWarning"][];
             /**
              * When Label
              * @example Tue 8 Dec, 10:00 am
@@ -9016,13 +9402,30 @@ export interface components {
         BookingDraftProblem: {
             /**
              * Code
-             * @description calendar_off, outlook_not_connected, outlook_reconnect, booking_not_found, booking_cancelled, booking_not_sent, contact_not_found, contact_unclear, contact_not_at_company, guest_no_email, day_missing, day_unreadable, time_missing, time_unreadable or in_past
+             * @description calendar_off, outlook_not_connected, outlook_reconnect, booking_not_found, booking_cancelled, booking_not_sent, contact_not_found, contact_unclear, contact_not_at_company, guest_no_email, day_missing, day_unreadable, time_missing, time_unreadable, in_past, link_missing (zoom or meet with no link pasted), link_unreadable (what was pasted isn't a whole https link, or is too long for an invite) or link_too_long (a move to a call on another service, whose link the move can't carry)
              * @example guest_no_email
              */
             code: string;
             /**
              * Words
              * @description What to do about it, in plain words
+             */
+            words: string;
+        };
+        /**
+         * BookingDraftWarning
+         * @description Something to know before Book it, for a quiet line. It never stops the booking.
+         */
+        BookingDraftWarning: {
+            /**
+             * Code
+             * @description teams_not_allowed: my account can't make Teams meetings. link_not_its_own: the pasted link isn't on Zoom's or Google Meet's own site. link_kept: the meeting moves, and its old link stays in Outlook or in the invite. contact_left_out: an email address or a phone number in "What it's about" is left out
+             * @enum {string}
+             */
+            code: "teams_not_allowed" | "link_not_its_own" | "link_kept" | "contact_left_out";
+            /**
+             * Words
+             * @description The line to show, in plain words
              */
             words: string;
         };
@@ -9145,6 +9548,16 @@ export interface components {
          *     There is no field for notes either, so the invite can't carry any.
          */
         BookingIn: {
+            /**
+             * About
+             * @description "What it's about". It stays inside Contour: the brief, the pre-read's draft and the week's summary. An email address or a phone number in it is left out
+             */
+            about?: string | null;
+            /**
+             * About In Invite
+             * @description "Add it to the invite": then it is in the invite's text, and in HubSpot's meeting. Off, or left out, the client never sees it
+             */
+            about_in_invite?: boolean;
             /** Company Id */
             company_id?: string | null;
             /** Contact Id */
@@ -9157,13 +9570,24 @@ export interface components {
              */
             ends_at: string;
             /**
+             * Join Url
+             * @description The pasted link for zoom or meet: it starts with https://. Never read for teams. Send it with `online_with`
+             * @example https://zoom.us/j/81234567890
+             */
+            join_url?: string | null;
+            /**
              * Log To Hubspot
              * @description "Also log in HubSpot". null: as the Calendar setting says
              */
             log_to_hubspot?: boolean | null;
             /**
+             * Online With
+             * @description The platform of an online meeting. With no `place_kind` it means online, and with any other kind it isn't read. teams: Outlook makes the link. zoom and meet (Google Meet): their link is pasted, in `join_url`. Left out, an online meeting gets teams, unless a `place` was typed: then it stays as typed
+             */
+            online_with?: ("teams" | "zoom" | "meet") | null;
+            /**
              * Place
-             * @description The address, or a few words
+             * @description The address, or a few words. With `other`, one https link and nothing else is a call on another service, like Webex: the meeting is online, with that link to join
              */
             place?: string | null;
             /**
@@ -9199,7 +9623,9 @@ export interface components {
         };
         /**
          * BookingMoveIn
-         * @description The new time for a booking, and the new place when it changes.
+         * @description The new time for a booking, and the new place when it changes: for an online one with its
+         *     platform, and its link for Zoom or Google Meet. A move never changes the invite's text, so it
+         *     has no "What it's about".
          */
         BookingMoveIn: {
             /** Change Key */
@@ -9209,11 +9635,25 @@ export interface components {
              * Format: date-time
              */
             ends_at: string;
-            /** Place */
+            /**
+             * Join Url
+             * @description The pasted link for zoom or meet: it starts with https://. Never read for teams. Send it with `online_with`
+             * @example https://zoom.us/j/81234567890
+             */
+            join_url?: string | null;
+            /**
+             * Online With
+             * @description The platform of an online meeting. With no `place_kind` it means online, and with any other kind it isn't read. teams: Outlook makes the link. zoom and meet (Google Meet): their link is pasted, in `join_url`. Left out, an online meeting gets teams, unless a `place` was typed: then it stays as typed
+             */
+            online_with?: ("teams" | "zoom" | "meet") | null;
+            /**
+             * Place
+             * @description The address, or a few words. With `other`, one https link and nothing else is a call on another service, like Webex: the meeting is online, with that link to join
+             */
             place?: string | null;
             /**
              * Place Kind
-             * @description null: the place stays
+             * @description null: the place stays, with its platform and its link. A platform (`online_with`) with no `place_kind` means online
              */
             place_kind?: ("their_office" | "our_office" | "online" | "other") | null;
             /**
@@ -9228,6 +9668,16 @@ export interface components {
          * @description One meeting booked here, as it stands.
          */
         BookingOut: {
+            /**
+             * About
+             * @description "What it's about", in the person's own words, on one or more lines
+             */
+            about?: string | null;
+            /**
+             * About In Invite
+             * @description Those words are in the invite, so the client has them. false: only the team sees them
+             */
+            about_in_invite?: boolean;
             /** Cancelled At */
             cancelled_at: string | null;
             company: components["schemas"]["BookingCompany"] | null;
@@ -9273,6 +9723,17 @@ export interface components {
              */
             id: string;
             /**
+             * Join Url
+             * @description The link to join it, https only. Show Join while `place_kind` is online. Only the person who booked ever gets it
+             * @example https://teams.microsoft.com/l/meetup-join/19%3ameeting
+             */
+            join_url?: string | null;
+            /**
+             * Link Missing
+             * @description It is booked on Microsoft Teams, and Outlook gave no link. Say "Booked, but Outlook gave no Teams link." with Open in Outlook (`outlook_link`), where the person can add one
+             */
+            link_missing?: boolean;
+            /**
              * Meeting Form Id
              * @description Its pre-read, once one has started
              */
@@ -9283,13 +9744,18 @@ export interface components {
              */
             needs_finish: boolean;
             /**
+             * Online With
+             * @description An online meeting's platform: teams (Microsoft Teams), zoom or meet (Google Meet). null: it isn't online, or it named none, like a call on another service, which has only its link (`join_url`). A meeting that moved from online to an office keeps its platform and its link, because Outlook can't take a link off: `place_kind` says where it is now
+             */
+            online_with?: ("teams" | "zoom" | "meet") | null;
+            /**
              * Outlook Link
              * @description The event's own page in Outlook on the web: an https address on one of Outlook's own hosts, else null
              */
             outlook_link: string | null;
             /**
              * Place
-             * @description The address, or a few words
+             * @description The address, or a few words, as typed. For an online meeting show the platform's name first (`online_with`): this is null, or the words typed beside it
              */
             place: string | null;
             /**
@@ -10003,6 +10469,28 @@ export interface components {
              * @description The follow-ups not yet in HubSpot
              */
             tasks: number;
+        };
+        /**
+         * CallTip
+         * @description One thing my best calls share.
+         */
+        CallTip: {
+            /**
+             * Calls
+             * @description Those calls, the newest first. One that HubSpot no longer has is left out
+             */
+            calls: components["schemas"]["TipCall"][];
+            /**
+             * Times
+             * @description How many of my best calls show it
+             */
+            times: number;
+            /**
+             * Words
+             * @description The tip in one line, ready to show. Code counted the calls
+             * @example You asked about the lease in 6 of your 9 best calls.
+             */
+            words: string;
         };
         /** CapReachedData */
         CapReachedData: {
@@ -11372,6 +11860,11 @@ export interface components {
         /** ClashIn */
         ClashIn: {
             /**
+             * Booking Id
+             * @description A move: my booking being moved, so its own event never clashes with it. One that isn't mine, or isn't there, changes nothing in the answer
+             */
+            booking_id?: string | null;
+            /**
              * Ends At
              * Format: date-time
              * @example 2026-12-09T00:00:00Z
@@ -11379,7 +11872,7 @@ export interface components {
             ends_at: string;
             /**
              * Ignore Event Id
-             * @description The event being moved, so it never clashes with itself
+             * @description Outlook's id for an event to leave out, where the booking isn't known
              */
             ignore_event_id?: string | null;
             /**
@@ -11401,7 +11894,7 @@ export interface components {
         ClashOut: {
             /**
              * Clashes
-             * @description Empty: the time is free
+             * @description Empty, with `state` connected: the time is free
              */
             clashes: components["schemas"]["Clash"][];
             /** Error */
@@ -11415,6 +11908,7 @@ export interface components {
             outside_hours: boolean;
             /**
              * State
+             * @description Anything but connected: the time couldn't be checked, and `error` says why. reconnect: Microsoft refused the saved sign-in, so the person connects again
              * @enum {string}
              */
             state: "off" | "not_connected" | "connected" | "reconnect";
@@ -12011,6 +12505,37 @@ export interface components {
             title: string | null;
         };
         /**
+         * CompanyPromises
+         * @description What we promised one company.
+         */
+        CompanyPromises: {
+            /**
+             * Copied At
+             * @description How new our copy of HubSpot is: a call logged there later isn't read yet. None: nothing was copied
+             */
+            copied_at: string | null;
+            /**
+             * On
+             * @description False: this helper is switched off, so the page shows nothing of it, not even a heading
+             */
+            on: boolean;
+            /**
+             * Promises
+             * @description The open ones of the last 90 days: the soonest day first (late ones are at the top), then the ones with no day, the newest first. Empty while `on`: show nothing
+             */
+            promises: components["schemas"]["PromiseOut"][];
+            /**
+             * Sentence
+             * @description One plain line to show under the list: HubSpot didn't answer when we looked for the tasks, so a promise may be done already. None: nothing to say
+             */
+            sentence: string | null;
+            /**
+             * Total
+             * @description How many are open, also past `limit`: 'And 2 more' when it is higher than what is shown
+             */
+            total: number;
+        };
+        /**
          * CompanyProperty
          * @description Everything both tools know about one company's office, from our copy.
          */
@@ -12410,6 +12935,12 @@ export interface components {
              * @enum {string}
              */
             state: "off" | "not_connected" | "connected" | "reconnect";
+            /**
+             * Teams Ok
+             * @description Whether this Outlook account can make Microsoft Teams meetings. false: it can't, so the booking card says so before the person picks Teams, and they can still book, with no link. null: not known yet, so say nothing. Outlook is asked when the person connects and once a day after that, in the background
+             * @example true
+             */
+            teams_ok?: boolean | null;
             /**
              * Time Zone
              * @description Their time zone, from Outlook, else Melbourne's
@@ -13874,6 +14405,102 @@ export interface components {
             admin: components["schemas"]["DealScore"];
             /** @description Out of 100, from the connected calls and the held meetings with the deal's company: the last real contact (40), meetings held in 90 days (25), client people reached (20) and a senior person reached (15). Every number TBC */
             engagement: components["schemas"]["DealScore"];
+        };
+        /**
+         * DealTime
+         * @description A free time in my own calendar, for one deal.
+         */
+        DealTime: {
+            /**
+             * Ends At
+             * Format: date-time
+             * @description UTC
+             */
+            ends_at: string;
+            /**
+             * Label
+             * @description The start in my time zone, ready to show
+             * @example Thu 7 Jan, 10:00 am
+             */
+            label: string;
+            /**
+             * Starts At
+             * Format: date-time
+             * @description UTC. The booking form opens with it
+             */
+            starts_at: string;
+        };
+        /**
+         * DealTimes
+         * @description Where the free times come from, or why there are none.
+         */
+        DealTimes: {
+            /**
+             * Minutes
+             * @description How long each of them is: the Calendar setting
+             */
+            minutes: number;
+            /**
+             * Sentence
+             * @description Why a deal has no time, in plain words. null: each of them has one
+             */
+            sentence: string | null;
+            /**
+             * State
+             * @description connected: my Outlook calendar was read. not_connected or reconnect: show Connect Outlook in place of Book. off: Calendar isn't set up here. no_access: I may not book (no tick, or a Viewer), so show neither. failed: Outlook didn't answer in time, and Book still opens the form
+             * @enum {string}
+             */
+            state: "connected" | "not_connected" | "reconnect" | "off" | "no_access" | "failed";
+            /**
+             * Time Zone
+             * @description My own, from Outlook
+             * @example Australia/Melbourne
+             */
+            time_zone: string;
+        };
+        /**
+         * DealToMeet
+         * @description An open deal of mine with no next meeting. Never an email address or a phone number.
+         */
+        DealToMeet: {
+            /** Amount Aud */
+            amount_aud: string | null;
+            /**
+             * Close Date
+             * @description It can have passed
+             */
+            close_date: string | null;
+            /**
+             * Company Key
+             * @description Its company's HubSpot id, for the booking form
+             */
+            company_key: string;
+            /** Company Name */
+            company_name: string;
+            /**
+             * Contact Id
+             * @description Who to invite: the only person on the deal who works at its company. null: there is nobody, or more than one, so the form offers the company's people
+             */
+            contact_id: string | null;
+            /**
+             * Contact Name
+             * @description null also when HubSpot has no name for them
+             */
+            contact_name: string | null;
+            /**
+             * Deal Id
+             * @description HubSpot's deal id, for its page and the booking form
+             */
+            deal_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Stage
+             * @description The stage's label, like 'Qualified Deal'
+             */
+            stage: string | null;
+            /** @description Its own free time. null: `times.sentence` says why, and the form still opens */
+            time: components["schemas"]["DealTime"] | null;
         };
         /**
          * DecisionMaker
@@ -18583,6 +19210,11 @@ export interface components {
          */
         MeetingItem: {
             /**
+             * Answered
+             * @description True when "How did it go?" was answered for it in Calendar (PLAN-V41 T3-9), so HubSpot has how it went: the row says "Answered" in place of "No notes yet". Only for one that is `booked_here`
+             */
+            answered?: boolean;
+            /**
              * Booked Here
              * @description True when the meeting was booked in Contour HQ's Calendar (PLAN-V35 T6-7): the list shows a "Booked here" mark. False for a typed one, and in the Assistant's lists
              */
@@ -18617,10 +19249,25 @@ export interface components {
              */
             notes_logged: boolean;
             /**
+             * Notes Wait
+             * @description Notes are linked to it (`notes_logged`), and HubSpot has nothing of them yet (PLAN-V41 T3-9): where they wait. `to_confirm` or `needs_look`: mine, in that tab of Call logs. `teammate`: theirs. The row then says "Notes not sent yet" in place of "Notes logged". None: nothing of them waits
+             */
+            notes_wait?: ("to_confirm" | "needs_look" | "teammate") | null;
+            /**
              * Owner Name
              * @description Whose meeting it is: its owner in HubSpot, from our copy of owners. None for a typed one (always mine) or an owner we don't know
              */
             owner_name?: string | null;
+            /**
+             * Promises
+             * @description What we promised this meeting's company and nobody ticked off yet (PLAN-V41 T3-3): the row says "2 promises" when it is more than 0, and opening it lists them (GET /companies/promises). 0 while the helper is off, and outside Meetings' own lists
+             */
+            promises?: number;
+            /**
+             * Thank You
+             * @description True when this meeting has a thank-you email of mine (PLAN-V41 T3-4): the row says "Thank-you email", and opening it asks for it (GET /companies/meetings/thank-you), which says whether it is ready, still being written, or couldn't be written. False for anyone else's, while the helper is off, and outside Meetings' own lists
+             */
+            thank_you?: boolean;
             /**
              * Typed
              * @description True for a meeting typed in for New pre-read: it isn't in HubSpot, its `meeting.id` is empty, and `form` is its pre-read
@@ -18711,6 +19358,258 @@ export interface components {
              */
             who: "all" | "mine" | "team";
         };
+        /**
+         * MeetingPreRead
+         * @description A meeting's pre-read, in short. Who got it is left out.
+         */
+        MeetingPreRead: {
+            /**
+             * Id
+             * Format: uuid
+             * @description Opens it: GET /companies/meetings/forms/{form_id}
+             */
+            id: string;
+            /**
+             * Sent At
+             * @description When it was last sent, or none
+             */
+            sent_at: string | null;
+            /**
+             * Status
+             * @description drafting (being written now), draft (ready to check), sent, or failed
+             * @enum {string}
+             */
+            status: "drafting" | "draft" | "sent" | "failed";
+        };
+        /**
+         * MeetingRange
+         * @description Client meetings for any days, with each one's step, and the line at the top.
+         */
+        MeetingRange: {
+            /**
+             * Checked At
+             * @description When the last good read of HubSpot's meetings finished, or none
+             */
+            checked_at: string | null;
+            /**
+             * Days
+             * @description How many days, from 1 to 42
+             */
+            days: number;
+            /**
+             * Done This Week
+             * @description How many of this week's meetings are done, for the same `who`, whatever days were asked for. Under Board's third list: '3 done this week.'
+             */
+            done_this_week: number;
+            /**
+             * Ends At
+             * Format: date-time
+             * @description When the last day ends
+             */
+            ends_at: string;
+            /**
+             * Follow Ups
+             * @description Every meeting that needs a follow-up, for the same `who`: the last 7 days, whatever days were asked for. The soonest first. Board's third list
+             */
+            follow_ups: components["schemas"]["MeetingRangeItem"][];
+            /**
+             * Held From
+             * Format: date
+             * @description The first day our copy of HubSpot holds: 90 days back. Before it, only bookings and typed pre-reads can show
+             */
+            held_from: string;
+            /**
+             * Held To
+             * Format: date
+             * @description The last day our copy of HubSpot holds: 60 days ahead. After it, only bookings and typed pre-reads can show
+             */
+            held_to: string;
+            /**
+             * Items
+             * @description The client meetings that start in these days, the soonest first, the cancelled ones too
+             */
+            items: components["schemas"]["MeetingRangeItem"][];
+            /**
+             * Linked
+             * @description My account is linked to a HubSpot owner. False with sign-in off
+             */
+            linked: boolean;
+            /**
+             * Meetings State
+             * @description ready, waiting (HubSpot's meetings aren't read yet) or off. The ones booked or typed in Contour HQ show in any state
+             * @enum {string}
+             */
+            meetings_state: "ready" | "waiting" | "off";
+            /**
+             * Sentence
+             * @description One plain sentence when this can't show everything asked for: HubSpot's meetings aren't ready, or My meetings or My team can't pick them out (my account isn't linked to a HubSpot owner, I'm in no HubSpot team, or nobody is signed in)
+             */
+            sentence: string | null;
+            /**
+             * Start
+             * Format: date
+             * @description The first day
+             */
+            start: string;
+            /**
+             * Starts At
+             * Format: date-time
+             * @description When the first day begins
+             */
+            starts_at: string;
+            /**
+             * Sync Problem
+             * @description One plain sentence when the newest read of HubSpot's meetings failed or is waiting for a permission, or none
+             */
+            sync_problem: string | null;
+            /**
+             * Syncing
+             * @description A read of HubSpot's meetings is running: ask again until it is false
+             */
+            syncing: boolean;
+            /**
+             * Team Names
+             * @description My HubSpot teams' names, by name, or an empty list
+             */
+            team_names: string[];
+            /**
+             * Team State
+             * @description ready (I'm in a HubSpot team), not_linked (my account has no HubSpot owner, or nobody is signed in), no_team (I'm in none) or none_in_hubspot (HubSpot has no teams: hide My team)
+             * @enum {string}
+             */
+            team_state: "ready" | "not_linked" | "no_team" | "none_in_hubspot";
+            /**
+             * Time Zone
+             * @description The time zone the days are in: mine, like Australia/Perth
+             */
+            time_zone: string;
+            top: components["schemas"]["MeetingTopLine"];
+            /**
+             * Who
+             * @description Whose meetings: mine, team or all
+             * @enum {string}
+             */
+            who: "all" | "mine" | "team";
+        };
+        /**
+         * MeetingRangeItem
+         * @description One client meeting, once, wherever it comes from: our copy of HubSpot, a booking made in
+         *     Contour HQ, or a pre-read typed by hand. No email address and no phone number is ever in it.
+         */
+        MeetingRangeItem: {
+            /**
+             * Booked Here
+             * @description It was booked in Contour HQ, by me or by a teammate
+             */
+            booked_here: boolean;
+            /**
+             * Booking Id
+             * @description My own booking of it: the same id as `booking_id` in GET /calendar/week, and the one a brief, a move, a cancel and 'How did it go?' take. None when someone else booked it, or when it wasn't booked in Contour HQ
+             */
+            booking_id: string | null;
+            /**
+             * Button
+             * @description The one button, for a person who may make changes. draft_it: POST /companies/meetings/forms with `meeting_id`, or when that is none with `company_key`, `title`, `starts_at`, `ends_at` and `where` from here. open_pre_read: its page. how_did_it_go: with `booking_id`. log_meeting: 'Log meeting', with `meeting_id`. send_notes: my notes of it aren't in HubSpot yet: open Call logs on `notes_wait`. None: there is nothing to do, or only a teammate can (they know how it went)
+             */
+            button: ("draft_it" | "open_pre_read" | "how_did_it_go" | "log_meeting" | "send_notes") | null;
+            /**
+             * Company Key
+             * @description The company's HubSpot id, or lead:<id> for a typed pre-read on a lead. None: my own booking with no company
+             */
+            company_key: string | null;
+            /**
+             * Company Name
+             * @description The company's name. None with no company
+             */
+            company_name: string | null;
+            /**
+             * Ends At
+             * @description None: no end time was given. Its step counts it as one hour long
+             */
+            ends_at: string | null;
+            /**
+             * Follow Up
+             * @description What was written about it. not_yet: it hasn't ended. waiting: it ended in the last 7 days, and nothing is written. not_sent: notes are written, and HubSpot has nothing of them yet (`notes_wait`). notes: notes are in HubSpot. answered: 'How did it go?' was answered. held or no_show: HubSpot says so. skipped: 'How did it go?' was skipped. missed: it ended more than 7 days ago, and nothing was written. none: there is nothing to follow up (cancelled, typed by hand, or a booking with no company)
+             * @enum {string}
+             */
+            follow_up: "not_yet" | "waiting" | "not_sent" | "notes" | "answered" | "held" | "no_show" | "skipped" | "missed" | "none";
+            /**
+             * Join Url
+             * @description The link that joins it, https only. Only on my own online booking that isn't cancelled, and only when it has a link
+             */
+            join_url: string | null;
+            /**
+             * Key
+             * @description Names the meeting on the page: one key, one meeting. A booking keeps its key when it moves, is cancelled or gets its HubSpot copy. Not for showing
+             */
+            key: string;
+            /**
+             * Meeting Id
+             * @description HubSpot's id for it, to start its pre-read or log it. None: it isn't in HubSpot, isn't there yet, or has no client company there
+             */
+            meeting_id: string | null;
+            /**
+             * Mine
+             * @description I own it or am on it in HubSpot, I booked it, or I typed its pre-read
+             */
+            mine: boolean;
+            /**
+             * More People
+             * @description How many more of the client's people are on it, for '+2 more'. It also counts those whose name we don't have
+             */
+            more_people: number;
+            /**
+             * Notes Wait
+             * @description Where its notes wait while HubSpot has nothing of them (`follow_up` is `not_sent`, T3-9): `to_confirm` or `needs_look`, a tab of my own Call logs, or a `teammate`'s. None: nothing of them waits
+             */
+            notes_wait?: ("to_confirm" | "needs_look" | "teammate") | null;
+            /**
+             * Owner Name
+             * @description Whose it is: its owner in HubSpot, or who booked it. None when we don't know
+             */
+            owner_name: string | null;
+            /**
+             * People
+             * @description The client's people on it, by name: 3 at most, in HubSpot's order
+             */
+            people: string[];
+            /**
+             * Place
+             * @description Where, in words: the address, or what was typed. Never a link. None for an online one (`platform` says it), and when nobody said
+             */
+            place: string | null;
+            /**
+             * Platform
+             * @description For an online one: teams, zoom or meet. None for any other, and for an online booking that doesn't say which: show 'Online'
+             */
+            platform: ("teams" | "zoom" | "meet") | null;
+            /** @description Its pre-read, or none yet */
+            pre_read: components["schemas"]["MeetingPreRead"] | null;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /**
+             * Step
+             * @description Its one step, decided here only. to_prepare: still to come or under way, and its pre-read isn't ready. ready: still to come or under way, with a pre-read that is ready or sent. needs_follow_up: it ended in the last 7 days, and HubSpot has nothing about how it went; or longer ago, with notes that wait to be sent. done: it ended, and it is written up. no_notes: it ended more than 7 days ago, with nothing written. cancelled: in Contour HQ or in HubSpot. It can change as time passes, so ask again
+             * @enum {string}
+             */
+            step: "to_prepare" | "ready" | "needs_follow_up" | "done" | "no_notes" | "cancelled";
+            /** Title */
+            title: string;
+            /**
+             * Typed
+             * @description A pre-read typed by hand, with no meeting in HubSpot and no booking. Only my own are here
+             */
+            typed: boolean;
+            /**
+             * Where
+             * @description online (a video call), in_person (an office or another address), or unknown
+             * @enum {string}
+             */
+            where: "online" | "in_person" | "unknown";
+        };
         /** MeetingSummary */
         MeetingSummary: {
             /**
@@ -18723,6 +19622,42 @@ export interface components {
              * @description My upcoming meetings (the next 7 days) with no pre-read, or one that failed
              */
             need_pre_read: number;
+        };
+        /**
+         * MeetingTopLine
+         * @description The line at the top of Calendar (choice 17): always about me and about now, whatever days
+         *     or people were asked for. Each number is the one Board and Table show for this week and My
+         *     meetings.
+         */
+        MeetingTopLine: {
+            /**
+             * Deals No Meeting
+             * @description The fifth fact: how many of my open deals have no next meeting, the `total` of GET /companies/deals/no-next-meeting. null: leave the fact out (I have no Deals tick, no deals can be mine, or HubSpot's meetings aren't read yet)
+             */
+            deals_no_meeting?: number | null;
+            /**
+             * Follow Ups Waiting
+             * @description My meetings of the last 7 days whose step is needs_follow_up
+             */
+            follow_ups_waiting: number;
+            /** @description My next meeting that hasn't started and isn't cancelled, or none */
+            next: components["schemas"]["MeetingRangeItem"] | null;
+            /**
+             * Pre Reads Missing
+             * @description My meetings this week whose step is to_prepare
+             */
+            pre_reads_missing: number;
+            /**
+             * This Week
+             * @description My client meetings this week, without the cancelled ones
+             */
+            this_week: number;
+            /**
+             * Week Start
+             * Format: date
+             * @description This week's Monday, in my time zone
+             */
+            week_start: string;
         };
         /**
          * MeetingTranscriptIn
@@ -19019,6 +19954,141 @@ export interface components {
              */
             past_stage: "drop" | "watch";
         };
+        /** MyCallTips */
+        MyCallTips: {
+            /**
+             * Best Calls
+             * @description How many best calls they were found in
+             */
+            best_calls: number;
+            /**
+             * Calls Needed
+             * @description How many of those tips need, about
+             */
+            calls_needed: number;
+            /**
+             * Connected Calls
+             * @description With `not_enough`: my calls of the last 90 days that got through and have a note, so far. null in any other state
+             */
+            connected_calls: number | null;
+            /**
+             * Copied At
+             * @description When the HubSpot copy they were written from was made. null: never copied
+             */
+            copied_at: string | null;
+            /**
+             * Sentence
+             * @description Why there are none, in plain words, ready to show
+             */
+            sentence: string | null;
+            /**
+             * State
+             * @description `ready`: the tips are here. `not_enough`, `waiting` and `none_found`: none yet, and `sentence` says why. `off`: the helper is switched off. `signed_out`, `not_linked` and `no_hubspot_user`: there are no calls of mine. Show nothing for the last four
+             * @enum {string}
+             */
+            state: "ready" | "not_enough" | "waiting" | "none_found" | "off" | "signed_out" | "not_linked" | "no_hubspot_user";
+            /**
+             * Tips
+             * @description Up to 3, the one in the most calls first
+             */
+            tips: components["schemas"]["CallTip"][];
+            /**
+             * Written At
+             * @description When they were written: every 4 weeks
+             */
+            written_at: string | null;
+        };
+        /** MyDayPlan */
+        MyDayPlan: {
+            /**
+             * Ai Written
+             * @description AI picked the order. false: it is code's own
+             */
+            ai_written: boolean;
+            /**
+             * Can Plan
+             * @description 'Plan the rest of my day' would make one now
+             */
+            can_plan: boolean;
+            /**
+             * Day
+             * Format: date
+             * @description Today, by Melbourne's day
+             */
+            day: string;
+            /**
+             * Did Not Fit
+             * @description 'Didn't fit today', in the plan's order
+             */
+            did_not_fit: components["schemas"]["PlannedTask"][];
+            /**
+             * Items
+             * @description The day in order
+             */
+            items: components["schemas"]["PlannedItem"][];
+            /**
+             * More Tasks
+             * @description Late tasks the plan left out, because it takes 15 at most. They are in Tasks
+             */
+            more_tasks: number;
+            /**
+             * Move To
+             * Format: date
+             * @description Where 'Move to tomorrow' goes: on a Friday, Monday
+             */
+            move_to: string;
+            /**
+             * Notes
+             * @description Plain lines about this plan, ready to show: why AI didn't pick the order, what is missing, or that nothing fits
+             */
+            notes: string[];
+            /**
+             * Planned From
+             * @description Where the plan starts
+             */
+            planned_from: string | null;
+            /**
+             * Plans Left
+             * @description How often it can still be pressed today
+             */
+            plans_left: number;
+            /**
+             * Stage
+             * @description With `making`: how many steps are done
+             */
+            stage: number;
+            /**
+             * State
+             * @description `ready`: the plan is here. `making`: one is being made, and the plan from before, or code's own, is here while it is. `none`: not planned yet. Show nothing for the other five
+             * @enum {string}
+             */
+            state: "ready" | "making" | "none" | "weekend" | "hubspot_off" | "signed_out" | "not_linked" | "no_hubspot_user";
+            /**
+             * Steps
+             * @description Reading the tasks, then putting them in order
+             */
+            steps: number;
+            /**
+             * Tasks Missing
+             * @description HubSpot didn't answer: offer 'Try again', and show the gaps
+             */
+            tasks_missing: boolean;
+            /**
+             * Time Zone
+             * @description The person's own, like Australia/Perth: show times in it
+             */
+            time_zone: string;
+            /**
+             * Why Not
+             * @description Why it wouldn't, in plain words: like the 409's title and its line
+             */
+            why_not: string | null;
+            /**
+             * Written At
+             * @description When it was made
+             */
+            written_at: string | null;
+        };
         /**
          * MyLastNote
          * @description The asking person's newest note on a company that isn't in HubSpot yet (PLAN-V17 T2-7).
@@ -19047,6 +20117,91 @@ export interface components {
              * @description The card's summary, or the note's first 200 characters
              */
             summary: string;
+        };
+        /** MyWeekSummary */
+        MyWeekSummary: {
+            /**
+             * Ai Written
+             * @description AI wrote lines that are here: show its mark and the time
+             */
+            ai_written: boolean;
+            /**
+             * Can Write
+             * @description 'Write it again' would start one now
+             */
+            can_write: boolean;
+            /**
+             * Changed
+             * @description Meetings changed since it was written. It is written again by itself 3 minutes after the last change, 4 times a day at most
+             */
+            changed: boolean;
+            /**
+             * Copied At
+             * @description How new its facts are: when the copy of HubSpot it was written from was made
+             */
+            copied_at: string | null;
+            /**
+             * Meetings
+             * @description Every client meeting of the week, the soonest first, without the cancelled ones. The ones that are over are here too
+             */
+            meetings: components["schemas"]["SummaryMeeting"][];
+            /**
+             * Notes
+             * @description Plain lines about this summary, ready to show: why AI didn't write it, what is missing, or that a promise changed since
+             */
+            notes: string[];
+            /**
+             * Stage
+             * @description With `writing`: how many steps are done
+             */
+            stage: number;
+            /**
+             * State
+             * @description `ready`: AI's summary is here. `writing`: one is being written, and the one from before, or code's own lines, are here while it is: read it again every 2 seconds. `own`: code's own lines only. `no_meetings`: nothing to sum up. `signed_out`: show nothing
+             * @enum {string}
+             */
+            state: "ready" | "writing" | "own" | "no_meetings" | "signed_out";
+            /**
+             * Steps
+             * @description Reading the meetings, then writing
+             */
+            steps: number;
+            /**
+             * Time Zone
+             * @description The person's own, like Australia/Perth: show times in it
+             */
+            time_zone: string;
+            /**
+             * Week
+             * @description One line for the week: AI's, or code's own. None with no meetings
+             */
+            week: string | null;
+            /**
+             * Week Start
+             * Format: date
+             * @description The week's Monday, in my time zone
+             */
+            week_start: string;
+            /**
+             * Why Not
+             * @description Why it wouldn't, in plain words: like the 409's title and its line
+             */
+            why_not: string | null;
+            /**
+             * Worth It
+             * @description There is a reason to press it, so offer it: meetings or a promise changed, AI hasn't written it, its last try went wrong, or its tasks are missing
+             */
+            worth_it: boolean;
+            /**
+             * Writes Left
+             * @description How often it can still be pressed today
+             */
+            writes_left: number;
+            /**
+             * Written At
+             * @description When AI wrote it
+             */
+            written_at: string | null;
         };
         /** NeverSuggest */
         NeverSuggest: {
@@ -19143,6 +20298,41 @@ export interface components {
              * @description Read each weekday morning while the newsletters' job is on
              */
             on: boolean;
+        };
+        /**
+         * NoNextMeeting
+         * @description My open deals with no next meeting.
+         */
+        NoNextMeeting: {
+            /**
+             * Days Ahead
+             * @description How far ahead our copy of HubSpot sees, for 'in the next 60 days'
+             * @example 60
+             */
+            days_ahead: number;
+            /**
+             * Items
+             * @description The first 5 of them, the soonest close date first
+             */
+            items: components["schemas"]["DealToMeet"][];
+            /**
+             * Sentence
+             * @description Why there is no list, in plain words
+             */
+            sentence: string | null;
+            /**
+             * State
+             * @description ready; or there is no list, and `sentence` says why: signed_out, not_linked (my account isn't linked to a HubSpot user yet), no_hubspot_user, or waiting (HubSpot's meetings aren't in our copy yet, so nobody can tell)
+             * @enum {string}
+             */
+            state: "ready" | "signed_out" | "not_linked" | "no_hubspot_user" | "waiting";
+            /** @description null: the list is empty, so Outlook wasn't read */
+            times: components["schemas"]["DealTimes"] | null;
+            /**
+             * Total
+             * @description How many of my open deals have no next meeting
+             */
+            total: number;
         };
         /** NoteFieldOption */
         NoteFieldOption: {
@@ -20163,6 +21353,93 @@ export interface components {
              */
             type: "plan_ready";
         };
+        /**
+         * PlannedItem
+         * @description One stretch of the day. `task` and `meeting` have their own part. `busy`: the time is taken
+         *     in Outlook, and no more is said. `gap`: free, for 15 minutes or more.
+         */
+        PlannedItem: {
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "task" | "meeting" | "busy" | "gap";
+            meeting?: components["schemas"]["PlannedMeeting"] | null;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            task?: components["schemas"]["PlannedTask"] | null;
+        };
+        /** PlannedMeeting */
+        PlannedMeeting: {
+            /** Company Key */
+            company_key?: string | null;
+            /**
+             * Company Name
+             * @description null: a meeting with no company
+             */
+            company_name?: string | null;
+            /**
+             * Key
+             * @description The key Calendar opens it by, like `booking:<id>`
+             */
+            key: string;
+        };
+        /**
+         * PlannedTask
+         * @description One of the day's tasks.
+         */
+        PlannedTask: {
+            /** Company Key */
+            company_key?: string | null;
+            /** Company Name */
+            company_name?: string | null;
+            /**
+             * Due At
+             * Format: date-time
+             */
+            due_at: string;
+            /** Hubspot Url */
+            hubspot_url?: string | null;
+            /**
+             * Id
+             * @description HubSpot's task id, the same as in Tasks
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "call" | "email" | "todo";
+            /**
+             * Minutes
+             * @description How long the plan keeps for it
+             */
+            minutes: number;
+            /**
+             * Reason
+             * @description Why it is here, like 'You promised this by today.' Once that promise isn't open any more, it is code's next reason
+             */
+            reason: string;
+            /**
+             * State
+             * @description `done`: ticked off since. `moved`: due on a later day now. Both stay in the plan, so the day still reads as it went
+             * @enum {string}
+             */
+            state: "open" | "done" | "moved";
+            /**
+             * Subject
+             * @description Email addresses and phone numbers are blanked
+             */
+            subject: string;
+        };
         /** PrepAsk */
         PrepAsk: {
             /**
@@ -20520,6 +21797,11 @@ export interface components {
          */
         ProblemDetails: {
             /**
+             * Booking Id
+             * @description On a refusal from Outlook, the booking that is kept here and waits in Calendar. Missing when nothing waits
+             */
+            booking_id?: string | null;
+            /**
              * Code
              * @description A stable word to switch on, like run_not_active
              */
@@ -20747,6 +22029,89 @@ export interface components {
              * @description The scopes still missing: reads first, then writes, then a part's own
              */
             waiting_for: string[];
+        };
+        /**
+         * PromiseDecisionIn
+         * @description What a person says of a promise.
+         */
+        PromiseDecisionIn: {
+            /**
+             * State
+             * @description done ('Done'), not_a_promise ('Not a promise'), or open (Undo)
+             * @enum {string}
+             */
+            state: "open" | "done" | "not_a_promise";
+        };
+        /**
+         * PromiseOut
+         * @description One thing Contour said it would do for a client.
+         */
+        PromiseOut: {
+            /**
+             * Due On
+             * @description The day it names, worked out by code from the note's own words. Shown as 'By 18 Dec', and the day 'Make it a task' starts with (a day that has passed can't be a task's day: the form then starts with today). None: the note names no day, so show none
+             */
+            due_on: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Late
+             * @description That day has passed, in Melbourne, and its task isn't done: the row shows it as late
+             */
+            late: boolean;
+            /**
+             * Quote
+             * @description The words in the note that show it, as they were written. The row shows them when it is opened, so a person can check the promise
+             */
+            quote: string;
+            /**
+             * Said
+             * @description Where it is from, ready to show under `words`: 'From your call on 11 Dec', 'From Priya's meeting on 11 Dec', or 'From a call on 11 Dec' when we don't know whose it was
+             */
+            said: string;
+            /**
+             * Said At
+             * Format: date-time
+             * @description When that call or meeting was
+             */
+            said_at: string;
+            /**
+             * Source
+             * @description What `said` is about, for its icon
+             * @enum {string}
+             */
+            source: "call" | "meeting";
+            /**
+             * State
+             * @description open, or what a person said of it: done or not_a_promise. The list has open ones only. After a button, the answer has the new one, and the row goes, with an Undo
+             * @enum {string}
+             */
+            state: "open" | "done" | "not_a_promise";
+            /**
+             * Task State
+             * @description Its task in HubSpot, when we last looked. None: it has none, so the row offers 'Make it a task'. open: it has one, so the row says 'In HubSpot tasks' and doesn't offer another. done: the row says 'Looks done', and 'Done' takes it off the list
+             */
+            task_state: ("open" | "done") | null;
+            /**
+             * Words
+             * @description What we said we would do, 160 letters at most, like 'Send the revised floor plan'. The row's first line, and what 'Make it a task' puts in the task form
+             */
+            words: string;
+        };
+        /**
+         * PromiseTaskIn
+         * @description The task that was made for a promise.
+         */
+        PromiseTaskIn: {
+            /**
+             * Write Id
+             * Format: uuid
+             * @description The `id` in the answer of POST /companies/assistant/tasks, once the task form has sent it
+             */
+            write_id: string;
         };
         /**
          * PropertyRecord
@@ -25501,6 +26866,26 @@ export interface components {
             web_searches: number;
         };
         /**
+         * StopTryingIn
+         * @description Who to stop ringing, as the list names them: the contact, or the company when the row has
+         *     no contact.
+         */
+        StopTryingIn: {
+            /** Company Key */
+            company_key?: string | null;
+            /** Contact Id */
+            contact_id?: string | null;
+        };
+        /** StoppedTrying */
+        StoppedTrying: {
+            /**
+             * Id
+             * Format: uuid
+             * @description For Undo: DELETE it, and they're on the list again
+             */
+            id: string;
+        };
+        /**
          * StrategyActionChangeItemOut
          * @description One action of several: changed, or why not, in plain words.
          */
@@ -30253,6 +31638,60 @@ export interface components {
             team_notes: number;
         };
         /**
+         * SummaryMeeting
+         * @description One client meeting, with what is written about it.
+         */
+        SummaryMeeting: {
+            /**
+             * About
+             * @description What it's about: AI's line, else the words it was booked with, else its title
+             */
+            about: string;
+            /**
+             * About Sources
+             * @description What AI's line rests on. Empty: on the meeting's own words
+             */
+            about_sources: components["schemas"]["SummarySource"][];
+            /**
+             * Known
+             * @description Code's own line in place of a suggestion, like 'Last contact 11 Dec, a call.'. None with a suggestion, and once the meeting has started
+             */
+            known: string | null;
+            /** @description The meeting as it is now, the same as in GET /companies/meetings/range: its time, company, step and button */
+            meeting: components["schemas"]["MeetingRangeItem"];
+            /**
+             * Suggestion
+             * @description AI's one suggestion. None once the meeting has started, once the promise it rests on isn't open any more, and when there is none
+             */
+            suggestion: string | null;
+            /**
+             * Suggestion Sources
+             * @description What it rests on: at least one with a suggestion
+             */
+            suggestion_sources: components["schemas"]["SummarySource"][];
+        };
+        /**
+         * SummarySource
+         * @description Where a line comes from.
+         */
+        SummarySource: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "promise" | "deal" | "meeting" | "call" | "task" | "news";
+            /**
+             * Label
+             * @description Ready to show, like 'Call, 11 Dec'
+             */
+            label: string;
+            /**
+             * Url
+             * @description Its page in HubSpot, or the news page. None: show the label only
+             */
+            url: string | null;
+        };
+        /**
          * SweepDoneData
          * @description A sweep has ended, and the run has merged and chosen again (PLAN-V21 T1-4).
          */
@@ -30618,6 +32057,25 @@ export interface components {
             text: string;
         };
         /**
+         * TeamChangeOut
+         * @description The team's total against the week before, of the people with a report that week: 8 is 8
+         *     more, -3 is 3 fewer, and 0 is the same. "Deals moved" can't be compared: our copy of HubSpot
+         *     keeps only a deal's newest stage.
+         */
+        TeamChangeOut: {
+            /** Calls */
+            calls: number;
+            /** First Meetings */
+            first_meetings: number;
+            /** Pre Reads Sent */
+            pre_reads_sent: number;
+            /**
+             * Until
+             * @description While the week runs: our last copy of HubSpot. The week is counted up to this moment, and the week before up to the same weekday and time. None: two whole weeks
+             */
+            until: string | null;
+        };
+        /**
          * TeamEmail
          * @description The team email as it goes (a preview), or as it went (a send).
          */
@@ -30752,6 +32210,70 @@ export interface components {
             /** Sent At */
             sent_at: string | null;
         };
+        /**
+         * TeamSummaryLineOut
+         * @description One line of the team's summary, and whose reports it comes from.
+         */
+        TeamSummaryLineOut: {
+            /**
+             * People
+             * @description The names of the people who wrote those reports, in the same order: show them beside the line
+             */
+            people: string[];
+            /**
+             * Reports
+             * @description The `id` of each of the week's `reports` that says it, one or more: open them from here
+             */
+            reports: string[];
+            /** Text */
+            text: string;
+        };
+        /**
+         * TeamSummaryOut
+         * @description What AI wrote about the team's week, from the reports people sent. Mark it as AI's.
+         */
+        TeamSummaryOut: {
+            /**
+             * Focus
+             * @description The focus for the week after this one, at most 5 lines: on the Monday it is written, that is 'This week's focus'
+             */
+            focus: components["schemas"]["TeamSummaryLineOut"][];
+            /**
+             * From Reports
+             * @description How many sent reports it read: the 7 in 'From 7 of 9 reports.'
+             */
+            from_reports: number;
+            /**
+             * Help
+             * @description Where people need help, at most 5 lines
+             */
+            help: components["schemas"]["TeamSummaryLineOut"][];
+            /**
+             * Note
+             * @description One plain line to show: why there is no summary (fewer than 2 reports are sent, or Claude failed), or why the newest reports aren't in it yet. None: nothing to say
+             */
+            note: string | null;
+            /**
+             * Of Reports
+             * @description How many people were due a report: the 9. It can be more than the week's `people`, because somebody may have no report
+             */
+            of_reports: number;
+            /**
+             * Wins
+             * @description The team's wins, at most 5 lines
+             */
+            wins: components["schemas"]["TeamSummaryLineOut"][];
+            /**
+             * Writing
+             * @description AI is writing it now. The lines are the ones from before, so they can stay on the page meanwhile
+             */
+            writing: boolean;
+            /**
+             * Written At
+             * @description When AI last wrote it. None: nothing is written yet, and `note` says why
+             */
+            written_at: string | null;
+        };
         /** TeamToneIn */
         TeamToneIn: {
             /**
@@ -30762,6 +32284,13 @@ export interface components {
         };
         /** TeamWeekOut */
         TeamWeekOut: {
+            /** @description The team's total against the week before. None when there is nothing fair to compare: on a Monday, before our first copy of HubSpot, or when everybody is new */
+            change: components["schemas"]["TeamChangeOut"] | null;
+            /**
+             * Due At
+             * @description When the week's reports are due: Friday 12:00 (Melbourne time). A report that isn't sent says 'Not due yet' before it, and 'Not sent' from then on
+             */
+            due_at?: string | null;
             /**
              * People
              * @description How many people have a report for the week
@@ -30777,6 +32306,8 @@ export interface components {
              * @description How many of them sent it
              */
             sent: number;
+            /** @description The team's summary, written by AI on the Monday after the week. None: show nothing (it is switched off, or the week's summary hasn't been asked for yet) */
+            summary?: components["schemas"]["TeamSummaryOut"] | null;
             /**
              * Week End
              * Format: date
@@ -30927,6 +32458,100 @@ export interface components {
             total_cost_usd: string;
         };
         /**
+         * ThankYouOut
+         * @description The thank-you email after one meeting.
+         */
+        ThankYouOut: {
+            /**
+             * Ai Written
+             * @description AI wrote at least one of its lines, so show the AI mark. False: code wrote all of it
+             * @default false
+             */
+            ai_written: boolean;
+            /**
+             * Body
+             * @description The whole email as plain text, from 'Hi Jo,' to the sign-off, with its line breaks. 'Copy the email' copies it as it stands, and 'Make it a task' puts it in the task
+             */
+            body: string | null;
+            /**
+             * Can Try Again
+             * @description Show 'Try again' beside `error`: the last writing failed, the meeting was no more than 3 days ago, and nobody changed the email
+             * @default false
+             */
+            can_try_again: boolean;
+            /**
+             * Company Key
+             * @description The company for 'Make it a task' (the task form's `company_key`)
+             */
+            company_key: string | null;
+            /**
+             * Company Name
+             * @description The client, to show beside the name
+             */
+            company_name: string | null;
+            /**
+             * Edited
+             * @description Its person changed it, so nothing writes over it any more
+             * @default false
+             */
+            edited: boolean;
+            /**
+             * Error
+             * @description One plain line: why there is no email (`failed`), or why the newest notes aren't in it (`ready`). Show it with Try again when `can_try_again`
+             */
+            error: string | null;
+            /**
+             * Id
+             * @description The draft's id, for a change and for Try again. None while `none`, and in the first moment of `drafting`
+             */
+            id: string | null;
+            /**
+             * Left Out
+             * @description One line to show under the email when something in the notes was kept out of it, because the client would read it: 'Left out: money and a competitor.' None: nothing was
+             */
+            left_out: string | null;
+            /**
+             * Person Name
+             * @description Who it greets, to show as 'To Jo Sample'. Never their address: the person picks it in Outlook. None: nobody was named, or several people came
+             */
+            person_name: string | null;
+            /**
+             * Source
+             * @description One line to show under the heading: 'From your notes of the meeting on 5 Jan'
+             */
+            source: string | null;
+            /**
+             * Stage
+             * @description How many of the 2 steps are done while it is `drafting`: 0 reading the notes, 1 writing the email
+             * @default 0
+             */
+            stage: number;
+            /**
+             * State
+             * @description none: show nothing at all, not even a heading (there is no draft, it is somebody else's, or the helper is switched off). drafting: it is being written, so show that and ask again every 2 seconds; when `body` is there already, new notes are going in, so keep showing the old words. ready: show the email with its buttons. failed: show `error`, and no email
+             * @enum {string}
+             */
+            state: "none" | "drafting" | "ready" | "failed";
+            /**
+             * Subject
+             * @description The email's subject, which the person can change. Also the task's
+             */
+            subject: string | null;
+        };
+        /**
+         * ThankYouPatch
+         * @description The person's own words. What isn't given stays as it is.
+         */
+        ThankYouPatch: {
+            /**
+             * Body
+             * @description The whole email. An email address or a phone number in it is kept as [email left out] or [number left out]
+             */
+            body?: string | null;
+            /** Subject */
+            subject?: string | null;
+        };
+        /**
          * TheirWorkItem
          * @description One task someone else started, for the Platform admin.
          */
@@ -30950,15 +32575,15 @@ export interface components {
             /**
              * Id
              * Format: uuid
-             * @description Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's or the run's
+             * @description Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's, the run's, and so on
              */
             id: string;
             /**
              * Kind
-             * @description What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), or a Lead Finder run
+             * @description What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), a Lead Finder run, a weekly report's draft, a card statement's codes, the week's summary on Calendar, a thank-you email, or a day's plan
              * @enum {string}
              */
-            kind: "deal_review" | "call_prep" | "pre_read" | "call_notes" | "research" | "lead_finder_run" | "weekly_report" | "card_coding";
+            kind: "deal_review" | "call_prep" | "pre_read" | "call_notes" | "research" | "lead_finder_run" | "weekly_report" | "card_coding" | "week_summary" | "thank_you" | "day_plan";
             /**
              * Link
              * @description The website page that shows it, like '/deals/501'
@@ -30985,7 +32610,7 @@ export interface components {
             status: "running" | "ready" | "failed";
             /**
              * Steps
-             * @description How many steps it has: 3, or 2 for call notes
+             * @description How many steps it has: 3, or 2 for the shorter kinds, like call notes
              * @example 3
              */
             steps: number | null;
@@ -31077,6 +32702,50 @@ export interface components {
             c: number;
         };
         /**
+         * TipCall
+         * @description One of my calls that shows a tip. Never an email address or a phone number.
+         */
+        TipCall: {
+            /**
+             * Called At
+             * Format: date-time
+             */
+            called_at: string;
+            /**
+             * Company Key
+             * @description Its company's HubSpot id, or `lead:<id>`: what its page opens with
+             */
+            company_key: string | null;
+            /**
+             * Company Name
+             * @example Sample Logistics
+             */
+            company_name: string | null;
+            /** Hubspot Url */
+            hubspot_url: string | null;
+            /**
+             * Key
+             * @description The call's own key
+             * @example hubspot:9001
+             */
+            key: string;
+            /**
+             * Note
+             * @description My note on one line, at most 140 characters, with email addresses and phone numbers left out
+             */
+            note: string | null;
+            /**
+             * Note Id
+             * @description My note in Contour, which History lists. null: I logged this call in HubSpot
+             */
+            note_id: string | null;
+            /**
+             * Person Name
+             * @example Jo Sample
+             */
+            person_name: string | null;
+        };
+        /**
          * Today
          * @description The Assistant's first page: my day, the most urgent first. Free: no Claude request.
          */
@@ -31122,6 +32791,8 @@ export interface components {
             moves?: components["schemas"]["TodayMove"][];
             /** @description PLAN-V33 T4-1: My week, my own numbers. null: sign-in is off, my account has no HubSpot user (it counts by HubSpot user), or it couldn't be read */
             my_week?: components["schemas"]["TodayWeek"] | null;
+            /** @description PLAN-V41 T1-4: my next client meeting after today, up to 14 days ahead (Melbourne days; tomorrow's counts): one I own or am on, not cancelled, or one typed in for a pre-read. From our own tables, with no HubSpot request. null: no `meetings` part */
+            next_meeting?: components["schemas"]["TodayNextMeeting"] | null;
             /**
              * Parts
              * @description The parts this person sees, in order. A part left out also comes back empty
@@ -31556,6 +33227,20 @@ export interface components {
             title: string;
         };
         /**
+         * TodayMeetingAhead
+         * @description One client meeting after today, in short (PLAN-V41 T1-4).
+         */
+        TodayMeetingAhead: {
+            company: components["schemas"]["TodayCompany"];
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /** Title */
+            title: string;
+        };
+        /**
          * TodayMove
          * @description A big move Core Signal saw at one of my companies in the last 31 days (PLAN-V30 T2-3):
          *     "Jump on this now". From the monthly tracking's comparison of two reads, or a change alert.
@@ -31605,6 +33290,20 @@ export interface components {
              * @example Jump on this now: a new COO
              */
             words: string;
+        };
+        /**
+         * TodayNextMeeting
+         * @description My next client meeting after today (PLAN-V41 T1-4), for "Your day" on a day with none.
+         */
+        TodayNextMeeting: {
+            /** @description The first one after today. Only when `state` is found */
+            meeting: components["schemas"]["TodayMeetingAhead"] | null;
+            /**
+             * State
+             * @description found, none (no client meeting in the next 14 days), or not_known (my account isn't linked to HubSpot yet, or HubSpot's meetings can't be read yet: say nothing of a next one)
+             * @enum {string}
+             */
+            state: "found" | "none" | "not_known";
         };
         /**
          * TodayPreRead
@@ -32063,6 +33762,150 @@ export interface components {
             /** Window Years */
             window_years: number;
         };
+        /** TryAgain */
+        TryAgain: {
+            /**
+             * Copied Until
+             * @description HubSpot's own calls are in the list up to this moment (UTC). A call logged in Contour counts at once. null: HubSpot was never copied
+             */
+            copied_until: string | null;
+            /**
+             * Good Now
+             * @description How many of them are good to ring right now: the first ones
+             */
+            good_now: number;
+            /** Items */
+            items: components["schemas"]["TryAgainItem"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /**
+             * Sentence
+             * @description Why there is no list, in plain words
+             */
+            sentence: string | null;
+            /**
+             * State
+             * @description `ready`; or there is no list: nobody is signed in, my account isn't linked to HubSpot yet, or it has no HubSpot user
+             * @enum {string}
+             */
+            state: "ready" | "signed_out" | "not_linked" | "no_hubspot_user";
+            /**
+             * Total
+             * @description Everyone on the list now
+             */
+            total: number;
+            /**
+             * Weekend
+             * @description It's a weekend in Melbourne, so nobody is on the list
+             */
+            weekend: boolean;
+        };
+        /**
+         * TryAgainItem
+         * @description Someone to ring again. Never an email address or a phone number.
+         */
+        TryAgainItem: {
+            /**
+             * City
+             * @description The capital whose clock counts, like Perth: the company's city, or its state's. null: HubSpot doesn't say, so it's Melbourne time, and the row says so
+             */
+            city: string | null;
+            /**
+             * Company Key
+             * @description Their company's HubSpot id, or `lead:<id>`: what Log a call and Prep open with. null: HubSpot doesn't say where they work
+             * @example 201
+             */
+            company_key: string | null;
+            /**
+             * Company Name
+             * @example Sample Logistics
+             */
+            company_name: string | null;
+            /**
+             * Contact Id
+             * @description Their HubSpot contact. null: my call names nobody
+             */
+            contact_id: string | null;
+            /**
+             * Good Now
+             * @description It is that part of the day there right now. These rows come first
+             */
+            good_now: boolean;
+            /**
+             * Key
+             * @description This row's own key, steady while the list changes: `contact:<HubSpot id>`, or `company:<company key>` when my call names nobody
+             * @example contact:501
+             */
+            key: string;
+            /**
+             * Last At
+             * Format: date-time
+             * @description When my newest call was (UTC)
+             */
+            last_at: string;
+            /**
+             * Last Note
+             * @description That call's note on one line, at most 140 characters, with email addresses and phone numbers left out. null: no note
+             */
+            last_note: string | null;
+            /**
+             * Last Outcome
+             * @description How it went: No answer, Left voicemail, Left live message or Busy
+             * @example No answer
+             */
+            last_outcome: string;
+            /**
+             * My Account
+             * @description Their company is on my newest My accounts list
+             */
+            my_account: boolean;
+            /**
+             * Open Deal
+             * @description Their company has an open deal
+             */
+            open_deal: boolean;
+            /**
+             * Part
+             * @description The part of the client's day to try next: morning (9 to 12), midday (12 to 2) or afternoon (2 to 5)
+             */
+            part: ("morning" | "midday" | "afternoon") | null;
+            /**
+             * Person Name
+             * @description null: my call names nobody
+             * @example Jo Sample
+             */
+            person_name: string | null;
+            /**
+             * Person Title
+             * @example Office manager
+             */
+            person_title: string | null;
+            /**
+             * Suggestion
+             * @description `email` after `try_again_most` tries in a row (a setting): `part` is then null
+             * @enum {string}
+             */
+            suggestion: "call" | "email";
+            /**
+             * Time Zone
+             * @description That clock
+             * @example Australia/Perth
+             */
+            time_zone: string;
+            /**
+             * Tries
+             * @description My tries in a row since anyone last got through
+             */
+            tries: number;
+            /**
+             * Words
+             * @description Why, in one line, ready to show
+             * @example You tried twice in the afternoon. Try a morning.
+             */
+            words: string;
+        };
         /** UserOut */
         UserOut: {
             /**
@@ -32115,6 +33958,11 @@ export interface components {
          * @description The 422 body: the request was well formed but its values are not valid.
          */
         ValidationProblem: {
+            /**
+             * Booking Id
+             * @description On a refusal from Outlook, the booking that is kept here and waits in Calendar. Missing when nothing waits
+             */
+            booking_id?: string | null;
             /**
              * Code
              * @description A stable word to switch on, like run_not_active
@@ -32812,6 +34660,34 @@ export interface components {
             tbc: components["schemas"]["TbcNote"][];
         };
         /**
+         * WeekChangeOut
+         * @description How three of a week's numbers stand against the week before: 8 is 8 more, -3 is 3 fewer,
+         *     and 0 is the same. "Deals moved" has none: our copy of HubSpot keeps only a deal's newest
+         *     stage, so a deal that moved in both weeks would count only for the later one.
+         */
+        WeekChangeOut: {
+            /**
+             * Calls
+             * @description This week's calls less the week before's
+             */
+            calls: number;
+            /**
+             * First Meetings
+             * @description First meetings, this week less the week before
+             */
+            first_meetings: number;
+            /**
+             * Pre Reads Sent
+             * @description Pre-reads sent, this week less the week before
+             */
+            pre_reads_sent: number;
+            /**
+             * Until
+             * @description While the week runs: our last copy of HubSpot. This week is counted up to this moment, and the week before up to the same weekday and time. None: two whole weeks
+             */
+            until: string | null;
+        };
+        /**
          * WeekEvent
          * @description One event of the week view: only what the view needs.
          */
@@ -32899,6 +34775,28 @@ export interface components {
             stage: "design_approvals" | "ordering" | "on_site" | "handover" | "done";
             /** Stage Label */
             stage_label: string;
+        };
+        /**
+         * WeekNumbersNowOut
+         * @description One of a person's weeks in numbers, counted when it is asked for.
+         */
+        WeekNumbersNowOut: {
+            /** @description Against the week before. None when there is nothing fair to compare: on a Monday (our copy of HubSpot has no whole day of the week yet), before our first copy, in the person's first week, and without a HubSpot user */
+            change: components["schemas"]["WeekChangeOut"] | null;
+            /** @description Code's four numbers up to now, or of the whole week once it is over. A week with a report shows the report's own numbers instead */
+            numbers: components["schemas"]["WeekNumbersOut"];
+            /**
+             * Week End
+             * Format: date
+             * @description The week's Sunday
+             */
+            week_end: string;
+            /**
+             * Week Start
+             * Format: date
+             * @description The week's Monday (Melbourne time)
+             */
+            week_start: string;
         };
         /**
          * WeekNumbersOut
@@ -33003,6 +34901,11 @@ export interface components {
         /** WeeklyAnswerIn */
         WeeklyAnswerIn: {
             /**
+             * Based On
+             * @description The box's words as the server last gave them to this page, before the person changed them. If AI has added a line since, it then waits beside the box. Without this, such a line is lost under the save
+             */
+            based_on?: string | null;
+            /**
              * Key
              * @enum {string}
              */
@@ -33014,7 +34917,7 @@ export interface components {
         WeeklyAnswerOut: {
             /**
              * Ai Lines
-             * @description AI's checked lines for this answer, as they came. Empty when AI wrote none
+             * @description AI's own lines in this box as it last left them, oldest first: its daily lines, or the week's draft. The box is still AI's while `text` is these lines and nothing else. Empty: AI never wrote in it
              */
             ai_lines: string[];
             /**
@@ -33030,9 +34933,14 @@ export interface components {
             question: string;
             /**
              * Text
-             * @description The answer as it stands: AI's draft, then the rep's edits
+             * @description The box as it stands: AI's words, the person's own, or AI's with their edits
              */
             text: string;
+            /**
+             * Waiting
+             * @description AI's newer lines that wait beside the box, oldest first, each with 'Add', because the person changed or cleared it. AI never writes in such a box. To add one, save the box with the line under its words: it then stops waiting. Empty once sent
+             */
+            waiting?: string[];
         };
         /** WeeklyDraftIn */
         WeeklyDraftIn: {
@@ -33052,12 +34960,23 @@ export interface components {
         };
         /**
          * WeeklyReportOut
-         * @description One person's weekly report for one week.
+         * @description One person's weekly report for one week. With AI's daily fill switched on it is there from
+         *     Monday 5:00 pm (PLAN-V41 T3-6).
          */
         WeeklyReportOut: {
             /**
+             * Added Today
+             * @description How many lines AI put in the boxes today: 'AI added 2 lines today.' 0: say nothing. Lines that wait beside a box aren't counted. 0 once it is sent
+             */
+            added_today?: number;
+            /**
+             * Ai At
+             * @description When AI last wrote in the boxes. None: never. Give the one on screen back with 'Send my report', so a line nobody has seen is never sent
+             */
+            ai_at?: string | null;
+            /**
              * Ai Written
-             * @description AI wrote part of it: show 'Written by AI. Check it before you send it.'
+             * @description AI wrote part of it, in its daily lines or in the week's draft: show 'Written by AI. Check it before you send it.'
              */
             ai_written: boolean;
             /**
@@ -33067,7 +34986,7 @@ export interface components {
             answers: components["schemas"]["WeeklyAnswerOut"][];
             /**
              * Can Draft
-             * @description 'Draft it now' would start an AI draft: it isn't sent and has no AI text
+             * @description 'Draft it now' would start AI's draft of the whole week: it isn't sent, and that draft isn't written yet. AI's daily lines don't use it up
              */
             can_draft: boolean;
             /**
@@ -33085,8 +35004,22 @@ export interface components {
              * @description When the numbers were last counted
              */
             counted_at: string | null;
-            /** Drafted At */
+            /**
+             * Daily Only
+             * @description AI's draft of the whole week isn't written yet: the report holds AI's daily lines only, or nothing yet. 'Draft it now' stays (with `can_draft`), while `ai_enabled`
+             */
+            daily_only?: boolean;
+            /**
+             * Drafted At
+             * @description When the week's draft was last written, or failed. None: not drafted yet
+             */
             drafted_at: string | null;
+            /**
+             * Due At
+             * Format: date-time
+             * @description Friday 12:00 of its week (Melbourne time), when it is due. Before it, 'Send my report' asks once: 'The week isn't over. Send it now?'
+             */
+            due_at?: string;
             /** Edited At */
             edited_at: string | null;
             /**
@@ -33096,7 +35029,7 @@ export interface components {
             id: string;
             /**
              * Note
-             * @description One plain line on why there is no AI text (AI is off, its limit is reached, nothing to read, or Claude failed). None when AI wrote it
+             * @description One plain line on why AI's draft of the whole week didn't come (AI is off, its limit is reached, nothing to read, or Claude failed). Show it whenever it is there, also with AI's daily lines in the boxes. None when there is nothing to say
              */
             note: string | null;
             /**
@@ -33148,7 +35081,7 @@ export interface components {
             ai_enabled?: boolean;
             /**
              * Can Draft
-             * @description 'Draft it now' would start this week's draft: there is no report for this week yet, or it has no AI text and isn't sent
+             * @description 'Draft it now' would start this week's draft: there is no report for this week yet, or it isn't sent and holds no draft of the whole week (AI's daily lines don't count)
              */
             can_draft: boolean;
             /**
@@ -33160,6 +35093,12 @@ export interface components {
             limit: number;
             /** Offset */
             offset: number;
+            /**
+             * Opens On
+             * Format: date
+             * @description The Monday of the week the page opens on when its address names none: last week while its report is there and isn't sent, else this week
+             */
+            opens_on?: string;
             /**
              * Reports
              * @description The newest week first
@@ -33183,6 +35122,22 @@ export interface components {
              * @description Why not, in plain words. None when they get one
              */
             why_not: string | null;
+        };
+        /**
+         * WeeklySendIn
+         * @description What the person saw when they pressed Send.
+         */
+        WeeklySendIn: {
+            /**
+             * Ai At
+             * @description The report's `ai_at` on the page when Send was pressed, null and all. If AI wrote in the report after that, nothing is sent: 409 `weekly_report_ai_added`
+             */
+            ai_at: string | null;
+            /**
+             * Edited At
+             * @description The report's `edited_at` on the page when Send was pressed, null and all. If its person changed it after that, in another tab or on a phone, nothing is sent: 409 `weekly_report_changed`. Left out, it isn't checked
+             */
+            edited_at?: string | null;
         };
         /** WelcomeCodeIn */
         WelcomeCodeIn: {
@@ -33539,15 +35494,15 @@ export interface components {
             /**
              * Id
              * Format: uuid
-             * @description Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's or the run's
+             * @description Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's, the run's, and so on
              */
             id: string;
             /**
              * Kind
-             * @description What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), or a Lead Finder run
+             * @description What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), a Lead Finder run, a weekly report's draft, a card statement's codes, the week's summary on Calendar, a thank-you email, or a day's plan
              * @enum {string}
              */
-            kind: "deal_review" | "call_prep" | "pre_read" | "call_notes" | "research" | "lead_finder_run" | "weekly_report" | "card_coding";
+            kind: "deal_review" | "call_prep" | "pre_read" | "call_notes" | "research" | "lead_finder_run" | "weekly_report" | "card_coding" | "week_summary" | "thank_you" | "day_plan";
             /**
              * Link
              * @description The website page that shows it, like '/deals/501'
@@ -33574,7 +35529,7 @@ export interface components {
             status: "running" | "ready" | "failed";
             /**
              * Steps
-             * @description How many steps it has: 3, or 2 for call notes
+             * @description How many steps it has: 3, or 2 for the shorter kinds, like call notes
              * @example 3
              */
             steps: number | null;
@@ -35305,7 +37260,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description A part of the engine isn't available */
+            /** @description Outlook didn't answer, or refused (`outlook_unavailable`). `booking_id` is there only when the booking is kept here and waits in Calendar */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -35920,7 +37875,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description A part of the engine isn't available */
+            /** @description Outlook didn't answer, or refused (`outlook_unavailable`). `booking_id` is there only when the booking is kept here and waits in Calendar */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -37279,6 +39234,8 @@ export interface operations {
                 minutes?: number | null;
                 /** @description Where the new meeting would be */
                 place_kind?: "their_office" | "our_office" | "online" | "other";
+                /** @description The day that was picked for it, in my time zone. Left out, or passed already: the next 5 working days */
+                day?: string | null;
             };
             header?: never;
             path?: never;
@@ -37401,6 +39358,10 @@ export interface operations {
             query?: {
                 /** @description The first day, like 2026-12-07 */
                 start?: string | null;
+                /** @description How many days, from 1 to 42 */
+                days?: number;
+                /** @description Sync: empty what is kept of my events, and read Outlook again */
+                fresh?: boolean;
             };
             header?: never;
             path?: never;
@@ -42362,6 +44323,372 @@ export interface operations {
             };
         };
     };
+    get_my_call_tips: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyCallTips"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    read_my_day_plan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyDayPlan"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    plan_rest_of_my_day: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One is being made already: as it is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyDayPlan"];
+                };
+            };
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyDayPlan"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     list_deals: {
         parameters: {
             query?: {
@@ -42391,6 +44718,125 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DealPage"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deals_with_no_next_meeting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoNextMeeting"];
                 };
             };
             /** @description The request can't be understood */
@@ -44763,6 +47209,132 @@ export interface operations {
             };
         };
     };
+    meeting_range_of: {
+        parameters: {
+            query?: {
+                /** @description The first day, like 2027-01-04 */
+                start?: string | null;
+                /** @description How many days, from 1 to 42 */
+                days?: number;
+                /** @description Whose meetings: mine, team or all */
+                who?: "all" | "mine" | "team";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetingRange"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     meeting_summary: {
         parameters: {
             query?: never;
@@ -44898,6 +47470,378 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeetingsSyncOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    get_thank_you: {
+        parameters: {
+            query?: {
+                /** @description HubSpot's id of the meeting */
+                meeting_id?: string | null;
+                /** @description Our booking's id, in Calendar */
+                booking_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThankYouOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    change_thank_you: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The draft's `id` */
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThankYouPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThankYouOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    try_thank_you_again: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The draft's `id` */
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThankYouOut"];
                 };
             };
             /** @description The request can't be understood */
@@ -45521,6 +48465,382 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PrepOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    list_promises: {
+        parameters: {
+            query: {
+                /** @description The meeting's company: its HubSpot id */
+                company_key: string;
+                /** @description At most this many */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyPromises"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    decide_promise: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The promise's `id` */
+                promise_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromiseDecisionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromiseOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    join_promise_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The promise's `id` */
+                promise_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromiseTaskIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromiseOut"];
                 };
             };
             /** @description The request can't be understood */
@@ -47854,6 +51174,624 @@ export interface operations {
             };
         };
     };
+    list_try_again: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TryAgain"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    stop_trying: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StopTryingIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoppedTrying"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    undo_stop_trying: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description What Stop trying gave back */
+                stop_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    read_my_week_summary: {
+        parameters: {
+            query?: {
+                /** @description Any day of the week asked for, like 2027-01-04. Left out: this week, in my time zone */
+                week_start?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyWeekSummary"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    write_my_week_summary_again: {
+        parameters: {
+            query?: {
+                /** @description Any day of the week asked for, like 2027-01-04. Left out: this week, in my time zone */
+                week_start?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One is being written already: as it is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyWeekSummary"];
+                };
+            };
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyWeekSummary"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     list_my_weekly_reports: {
         parameters: {
             query?: {
@@ -48005,6 +51943,128 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WeeklyReportOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    count_my_week: {
+        parameters: {
+            query: {
+                /** @description The week's Monday (Melbourne time) */
+                week_start: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeekNumbersNowOut"];
                 };
             };
             /** @description The request can't be understood */
@@ -48366,7 +52426,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["WeeklySendIn"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

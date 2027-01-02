@@ -12,6 +12,11 @@ export interface EventActions {
   canWrite: boolean
   /** The time now (ms), a minute at a time: a meeting that has ended can't be moved or cancelled. */
   now: number
+  /**
+   * What its Move says while a change to it is on its way: "Moving…" (PLAN-V41 T1-2). Move and
+   * Cancel are off then: a second change would meet the first. Null: they are on.
+   */
+  offWords: (bookingId: string) => string | null
   /** The brief's address, for a link: `/calendar?booking=<id>`, with the week kept. */
   briefHref: (bookingId: string) => string
   /** Opens the booking card to move it. `eventId` gets the focus back. */

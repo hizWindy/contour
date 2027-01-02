@@ -1,12 +1,13 @@
 import { QueryClientContext, type QueryClient } from '@tanstack/react-query'
 import { CloudOff, RefreshCw, TriangleAlert } from 'lucide-react'
-import { useContext, useSyncExternalStore } from 'react'
+import { useContext, useRef, useSyncExternalStore } from 'react'
 import { Link, useInRouterContext } from 'react-router'
 import { toApiProblem } from '@/api/client'
 import { connectionOf, problemKind, runFailedReadsAgain } from '@/api/connection'
 import { WORDS } from '@/api/words'
 import { SupportDetails } from '@/components/support-details'
-import { Button } from '@/components/ui/button'
+import { TryAgainButton } from '@/components/try-again-button'
+import { useHandOnFocus } from '@/lib/focus'
 import { humanise } from '@/lib/format'
 import { problemHint } from '@/lib/problems'
 import { browser } from '@/lib/reload'
@@ -23,6 +24,8 @@ export interface ErrorStateProps {
    */
   onRetry?: () => void
   retryLabel?: string
+  /** For a message that stays while its read is asked for again (`TryAgainButton`): it is, now. */
+  busy?: boolean
   className?: string
 }
 
@@ -54,11 +57,23 @@ function retryFailedReads(client: QueryClient | undefined): void {
  * bar at the top of the app says so once (T2-4). Each card then shows a quiet line instead of a
  * red box, so an outage doesn't turn the whole page red. The demo site resetting its samples
  * (PLAN-V39 choice 12) is the same quiet line, with the server's own words: never a red box.
+ *
+ * In a panel or a dialog, a message that goes with its own "Try again" hands the focus to that box,
+ * so it never falls to the top of the page (PLAN-V41 T2-11).
  */
 /** For a box outside the app's providers: there is no connection to hear from. */
 const NEVER = (): (() => void) => () => undefined
+/** The box that a message is in. */
+const BOX = '[role="dialog"], [role="alertdialog"]'
 
-export function ErrorState({ error, context, onRetry, retryLabel, className }: ErrorStateProps) {
+export function ErrorState({
+  error,
+  context,
+  onRetry,
+  retryLabel,
+  busy,
+  className,
+}: ErrorStateProps) {
   const problem = toApiProblem(error)
   const hint = problemHint(problem)
   const inRouter = useInRouterContext()
@@ -77,6 +92,15 @@ export function ErrorState({ error, context, onRetry, retryLabel, className }: E
     useSyncExternalStore(connection?.subscribe ?? NEVER, () =>
       connection ? connection.get().state !== 'resetting' : false,
     ) && resetting
+  const row = useRef<HTMLDivElement>(null)
+  useHandOnFocus(row, (from) => {
+    from.closest<HTMLElement>(BOX)?.focus({ preventScroll: true })
+  })
+  const again = (
+    <div ref={row} className="mt-2">
+      <TryAgainButton label={retryLabel} busy={busy} onPress={retry} />
+    </div>
+  )
   if (kind === 'offline' || kind === 'unreachable' || kind === 'updating' || resetting) {
     const Icon = resetting ? RefreshCw : CloudOff
     return (
@@ -102,11 +126,7 @@ export function ErrorState({ error, context, onRetry, retryLabel, className }: E
                 ? (problem.detail ?? WORDS.resetting.detail)
                 : 'The bar at the top shows when the connection is back.'}
           </p>
-          <div className="mt-2">
-            <Button type="button" variant="outline" size="sm" onClick={retry}>
-              {retryLabel ?? 'Try again'}
-            </Button>
-          </div>
+          {again}
         </div>
       </div>
     )
@@ -146,11 +166,7 @@ export function ErrorState({ error, context, onRetry, retryLabel, className }: E
             </Link>
           </p>
         ) : null}
-        <div className="mt-2">
-          <Button type="button" variant="outline" size="sm" onClick={retry}>
-            {retryLabel ?? 'Try again'}
-          </Button>
-        </div>
+        {again}
         <SupportDetails problem={problem} className="mt-2" />
       </div>
     </div>

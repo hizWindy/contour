@@ -168,6 +168,34 @@ describe('the menu folded to icons', () => {
   gap is bigger only above "To be developed" (its own padding) and above the foot.
   `scripts/menu-gaps.js` measures the gaps in a real browser.
 */
+describe('folding the menu (PLAN-V41 T1-1)', () => {
+  /*
+    An invisible strip along the menu's edge folded it too. It hung over the page, so a line came
+    and went beside the menu as the pointer crossed it. `scripts/menu-gaps.js` checks the edge in a
+    browser.
+  */
+  it('takes the top bar button or Ctrl+B, and has no strip along its edge', async () => {
+    asLaptop()
+    const { user } = renderAt('/runs')
+    await screen.findByRole('heading', { level: 1, name: 'Runs' }, { timeout: LAZY })
+    const menu = document.querySelector('[data-slot=sidebar]')
+    expect(menu).toHaveAttribute('data-state', 'expanded')
+    expect(screen.queryByRole('button', { name: 'Toggle Sidebar' })).not.toBeInTheDocument()
+    expect(screen.queryByTitle('Toggle Sidebar')).not.toBeInTheDocument()
+
+    await user.keyboard('{Control>}b{/Control}')
+    expect(menu).toHaveAttribute('data-state', 'collapsed')
+    await user.keyboard('{Meta>}b{/Meta}')
+    expect(menu).toHaveAttribute('data-state', 'expanded')
+
+    const button = screen.getByRole('button', { name: 'Show or hide the menu' })
+    await user.click(button)
+    expect(menu).toHaveAttribute('data-state', 'collapsed')
+    await user.click(button)
+    expect(menu).toHaveAttribute('data-state', 'expanded')
+  })
+})
+
 describe('one rhythm in the menu (PLAN-V33 T1-1)', () => {
   /** The column of rows: the parent of Home's list. */
   function column(): HTMLElement {

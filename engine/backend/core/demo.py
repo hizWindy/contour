@@ -126,7 +126,17 @@ PROJECTS: Final[tuple[DemoProject, ...]] = (
         "assistant",
         "Assistant",
         "companies",
-        paths=("/assistant", "/meetings", "/call-notes", "/weekly-reports"),
+        paths=(
+            "/assistant",
+            "/meetings",
+            "/call-notes",
+            "/weekly-reports",
+            "/try-again",
+            "/call-tips",
+            "/day-plan",
+            "/promises",
+            "/week-summary",
+        ),
         pages=("/assistant",),
     ),
     DemoProject(

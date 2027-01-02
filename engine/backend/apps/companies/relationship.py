@@ -32,6 +32,7 @@ from apps.companies.schemas import (
     Relationship,
     Source,
 )
+from core.ai_notes import melbourne_day
 
 CUSTOMER_MONTHS: Final = 12  # a customer with a talk this recent is a customer, else a past one
 LOST_MONTHS: Final = 24  # a deal lost this recently is a lost deal
@@ -91,11 +92,11 @@ def last_talk(company: Pieces) -> Talk | None:
         talks.append(Talk(company.last_talk, "HubSpot: last contacted"))
     for call in company.calls:
         if call.called_at is not None:
-            when = call.called_at.date()
+            when = melbourne_day(call.called_at)
             talks.append(Talk(when, f"HubSpot call, {day_words(when)}", call.person, "call"))
     for person in company.people:
         if person.last_activity is not None:
-            when = person.last_activity.date()
+            when = melbourne_day(person.last_activity)
             talks.append(Talk(when, "HubSpot contact", person.name, "activity"))
     # Newest first; on the same day a call says most, then a contact's activity.
     order = {"call": 0, "activity": 1, "last_talk": 2}

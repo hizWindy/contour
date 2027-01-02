@@ -1,7 +1,8 @@
 /**
- * Where each event goes in the week view (PLAN-V35 T6-9): which days it is on, where it starts
- * and ends on each, which events sit side by side, and which lane an all-day event takes. Plain
- * functions with no screen, so each rule has its test.
+ * Where each event goes on a grid (PLAN-V35 T6-9): which days it is on, where it starts and ends on
+ * each, which events sit side by side, and which lane an all-day event takes. Plain functions with
+ * no screen, so each rule has its test. They take any days in a row: a day, a week, or the whole
+ * weeks of a month (PLAN-V41 T2-2), with the lines each day of a month has room for.
  *
  * - **A timed event is cut by day,** in the person's own time zone: one that runs past midnight
  *   has a piece on each day it touches. One that ends at midnight stays on its last day.
@@ -15,7 +16,7 @@
  *   all-day event of the day before the week: that one is left out here.
  * - **An event with no sense** (an end before its start, a time that can't be read) is left out.
  */
-import type { CalendarEvent } from '@/api/hooks/calendar'
+import { isClient, type WeekEvent } from './marks'
 import { addDays, DAY_MINUTES, daysBetween, utcDay, wallTime, type WallTime } from './time'
 
 /** The least a timed event is drawn: half an hour, the room for one line of words. */
@@ -23,7 +24,7 @@ export const MIN_DRAWN_MINUTES = 30
 
 /** One event on one day. */
 export interface DayPiece {
-  event: CalendarEvent
+  event: WeekEvent
   /** The day this piece is on. */
   day: string
   /** Where it starts and ends that day, in minutes since midnight. */
@@ -46,7 +47,7 @@ export interface PlacedPiece extends DayPiece {
 
 /** An all-day event over the week's days. */
 export interface AllDayBar {
-  event: CalendarEvent
+  event: WeekEvent
   /** Its first day in the week, from 0, and how many of the week's days it covers. */
   first: number
   span: number
@@ -70,7 +71,7 @@ function byText(a: string, b: string): number {
 }
 
 /** A timed event's pieces, one for each of `days` it touches. */
-export function piecesOf(event: CalendarEvent, days: readonly string[], zone: string): DayPiece[] {
+export function piecesOf(event: WeekEvent, days: readonly string[], zone: string): DayPiece[] {
   const from = wallTime(event.starts_at, zone)
   let to: WallTime | null = wallTime(event.ends_at, zone)
   if (from === null || to === null) return []
@@ -128,7 +129,7 @@ export function placeDay(pieces: readonly DayPiece[]): PlacedPiece[] {
 }
 
 /** The days an all-day event covers, its last day included, or null when they can't be read. */
-function allDaySpan(event: CalendarEvent): { first: string; last: string } | null {
+function allDaySpan(event: WeekEvent): { first: string; last: string } | null {
   const first = utcDay(event.starts_at)
   const end = utcDay(event.ends_at)
   if (first === null || end === null) return null
@@ -138,10 +139,7 @@ function allDaySpan(event: CalendarEvent): { first: string; last: string } | nul
 }
 
 /** The all-day events on the week's days, each in the first lane with room. */
-export function placeAllDay(
-  events: readonly CalendarEvent[],
-  days: readonly string[],
-): AllDayBar[] {
+export function placeAllDay(events: readonly WeekEvent[], days: readonly string[]): AllDayBar[] {
   const weekFirst = days[0]
   const weekLast = days.at(-1)
   if (weekFirst === undefined || weekLast === undefined) return []
@@ -174,7 +172,7 @@ export function placeAllDay(
 
 /** The whole week: every day's timed events in their columns, and the all-day bars. */
 export function layoutWeek(
-  events: readonly CalendarEvent[],
+  events: readonly WeekEvent[],
   days: readonly string[],
   zone: string,
 ): WeekLayout {
@@ -209,11 +207,45 @@ export function dayLists(layout: WeekLayout): DayList[] {
   }))
 }
 
-/** How many events the week shows: an event on several days counts once. */
-export function eventCount(layout: WeekLayout): number {
-  const ids = new Set<string>(layout.allDay.map((bar) => bar.event.id))
+/** Every event on these days, once each. */
+export function eventsOn(layout: WeekLayout): WeekEvent[] {
+  const events = new Map<string, WeekEvent>()
+  for (const bar of layout.allDay) events.set(bar.event.id, bar.event)
   for (const pieces of Object.values(layout.timed)) {
-    for (const piece of pieces) ids.add(piece.event.id)
+    for (const piece of pieces) events.set(piece.event.id, piece.event)
   }
-  return ids.size
+  return [...events.values()]
+}
+
+/** How many events these days show: an event on several days counts once. */
+export function eventCount(layout: WeekLayout): number {
+  return eventsOn(layout).length
+}
+
+/** How many events a day of a month has room for (choice 16). The rest are "+2 more". */
+export const MONTH_LINES = 3
+
+/** One event as a line in a month's day. `start` is null for one that runs all that day. */
+export interface MonthLine {
+  event: WeekEvent
+  start: number | null
+}
+
+/**
+ * A day's lines in a month: three, in the order of the day, and how many more there are. A client
+ * meeting is never among "+2 more" while another event has its line.
+ */
+export function monthLines({ allDay, timed }: DayList): { lines: MonthLine[]; more: number } {
+  const all: MonthLine[] = [
+    ...allDay.map((bar) => ({ event: bar.event, start: null })),
+    ...timed.map((piece) => ({
+      event: piece.event,
+      start: piece.startsBefore ? null : piece.start,
+    })),
+  ]
+  if (all.length <= MONTH_LINES) return { lines: all, more: 0 }
+  const clients = all.filter((line) => isClient(line.event))
+  const others = all.filter((line) => !isClient(line.event))
+  const picked = new Set([...clients, ...others].slice(0, MONTH_LINES))
+  return { lines: all.filter((line) => picked.has(line)), more: all.length - MONTH_LINES }
 }

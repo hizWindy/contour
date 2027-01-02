@@ -33,10 +33,12 @@ answer about an unsure step.
   position). A logged meeting's note too. A linked account's call has no such line.
 - **A call that needs a company is never sent** (PLAN-V24 T3-1, choice 18): the preview and the
   send leave it out, with "Needs a company first.", and nothing for it reaches the writer.
-- **Its deals' reviews are made again** (PLAN-V40 choice 28): once a send lands something in
-  HubSpot (`done` or `partial`), the sender tells `changed` the company's HubSpot id, and the
-  Deals tab makes again the reviews of its open deals whose facts changed, in the background
-  (`deals/ahead.deals_changed`).
+- **Others are told** (PLAN-V40 choice 28, and PLAN-V41 T3-3 for the note): once a send lands
+  something in HubSpot (`done` or `partial`), the sender tells `changed` the company's HubSpot id
+  and the note's own id. A send that HubSpot didn't answer tells them once a person says that it is
+  there (`resolve`). What starts then, in the background, is in `after_notes.py`: the reviews of
+  the company's open deals are made again, the note is read for what we promised, and a meeting's
+  thank-you email is drafted.
 """
 
 import asyncio
@@ -804,16 +806,16 @@ class NoteSender:
         writer: ActivityWriter | None = None,
         clock: Clock = _utc_now,
         settings: SettingsFn = effective_settings,
-        changed: Callable[[str], object] | None = None,
+        changed: Callable[[str, uuid.UUID], object] | None = None,
     ) -> None:
         self.sessions = sessions
         self.hubspot = hubspot
         self.writer = writer or ActivityWriter()
         self._clock = clock
         self._settings = settings  # read as each send starts (tests give their own)
-        # Told the HubSpot id of each company a note changed (its call or a field landed), so its
-        # deals' reviews are made again (PLAN-V40 choice 28, `deals.ahead.deals_changed`). It must
-        # not wait: it starts its work in the background.
+        # Told the HubSpot id of each company a note changed (its call or a field landed), and the
+        # note's id (`after_notes.note_landed`). It must not wait: it starts its work in the
+        # background.
         self._changed = changed
         self._task: asyncio.Task[None] | None = None
         self._claimed = False
@@ -946,15 +948,15 @@ class NoteSender:
             company = note.company_key
             await session.commit()
         if written.status in LANDED and company is not None:
-            self._tell_changed(company)
+            self._tell_changed(company, note_id)
 
-    def _tell_changed(self, company: str) -> None:
-        """Tells whoever asked (`changed`) that the company changed in HubSpot. Its problem never
-        stops a send."""
+    def _tell_changed(self, company: str, note_id: uuid.UUID) -> None:
+        """Tells whoever asked (`changed`) that the company changed in HubSpot, and by which note.
+        Its problem never stops a send."""
         if self._changed is None:
             return
         try:
-            self._changed(company)
+            self._changed(company, note_id)
         except Exception as error:
             log.error("call_note_change_not_told", extra=where_failed(error))
 
@@ -1033,7 +1035,9 @@ class NoteSender:
         landed: bool,
     ) -> None:
         """The writer settles the step in its write. Then the parts of that step take the
-        person's word, and the note's status follows: not there, and a retry sends it again."""
+        person's word, and the note's status follows: not there, and a retry sends it again. Once
+        no step of that write is unsure and something of it is in HubSpot, the others are told, as
+        after a send. That happens once: a step is settled once."""
         await session.commit()  # no connection waits on the writer's own work
         settled = await self.writer.resolve(session, write_id, step, landed)
         note = await session.get(CallNote, note_id, with_for_update=True, populate_existing=True)
@@ -1049,7 +1053,10 @@ class NoteSender:
                 else:
                     part.state, part.detail = "failed", NOT_THERE
         settle_note(note, card, self._clock(), settled.hubspot_url)
+        company = note.company_key
         await session.commit()
+        if settled.status in LANDED and company is not None:
+            self._tell_changed(company, note_id)
 
 
 def sending_stuck(note: CallNote, sender: NoteSender, now: datetime) -> bool:

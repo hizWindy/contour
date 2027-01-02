@@ -28,9 +28,9 @@ title, the location or the notes is blanked before it is saved. Log lines carry 
   hold across restarts. Saves take turns (`MEETINGS_LOCK`), and no database connection is held
   while HubSpot answers.
 
-**The reads** (`upcoming`, `past`, `for_company`, `get`, `status`) only read our copy. `status`
-also says when the newest good read finished (`checked_at`), whether a read runs now
-(`syncing`), and how the newest read ended (`last_read`).
+**The reads** (`upcoming`, `past`, `between`, `for_company`, `get`, `status`) only read our
+copy. `status` also says when the newest good read finished (`checked_at`), whether a read runs
+now (`syncing`), and how the newest read ended (`last_read`).
 """
 
 import asyncio
@@ -48,6 +48,7 @@ from sqlalchemy import (
     BindParameter,
     ColumnElement,
     all_,
+    and_,
     any_,
     bindparam,
     delete,
@@ -60,6 +61,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import defer
 from sqlalchemy.types import String
 
 from core.config import get_settings
@@ -75,6 +77,7 @@ from core.hubspot.client import (
 )
 from core.hubspot.models import HubSpotMeeting, HubSpotMeetingRead
 from core.hubspot.people import plain
+from core.scrub import MEETING_SITE
 
 log = logging.getLogger(__name__)
 
@@ -226,11 +229,7 @@ DIGITS = re.compile(r"\d+")
 LINK = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
 # The link of a video call itself, by its host: its meeting number isn't a phone number. Any other
 # link is read like the rest ("wa.me/61400000000" loses its number).
-VIDEO_LINK = re.compile(
-    r"(?:https?://)?(?:[\w-]+\.)*(?:teams\.microsoft\.com|teams\.live\.com|meet\.google\.com"
-    r"|zoom\.us|zoom\.com)(?=[/:?#]|$)",
-    re.IGNORECASE,
-)
+VIDEO_LINK = re.compile(rf"(?:https?://)?{MEETING_SITE}(?=[/:?#]|$)", re.IGNORECASE)
 VIDEO = re.compile(
     r"teams\.microsoft\.com|teams\.live\.com|\bteams\b|meet\.google\.com|\bgoogle meet\b"
     r"|zoom\.us|\bzoom\b",
@@ -243,10 +242,12 @@ NOT_A_PLACE = frozenset(
     {
         "a",
         "at",
+        "by",
         "call",
         "conference",
         "dial",
         "ext",
+        "facetime",
         "in",
         "link",
         "mob",
@@ -256,20 +257,32 @@ NOT_A_PLACE = frozenset(
         "none",
         "on",
         "online",
+        "over",
         "ph",
         "phone",
+        "skype",
+        "slack",
         "tba",
         "tbc",
         "tbd",
         "tel",
         "telephone",
+        "the",
         "unknown",
         "via",
+        "viber",
         "video",
         "virtual",
         "webex",
+        "whatsapp",
     }
 )
+
+
+def place_without_links(text: str | None) -> str:
+    """A place's words with no link in them, like "Webex" from "Webex: https://…". A link may be the
+    one to join, which is only for the person who booked."""
+    return " ".join(LINK.sub(" ", text or "").split()).strip(" ,:;(<-")
 
 
 def _phone_like(match: re.Match[str]) -> str:
@@ -281,9 +294,9 @@ def _phone_like(match: re.Match[str]) -> str:
 
 
 def without_contact_details(text: str) -> str:
-    """`text` with every email address and phone number blanked. A Teams, Google Meet or Zoom
-    link keeps its digits (its meeting number isn't a phone number). Any other link is read like
-    the rest of the text. Never an email."""
+    """`text` with every email address and phone number blanked. A link to join a meeting (Teams,
+    Google Meet, Zoom or Webex) keeps its digits: its meeting number isn't a phone number. Any
+    other link is read like the rest of the text. Never an email."""
     text = EMAIL.sub(EMAIL_GONE, text)
     parts: list[str] = []
     last = 0
@@ -496,7 +509,7 @@ async def keep_changed(
 # --- The reads: our copy only -------------------------------------------------------------------
 
 
-def _out(row: HubSpotMeeting) -> Meeting:
+def _out(row: HubSpotMeeting, *, notes: bool = True) -> Meeting:
     return Meeting.model_validate(
         {
             "id": row.hubspot_id,
@@ -509,7 +522,7 @@ def _out(row: HubSpotMeeting) -> Meeting:
             "where": row.where,  # the table's check keeps it to the list
             "location": row.location,
             "outcome": row.outcome,
-            "notes": row.notes,
+            "notes": row.notes if notes else None,
             "hubspot_url": row.hubspot_url,
             "attendee_owner_ids": list(row.attendee_owner_ids or []),
             "more_companies": row.more_companies,
@@ -561,6 +574,49 @@ async def past(
         query.order_by(HubSpotMeeting.starts_at.desc(), HubSpotMeeting.hubspot_id).limit(LIST_CAP)
     )
     return [_out(row) for row in rows]
+
+
+async def between(
+    session: AsyncSession,
+    windows: Sequence[tuple[datetime, datetime]] = (),
+    *,
+    owner_id: str | None = None,
+    company_ids: Collection[str] | None = None,
+    ids: Collection[str] = (),
+) -> list[Meeting]:
+    """The meetings that start in one of the `windows` (from each start, up to but not at its
+    end), soonest first (PLAN-V41 T2-1). With `owner_id`, only those that owner owns or is on;
+    None: the team's. With `company_ids`, only those of these companies (T2-10); None: every
+    company's. `ids` adds these meetings, whoever owns them and whenever they start. At most
+    `LIST_CAP`. Their notes are left out: many days of them are long, and no list shows them."""
+    wanted: list[ColumnElement[bool]] = []
+    if windows:
+        inside = or_(
+            *(
+                and_(HubSpotMeeting.starts_at >= start, HubSpotMeeting.starts_at < end)
+                for start, end in windows
+            )
+        )
+        if owner_id is not None:
+            inside = and_(inside, _theirs(owner_id))
+        if company_ids is not None:
+            at_these = HubSpotMeeting.hubspot_company_id == any_(
+                _id_array("companies", company_ids)
+            )
+            inside = and_(inside, at_these)
+        wanted.append(inside)
+    if ids:
+        wanted.append(HubSpotMeeting.hubspot_id == any_(_id_array("ids", ids)))
+    if not wanted:
+        return []
+    rows = await session.scalars(
+        select(HubSpotMeeting)
+        .options(defer(HubSpotMeeting.notes))
+        .where(or_(*wanted))
+        .order_by(HubSpotMeeting.starts_at, HubSpotMeeting.hubspot_id)
+        .limit(LIST_CAP)
+    )
+    return [_out(row, notes=False) for row in rows]
 
 
 async def for_company(session: AsyncSession, company_id: str) -> list[Meeting]:

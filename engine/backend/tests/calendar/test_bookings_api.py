@@ -9,10 +9,10 @@ from typing import Any
 
 import httpx
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from apps.calendar.booking import INVITE_LINE
-from apps.calendar.tables import Booking
+from apps.calendar.tables import Booking, Connection
 from core.booked_meetings import booked_here
 from core.hubspot.models import (
     HubSpotCompany,
@@ -30,6 +30,7 @@ pytestmark = pytest.mark.integration
 
 BOOKINGS = f"{API}/bookings"
 DRAFT = f"{BOOKINGS}/draft"
+CLASH = f"{API}/clash"
 PAT, SAM, PAT_TOO = "201", "202", "203"
 GUEST = "pat.sample@samplelogistics.example"
 START = datetime(2026, 11, 9, 23, 0, tzinfo=UTC)  # Tuesday 10 Nov, 10:00 am in Melbourne
@@ -195,6 +196,8 @@ async def test_the_draft_takes_no_email_and_no_notes_from_the_browser(cal: Cal) 
 
 
 async def test_a_clash_shows_and_never_stops_the_booking(cal: Cal) -> None:
+    """The draft is ready without waiting for Outlook (PLAN-V41 T1-3): the clash check says what
+    the time clashes with, and the rep decides."""
     await cal.person()
     await seed(cal)
     cal.fake.add_event("Team catch-up", START + timedelta(minutes=30), END)
@@ -202,13 +205,80 @@ async def test_a_clash_shows_and_never_stops_the_booking(cal: Cal) -> None:
         await cal.connect(browser)
         answer = await browser.post(DRAFT, json={"contact_id": PAT, "starts_at": iso(START)})
         card = answer.json()
-        assert card["ready"] is True  # it shows: the rep decides
-        [clash] = card["clashes"]
-        assert (clash["title"], clash["travel"]) == ("Team catch-up", False)
+        assert card["ready"] is True and card["clashes"] == []
         # The company comes from the contact when only the person is known.
         assert card["company"]["id"] == COMPANY
+        times = {"starts_at": card["starts_at"], "ends_at": card["ends_at"]}
+        checked = await browser.post(CLASH, json={**times, "place_kind": card["place_kind"]})
+        [clash] = checked.json()["clashes"]
+        assert (clash["title"], clash["travel"]) == ("Team catch-up", False)
         made = await booked(browser)
         assert made["status"] == "booked"
+
+
+async def test_the_draft_never_asks_outlook(cal: Cal) -> None:
+    """The card is ready at once however slow Outlook is (PLAN-V41 T1-3, choice 7). Outlook
+    answers nothing here, and its token is due for renewal: no card waits for either."""
+    jo = await cal.person()
+    await seed(cal)
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+        made = await booked(browser)
+        cal.world.clock.advance(minutes=58)  # Outlook's token is about to run out
+        asked = len(cal.fake.requests)
+        cal.fake.fail("refresh", *["timeout"] * 20)
+        cal.fake.fail("events", *["timeout"] * 20)
+
+        async def card(**body: Any) -> dict[str, Any]:
+            answer = await browser.post(DRAFT, json=body)
+            assert answer.status_code == 200, answer.text
+            shown: dict[str, Any] = answer.json()
+            assert shown["clashes"] == []  # it stays in the answer, always empty
+            return shown
+
+        said = await card(company_id=COMPANY, who="pat sample", day="next tuesday", time="10")
+        assert (said["ready"], said["state"], said["time_zone"]) == (
+            True,
+            "connected",
+            "Australia/Melbourne",
+        )
+        # "Outside your hours" is the settings', by code: 8:30 am to 5:30 pm, a working day.
+        for clock, outside in (("08:30", False), ("08:15", True), ("17:00", True)):
+            shown = await card(contact_id=PAT, day="next tuesday", time=clock, minutes=60)
+            assert (shown["outside_hours"], shown["ready"]) == (outside, True), clock
+        saturday = await card(contact_id=PAT, day="14 november", time="10:00")
+        assert saturday["outside_hours"] is True
+        # With no time yet there is nothing to be outside of.
+        assert (await card(contact_id=PAT))["outside_hours"] is False
+        # A move's card, the same.
+        moving = await card(booking_id=made["id"], day="12 november")
+        assert moving["ready"] is True and at(moving["starts_at"]) == THURSDAY
+        # A sign-in Microsoft refused before is known from our own table.
+        async with cal.factory() as db:
+            gone = update(Connection).where(Connection.user_id == jo.id)
+            await db.execute(gone.values(status="reconnect", access_token=None))
+            await db.commit()
+        refused = await card(contact_id=PAT, day="next tuesday", time="10")
+        assert (refused["state"], refused["ready"]) == ("reconnect", False)
+        assert [problem["code"] for problem in refused["problems"]] == ["outlook_reconnect"]
+    assert len(cal.fake.requests) == asked
+
+
+async def test_the_card_learns_from_the_clash_check_that_the_sign_in_is_gone(cal: Cal) -> None:
+    """Nobody has asked Microsoft since it ended the sign-in, so the draft says connected. The
+    clash check the card sends beside it finds out, and the next draft says so too."""
+    await cal.person()
+    await seed(cal)
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+        cal.world.clock.advance(minutes=58)  # Outlook's token is about to run out
+        cal.fake.fail("refresh", "refused")
+        body = {"contact_id": PAT, "starts_at": iso(START)}
+        assert (await browser.post(DRAFT, json=body)).json()["state"] == "connected"
+        checked = await browser.post(CLASH, json={"starts_at": iso(START), "ends_at": iso(END)})
+        assert (checked.status_code, checked.json()["state"]) == (200, "reconnect")
+        card = (await browser.post(DRAFT, json=body)).json()
+        assert (card["state"], card["ready"]) == ("reconnect", False)
 
 
 async def test_a_name_that_fits_two_people_or_nobody_is_never_picked(cal: Cal) -> None:
@@ -478,14 +548,21 @@ async def test_a_move_changes_outlook_and_hubspot_once_and_a_cancel_ends_it(cal:
         await cal.connect(browser)
         made = await booked(browser)
         one = f"{BOOKINGS}/{made['id']}"
-        # The move's own draft: the booking's event never clashes with itself, and the people,
-        # the place and the title are kept.
+        # The move's own draft: the people, the place and the title are kept.
         card = (
             await browser.post(DRAFT, json={"booking_id": made["id"], "day": "12 november"})
         ).json()
         assert card["ready"] is True and card["clashes"] == []
         assert at(card["starts_at"]) == THURSDAY  # the day said, at the time it had
         assert (card["contact"]["id"], card["title"], card["place"]) == (PAT, TITLE, ADDRESS)
+        # Half an hour later on its own day, the meeting would overlap only itself. With the
+        # booking's id, its own event is left out.
+        half_past = START + timedelta(minutes=30)
+        times = {"starts_at": iso(half_past), "ends_at": iso(half_past + timedelta(hours=1))}
+        alone = (await browser.post(CLASH, json=times)).json()
+        assert [item["title"] for item in alone["clashes"]] == [TITLE]
+        moving = await browser.post(CLASH, json={**times, "booking_id": made["id"]})
+        assert moving.status_code == 200 and moving.json()["clashes"] == []
         move = {
             "change_key": "move-key-0001",
             "starts_at": card["starts_at"],
@@ -557,6 +634,173 @@ async def test_a_booking_outlook_never_answered_is_finished_without_a_second_inv
         await browser.post(f"{BOOKINGS}/{made['id']}/finish")
     assert len(cal.fake.live_events()) == 1 and cal.fake.invites_sent == 1
     assert len(fake.meetings) == 1
+
+
+# --- A refusal says whether the booking is kept (PLAN-V41 T1-2) -----------------------------------
+
+
+def made_event(cal: Cal) -> str:
+    """Outlook's id for the one event there is."""
+    [event] = cal.fake.events.values()
+    return event.id
+
+
+def refusal(answer: httpx.Response, status: int, code: str) -> str | None:
+    """Checks that Outlook's refusal is this one, and gives the `booking_id` it carries."""
+    assert (answer.status_code, answer.json()["code"]) == (status, code), answer.text
+    assert answer.headers["content-type"].startswith("application/problem+json")
+    found: str | None = answer.json().get("booking_id")
+    return found
+
+
+async def test_a_booking_outlook_refused_is_kept_and_the_answer_says_which(cal: Cal) -> None:
+    """Outlook said no: the row waits in Calendar, and each answer about it carries its id, until
+    Finish gets it in."""
+    await cal.person()
+    await seed(cal)
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+        cal.fake.fail("create", "403", "403", "403")
+        kept = refusal(await browser.post(BOOKINGS, json=a_booking()), 503, "outlook_unavailable")
+        [row] = await rows(cal)
+        assert kept == str(row.id)
+        waiting = (await browser.get(f"{BOOKINGS}/{kept}")).json()
+        assert (waiting["status"], waiting["needs_finish"]) == ("failed", True)
+        # "Try again" sends the same booking, and Outlook says no again.
+        again = await browser.post(BOOKINGS, json=a_booking())
+        assert refusal(again, 503, "outlook_unavailable") == kept
+        # So does Finish, from Calendar.
+        finish = f"{BOOKINGS}/{kept}/finish"
+        assert refusal(await browser.post(finish), 503, "outlook_unavailable") == kept
+        # Then the sign-in goes: the booking is still kept, and the answer still says so.
+        cal.world.clock.advance(minutes=58)  # Outlook's token is about to run out
+        cal.fake.fail("refresh", "refused")
+        assert refusal(await browser.post(finish), 409, "outlook_reconnect") == kept
+        again = await browser.post(BOOKINGS, json=a_booking())
+        assert refusal(again, 409, "outlook_reconnect") == kept
+        await cal.connect(browser)
+        done = await browser.post(finish)
+        assert done.status_code == 200 and done.json()["status"] == "booked"
+        assert "booking_id" not in done.json()
+    assert cal.fake.invites_sent == 1 and len(await rows(cal)) == 1
+
+
+async def test_a_refusal_with_nothing_kept_carries_no_booking(cal: Cal) -> None:
+    """Outlook couldn't be asked before anything was saved, or the sign-in was refused before
+    Outlook took anything: nothing waits in Calendar, and the answer doesn't say it does."""
+    await cal.person()
+    await seed(cal)
+    async with cal.signed_in() as browser:
+        early = await browser.post(BOOKINGS, json=a_booking())
+        assert refusal(early, 409, "outlook_not_connected") is None
+        await cal.connect(browser)
+        cal.world.clock.advance(minutes=58)  # Outlook's token is about to run out
+        cal.fake.fail("refresh", "timeout", "timeout", "timeout")
+        down = await browser.post(BOOKINGS, json=a_booking())
+        assert refusal(down, 503, "outlook_unavailable") is None
+        cal.fake.failures.clear()
+        cal.fake.fail("create", "401")
+        cal.fake.fail("refresh", "refused")
+        gone = await browser.post(BOOKINGS, json=a_booking())
+        assert refusal(gone, 409, "outlook_reconnect") is None
+        assert (await browser.get(BOOKINGS, params={"when": "all"})).json()["total"] == 0
+    assert await rows(cal) == [] and cal.fake.invites_sent == 0
+
+
+async def test_a_refused_move_or_cancel_leaves_the_meeting_as_it_was(cal: Cal) -> None:
+    """Nothing of it waits in Calendar, so the answer carries no booking."""
+    await cal.person()
+    await seed(cal)
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+        made = await booked(browser)
+        one = f"{BOOKINGS}/{made['id']}"
+        move = {
+            "change_key": "move-key-0001",
+            "starts_at": iso(THURSDAY),
+            "ends_at": iso(THURSDAY + timedelta(hours=1)),
+        }
+        cancel = {"change_key": "cancel-key-01"}
+        cal.fake.fail("move", "403")
+        refused = await browser.post(f"{one}/move", json=move)
+        assert refusal(refused, 503, "outlook_unavailable") is None
+        cal.fake.fail("cancel", "403")
+        refused = await browser.post(f"{one}/cancel", json=cancel)
+        assert refusal(refused, 503, "outlook_unavailable") is None
+        now = (await browser.get(one)).json()
+        assert (now["status"], now["needs_finish"], at(now["starts_at"])) == (
+            "booked",
+            False,
+            START,
+        )
+        # The same move and the same cancel again, once Outlook takes them.
+        assert (await browser.post(f"{one}/move", json=move)).json()["status"] == "moved"
+        assert (await browser.post(f"{one}/cancel", json=cancel)).json()["status"] == "cancelled"
+
+
+@pytest.mark.parametrize("change", ["move", "cancel"])
+async def test_a_change_outlook_never_confirmed_is_not_forgotten_when_its_retry_is_refused(
+    cal: Cal, change: str
+) -> None:
+    """Outlook moved (or cancelled) the meeting and told the guest, but its answer never came.
+    "Try again" and Finish are refused. Contour can't know if the first one landed, so it still
+    waits in Calendar, and each answer says so. (It was forgotten before PLAN-V41: Contour showed
+    the old time while the guest had the new one.)"""
+    await cal.person()
+    await seed(cal)
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+        made = await booked(browser)
+        one = f"{BOOKINGS}/{made['id']}"
+        body: dict[str, Any] = {"change_key": "change-key-0001"}
+        if change == "move":
+            body |= {"starts_at": iso(THURSDAY), "ends_at": iso(THURSDAY + timedelta(hours=1))}
+        cal.fake.fail(change, "timeout_after")
+        cal.fake.fail("get", "timeout", "timeout", "timeout")  # the look fails too
+        unsure = await browser.post(f"{one}/{change}", json=body)
+        assert unsure.status_code == 200 and unsure.json()["needs_finish"] is True
+
+        # A move looks at the event first, and a cancel is sent again: Outlook refuses either.
+        retried = "get" if change == "move" else "cancel"
+        cal.fake.fail(retried, "403")
+        again = await browser.post(f"{one}/{change}", json=body)
+        assert refusal(again, 503, "outlook_unavailable") == made["id"]
+        cal.fake.fail(retried, "401")
+        cal.fake.fail("refresh", "refused")
+        finish = await browser.post(f"{one}/finish")
+        assert refusal(finish, 409, "outlook_reconnect") == made["id"]
+        finish = await browser.post(f"{one}/finish")  # and while nobody is connected
+        assert refusal(finish, 409, "outlook_reconnect") == made["id"]
+        assert (await browser.get(one)).json()["needs_finish"] is True
+
+        await cal.connect(browser)
+        done = await browser.post(f"{one}/finish")
+        assert done.status_code == 200, done.text
+        assert done.json()["needs_finish"] is False
+        if change == "move":
+            assert (done.json()["status"], at(done.json()["starts_at"])) == ("moved", THURSDAY)
+            assert cal.fake.count(f"PATCH /v1.0/me/events/{made_event(cal)}") == 1
+        else:
+            assert done.json()["status"] == "cancelled" and cal.fake.cancellations_sent == 1
+
+
+async def test_the_contract_has_what_the_booking_card_reads(cal: Cal) -> None:
+    schema = cal.world.app.openapi()
+    shapes, paths = schema["components"]["schemas"], schema["paths"]
+    assert shapes["ClashIn"]["properties"]["booking_id"]["anyOf"][0]["format"] == "uuid"
+    assert "booking_id" not in shapes["ClashIn"]["required"]
+    assert (
+        "waits in Calendar" in shapes["ProblemDetails"]["properties"]["booking_id"]["description"]
+    )
+    for path in ("/bookings", "/bookings/{booking_id}/finish"):
+        refused = paths[f"{API}{path}"]["post"]["responses"]["503"]
+        assert "`booking_id`" in refused["description"]
+        [body] = refused["content"].values()
+        assert body["schema"]["$ref"].endswith("/ProblemDetails")
+    [fresh] = [
+        item for item in paths[f"{API}/week"]["get"]["parameters"] if item["name"] == "fresh"
+    ]
+    assert fresh["required"] is False and fresh["schema"]["default"] is False
 
 
 async def test_hubspot_being_off_keeps_the_booking_and_says_so(cal: Cal) -> None:

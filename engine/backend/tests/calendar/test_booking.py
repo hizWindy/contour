@@ -58,6 +58,11 @@ def body(**changes: Any) -> BookIn:
     return BookIn(**(values | changes))
 
 
+def days_on(days: int) -> dict[str, Any]:
+    """The same meeting this many days later: another meeting, for another card."""
+    return {"starts_at": START + timedelta(days=days), "ends_at": END + timedelta(days=days)}
+
+
 class Told:
     """A project's `meeting_booked` hook: it keeps what it was told and answers a pre-read."""
 
@@ -173,7 +178,7 @@ async def test_the_same_send_key_books_nothing_new(cal: Cal) -> None:
         assert again.id == first.id and again.title == "Sample Logistics and Contour"
         assert len(cal.fake.live_events()) == 1 and cal.fake.invites_sent == 1
         assert len(hubspot.meetings) == 1 and len(told.meetings) == 1
-        other = await booking.book(ctx, body(send_key="card-key-0002"))
+        other = await booking.book(ctx, body(send_key="card-key-0002", **days_on(1)))
         assert other.id != first.id and len(cal.fake.live_events()) == 2
 
 
@@ -211,7 +216,8 @@ async def test_hubspot_failing_half_way_keeps_the_booking_and_is_finished_later(
         # Outlook is done and stays done; HubSpot's half is marked, in plain words.
         assert row.status == "booked" and row.hubspot_state == "failed"
         assert row.outlook_event_id and row.hubspot_meeting_id is None
-        assert "HubSpot" in (row.error or "")
+        # HubSpot's own words, with no step's code name in front ("book: ...").
+        assert (row.error or "").startswith("HubSpot")
         assert cal.fake.invites_sent == 1 and not hubspot.meetings
         done = await booking.finish(ctx, row.id)
         assert (done.hubspot_state, done.error) == ("done", None)
@@ -242,13 +248,14 @@ async def test_hubspot_writing_off_waits_and_logging_can_be_switched_off(cal: Ca
         row = await booking.book(ctx, body())
         assert row.status == "booked" and row.hubspot_state == "waiting"
         assert not hubspot.meetings and len(told.meetings) == 1
-        off = await booking.book(ctx, body(send_key="card-key-0002", log_to_hubspot=False))
+        again = body(send_key="card-key-0002", log_to_hubspot=False, **days_on(1))
+        off = await booking.book(ctx, again)
         assert off.hubspot_state == "off" and off.error is None
         by_setting = replace(ctx, settings=cal.use(**MS_SETTINGS, calendar_log_to_hubspot=False))
-        quiet = await booking.book(by_setting, body(send_key="card-key-0003"))
+        quiet = await booking.book(by_setting, body(send_key="card-key-0003", **days_on(2)))
         assert quiet.hubspot_state == "off"
         none = replace(ctx, hubspot=None)
-        waiting = await booking.book(none, body(send_key="card-key-0004"))
+        waiting = await booking.book(none, body(send_key="card-key-0004", **days_on(3)))
         assert waiting.status == "booked" and waiting.hubspot_state == "waiting"
 
 
@@ -314,6 +321,56 @@ async def test_a_cancel_tells_the_guest_once_and_marks_hubspot(cal: Cal) -> None
                 ),
             )
         assert refused.value.code == "booking_cancelled"
+
+
+async def test_the_projects_hear_of_a_booking_a_move_and_a_cancel_once_each(cal: Cal) -> None:
+    """PLAN-V41 T2-1: the message says which of the three it was. The same press again, or a
+    booking finished later, tells nobody twice."""
+    async with ready(cal) as (ctx, _, told, _):
+        row = await booking.book(ctx, body())
+        move = MoveIn(
+            change_key="move-key-0001", starts_at=LATER, ends_at=LATER + timedelta(hours=1)
+        )
+        gone = CancelIn(change_key="cancel-key-01")
+        for _ in range(2):
+            await booking.book(ctx, body())
+            await booking.move(ctx, row.id, move)
+        for _ in range(2):
+            await booking.cancel(ctx, row.id, gone)
+            await booking.finish(ctx, row.id)
+        assert [(one.what, one.starts_at, one.form_id) for one in told.meetings] == [
+            ("booked", START, None),
+            ("moved", LATER, FORM_ID),
+            ("cancelled", LATER, FORM_ID),  # with its last time, and the pre-read it has
+        ]
+        assert {one.booking_id for one in told.meetings} == {row.id}
+
+
+async def test_a_cancel_outlook_never_answered_is_told_once_it_is_known(cal: Cal) -> None:
+    async with ready(cal) as (ctx, _, told, _):
+        row = await booking.book(ctx, body())
+        cal.fake.fail("cancel", "timeout_after")
+        cal.fake.fail("get", "timeout", "timeout", "timeout")
+        unsure = await booking.cancel(ctx, row.id, CancelIn(change_key="cancel-key-01"))
+        assert unsure.status == "booked" and unsure.pending_change is not None
+        assert [one.what for one in told.meetings] == ["booked"]  # not yet: nobody knows
+        done = await booking.finish(ctx, row.id)
+        assert done.status == "cancelled"
+        assert [one.what for one in told.meetings] == ["booked", "cancelled"]
+
+
+async def test_a_cancelled_booking_finished_in_hubspot_later_is_not_told_again(cal: Cal) -> None:
+    async with ready(cal) as (ctx, hubspot, told, _):
+        row = await booking.book(ctx, body())
+        hubspot.fail["update_meetings"] = [
+            HubSpotUnavailable("HubSpot had a problem", "It answered 502.")
+        ]
+        gone = await booking.cancel(ctx, row.id, CancelIn(change_key="cancel-key-01"))
+        assert (gone.status, gone.hubspot_state) == ("cancelled", "failed")
+        assert (gone.error or "").startswith("HubSpot")
+        done = await booking.finish(ctx, row.id)
+        assert done.hubspot_state == "done"
+        assert [one.what for one in told.meetings] == ["booked", "cancelled"]
 
 
 async def test_what_cannot_be_booked_says_why_and_books_nothing(cal: Cal) -> None:

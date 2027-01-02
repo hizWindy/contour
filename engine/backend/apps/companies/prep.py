@@ -78,6 +78,7 @@ from apps.companies.script_notes import StyleNotes, notes_for_prompt
 from apps.companies.tables import Prep
 from apps.companies.tones import TONE_DEFAULT, TONE_PRESETS, tone_for, tone_words
 from core import demo, work
+from core.ai_notes import melbourne_day
 from core.ai_tasks import AITaskSettings
 from core.ai_work import StageCount
 from core.claude.budget import Budget, BudgetSpent
@@ -478,7 +479,7 @@ def check_answer(
                 kept.append(FollowUp(if_they_say=said, ask=ask))
         return kept[:MAX_FOLLOW_UPS]
 
-    today = datetime.now(UTC).date()
+    today = melbourne_day(datetime.now(UTC))
 
     def news_date(item: ScriptLine) -> date | None:
         """The newest date among the pages and saved notes the line cites. A date still to come

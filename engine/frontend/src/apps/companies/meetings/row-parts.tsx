@@ -7,7 +7,8 @@
  *   for the rest. A cancelled meeting has no Draft it.
  * - **Past** (T3-11): "Log meeting" on a meeting from HubSpot that wasn't cancelled, while call
  *   notes are on (`onLogMeeting`). A meeting typed in isn't in HubSpot, so it has none: it has
- *   "Open", for its pre-read.
+ *   "Open", for its pre-read. My own notes that aren't in HubSpot yet are only to be sent: "Check
+ *   and send" opens Call logs where they wait (PLAN-V41 T3-9).
  *
  * Each button's name ends with the meeting (`context`, for a screen reader, which hears many such
  * buttons in a list). "Draft it" says that AI drafts it and the rep checks it first, as its
@@ -21,6 +22,7 @@ import { useCanWrite } from '@/auth/can'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
+import { callLogsHref } from '../call-logs/params'
 import { preReadHref } from './params'
 import type { RowStatus } from './rows'
 import { STATUS_LOOK } from './status-look'
@@ -80,6 +82,16 @@ export function RowAction({ item, status, past, draftIt, context, onLogMeeting }
   const heard = <span className="sr-only">{context}</span>
   if (past && !item.typed) {
     if (!onLogMeeting || item.meeting.id === '' || status === 'cancelled') return null
+    if (status === 'not_sent' && item.notes_wait && item.notes_wait !== 'teammate') {
+      return (
+        <Button asChild variant="outline" size="sm" className="touch:h-11" {...rowAction}>
+          <Link to={callLogsHref(item.notes_wait)}>
+            {CHECK_AND_SEND}
+            {heard}
+          </Link>
+        </Button>
+      )
+    }
     return (
       <Button
         type="button"

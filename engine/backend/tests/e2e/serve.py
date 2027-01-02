@@ -115,6 +115,9 @@ from tests.e2e.samples import (
     DEMO_REFRESH,
     SAMPLE_OWNERS,
     HelperClaude,
+    add_day_tasks,
+    add_missed_people,
+    add_promise_tasks,
     add_sample_hubspot,
     add_strategy_tasks,
     give_ops_jobs,
@@ -165,6 +168,9 @@ WIPED_TABLES = (
     "strategy_meeting.projects",
     "strategy_meeting.meetings",
     "strategy_meeting.reminders",
+    # PLAN-V41 T1-5: the two of its tables with no link to a person. The rest go with core.users.
+    "companies.promise_reads",
+    "companies.weekly_summaries",
 )
 
 
@@ -359,6 +365,9 @@ def fake_hubspot(export: bool = True, *, made_up: bool = False, today: date | No
     day = today or date.today()
     add_sample_hubspot(fake, day)
     add_strategy_tasks(fake, day)  # PLAN-V38: the last meeting's tasks
+    add_day_tasks(fake, day)  # PLAN-V41: the demo Admin's tasks for today
+    add_promise_tasks(fake, day)  # and a task that kept a promise
+    add_missed_people(fake)  # and who didn't pick up
     if made_up:
         from tests.e2e.companies import add_made_up_hubspot
 

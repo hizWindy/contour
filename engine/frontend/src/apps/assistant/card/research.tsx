@@ -50,6 +50,7 @@ import { SourceLink } from '@/components/source-link'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { runHold, type HoldTimer } from '@/lib/hold'
+import { toastsAbove } from '@/lib/toasts-above'
 import { useMediaQuery } from '@/lib/use-media-query'
 import type { BarSession, CardTook } from '../voice/bar-session'
 import { failed, ok, unsure, type Reply } from '../voice/live/bridge'
@@ -576,7 +577,10 @@ export function ResearchCard({
             <ListenStrip id={stripId} words={LISTENING_YES} touchWords={LISTENING_YES_TOUCH} />
           ) : null}
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t px-5 py-3">
+        <div
+          ref={toastsAbove}
+          className="flex flex-wrap items-center justify-end gap-2 border-t px-5 py-3"
+        >
           {held ? (
             <>
               <div id={holdId} className="min-w-0 flex-1 text-ui">

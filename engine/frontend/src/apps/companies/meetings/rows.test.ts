@@ -80,9 +80,27 @@ describe('one status a row', () => {
     }
   })
 
-  it('says whether a past meeting is logged, and that a cancelled one is cancelled', () => {
+  it('says whether the notes of a past meeting are in HubSpot', () => {
     expect(rowStatus(item({ notes_logged: true }), true)).toBe('notes_logged')
+    expect(rowStatus(item({ notes_logged: true, notes_wait: null }), true)).toBe('notes_logged')
     expect(rowStatus(item(), true)).toBe('no_notes')
+  })
+
+  it('says when its notes only wait, and when "How did it go?" was answered (PLAN-V41 T3-9)', () => {
+    const waits = (notes_wait: MeetingItem['notes_wait'], answered = false) =>
+      rowStatus(item({ notes_logged: true, notes_wait, answered }), true)
+    expect(waits('to_confirm')).toBe('not_sent')
+    expect(waits('needs_look')).toBe('not_sent')
+    expect(waits('teammate')).toBe('not_sent')
+    // The answer is in HubSpot, whatever else waits. Notes that are there say so first.
+    expect(rowStatus(item({ answered: true }), true)).toBe('answered')
+    expect(waits('to_confirm', true)).toBe('answered')
+    expect(waits(null, true)).toBe('notes_logged')
+    // Still to come: where its pre-read stands.
+    expect(rowStatus(item({ answered: true }), false)).toBe('needs')
+  })
+
+  it('says that a cancelled one is cancelled', () => {
     const cancelled = item({
       meeting: { outcome: 'CANCELED' },
       form: formState('f1', 'draft'),

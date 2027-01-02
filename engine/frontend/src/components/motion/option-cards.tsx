@@ -8,16 +8,21 @@
  *   about 160px would wrap every word, so they stay in one column there.
  * - **Keyboard:** it is a radio group. Tab lands on the picked card. The arrows (and Home and End)
  *   move the focus between the cards without picking, and Space or Enter picks the focused card.
- *   Picking swaps the form below, so it waits for the person's own key, never for an arrow.
+ *   Picking swaps the form below, so it waits for the person's own key, never for an arrow. With
+ *   `arrowsPick` an arrow picks, as in a `Segmented` beside it: for a choice that swaps no form,
+ *   like a meeting's platform (PLAN-V41 T2-11).
  * - **Look:** a picked card takes the accent's tint and ink, with a tick that grows in on the
  *   `soft` spring, like a picked chip (DESIGN.md "The accent"). A card shrinks to 0.98 while it is
  *   held (`usePress`). With reduced motion the tick simply appears, and nothing presses.
  * - **Words:** a screen reader hears the title as the card's name and the line as its description.
  *   A card may be its title alone, like a head start's free time (PLAN-V38 T6-5).
+ * - **An icon** is a card's own mark, like a platform's (PLAN-V41 T2-8): before the title where the
+ *   cards are one under another, and over it where they are in a row, so a long title keeps its
+ *   one line. It is for the eye only. The title says what it is.
  */
 import { Check } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
-import { useId, useRef } from 'react'
+import { useId, useRef, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { focusRadio, handleRovingKey } from './roving'
 import { INSTANT, springs } from './springs'
@@ -29,13 +34,29 @@ export interface OptionCard<T extends string = string> {
   title: string
   /** One line on what the choice does. Left out, the card is its title alone, like a free time. */
   description?: string
+  /** Its own mark, 20px. All the cards of a group have one, or none has. */
+  icon?: ReactNode
   disabled?: boolean
 }
+
+/**
+ * Where each part of a card with an icon goes: beside it on a phone, under it in a row. Three of
+ * them have room in a row from 28rem, which is the Assistant's meeting card (`platforms.tsx`).
+ */
+const WITH_ICON = {
+  card: 'grid grid-cols-[1.25rem_minmax(0,1fr)_1rem] content-start items-start gap-x-3 gap-y-1 sm:@min-[28rem]:grid-cols-[minmax(0,1fr)_1rem]',
+  icon: 'row-span-2 sm:@min-[28rem]:row-span-1',
+  title: 'sm:@min-[28rem]:col-span-2 sm:@min-[28rem]:row-start-2',
+  tick: 'sm:@min-[28rem]:col-start-2 sm:@min-[28rem]:row-start-1',
+  line: 'col-start-2 sm:@min-[28rem]:col-span-2 sm:@min-[28rem]:col-start-1',
+} as const
 
 export interface OptionCardsProps<T extends string = string> {
   options: readonly OptionCard<T>[]
   value: T | null
   onChange: (value: T) => void
+  /** An arrow picks the card that it moves to. Left out: it only moves the focus. */
+  arrowsPick?: boolean
   /** One of these names the group for a screen reader. */
   'aria-label'?: string
   'aria-labelledby'?: string
@@ -46,6 +67,7 @@ export function OptionCards<T extends string = string>({
   options,
   value,
   onChange,
+  arrowsPick = false,
   className,
   ...labels
 }: OptionCardsProps<T>) {
@@ -71,6 +93,45 @@ export function OptionCards<T extends string = string>({
           const checked = option.value === value
           const titleId = `${id}-${String(index)}-title`
           const lineId = `${id}-${String(index)}-line`
+          const title = (
+            <span
+              id={titleId}
+              className={cn(
+                'min-w-0 text-ui font-semibold',
+                checked ? 'text-accent-ink' : 'text-foreground',
+                option.icon && WITH_ICON.title,
+              )}
+            >
+              {option.title}
+            </span>
+          )
+          const tick = (
+            <span
+              aria-hidden="true"
+              className={cn(
+                'grid size-4 shrink-0 place-items-center',
+                option.icon && WITH_ICON.tick,
+              )}
+            >
+              <AnimatePresence initial={false}>
+                {checked ? (
+                  <m.span
+                    key="tick"
+                    initial={{ scale: 0, opacity: 0 }}
+                    animate={{
+                      scale: 1,
+                      opacity: 1,
+                      transition: still ? INSTANT : springs.soft,
+                    }}
+                    exit={{ scale: 0, opacity: 0, transition: still ? INSTANT : springs.exit }}
+                    className="grid place-items-center text-accent-ink"
+                  >
+                    <Check className="size-4 stroke-2" />
+                  </m.span>
+                ) : null}
+              </AnimatePresence>
+            </span>
+          )
           return (
             <m.button
               key={option.value}
@@ -85,53 +146,47 @@ export function OptionCards<T extends string = string>({
                 onChange(option.value)
               }}
               onKeyDown={(event) => {
-                // The arrows only move the focus. Space and Enter press the button, which picks.
+                // The arrows only move the focus, unless they pick (`arrowsPick`). Space and Enter
+                // press the button, which picks.
                 handleRovingKey(event, index, disabled, (target) => {
                   focusRadio(group.current, target)
+                  const landed = options[target]
+                  if (arrowsPick && landed) onChange(landed.value)
                 })
               }}
               {...press}
               data-slot="option-card"
               className={cn(
-                'flex min-w-0 flex-col gap-1 rounded-lg border px-4 py-3 text-left transition-colors',
+                'min-w-0 rounded-lg border px-4 py-3 text-left transition-colors',
+                option.icon ? WITH_ICON.card : 'flex flex-col gap-1',
                 checked
                   ? 'border-accent-strong bg-accent-soft'
                   : 'border-input bg-card hover:bg-muted',
                 'disabled:pointer-events-none disabled:opacity-50',
               )}
             >
-              <span className="flex items-start justify-between gap-2">
+              {option.icon ? (
+                <>
+                  <span aria-hidden="true" className={WITH_ICON.icon}>
+                    {option.icon}
+                  </span>
+                  {title}
+                  {tick}
+                </>
+              ) : (
+                <span className="flex items-start justify-between gap-2">
+                  {title}
+                  {tick}
+                </span>
+              )}
+              {option.description ? (
                 <span
-                  id={titleId}
+                  id={lineId}
                   className={cn(
-                    'min-w-0 text-ui font-semibold',
-                    checked ? 'text-accent-ink' : 'text-foreground',
+                    'text-caption text-pretty text-muted-foreground',
+                    option.icon && WITH_ICON.line,
                   )}
                 >
-                  {option.title}
-                </span>
-                <span aria-hidden="true" className="grid size-4 shrink-0 place-items-center">
-                  <AnimatePresence initial={false}>
-                    {checked ? (
-                      <m.span
-                        key="tick"
-                        initial={{ scale: 0, opacity: 0 }}
-                        animate={{
-                          scale: 1,
-                          opacity: 1,
-                          transition: still ? INSTANT : springs.soft,
-                        }}
-                        exit={{ scale: 0, opacity: 0, transition: still ? INSTANT : springs.exit }}
-                        className="grid place-items-center text-accent-ink"
-                      >
-                        <Check className="size-4 stroke-2" />
-                      </m.span>
-                    ) : null}
-                  </AnimatePresence>
-                </span>
-              </span>
-              {option.description ? (
-                <span id={lineId} className="text-caption text-pretty text-muted-foreground">
                   {option.description}
                 </span>
               ) : null}

@@ -77,7 +77,7 @@ describe('the card’s own listening follows the engine (T4-3)', () => {
       const card = await screen.findByRole('dialog', { name: TASK_CARD })
       if (!listens) {
         // Its keys are drawn once the setting is known; nothing listens.
-        await within(card).findByRole('button', { name: 'Send' })
+        await within(card).findByRole('button', { name: 'Add task' })
         expect(card.querySelector('[data-slot=card-listen]')).toBeNull()
         expect(mic.tools).toHaveLength(0)
         return
@@ -109,7 +109,7 @@ describe('the card’s own listening follows the engine (T4-3)', () => {
       openCard({ kind: 'empty', action: 'task' })
     })
     const card = await screen.findByRole('dialog', { name: /task/i })
-    within(card).getByRole('button', { name: 'Send' }).focus()
+    within(card).getByRole('button', { name: 'Add task' }).focus()
     await user.keyboard('v')
     const strip = await waitFor(() => {
       const found = card.querySelector<HTMLElement>('[data-slot=card-voice]')

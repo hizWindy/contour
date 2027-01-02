@@ -13,6 +13,12 @@ export interface PageHeaderProps {
   /** Buttons for the page, on the right. */
   actions?: ReactNode
   /**
+   * A line the whole width of the header, under the title and the buttons, like Calendar's facts
+   * (PLAN-V41 T2-5). For more than the title's column has room for: the buttons stay beside the
+   * title. It takes the description's place.
+   */
+  below?: ReactNode
+  /**
    * More classes for the actions' box, like Reporting's one-line title row (`min-w-0 flex-1`), where
    * the box takes the room the title leaves.
    */
@@ -39,6 +45,7 @@ export function PageHeader({
   meta,
   actions,
   actionsClassName,
+  below,
   icon: Icon,
   tone,
   className,
@@ -79,6 +86,12 @@ export function PageHeader({
       </div>
       {actions ? (
         <div className={cn('flex flex-wrap items-center gap-2', actionsClassName)}>{actions}</div>
+      ) : null}
+      {below ? (
+        // In line with the title, past the icon's tile. A phone gives it the whole width.
+        <div className={cn('-mt-3 min-w-0 basis-full touch:-mb-2', Icon && 'sm:pl-13')}>
+          {below}
+        </div>
       ) : null}
     </header>
   )

@@ -17,6 +17,11 @@ urgent first. It makes no Claude request, so it is free. The route is in api_ass
 - **Meetings** come from our copy of HubSpot (core's meeting reads, as Meetings has them): the
   ones I own or am on, today and tomorrow (Melbourne), not cancelled, with a client company in
   our copy, each with its pre-read; and my own pre-reads for meetings typed in on those days.
+- **My next meeting** (PLAN-V41 T1-4, `next_meeting`): the first of the same meetings after today,
+  up to 14 days ahead, so "Your day" can name it on a day with none. It comes from the same reads
+  of our own tables, 15 days ahead: no new HubSpot request. While my account isn't linked to
+  HubSpot, or HubSpot's meetings can't be read yet, it is "not known": which meetings are mine
+  can't be told.
 - **Calls:** my notes to confirm and those that need a look, as `GET /call-notes/summary` counts.
 - **Deals:** my open deals (`stage_kind`) whose close date has passed, or whose company nobody has
   talked to for `today_quiet_days` days (14, TBC with Levi), at most 50 (`store.deals_to_nudge`).
@@ -84,7 +89,9 @@ from apps.companies.assistant_schemas import (
     TodayFirstCall,
     TodayFirstCalls,
     TodayMeeting,
+    TodayMeetingAhead,
     TodayMove,
+    TodayNextMeeting,
     TodayPart,
     TodayPreRead,
     TodayTask,
@@ -94,6 +101,7 @@ from apps.companies.deals import service as deals_service
 from apps.companies.deals.visibility import DealAccess
 from apps.companies.first_calls import picks_today
 from apps.companies.meeting_store import (
+    Entry,
     MeetingSource,
     cancelled,
     client_meetings,
@@ -104,7 +112,6 @@ from apps.companies.meeting_store import (
     typed_meetings,
 )
 from apps.companies.notes import MELBOURNE
-from apps.companies.schemas import MeetingFormState
 from apps.companies.tables import MeetingForm
 from apps.companies.today_store import PeopleNames, people_names, sent_to_me
 from apps.companies.today_tiles import (
@@ -132,7 +139,6 @@ from core.coresignal.changes import moves_for_person
 from core.coresignal.moves import MOVE_DAYS
 from core.hubspot.client import HubSpotError, HubSpotMissingScope, HubSpotUnavailable
 from core.hubspot.connection import hubspot_set_up, open_hubspot
-from core.hubspot.meetings import Meeting
 from core.hubspot.owners import hubspot_user
 from core.hubspot.tasks import OpenTask, TaskRead, done_count, open_tasks
 
@@ -150,7 +156,9 @@ DEALS_FEATURE: Final = "companies.deals"
 CALL_CHECKS: Final = frozenset({"no_contact", "senior_not_contacted"})
 PRE_READS_CAP: Final = 20  # the most pre-reads sent to me that Today lists
 MOVES_CAP: Final = 10  # the most "Jump on this now" lines (PLAN-V30 T2-3)
-MEETING_DAYS_READ: Final = 3  # read ahead, then only today and tomorrow (Melbourne) are kept
+NEXT_DAYS: Final = 14  # how far ahead my next meeting is looked for (PLAN-V41 choice 8)
+# How far ahead my meetings are read: from now, 15 days hold all of the 14th day (Melbourne).
+MEETING_DAYS_READ: Final = NEXT_DAYS + 1
 BEFORE_CAP: Final = 200  # the most tasks a person's copy remembers as they were before
 MONTHS: Final = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
@@ -493,6 +501,44 @@ async def tasks_done_today(
     return known.count
 
 
+@dataclass(frozen=True)
+class MyMeetings:
+    """What Today shows of my meetings: today's and tomorrow's, and my next one after today."""
+
+    shown: list[TodayMeeting] = field(default_factory=list)
+    next: TodayNextMeeting | None = None
+
+
+def soonest_first(entry: Entry) -> tuple[datetime, str]:
+    return entry.meeting.starts_at, entry.meeting.id
+
+
+def next_after(entries: Iterable[Entry], today: date) -> Entry | None:
+    """The first meeting after today, up to `NEXT_DAYS` days ahead, tomorrow's included
+    (Melbourne days; PLAN-V41 choice 8). None: none in that time."""
+    last = today + timedelta(days=NEXT_DAYS)
+    ahead = (entry for entry in entries if today < day_of(entry.meeting.starts_at) <= last)
+    return min(ahead, key=soonest_first, default=None)
+
+
+def next_meeting_of(entries: Iterable[Entry], today: date, *, known: bool) -> TodayNextMeeting:
+    """My next meeting as Today sends it. Not `known` (which meetings are mine can't be told): it
+    says only that, whatever I typed in, as a sooner one could be missing."""
+    if not known:
+        return TodayNextMeeting(state="not_known", meeting=None)
+    entry = next_after(entries, today)
+    if entry is None:
+        return TodayNextMeeting(state="none", meeting=None)
+    return TodayNextMeeting(
+        state="found",
+        meeting=TodayMeetingAhead(
+            title=entry.meeting.title,
+            starts_at=entry.meeting.starts_at,
+            company=TodayCompany(key=entry.meeting.company_id or "", name=entry.company_name),
+        ),
+    )
+
+
 async def my_meetings(
     session: AsyncSession,
     auth: AuthContext | None,
@@ -500,46 +546,57 @@ async def my_meetings(
     me: str | None,
     source: MeetingSource,
     now: datetime,
-) -> list[TodayMeeting]:
-    """My meetings today and tomorrow (Melbourne), soonest first: from our copy of HubSpot's
-    (with a client company, not cancelled), and my own typed-in pre-reads. Each says who is
-    coming (one read of their names) and where its pre-read is (PLAN-V33 T4-1)."""
+) -> MyMeetings:
+    """My meetings today and tomorrow (Melbourne), soonest first, and my next one after today
+    (PLAN-V41 T1-4): from our copy of HubSpot's (with a client company, not cancelled), and my
+    own typed-in pre-reads, in one read `MEETING_DAYS_READ` days ahead. Each of today's and
+    tomorrow's says who is coming (one read of their names) and where its pre-read is (PLAN-V33
+    T4-1)."""
     today = day_of(now)
-    days = {today: "today", today + timedelta(days=1): "tomorrow"}
-    found: list[tuple[Meeting, str, MeetingFormState | None]] = []
-    if (await source.status(session)).state == "ready" and (auth is None or me is not None):
+    tomorrow = today + timedelta(days=1)
+    known = (await source.status(session)).state == "ready" and (auth is None or me is not None)
+    entries: list[Entry] = []
+    if known:
         read = [
             *await source.past(session, owner_id=me, days=1),
             *await source.upcoming(session, owner_id=me, days=MEETING_DAYS_READ),
         ]
-        picked = [m for m in read if not cancelled(m) and day_of(m.starts_at) in days]
-        linked = await client_meetings(session, picked)
-        forms = await forms_of(session, [meeting.id for meeting, _ in linked])
-        found += [(meeting, name, forms.get(meeting.id)) for meeting, name in linked]
+        picked = [m for m in read if not cancelled(m) and day_of(m.starts_at) >= today]
+        entries += [
+            Entry(meeting, name) for meeting, name in await client_meetings(session, picked)
+        ]
     for upcoming in (False, True):
-        for entry in await typed_meetings(session, auth, upcoming=upcoming, now=now):
-            if day_of(entry.meeting.starts_at) in days:
-                found.append((entry.meeting, entry.company_name, entry.typed))
-    found.sort(key=lambda item: (item[0].starts_at, item[0].id))
-    owners, contacts = meeting_people([meeting for meeting, _, _ in found])
+        typed = await typed_meetings(
+            session, auth, upcoming=upcoming, now=now, days=MEETING_DAYS_READ
+        )
+        entries += [entry for entry in typed if day_of(entry.meeting.starts_at) >= today]
+    shown = sorted(
+        (entry for entry in entries if day_of(entry.meeting.starts_at) <= tomorrow),
+        key=soonest_first,
+    )
+    forms = await forms_of(session, [entry.meeting.id for entry in shown if entry.meeting.id])
+    owners, contacts = meeting_people([entry.meeting for entry in shown])
     names = await on_its_own(
         session, "attendees", lambda: people_names(session, owners, contacts), PeopleNames()
     )
-    return [
-        TodayMeeting(
-            id=meeting.id or None,
-            title=meeting.title,
-            starts_at=meeting.starts_at,
-            ends_at=meeting.ends_at,
-            day="today" if day_of(meeting.starts_at) == today else "tomorrow",
-            company=TodayCompany(key=meeting.company_id or "", name=name),
-            form=form,
-            hubspot_url=meeting.hubspot_url,
-            attendees=attendees_of(meeting, me, names),
-            pre_read=pre_read_state(form),
+    meetings: list[TodayMeeting] = []
+    for entry in shown:
+        meeting, form = entry.meeting, entry.typed or forms.get(entry.meeting.id)
+        meetings.append(
+            TodayMeeting(
+                id=meeting.id or None,
+                title=meeting.title,
+                starts_at=meeting.starts_at,
+                ends_at=meeting.ends_at,
+                day="today" if day_of(meeting.starts_at) == today else "tomorrow",
+                company=TodayCompany(key=meeting.company_id or "", name=entry.company_name),
+                form=form,
+                hubspot_url=meeting.hubspot_url,
+                attendees=attendees_of(meeting, me, names),
+                pre_read=pre_read_state(form),
+            )
         )
-        for meeting, name, form in found
-    ]
+    return MyMeetings(shown=meetings, next=next_meeting_of(entries, today, known=known))
 
 
 async def my_pre_reads(
@@ -875,7 +932,7 @@ async def build_today(
     meetings = (
         await my_meetings(session, auth, me=me, source=source, now=now)
         if "meetings" in parts
-        else []
+        else MyMeetings()
     )
     pre_reads = (
         await my_pre_reads(session, auth, me=me, now=now, leads=leads)
@@ -921,7 +978,7 @@ async def build_today(
     today = day_of(now)
     tasks = in_order(task_out(task, names, today) for task in kept.tasks)
     listed = await with_contexts(
-        session, me, Listed(tasks, meetings, pre_reads, deals, deal_steps, moves)
+        session, me, Listed(tasks, meetings.shown, pre_reads, deals, deal_steps, moves)
     )
     sentence = await tasks_sentence(session, kept, auth, now)
     if session.in_transaction():
@@ -931,7 +988,8 @@ async def build_today(
         extra={
             "tasks_state": kept.state,
             "tasks": len(tasks),
-            "meetings": len(meetings),
+            "meetings": len(meetings.shown),
+            "next_meeting": meetings.next.state if meetings.next is not None else None,
             "pre_reads": len(pre_reads),
             "deals": len(deals),
             "deal_steps": len(deal_steps),
@@ -949,6 +1007,7 @@ async def build_today(
         tasks_sentence=sentence,
         tasks_more=kept.more,
         meetings=listed.meetings,
+        next_meeting=meetings.next,
         pre_reads=listed.pre_reads,
         calls=calls,
         deals=listed.deals,

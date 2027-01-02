@@ -500,7 +500,7 @@ async def test_a_sign_in_nobody_finished_is_never_connected_and_is_tidied(cal: C
     # And the meetings refresh tidies Pat's, with nobody pressing anything.
     cal.world.clock.advance(minutes=11)
     async with cal.factory() as db:
-        await calendar_app.meetings_refreshed(db, cal.world.clock.now)
+        await calendar_app.meetings_refreshed(cal.world.app, db, cal.world.clock.now)
         await db.commit()
     assert await cal.row(pat) is None
     # Nothing is in Jo's way.

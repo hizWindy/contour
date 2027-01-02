@@ -30,7 +30,17 @@ import { asLaptop, asPhone } from '@/test/screen'
 import { VoiceKey } from '../voice/key'
 import { onScreen, showOnScreen } from '../voice/on-screen'
 import { closeVoiceBar, isVoiceBarOpen } from '../voice/store'
-import { doneTask, item, ME, panelOf, tasks, teammateTask, TEST_DAY, TEST_NOW } from './fixtures'
+import {
+  doneTask,
+  item,
+  ME,
+  noPlan,
+  panelOf,
+  tasks,
+  teammateTask,
+  TEST_DAY,
+  TEST_NOW,
+} from './fixtures'
 import TasksPage from './index'
 import { dueAtOf, groupOn, placeTask } from './rows'
 import { longDay } from './use-changes'
@@ -45,6 +55,8 @@ vi.mock('../voice/bar', async () => {
 
 const LIST = '/api/v1/companies/assistant/tasks'
 const OPTIONS = '/api/v1/companies/call-notes/options'
+/** Plan my day's own tests are in `plan-my-day.test.tsx`: here there is no plan to show. */
+const DAY_PLAN = '/api/v1/companies/day-plan'
 const LAZY = 5000
 
 function options(): CallNoteOptions {
@@ -114,6 +126,7 @@ function taskServer(views: Views = {}, more: Record<string, unknown> = {}) {
     [...open, ...done, ...known].find((task) => task.id === id)
   const answers: Record<string, unknown> = {
     [OPTIONS]: options(),
+    [DAY_PLAN]: noPlan(),
     [LIST]: (call: Call) => {
       const view = new URLSearchParams(call.search).get('view') ?? 'mine'
       if (view === 'team') return Response.json(views.team ?? tasks({ view, tasks: [], done: [] }))
@@ -421,6 +434,8 @@ describe.each(WIDTHS)('the Tasks page at %s', (_, setWidth) => {
         expect(posts(`${LIST}/t1/reopen`)).toHaveLength(1)
       })
       expect(await screen.findByText('The task is open again in HubSpot.')).toBeInTheDocument()
+      // Back on the row, never at the top of the page with the message's button (T3-9).
+      expect(row('Call: Call about the quote')).toHaveFocus()
     })
 
     it('Open again in Done lately: back in its group at once, and Undo ticks it done again', async () => {
@@ -458,6 +473,7 @@ describe.each(WIDTHS)('the Tasks page at %s', (_, setWidth) => {
       expect(
         await screen.findByText('Ticked done in HubSpot: Send the welcome pack'),
       ).toBeInTheDocument()
+      expect(row('Email: Send the welcome pack')).toHaveFocus()
     })
 
     it('Move it to Tomorrow: it moves at once, and Undo sends its old due time back', async () => {
@@ -491,6 +507,8 @@ describe.each(WIDTHS)('the Tasks page at %s', (_, setWidth) => {
       expect(
         within(row('Call: Call about the quote')).getByText('Overdue, due Tue 17 Nov'),
       ).toBeVisible()
+      // Moved from its panel, which has shut: back on the row the panel was opened from.
+      expect(row('Call: Call about the quote')).toHaveFocus()
     })
 
     it('Next Monday, and Pick a day from the calendar', async () => {

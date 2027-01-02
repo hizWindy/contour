@@ -424,6 +424,8 @@ class HubSpotCall(Base):
     __tablename__ = "hubspot_calls"
     __table_args__ = (
         Index("ix_hubspot_calls_company_called_at", "hubspot_company_id", text("called_at DESC")),
+        # One person's calls, the newest first (PLAN-V41 T3-1: Try again reads by owner).
+        Index("ix_hubspot_calls_owner_called_at", "owner_id", text("called_at DESC")),
         Index("ix_hubspot_calls_contact", "hubspot_contact_id"),
         {"schema": CORE_SCHEMA},
     )

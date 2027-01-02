@@ -11,7 +11,8 @@ numbers, and the rep's own notes that AI may read. Nothing here asks Claude or H
   HubSpot that Contour didn't send) and the rep's meetings that weren't cancelled, oldest first.
   They are read as they are kept: the weekly report blanks emails and phone numbers and hides
   names before Claude sees a word (`weekly_report.py`). A meeting comes with the names of its
-  HubSpot contacts, so they can be hidden too.
+  HubSpot contacts, so they can be hidden too. Each note has an id that stays the same, so the
+  daily fill reads it once (`weekly_fill.py`, PLAN-V41 T3-6).
 """
 
 import uuid
@@ -168,19 +169,28 @@ class WeekNote:
     title: str | None  # a meeting's title
     text: str  # the note. Empty: a meeting with a title only
     people: tuple[str, ...] = ()  # a meeting's HubSpot contacts, by name: hidden with the rest
+    # "contour:<our call note>", "call:<HubSpot's call>" or "meeting:<HubSpot's meeting>"
+    id: str = ""
 
 
 async def week_notes(
-    session: AsyncSession, user: User, week: Week, now: datetime
+    session: AsyncSession,
+    user: User,
+    week: Week,
+    now: datetime,
+    *,
+    most_calls: int = MOST_CALLS,
+    most_meetings: int = MOST_MEETINGS,
 ) -> list[WeekNote]:
-    """The rep's calls with a note and meetings of the week, oldest first: at most `MOST_CALLS`
-    calls and `MOST_MEETINGS` meetings, the newest kept."""
+    """The rep's calls with a note and meetings of the week, oldest first: at most `most_calls`
+    calls and `most_meetings` meetings, the newest kept."""
     since, until = week.starts_at, week.until(now)
     if until < since:
         return []
     notes: list[WeekNote] = []
     logged = await session.execute(
         select(
+            CallNote.id,
             CallNote.called_at,
             CallNote.company_name,
             CallNote.person_name,
@@ -192,19 +202,18 @@ async def week_notes(
             CallNote.made_by == user.id, CallNote.called_at >= since, CallNote.called_at <= until
         )
         .order_by(CallNote.called_at.desc(), CallNote.id)
-        .limit(MOST_CALLS)
+        .limit(most_calls)
     )
-    for at, company, person, text, source, meeting_id in logged.all():
+    for note_id, at, company, person, text, source, meeting_id in logged.all():
         if not (text or "").strip():
             continue
         from_meeting = source == TRANSCRIPT or meeting_id is not None
-        notes.append(
-            WeekNote("meeting" if from_meeting else "call", at, company, person, None, text)
-        )
+        kind: NoteKind = "meeting" if from_meeting else "call"
+        notes.append(WeekNote(kind, at, company, person, None, text, id=f"contour:{note_id}"))
     me = user.hubspot_owner_id
     if me:
         # A call Contour sent is in our HubSpot copy too: it is read once, as the rep wrote it.
-        sent = await dashboard_facts.calls_logged_by(session, me, since, until)
+        sent = await dashboard_facts.calls_logged_by(session, [me], since, until)
         landed = {call.hubspot_call_id for call in sent if call.hubspot_call_id}
         copied = await session.execute(
             select(
@@ -223,13 +232,18 @@ async def week_notes(
                 HubSpotCall.note.is_not(None),
             )
             .order_by(HubSpotCall.called_at.desc(), HubSpotCall.hubspot_id)
-            .limit(MOST_CALLS)
+            .limit(most_calls)
         )
         for call_id, called_at, note, call_company, contact in copied.all():
             if call_id in landed or called_at is None or not (note or "").strip():
                 continue
-            notes.append(WeekNote("call", called_at, call_company, contact, None, note or ""))
-        calls = sorted(notes, key=lambda note: note.at, reverse=True)[:MOST_CALLS]
+            words = note or ""
+            notes.append(
+                WeekNote(
+                    "call", called_at, call_company, contact, None, words, id=f"call:{call_id}"
+                )
+            )
+        calls = sorted(notes, key=lambda note: note.at, reverse=True)[:most_calls]
         meetings = await session.execute(
             select(
                 HubSpotMeeting.starts_at,
@@ -238,6 +252,7 @@ async def week_notes(
                 HubSpotMeeting.outcome,
                 HubSpotCompany.name,
                 HubSpotMeeting.contact_ids,
+                HubSpotMeeting.hubspot_id,
             )
             .outerjoin(
                 HubSpotCompany, HubSpotCompany.hubspot_id == HubSpotMeeting.hubspot_company_id
@@ -251,7 +266,7 @@ async def week_notes(
                 HubSpotMeeting.starts_at <= until,
             )
             .order_by(HubSpotMeeting.starts_at.desc(), HubSpotMeeting.hubspot_id)
-            .limit(MOST_MEETINGS)
+            .limit(most_meetings)
         )
         held = [row for row in meetings.all() if not is_cancelled(row[3])]
         # Who was on each meeting, by name: a title or a note often names them, so the weekly
@@ -274,7 +289,8 @@ async def week_notes(
                 title,
                 notes_text or "",
                 tuple(names[contact] for contact in contacts or () if contact in names),
+                id=f"meeting:{hubspot_id}",
             )
-            for at, title, notes_text, _, company, contacts in held
+            for at, title, notes_text, _, company, contacts, hubspot_id in held
         ]
     return sorted(notes, key=lambda note: note.at)

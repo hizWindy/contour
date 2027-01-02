@@ -86,6 +86,7 @@ ROUTES = [
     ("POST", f"{API}/companies/call-notes/{{note_id}}/retry"),
     ("POST", f"{API}/companies/call-notes/{{note_id}}/resolve"),
     ("GET", f"{API}/companies/meetings"),
+    ("GET", f"{API}/companies/meetings/range"),
     ("GET", f"{API}/companies/meetings/summary"),
     ("POST", f"{API}/companies/meetings/sync"),
     ("POST", f"{API}/companies/meetings/forms"),
@@ -130,6 +131,7 @@ ROUTES = [
     # Deals (PLAN-V29 T5-5): the tab's owner picker, list, deal page and review.
     ("GET", f"{API}/companies/deals"),
     ("GET", f"{API}/companies/deals/owners"),
+    ("GET", f"{API}/companies/deals/no-next-meeting"),  # PLAN-V41 T2-10: Calendar's list
     ("GET", f"{API}/companies/deals/{{deal_id}}"),
     ("POST", f"{API}/companies/deals/{{deal_id}}/review"),
     ("GET", f"{API}/companies/deals/{{deal_id}}/reviews/{{review_id}}"),
@@ -297,9 +299,29 @@ ROUTES = [
     # The weekly report (PLAN-V35 T5-2): a rep's own, and everyone's weeks under BD pipeline.
     ("GET", f"{API}/companies/weekly-reports"),
     ("POST", f"{API}/companies/weekly-reports/draft"),
+    ("GET", f"{API}/companies/weekly-reports/numbers"),  # against last week (PLAN-V41 T3-2)
     ("GET", f"{API}/companies/weekly-reports/{{report_id}}"),
     ("PATCH", f"{API}/companies/weekly-reports/{{report_id}}"),
     ("POST", f"{API}/companies/weekly-reports/{{report_id}}/send"),
+    # Try again (PLAN-V41 T3-1): who to ring again, "Stop trying" and its Undo.
+    ("GET", f"{API}/companies/try-again"),
+    ("POST", f"{API}/companies/try-again/stops"),
+    ("DELETE", f"{API}/companies/try-again/stops/{{stop_id}}"),
+    ("GET", f"{API}/companies/call-tips"),  # PLAN-V41 T3-8: only the person's own
+    # Plan my day (PLAN-V41 T3-5): the person's own, and "Plan the rest of my day".
+    ("GET", f"{API}/companies/day-plan"),
+    ("POST", f"{API}/companies/day-plan"),
+    # What we promised (PLAN-V41 T3-3): a company's open promises, a person's word, and its task.
+    ("GET", f"{API}/companies/promises"),
+    ("PATCH", f"{API}/companies/promises/{{promise_id}}"),
+    ("PUT", f"{API}/companies/promises/{{promise_id}}/task"),
+    # The week's summary in Calendar (PLAN-V41 T2-6): a person's own, and "Write it again".
+    ("GET", f"{API}/companies/week-summary"),
+    ("POST", f"{API}/companies/week-summary"),
+    # The thank-you email (PLAN-V41 T3-4): the person's own, their changes, and Try again.
+    ("GET", f"{API}/companies/meetings/thank-you"),
+    ("PATCH", f"{API}/companies/meetings/thank-you/{{draft_id}}"),
+    ("POST", f"{API}/companies/meetings/thank-you/{{draft_id}}/try-again"),
     ("GET", f"{API}/dashboards/bd/weekly-reports"),
     # PLAN-V35 T5-5 and T5-6: Ask your numbers, and Leads that worked under BD pipeline
     ("GET", f"{API}/dashboards/ask"),

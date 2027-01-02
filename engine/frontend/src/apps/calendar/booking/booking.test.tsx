@@ -5,10 +5,10 @@
  * - the card: who (the guest's email comes from the server, and only ids go up), when, where, what
  *   the invite says, and the server's problems in plain words;
  * - a clash shows and never blocks; a time that has passed blocks, in the server's words;
- * - "Book it", or Enter, starts the 5-second hold; Undo, Esc or closing sends nothing;
- * - one send under one key: a second send under the same key books nothing new;
- * - every state after the send: booked, Outlook not confirmed yet (Finish), refused (Try again),
- *   no answer at all, HubSpot's half missing, and a refusal the card can fix;
+ * - "Book it", or Enter, closes the card at once (PLAN-V41 T1-2). The week shows the meeting,
+ *   marked, and a message counts the 5 seconds. What happens from the press on, in every case, is
+ *   the store's (`on-its-way.test.tsx`);
+ * - "Book it" is off only when the card knows that something is missing, never while it checks;
  * - who sees the button: not a Viewer, and not before Outlook is connected;
  * - a phone: the card is a sheet from the bottom.
  *
@@ -20,21 +20,25 @@ import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
-import { outlookDown, refused } from '../fake-server'
 import { noWeek, NOT_CONNECTED, NOW } from '../fixtures'
 import CalendarPage from '../index'
 import { connectingDone } from '../use-connect'
-import { bookingServer, FREE_TIMES_PATH, type BookingServer } from './fake-server'
+import { bookingServer, forgetBookings, FREE_TIMES_PATH, type BookingServer } from './fake-server'
 import { UNDO_GUARD_MS } from './hold-undo'
+import { InFrame } from './in-frame'
 import {
   bookingOut,
   BOOKING_WORDS,
+  clashOut,
   COMPANY,
+  draftFor,
   draftOut,
+  freeTimesOut,
   JO,
-  NEW_BOOKING_ID,
   PAT,
+  REVIEW_CLASH,
   THU_2,
+  UNDER_WHEN,
   WED_10,
   WED_11,
   WED_LABEL,
@@ -45,7 +49,14 @@ const LAZY = 5000
 function renderCalendar(path = '/calendar') {
   const router = createMemoryRouter(
     [
-      { path: '/calendar', element: <CalendarPage /> },
+      {
+        path: '/calendar',
+        element: (
+          <InFrame>
+            <CalendarPage />
+          </InFrame>
+        ),
+      },
       { path: '/', element: <h1>Home</h1> },
     ],
     { initialEntries: [path] },
@@ -60,19 +71,12 @@ const bookButton = (): Promise<HTMLElement> =>
 async function openCard(): Promise<HTMLElement> {
   const dialog = await screen.findByRole('dialog', { name: /^Book a meeting/ }, { timeout: LAZY })
   // The draft has answered: the time is said.
-  await within(dialog).findByText(WED_LABEL)
+  await within(dialog).findByText(WED_LABEL, UNDER_WHEN)
   return dialog
 }
 
 const bookIt = (dialog: HTMLElement): HTMLElement =>
   within(dialog).getByRole('button', { name: 'Book it' })
-
-/** The card's check is over: a change's own draft has come back. */
-async function settled(dialog: HTMLElement): Promise<void> {
-  await waitFor(() => {
-    expect(bookIt(dialog)).toBeEnabled()
-  })
-}
 
 async function pass(ms: number): Promise<void> {
   await act(async () => {
@@ -80,15 +84,19 @@ async function pass(ms: number): Promise<void> {
   })
 }
 
-const trouble = (): HTMLElement | null => document.querySelector('[data-slot="booking-trouble"]')
+/** The message at the foot of the page. */
+const message = (): HTMLElement | null =>
+  document.querySelector('[data-sonner-toast]:not([data-removed="true"])')
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(NOW) })
   connectingDone()
+  forgetBookings()
 })
 
 afterEach(() => {
   connectingDone()
+  forgetBookings()
   toast.dismiss()
 })
 
@@ -144,28 +152,35 @@ describe('the booking card on a laptop', () => {
     expect(server.booked()).toEqual([])
   })
 
-  it('books once after the 5 seconds, with the draft’s own values, then says so and closes', async () => {
-    const { user } = renderCalendar('/calendar?book=1')
+  it('closes at once, shows the meeting on the week, and books it once after the 5 seconds', async () => {
+    const { user, router } = renderCalendar('/calendar?book=1')
     const dialog = await openCard()
     await user.click(bookIt(dialog))
 
-    // The hold: the fields lock, Undo has the focus, and nothing has gone yet.
-    const undo = within(dialog).getByRole('button', { name: 'Undo' })
+    // At once: the card is gone, and so is the address that opened it.
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     await waitFor(() => {
-      expect(undo).toHaveFocus()
+      expect(router.state.location.search).toBe('')
     })
-    expect(dialog.querySelector('[data-slot="booking-hold"] [aria-hidden]')).toHaveTextContent(
-      /^Booking in \d s\. Nothing has been sent yet\.$/,
-    )
-    expect(within(dialog).getByLabelText('Title')).toBeDisabled()
+    // The message counts the 5 seconds beside Undo, and nothing has gone yet.
+    expect(await screen.findByText(`Booking Northwind, ${WED_LABEL}`)).toBeVisible()
+    expect(message()).toHaveTextContent('Booking in 5 s. Nothing has been sent yet.')
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeVisible()
+    // The week has it, marked.
+    const onTheWeek = await screen.findByRole('button', { name: /^Contour and Northwind/ })
+    expect(onTheWeek).toHaveTextContent('Booking…')
+    // The focus is back on the page's own button.
+    await waitFor(async () => {
+      expect(await bookButton()).toHaveFocus()
+    })
     expect(server.booked()).toEqual([])
 
     await pass(5000)
-    expect(await screen.findByText('Meeting booked.')).toBeVisible()
-    expect(screen.getByText(`${WED_LABEL}. The invite went to Jo Sample.`)).toBeVisible()
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    })
+    expect(await screen.findByText('Booked. The invite is on its way.')).toBeVisible()
+    // No longer marked, and in the same place.
+    expect(
+      await screen.findByRole('button', { name: /^Contour and Northwind/ }),
+    ).not.toHaveTextContent('Booking…')
 
     const [sent, ...more] = server.booked()
     expect(more).toEqual([])
@@ -183,10 +198,6 @@ describe('the booking card on a laptop', () => {
       deal_id: null,
       log_to_hubspot: null,
     })
-    // The focus is back on the page's button, and the week is read again.
-    await waitFor(async () => {
-      expect(await bookButton()).toHaveFocus()
-    })
   })
 
   it('books with Enter on the card, as every review card does', async () => {
@@ -195,27 +206,32 @@ describe('the booking card on a laptop', () => {
     await waitFor(() => {
       expect(dialog.querySelector('[data-slot="booking-flow"]')).toHaveFocus()
     })
+    // The press that opened the card isn't the one that books.
+    await pass(UNDO_GUARD_MS)
     await user.keyboard('{Enter}')
-    expect(await within(dialog).findByRole('button', { name: 'Undo' })).toBeVisible()
+    expect(await screen.findByRole('button', { name: 'Undo' })).toBeVisible()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     await pass(5000)
-    expect(await screen.findByText('Meeting booked.')).toBeVisible()
+    expect(await screen.findByText('Booked. The invite is on its way.')).toBeVisible()
     expect(server.booked()).toHaveLength(1)
   })
 
-  it('books once on a double press: the second one lands on Undo and changes nothing', async () => {
-    renderCalendar('/calendar?book=1')
-    const dialog = await openCard()
-    // A double click: the second press is on Undo, which took the button's place.
-    fireEvent.click(bookIt(dialog))
-    const undo = within(dialog).getByRole('button', { name: 'Undo' })
-    fireEvent.click(undo)
-    expect(within(dialog).getByRole('button', { name: 'Undo' })).toBeVisible()
-    // A key held down since the first press never undoes it either.
-    fireEvent.keyDown(undo, { key: 'Enter', repeat: true })
-    expect(within(dialog).getByRole('button', { name: 'Undo' })).toBeVisible()
+  it('books once on a double Enter: the second one lands on "Book a meeting" and opens nothing', async () => {
+    const { user } = renderCalendar('/calendar?book=1')
+    await openCard()
+    await pass(UNDO_GUARD_MS)
+    await user.keyboard('{Enter}')
+    await waitFor(async () => {
+      expect(await bookButton()).toHaveFocus()
+    })
+    await user.keyboard('{Enter}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    // A key held down since then changes nothing either.
+    fireEvent.keyDown(await bookButton(), { key: 'Enter', repeat: true })
     await pass(5000)
-    expect(await screen.findByText('Meeting booked.')).toBeVisible()
+    expect(await screen.findByText('Booked. The invite is on its way.')).toBeVisible()
     expect(server.booked()).toHaveLength(1)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('books nothing while Enter is held down on the card', async () => {
@@ -223,39 +239,42 @@ describe('the booking card on a laptop', () => {
     const dialog = await openCard()
     const card = dialog.querySelector<HTMLElement>('[data-slot="booking-flow"]')
     if (!card) throw new Error('No card')
+    await pass(UNDO_GUARD_MS)
     fireEvent.keyDown(card, { key: 'Enter', repeat: true })
-    expect(within(dialog).queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(bookIt(dialog)).toBeEnabled()
   })
 
-  it('sends nothing after Undo, after Esc in the hold, or when the card is closed', async () => {
+  it('sends nothing after Undo, after Esc in the 5 seconds, or when the card is closed', async () => {
     const { user } = renderCalendar('/calendar?book=1')
-    const dialog = await openCard()
-
-    await user.click(bookIt(dialog))
+    await user.click(bookIt(await openCard()))
     await pass(UNDO_GUARD_MS)
-    await user.click(within(dialog).getByRole('button', { name: 'Undo' }))
+    await user.click(await screen.findByRole('button', { name: 'Undo' }))
+    // The card is back as it was, and the week no longer has the meeting.
+    const back = await openCard()
+    await waitFor(() => {
+      expect(back.querySelector('[data-slot="booking-flow"]')).toHaveFocus()
+    })
+    expect(document.querySelector('[data-on-its-way]')).toBeNull()
     await pass(6000)
     expect(server.booked()).toEqual([])
-    // The card is as it was, with the focus on it again.
-    expect(bookIt(dialog)).toBeEnabled()
-    expect(within(dialog).getByLabelText('Title')).toBeEnabled()
 
-    // Esc in the hold is Undo: the card stays open.
-    await user.click(bookIt(dialog))
-    await within(dialog).findByRole('button', { name: 'Undo' })
+    // Esc in the 5 seconds is Undo: the card comes back.
+    await user.click(bookIt(back))
+    await screen.findByRole('button', { name: 'Undo' })
+    await pass(UNDO_GUARD_MS)
     await user.keyboard('{Escape}')
+    await openCard()
     await pass(6000)
-    expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(server.booked()).toEqual([])
 
-    // Esc again closes it, and still nothing goes.
-    await user.click(bookIt(dialog))
-    await pass(UNDO_GUARD_MS)
-    await user.click(within(dialog).getByRole('button', { name: 'Undo' }))
+    // Esc again closes it, and still nothing goes. The focus is back on the page's own button.
     await user.keyboard('{Escape}')
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    await waitFor(async () => {
+      expect(await bookButton()).toHaveFocus()
     })
     await pass(6000)
     expect(server.booked()).toEqual([])
@@ -263,30 +282,24 @@ describe('the booking card on a laptop', () => {
 
   it('shows a clash and what it clashes with, and still books', async () => {
     server.set({
-      draft: draftOut({
-        clashes: [
-          {
-            title: 'Design review',
-            starts_at: '2026-12-08T23:30:00Z',
-            ends_at: '2026-12-09T00:30:00Z',
-            travel: false,
-          },
-          { title: 'Site visit', starts_at: '2026-12-08T22:30:00Z', ends_at: WED_10, travel: true },
-        ],
-        outside_hours: true,
-      }),
+      draft: draftOut({ outside_hours: true }),
+      clash: clashOut([
+        REVIEW_CLASH,
+        { title: 'Site visit', starts_at: '2026-12-08T22:30:00Z', ends_at: WED_10, travel: true },
+      ]),
     })
     const { user } = renderCalendar('/calendar?book=1')
     const dialog = await openCard()
-    const clash = dialog.querySelector<HTMLElement>('[data-slot="booking-clash"]')
-    expect(clash).toHaveTextContent('This time clashes with your calendar. You can still book it.')
-    expect(clash).toHaveTextContent('Design review, 10:30 to 11:30 am')
-    expect(clash).toHaveTextContent('Site visit, 9:30 to 10:00 am (travel time only)')
+    // My calendar is asked on its own (PLAN-V41 T1-3, `outlook.test.tsx`), and says it under When.
+    const clash = await within(dialog).findByText('You have 2 other meetings then.')
+    expect(clash.closest('[data-slot="booking-calendar"]')).toHaveTextContent(
+      'You have 2 other meetings then. Design review at 10:30 am, Site visit at 9:30 am. You can still book it.',
+    )
     expect(within(dialog).getByText('This is outside your working hours.')).toBeVisible()
 
     await user.click(bookIt(dialog))
     await pass(5000)
-    expect(await screen.findByText('Meeting booked.')).toBeVisible()
+    expect(await screen.findByText('Booked. The invite is on its way.')).toBeVisible()
     expect(server.booked()).toHaveLength(1)
   })
 
@@ -331,8 +344,8 @@ describe('the booking card on a laptop', () => {
     await user.click(
       await within(dialog).findByRole('button', { name: /^Jo Sample/ }, { timeout: LAZY }),
     )
-    await within(dialog).findByText(WED_LABEL)
-    await settled(dialog)
+    await within(dialog).findByText(WED_LABEL, UNDER_WHEN)
+    expect(bookIt(dialog)).toBeEnabled()
     // Only the id went up: the server reads the email from its own copy.
     expect(server.drafts().at(-1)).toEqual({ contact_id: JO.id })
   })
@@ -380,7 +393,8 @@ describe('the booking card on a laptop', () => {
     server.set({ book: bookingOut({ contact: null, company: null }) })
     await user.click(bookIt(dialog))
     await pass(5000)
-    expect(await screen.findByText(`${WED_LABEL}. Nobody was invited.`)).toBeVisible()
+    // Never an invite that didn't go.
+    expect(await screen.findByText('Booked. Nobody was invited.')).toBeVisible()
     expect(server.booked()[0]).toMatchObject({ company_id: null, contact_id: null })
   })
 
@@ -401,9 +415,12 @@ describe('the booking card on a laptop', () => {
       'false',
       'false',
     ])
-    expect(server.sent.filter((call) => call.path === FREE_TIMES_PATH)[0]?.search.toString()).toBe(
-      'minutes=60&place_kind=their_office',
-    )
+    // Asked for as the card opened, so with no length: the server takes the one in Settings.
+    expect(
+      server.sent
+        .filter((call) => call.path === FREE_TIMES_PATH)
+        .map((call) => call.search.toString()),
+    ).toEqual(['place_kind=their_office'])
 
     const [, thursday] = picks
     if (!thursday) throw new Error('No second free time')
@@ -415,6 +432,66 @@ describe('the booking card on a laptop', () => {
       expect(within(dialog).getByLabelText('Day')).toHaveValue('2026-12-10')
     })
     expect(within(dialog).getByLabelText('Time')).toHaveValue('14:00')
+  })
+
+  /** The server's free times: a picked day's own, else the week's. */
+  function timesOfTheDay(search: URLSearchParams) {
+    const day = search.get('day')
+    if (day === null) return freeTimesOut()
+    return freeTimesOut({
+      slots: ['10:00 am', '2:00 pm'].map((time, index) => ({
+        day,
+        starts_at: `${day}T0${String(index)}:00:00Z`,
+        ends_at: `${day}T0${String(index + 1)}:00:00Z`,
+        label: `On ${day}, ${time}`,
+      })),
+    })
+  }
+
+  it('offers the times of the day that was picked first, and asks again only for another day (T2-11)', async () => {
+    server.set({ freeTimes: timesOfTheDay })
+    const asked = (): (string | null)[] =>
+      server.sent
+        .filter((call) => call.path === FREE_TIMES_PATH)
+        .map((call) => call.search.get('day'))
+    // A day two weeks ahead, pressed on the calendar.
+    renderCalendar('/calendar?book=2026-12-23')
+    const dialog = await screen.findByRole('dialog', { name: /^Book a meeting/ }, { timeout: LAZY })
+    const first = await within(dialog).findByRole('button', { name: 'On 2026-12-23, 10:00 am' })
+    expect(asked()).toEqual(['2026-12-23'])
+
+    // A free time that is pressed, and then a time of day by hand, move nothing on the card.
+    fireEvent.click(first)
+    await pass(1000)
+    fireEvent.change(within(dialog).getByLabelText('Time'), { target: { value: '15:30' } })
+    await pass(1000)
+    expect(asked()).toEqual(['2026-12-23'])
+    expect(first).toBeVisible()
+
+    // Another day by hand: one question, a moment after the last key.
+    const day = within(dialog).getByLabelText('Day')
+    fireEvent.change(day, { target: { value: '2027-01-01' } })
+    fireEvent.change(day, { target: { value: '2027-01-14' } })
+    expect(
+      await within(dialog).findByRole('button', { name: 'On 2027-01-14, 2:00 pm' }),
+    ).toBeVisible()
+    expect(asked()).toEqual(['2026-12-23', '2027-01-14'])
+  })
+
+  it('offers that day’s times again after an Undo (T2-11)', async () => {
+    server.set({ freeTimes: timesOfTheDay })
+    const { user } = renderCalendar('/calendar?book=2026-12-23')
+    const dialog = await screen.findByRole('dialog', { name: /^Book a meeting/ }, { timeout: LAZY })
+    const first = { name: 'On 2026-12-23, 10:00 am' }
+    await user.click(await within(dialog).findByRole('button', first))
+    await pass(1000)
+    await user.click(bookIt(dialog))
+    await pass(UNDO_GUARD_MS)
+    await user.click(await screen.findByRole('button', { name: 'Undo' }))
+
+    const again = await screen.findByRole('dialog', { name: /^Book a meeting/ })
+    expect(await within(again).findByRole('button', first)).toHaveAttribute('aria-pressed', 'true')
+    expect(within(again).getByRole('button', { name: 'On 2026-12-23, 2:00 pm' })).toBeVisible()
   })
 
   it('sends a morning time from the time box as the exact clock time, never as words', async () => {
@@ -451,152 +528,43 @@ describe('the booking card on a laptop', () => {
     })
 
     await user.click(within(dialog).getByRole('switch', { name: 'Also log in HubSpot' }))
-    await settled(dialog)
     await user.click(bookIt(dialog))
     await pass(5000)
-    await screen.findByText('Meeting booked.')
+    await screen.findByText('Booked. The invite is on its way.')
     expect(server.booked()[0]).toMatchObject({ log_to_hubspot: false })
   })
-})
 
-describe('what can happen after the send', () => {
-  let server: BookingServer
-
-  beforeEach(() => {
-    asLaptop()
-    server = bookingServer()
-  })
-
-  async function send(): Promise<{
-    dialog: HTMLElement
-    user: ReturnType<typeof renderCalendar>['user']
-  }> {
+  it('never turns "Book it" off while a change is checked', async () => {
+    // Each check takes 2 seconds from here.
     const { user } = renderCalendar('/calendar?book=1')
     const dialog = await openCard()
-    await user.click(bookIt(dialog))
-    await pass(5000)
-    return { dialog, user }
-  }
-
-  it('Outlook has not confirmed yet: the card stays and says so, and Finish sends what is missing', async () => {
     server.set({
-      book: bookingOut({ status: 'sending', needs_finish: true, error: BOOKING_WORDS.timedOut }),
-    })
-    const { dialog, user } = await send()
-    await waitFor(() => {
-      expect(trouble()).toHaveAttribute('data-state', 'sending')
-    })
-    expect(trouble()).toHaveTextContent(
-      `Outlook hasn't confirmed this meeting yet. ${BOOKING_WORDS.timedOut}`,
-    )
-    expect(screen.queryByText('Meeting booked.')).not.toBeInTheDocument()
-    // The fields stay locked: the server kept the first try.
-    expect(within(dialog).getByLabelText('Title')).toBeDisabled()
-
-    await user.click(within(dialog).getByRole('button', { name: 'Finish' }))
-    expect(await screen.findByText('Meeting booked.')).toBeVisible()
-    expect(server.wrote('finish').map((call) => call.path)).toEqual([
-      `/api/v1/calendar/bookings/${NEW_BOOKING_ID}/finish`,
-    ])
-    // Still one booking: Finish is not a second send.
-    expect(server.booked()).toHaveLength(1)
-  })
-
-  it('Outlook refused: no invite went, and Try again sends the same key', async () => {
-    let tries = 0
-    server.set({
-      book: () => {
-        tries += 1
-        return tries === 1 ? outlookDown() : bookingOut()
+      draft: async (body) => {
+        await new Promise((resolve) => setTimeout(resolve, 2000))
+        return draftFor(body)
       },
     })
-    const { dialog, user } = await send()
-    await waitFor(() => {
-      expect(trouble()).toHaveAttribute('data-state', 'failed')
-    })
-    expect(trouble()).toHaveTextContent(
-      "The meeting wasn't booked. Outlook didn't answer just now. Try again in a minute.",
-    )
-    expect(within(dialog).getByLabelText('Title')).toBeDisabled()
-
-    await user.click(within(dialog).getByRole('button', { name: 'Try again' }))
-    expect(await screen.findByText('Meeting booked.')).toBeVisible()
-    const keys = server.booked().map((body) => body.send_key)
-    expect(keys).toHaveLength(2)
-    expect(keys[0]).toBe(keys[1])
+    fireEvent.change(within(dialog).getByLabelText('Time'), { target: { value: '14:00' } })
+    expect(bookIt(dialog)).toBeEnabled()
+    await user.click(within(dialog).getByRole('radio', { name: 'Online' }))
+    expect(bookIt(dialog)).toBeEnabled()
+    await pass(1000)
+    expect(bookIt(dialog)).toBeEnabled()
+    // The time it checked before isn't said for the new one.
+    expect(within(dialog).queryByText(WED_LABEL, UNDER_WHEN)).not.toBeInTheDocument()
+    expect(within(dialog).getByText('Checking your calendar.')).toBeVisible()
+    await pass(1500)
+    expect(await within(dialog).findByText('Wed 9 Dec, 2:00 pm')).toBeVisible()
+    expect(bookIt(dialog)).toBeEnabled()
   })
 
-  it('a second send under the same key books nothing new, and says so', async () => {
-    // The first answer is lost on the way back: the meeting is booked, and the card can't know.
-    let lost = false
-    server.set({
-      book: () => {
-        if (lost) return bookingOut()
-        lost = true
-        throw new TypeError('Failed to fetch')
-      },
-    })
-    const { dialog, user } = await send()
-    await waitFor(() => {
-      expect(trouble()).toHaveTextContent(
-        "Contour didn't hear back. The meeting may or may not be booked. Try again: the same meeting is never booked twice.",
-      )
-    })
-    // The server did book it: the same key now answers with that booking.
-    await user.click(within(dialog).getByRole('button', { name: 'Try again' }))
-    await screen.findByText('Meeting booked.')
-    toast.dismiss()
-
-    // The same key a third time, as a double press would send it: 200, and nothing new.
-    const [first] = server.booked()
-    if (!first) throw new Error('Nothing was sent')
-    const again = await fetch(
-      new Request('http://localhost/api/v1/calendar/bookings', {
-        method: 'POST',
-        body: JSON.stringify(first),
-      }),
-    )
-    expect(again.status).toBe(200)
-    expect(server.bookings()).toHaveLength(1)
-  })
-
-  it('booked in Outlook but not in HubSpot: said, with Finish', async () => {
-    server.set({
-      book: bookingOut({
-        needs_finish: true,
-        hubspot_state: 'failed',
-        error: BOOKING_WORDS.hubspotMissing,
-      }),
-    })
-    const { dialog, user } = await send()
-    await waitFor(() => {
-      expect(trouble()).toHaveAttribute('data-state', 'booked')
-    })
-    expect(trouble()).toHaveTextContent(
-      `Booked in Outlook. HubSpot is still missing it. ${BOOKING_WORDS.hubspotMissing}`,
-    )
-    await user.click(within(dialog).getByRole('button', { name: 'Finish' }))
-    expect(await screen.findByText('Meeting booked.')).toBeVisible()
-  })
-
-  it('a refusal the card can fix opens the card again, with the server’s sentence', async () => {
-    server.set({
-      book: () => refused(409, 'in_past', 'That time has passed', BOOKING_WORDS.inPast),
-    })
-    const { dialog } = await send()
-    const box = await waitFor(() => {
-      const found = dialog.querySelector<HTMLElement>('[data-slot="booking-refused"]')
-      if (!found) throw new Error('No refusal yet')
-      return found
-    })
-    expect(box).toHaveTextContent(`That time has passed. ${BOOKING_WORDS.inPast}`)
-    expect(trouble()).toBeNull()
-    // The card can be changed again, and it was checked again.
-    await waitFor(() => {
-      expect(within(dialog).getByLabelText('Title')).toBeEnabled()
-    })
-    expect(server.drafts().length).toBeGreaterThan(1)
-    expect(screen.queryByText('Meeting booked.')).not.toBeInTheDocument()
+  it('turns "Book it" off at once when the day or the time is emptied', async () => {
+    renderCalendar('/calendar?book=1')
+    const dialog = await openCard()
+    fireEvent.change(within(dialog).getByLabelText('Time'), { target: { value: '' } })
+    expect(bookIt(dialog)).toBeDisabled()
+    fireEvent.change(within(dialog).getByLabelText('Time'), { target: { value: '15:00' } })
+    expect(bookIt(dialog)).toBeEnabled()
   })
 })
 
@@ -656,13 +624,14 @@ describe('the booking card on a phone', () => {
     const dialog = await openCard()
     expect(dialog).toHaveAttribute('data-slot', 'bottom-sheet')
     await user.click(bookIt(dialog))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     await pass(5000)
-    expect(await screen.findByText('Meeting booked.')).toBeVisible()
+    expect(await screen.findByText('Booked. The invite is on its way.')).toBeVisible()
     expect(server.booked()).toHaveLength(1)
   })
 
   it('lays the four places out two by two, with nothing to swipe to', async () => {
-    // Four places in a row are wider than a phone's card: "Somewhere else" was off its edge.
+    // Four places in a row are wider than a phone's card, and the last was off its edge.
     bookingServer()
     const { user } = renderCalendar('/calendar?book=1')
     const dialog = await openCard()
@@ -673,8 +642,8 @@ describe('the booking card on a phone', () => {
       within(places)
         .getAllByRole('radio')
         .map((radio) => radio.textContent),
-    ).toEqual(['Their office', 'Our office', 'Online', 'Somewhere else'])
-    await user.click(within(places).getByRole('radio', { name: 'Somewhere else' }))
-    expect(within(places).getByRole('radio', { name: 'Somewhere else' })).toBeChecked()
+    ).toEqual(['Their office', 'Our office', 'Online', 'Other'])
+    await user.click(within(places).getByRole('radio', { name: 'Other' }))
+    expect(within(places).getByRole('radio', { name: 'Other' })).toBeChecked()
   })
 })

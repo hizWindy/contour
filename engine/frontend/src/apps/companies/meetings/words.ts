@@ -80,6 +80,8 @@ export const STATUS_WORDS: Readonly<Record<RowStatus, string>> = {
   sent: 'Sent',
   failed: 'Draft failed',
   notes_logged: 'Notes logged',
+  answered: 'Answered',
+  not_sent: 'Notes not sent yet',
   no_notes: 'No notes yet',
   cancelled: 'Cancelled',
 }

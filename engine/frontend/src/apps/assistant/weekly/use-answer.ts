@@ -12,10 +12,17 @@
  * - **The box never changes under the cursor.** The server tidies what it keeps (it trims spaces,
  *   and blanks an email address or a phone number). The box shows the server's words once it is
  *   left, never while it is being typed in.
- * - **The box follows the server** while nothing in it is unsaved and it isn't in use: a draft
- *   that arrives writes AI's words in.
+ * - **The box follows the server** while nothing in it is unsaved: a draft that arrives writes AI's
+ *   words in, and so do words typed in another tab or on a phone (PLAN-V41 T3-9). Those come in
+ *   with the cursor in the box too: going on from the older words would save over the newer ones.
+ *   Words typed here that aren't saved yet stay.
+ * - **A save says what the box showed** before the person changed it (PLAN-V41 T3-6). AI may have
+ *   added a line on the server since, which they never saw: it then waits beside the box.
+ * - **`add`** puts one of those waiting lines under the person's own words, and saves at once.
  * - **`flush`** saves what isn't saved and says whether the server has it all: "Send my report"
  *   waits for it, and sends nothing when it fails.
+ * - **Sent from another tab or a phone while words here weren't saved yet** (PLAN-V41 T3-9): a sent
+ *   report takes no more words. They are `left`: the page shows them, to copy, on a later visit too.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -25,8 +32,8 @@ import {
   type WeeklyReport,
 } from '@/api/hooks/weekly-reports'
 import { notSavedWords } from '@/apps/companies/meetings/pre-read/words'
-import { forgetText, keepText, keptText } from './kept'
-import { ANSWER_MAX_CHARS } from './rules'
+import { forgetText, keepText, keptAnswer } from './kept'
+import { ANSWER_MAX_CHARS, withLine } from './rules'
 import { leftNotSavedWords } from './words'
 
 export type SaveState = 'idle' | 'saving' | 'saved' | 'failed'
@@ -44,12 +51,20 @@ export interface AnswerBox {
   leave: () => void
   /** Save it again after a failure. */
   retry: () => void
+  /** One of AI's waiting lines goes under the words, and the box is saved at once. */
+  add: (line: string) => void
   state: SaveState
   /** Why the last save didn't go, in plain words. */
   problem: string | null
   tooLong: boolean
   /** Saves what isn't saved. True when the server has every word. */
   flush: () => Promise<boolean>
+  /** The whole report as this box's last save left it, or null: this page saved nothing of it. */
+  lastSave: () => WeeklyReport | null
+  /** The cursor is in the box, or was when the box went away. */
+  inUse: boolean
+  /** Words typed here that a sent report doesn't have, or null. */
+  left: string | null
 }
 
 function serverTextOf(report: WeeklyReport, key: WeeklyAnswerKey): string {
@@ -72,12 +87,18 @@ export function useAnswer(
 ): AnswerBox {
   const edit = useEditWeeklyReport(report.id)
   const serverText = serverTextOf(report, key)
-  // Words the server never got on an earlier visit come back, as not saved.
-  const [text, setText] = useState(() => (editable ? keptText(report.id, key) : null) ?? serverText)
+  const sent = report.status === 'sent'
+  // Words the server never got on an earlier visit come back, as not saved. So do the ones that a
+  // sent report doesn't have.
+  const [kept] = useState(() => (editable || sent ? keptAnswer(report.id, key) : null))
+  const [text, setText] = useState(kept?.text ?? serverText)
   // The words that need no save: the server's, or the ones it last took as they were typed.
   const [base, setBase] = useState(serverText)
   // The server's words as last seen, to tell when they change.
   const [seen, setSeen] = useState(serverText)
+  // What the server made of the words typed here, as it last saved them. Null once the box has
+  // taken words from somewhere else.
+  const [tidied, setTidied] = useState<string | null>(null)
   const [state, setState] = useState<SaveState>('idle')
   const [problem, setProblem] = useState<string | null>(null)
   const [focused, setFocused] = useState(false)
@@ -85,21 +106,30 @@ export function useAnswer(
   // What the saving loop reads: it outlives a render, and the page.
   const textNow = useRef(text)
   const baseNow = useRef(base)
+  // What the box showed before words from an earlier visit, until the server has those words.
+  const keptFrom = useRef(kept && !same(kept.text, serverText) ? kept.from : null)
   const focusedNow = useRef(false)
   const shownNow = useRef(true)
   const running = useRef<Promise<boolean> | null>(null)
+  const savedLast = useRef<WeeklyReport | null>(null)
   const editNow = useRef(edit.mutateAsync)
   useEffect(() => {
     editNow.current = edit.mutateAsync
   })
 
-  // The server's words changed (a draft wrote them, or a save tidied them): the box follows,
-  // unless it is in use or holds words that aren't saved yet.
+  // The server's words changed: the box follows, unless it holds words that aren't saved yet. The
+  // tidied copy of what was typed here waits until the box is left. Words from somewhere else (AI,
+  // another tab, a phone) don't wait, and "Saved." was never about them.
   if (serverText !== seen && state !== 'saving') {
     setSeen(serverText)
-    if (same(text, base) && !focused) {
+    const fromHere = serverText === tidied
+    if (same(text, base) && !(fromHere && focused)) {
       setText(serverText)
       setBase(serverText)
+      if (!fromHere) {
+        setTidied(null)
+        setState('idle')
+      }
     }
   }
   useEffect(() => {
@@ -108,6 +138,13 @@ export function useAnswer(
   useEffect(() => {
     baseNow.current = base
   }, [base])
+
+  const left =
+    sent && text.trim() !== '' && !same(text, base) && !same(text, serverText) ? text : null
+  useEffect(() => {
+    // The tab that sent the report forgot all that was kept of it: these words stay.
+    if (left !== null) keepText(report.id, key, left, baseNow.current)
+  }, [left, report.id, key])
 
   const tooLong = text.trim().length > ANSWER_MAX_CHARS
 
@@ -130,21 +167,25 @@ export function useAnswer(
           setProblem(null)
         }
         try {
-          const answer = await editNow.current({ key, text: value })
+          const basedOn = keptFrom.current ?? baseNow.current
+          const answer = await editNow.current({ key, text: value, basedOn })
+          savedLast.current = answer
           saved = true
+          keptFrom.current = null
           baseNow.current = value
           if (shownNow.current) setBase(value)
           if (textNow.current !== value) continue // typed on since: save the newer words too
           forgetText(report.id, key)
           if (shownNow.current) {
+            const tidy = serverTextOf(answer, key)
             setState('saved')
+            setTidied(tidy)
             if (!focusedNow.current) {
               // Out of use: show what the server keeps.
-              const kept = serverTextOf(answer, key)
-              textNow.current = kept
-              baseNow.current = kept
-              setText(kept)
-              setBase(kept)
+              textNow.current = tidy
+              baseNow.current = tidy
+              setText(tidy)
+              setBase(tidy)
             }
           }
           return true
@@ -199,7 +240,12 @@ export function useAnswer(
     setText(value)
     if (state === 'saved') setState('idle')
     if (same(value, baseNow.current)) forgetText(report.id, key)
-    else keepText(report.id, key, value)
+    else keepText(report.id, key, value, keptFrom.current ?? baseNow.current)
+  }
+
+  const add = (line: string): void => {
+    change(withLine(textNow.current, line))
+    void drain()
   }
 
   const enter = (): void => {
@@ -233,6 +279,8 @@ export function useAnswer(
     return drain()
   }, [editable, drain])
 
+  const lastSave = useCallback((): WeeklyReport | null => savedLast.current, [])
+
   return {
     key,
     text,
@@ -242,9 +290,13 @@ export function useAnswer(
     retry: () => {
       void drain()
     },
+    add,
     state,
     problem,
     tooLong,
     flush,
+    lastSave,
+    inUse: focused,
+    left,
   }
 }

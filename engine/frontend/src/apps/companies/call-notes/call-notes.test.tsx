@@ -20,6 +20,7 @@ import { SAMPLE_USER } from '@/test/fake-auth'
 import { today } from '@/apps/assistant/today/fixtures'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import { asPhone } from '@/test/screen'
+import { atTheFoot, toastRoom } from '@/test/toast-room'
 import CompaniesPage from '../index'
 import { FakeMic } from './mic/fake-mic'
 import { dueWords } from './words'
@@ -445,6 +446,35 @@ describe('L and the Log call button', () => {
       expect(logCall).toHaveFocus()
     })
     expect(logCall).toHaveAttribute('aria-keyshortcuts', 'L')
+  })
+
+  // A rep who just booked from "Free times" logs the call next, and the message is still there.
+  it('keeps a message off "Log call", then off "Save and next" (PLAN-V41 T1-6)', async () => {
+    atTheFoot({ 'Copy script': 57, 'Save and next': 61 })
+    mockBackend()
+    const view = renderCompanies()
+    await ready(view)
+    expect(toastRoom()).toBe('')
+    await view.user.click(
+      screen.getByRole('button', { name: 'Prep a call to Sample Logistics Pty Ltd' }),
+    )
+    const script = await screen.findByRole('dialog', { name: 'Jo Sample' })
+    const logCall = await within(script).findByRole('button', { name: 'Log call' })
+    expect(toastRoom()).toBe('73px')
+    await view.user.click(logCall)
+    const panel = await screen.findByRole('dialog', { name: 'Log call' })
+    // The script's own row is still there under the note, and no longer counts.
+    await waitFor(() => {
+      expect(toastRoom()).toBe('77px')
+    })
+    await view.user.click(within(panel).getByRole('button', { name: 'Back to the script' }))
+    await waitFor(() => {
+      expect(toastRoom()).toBe('73px')
+    })
+    await view.user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(toastRoom()).toBe('')
+    })
   })
 
   it('Back finds the script as it was: a question ticked before L is still ticked', async () => {
@@ -970,6 +1000,7 @@ describe('on a phone', () => {
   it('fills the screen, the text box first, and Save and next at the bottom above the safe area', async () => {
     vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32')
     asPhone()
+    atTheFoot({ 'Save and next': 72 })
     const backend = mockBackend()
     const view = renderCompanies()
     await screen.findByRole('list', { name: 'Companies' })
@@ -997,6 +1028,8 @@ describe('on a phone', () => {
     const save = within(panel).getByRole('button', { name: 'Save and next' })
     expect(save).toHaveClass('w-full')
     expect(save.parentElement).toHaveClass('pb-[max(0.75rem,env(safe-area-inset-bottom))]')
+    // A message sits above it (PLAN-V41 T1-6).
+    expect(toastRoom()).toBe('88px')
 
     await view.user.type(box, 'Walking to the next one.')
     await view.user.click(save)

@@ -15,11 +15,13 @@ import { SEE_ALL_TASKS, TASKS } from '../words'
 import {
   ASSIGNED_NOTE,
   capWords,
+  DID_NOT_FIT,
   GROUP_WORDS,
   KIND_FILTER_WORDS,
   LOG_A_CALL,
   longDayWords,
   movedWords,
+  moveToWords,
   MOVE_IT_TO,
   NEXT_MONDAY,
   NO_OPEN_TASKS,
@@ -28,6 +30,10 @@ import {
   OPEN_AGAIN,
   OPEN_THE_COMPANY,
   PICK_A_DAY,
+  PLAN_MY_DAY,
+  PLAN_THE_REST,
+  plannedAtWords,
+  planMeetingWords,
   SEARCH_TASKS,
   TOMORROW,
   VIEW_WORDS,
@@ -50,6 +56,18 @@ describe('the Tasks page’s words (PLAN-V33 "Words on screen")', () => {
   it('the menu row and the title, and Today’s link', () => {
     expect(TASKS).toBe('Tasks')
     expect(SEE_ALL_TASKS).toBe('See all tasks')
+  })
+
+  it('Plan my day’s words (PLAN-V41 "Words on screen")', () => {
+    expect(PLAN_MY_DAY).toBe('Plan my day')
+    expect(DID_NOT_FIT).toBe("Didn't fit today")
+    expect(moveToWords('tomorrow')).toBe('Move to tomorrow')
+    expect(moveToWords(1)).toBe('Move to Monday')
+    expect(PLAN_THE_REST).toBe('Plan the rest of my day')
+    // Its look: "Written by AI at 6:56 am", and "Meeting, Sample Health".
+    expect(plannedAtWords(true, '6:56 am')).toBe('Written by AI at 6:56 am')
+    expect(plannedAtWords(false, '6:56 am')).toBe('Made at 6:56 am')
+    expect(planMeetingWords('Sample Health')).toBe('Meeting, Sample Health')
   })
 
   it('the groups', () => {

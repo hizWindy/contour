@@ -5,16 +5,19 @@
  *
  * - **The page:** the report of one week (`report.tsx`), and beside it "Your weeks"
  *   (`weeks-list.tsx`), under it on a phone. Today's item and Monday's email link here.
- * - **The week on screen** is the one in the address (`?week=`), else the newest of this week and
- *   last week whose report isn't sent, else this week (`pickWeek`). It is picked once a visit: a
+ * - **The week on screen** is the one in the address (`?week=`), else last week's while its report
+ *   isn't sent, else this week (`pickWeek`, the server's `opens_on`). It is picked once a visit: a
  *   report that is sent stays on screen, and the page never moves to another week by itself.
+ * - **Open in two tabs, or on a phone too** (PLAN-V41 T3-9): my weeks are read again when this
+ *   window gets the focus back, and when another tab here has saved an answer. Leaving a tab saves
+ *   its words at the same moment as this one reads, so the read alone could miss them.
  * - **Not on the list** (the weekly report is switched off for this person, or they have no
  *   HubSpot user): the server's own sentence says why. Reports they already have still show.
  * - **Every state:** a still skeleton at the real size after 200ms, the error in plain words with
  *   Try again, and "Not open to you" without the Call logs tick.
  */
 import { FilePenLine } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useWeeklyReports, WEEKS_MOST, WEEKS_PAGE } from '@/api/hooks/weekly-reports'
 import { FeatureGuard } from '@/auth/guard'
@@ -24,6 +27,7 @@ import { PageHeader } from '@/components/page-header'
 import { Pending, SkeletonLines } from '@/components/skeletons'
 import { Skeleton } from '@/components/ui/skeleton'
 import { WEEKLY_REPORT, WEEKLY_REPORT_PURPOSE } from '../words'
+import { onSavedElsewhere } from './kept'
 import { NoReport, Report } from './report'
 import { askedWeek, pickWeek, WEEK_PARAM, weeksOf } from './rules'
 import { WeeksList } from './weeks-list'
@@ -70,7 +74,16 @@ function WeeklyReportBody() {
   // A week whose draft a button on this page started: its report's title takes the focus.
   const [started, setStarted] = useState<string | null>(null)
 
-  const { data } = list
+  const { data, refetch } = list
+  useEffect(
+    () =>
+      onSavedElsewhere(() => {
+        // A tab out of sight reads when it is opened again. A read on its way started too early.
+        if (document.visibilityState === 'visible') void refetch()
+      }),
+    [refetch],
+  )
+
   if (list.error && !data) {
     return (
       <ErrorState error={list.error} context={REPORT_FAILED} onRetry={() => void list.refetch()} />
@@ -86,7 +99,7 @@ function WeeklyReportBody() {
   if (beyond && limit < WEEKS_MOST) setLimit(WEEKS_MOST)
   if (beyond && list.isPlaceholderData) return <ReportPending />
 
-  const entry = pickWeek(entries, asked ?? pinned)
+  const entry = pickWeek(entries, asked ?? pinned, data.opens_on)
   if (entry && asked === null && pinned !== entry.start) setPinned(entry.start)
 
   const notice = data.gets_report ? null : (

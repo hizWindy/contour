@@ -14,7 +14,10 @@
  * 2. at 1280 by 800 (DESIGN.md checks it too): the list and a task's panel, the same way;
  * 3. on a phone (390 by 844): the same with Done lately open, then a task's sheet from the bottom,
  *    its calendar open, and Assigned by me with its note: nothing scrolls sideways, nothing is cut
- *    off, and every button, box and link-button is at least 44px each way.
+ *    off, and every button, box and link-button is at least 44px each way;
+ * 4. Plan my day at the top of Mine (PLAN-V41 T3-5), at 1440, 1280, 768, 390 and 360: open the first
+ *    time and folded the next, each task's time, words and reason side by side on a wide card and
+ *    under each other on a phone, the steps while one is made, and HubSpot not answering.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. With SHOTS, it
  * also saves each step in light, and the list in dark. Nothing is sent anywhere: an API call it
@@ -35,6 +38,9 @@ const SHOTS = process.env.SHOTS ?? null
 const LAPTOP = { width: 1440, height: 900 }
 const SMALL_LAPTOP = { width: 1280, height: 800 }
 const PHONE = { width: 390, height: 844 }
+/** Plan my day's other sizes: a tablet, and the narrowest phone we check. */
+const TABLET = { width: 768, height: 1024 }
+const SMALL_PHONE = { width: 360, height: 740 }
 /** The side panel's width from a tablet up (DESIGN.md "List and detail"). */
 const PANEL_WIDTH = 576
 /** A fingertip's room, each way (DESIGN.md "Touch"). */
@@ -127,7 +133,20 @@ function viewOf(view) {
   return fx.tasks({ tasks: [...open.slice(0, 4), LONG, ...open.slice(4)] })
 }
 
-/** Answers the website's API calls: who is signed in, the tasks, and one task's panel. */
+/** My plan for today, as the next page opened is told it. The first checks are of a day without. */
+let plan = fx.noPlan()
+
+/** A plan with long words in it: a subject and a company that wrap. */
+function longPlan(change = {}) {
+  const made = fx.dayPlan(change)
+  const email = made.items[1].task
+  email.subject = LONG.subject
+  email.company_name = LONG.company.name
+  email.reason = 'Northwind Logistics meets you tomorrow morning, and asked for both by then.'
+  return made
+}
+
+/** Answers the website's API calls: who is signed in, the tasks, my plan, and one task's panel. */
 async function answer(route) {
   const url = new URL(route.request().url())
   const path = url.pathname.replace(/^\/api\/v1/, '')
@@ -135,6 +154,7 @@ async function answer(route) {
   if (path === '/auth/me') return json(ME)
   if (path === '/companies/call-notes/options') return json(OPTIONS)
   if (path === '/companies/assistant/tasks') return json(viewOf(url.searchParams.get('view')))
+  if (path === '/companies/day-plan') return json(plan)
   const one = /^\/companies\/assistant\/tasks\/([^/]+)$/.exec(path)
   if (one) {
     const all = [...viewOf('mine').tasks, ...viewOf('mine').done, fx.teammateTask()]
@@ -153,6 +173,8 @@ async function open(page, search = '') {
   await page.goto(`${base}assistant/tasks${search}`)
   await page.getByRole('heading', { level: 1, name: 'Tasks' }).waitFor({ timeout: 30_000 })
   await page.locator('[data-slot=task-group]').first().waitFor({ timeout: 30_000 })
+  // The splash plays over the page as the website opens, then lifts away.
+  await page.locator('#splash').waitFor({ state: 'detached', timeout: 30_000 })
   // Fades in.
   await page.waitForTimeout(500)
 }
@@ -332,6 +354,82 @@ try {
   await shot(assigned, 'tasks-phone-assigned')
   await assigned.close()
 
+  // --- Plan my day ---------------------------------------------------------------------------
+  const section = '[data-slot=day-plan]'
+  for (const [size, name, mobile] of [
+    [LAPTOP, '1440x900', false],
+    [SMALL_LAPTOP, '1280x800', false],
+    [TABLET, '768x1024', true],
+    [PHONE, '390x844', true],
+    [SMALL_PHONE, '360x740', true],
+  ]) {
+    plan = longPlan()
+    const page = await browser.newPage({ viewport: size, isMobile: mobile, hasTouch: mobile })
+    await page.route('**/api/v1/**', answer)
+    await open(page)
+    await page.locator(section).getByText('You promised an answer by today.').waitFor()
+    report(`at ${name}, Plan my day`, await measure(page, '#page', mobile), mobile)
+    const row = page.locator(`${section} [data-slot=open-task]`).first()
+    const reason = page.locator(section).getByText('You promised an answer by today.')
+    const [words, why] = [
+      await row.getByText('Call about the quote').boundingBox(),
+      await reason.boundingBox(),
+    ]
+    const beside = words !== null && why !== null && Math.abs(words.y - why.y) < 12
+    check(
+      beside === size.width > 1000,
+      `at ${name}: a task's reason is ${size.width > 1000 ? 'beside' : 'under'} its words`,
+    )
+    await shot(page, `plan-${name}`)
+    // Seen once: folded from the next visit that day, with what comes next.
+    await open(page)
+    await page
+      .locator(section)
+      .getByText(/^Next: 9:00 am/)
+      .waitFor()
+    check(
+      (await page.locator(`${section} article`).count()) === 0,
+      `at ${name}: it is folded the next time that day`,
+    )
+    report(`at ${name}, Plan my day folded`, await measure(page, section, mobile), mobile)
+    await shot(page, `plan-${name}-folded`)
+    await page.close()
+  }
+
+  for (const [name, next, words] of [
+    ['making', longPlan({ state: 'making', can_plan: false, stage: 1 }), 'Putting them in order'],
+    [
+      'missing',
+      fx.dayPlan({
+        ai_written: false,
+        tasks_missing: true,
+        notes: ["HubSpot is slow right now, so your tasks aren't in this plan."],
+        items: fx.dayPlan().items.filter((item) => item.kind !== 'task'),
+        did_not_fit: [],
+      }),
+      'Free',
+    ],
+    [
+      'asking',
+      fx.noPlan({ state: 'none', can_plan: true, plans_left: 6 }),
+      "Today isn't planned yet.",
+    ],
+  ]) {
+    for (const [size, at, mobile] of [
+      [SMALL_LAPTOP, '1280x800', false],
+      [SMALL_PHONE, '360x740', true],
+    ]) {
+      plan = next
+      const page = await browser.newPage({ viewport: size, isMobile: mobile, hasTouch: mobile })
+      await page.route('**/api/v1/**', answer)
+      await open(page)
+      await page.locator(section).getByText(words).first().waitFor()
+      report(`at ${at}, Plan my day, ${name}`, await measure(page, section, mobile), mobile)
+      await shot(page, `plan-${at}-${name}`)
+      await page.close()
+    }
+  }
+
   // Dark, for the look: the same page, saved only.
   if (SHOTS) {
     for (const [size, name, mobile] of [
@@ -347,6 +445,7 @@ try {
       await page.addInitScript(() => {
         window.localStorage.setItem('lead-finder-theme', 'dark')
       })
+      plan = longPlan()
       await page.route('**/api/v1/**', answer)
       await open(page)
       await shot(page, name)

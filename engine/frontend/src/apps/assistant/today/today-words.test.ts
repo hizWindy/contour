@@ -10,12 +10,13 @@
  * of people (`test/page-words.ts`): My week shows my own numbers only.
  */
 import { describe, expect, it } from 'vitest'
+import type { TodayNextMeeting } from '@/api/types'
 import { LOG_A_CALL } from '@/apps/companies/words'
 import { WORTH_A_CALL_THIS_MONTH } from '@/apps/research/account-words'
 import { appFiles, NEVER_SAID, saysColour, saysRanking, textsOf, where } from '@/test/page-words'
 import { TASKS, TODAY_PURPOSE } from '../words'
-import { context } from './fixtures'
-import { contextLines } from './context'
+import { context, nextMeeting } from './fixtures'
+import { contextLines, noMeetingsLine } from './context'
 import {
   callsToConfirmTail,
   callsWeekWords,
@@ -39,6 +40,7 @@ import {
   tasksDoneWords,
   THEN,
   TODAY_TAIL,
+  tomorrowMeetingsWords,
   tomorrowMoreWords,
   UNDO,
   WAITING_ON_YOU,
@@ -53,6 +55,11 @@ const PART_4_SHARED = [
   'apps/assistant/words.ts',
   'apps/research/reason.tsx',
 ]
+
+/** A next meeting at this moment, at Northwind unless it says so. */
+function next(startsAt: string, company = 'Northwind'): TodayNextMeeting {
+  return nextMeeting({ starts_at: startsAt, company: { key: '301', name: company } })
+}
 
 const files = appFiles(PART_4_FOLDERS, PART_4_SHARED)
 const texts = files.flatMap(textsOf)
@@ -153,6 +160,61 @@ describe('Today’s words (PLAN-V33 "Words on screen")', () => {
     expect(TODAY_PURPOSE).toBe(
       'What to do next: your tasks, meetings, calls to confirm and deal steps, the most urgent first.',
     )
+  })
+
+  it.each<[string, TodayNextMeeting | null | undefined, string, string]>([
+    [
+      'the next meeting',
+      next('2027-01-12T10:00:00+11:00'),
+      '2027-01-04',
+      'No meetings today. Next: Tue 12 Jan, 10:00 am, Northwind.',
+    ],
+    [
+      'tomorrow’s (TBC)',
+      next('2027-01-05T10:00:00+11:00'),
+      '2027-01-04',
+      'No meetings today. Next: tomorrow, 10:00 am, Northwind.',
+    ],
+    [
+      'one over New Year, with no year',
+      next('2027-01-05T10:00:00+11:00'),
+      '2026-12-30',
+      'No meetings today. Next: Tue 5 Jan, 10:00 am, Northwind.',
+    ],
+    [
+      'the day it is in Melbourne, not in UTC',
+      next('2027-01-11T22:30:00Z'),
+      '2027-01-04',
+      'No meetings today. Next: Tue 12 Jan, 9:30 am, Northwind.',
+    ],
+    [
+      'a name with its own full stop',
+      next('2027-01-12T10:00:00+11:00', 'Sample & Co.'),
+      '2027-01-04',
+      'No meetings today. Next: Tue 12 Jan, 10:00 am, Sample & Co.',
+    ],
+    [
+      'none ahead',
+      { state: 'none', meeting: null },
+      '2027-01-04',
+      'No meetings today, and none in the next 2 weeks.',
+    ],
+    ['not known', { state: 'not_known', meeting: null }, '2027-01-04', 'No meetings today.'],
+    [
+      'found, but nothing came',
+      { state: 'found', meeting: null },
+      '2027-01-04',
+      'No meetings today.',
+    ],
+    ['a server that doesn’t say', undefined, '2027-01-04', 'No meetings today.'],
+    ['no meetings part', null, '2027-01-04', 'No meetings today.'],
+  ])('a day with no meetings (PLAN-V41 choice 8): %s', (_name, meeting, day, words) => {
+    expect(noMeetingsLine(meeting, day)).toBe(words)
+  })
+
+  it('tomorrow’s meetings on a day with none (TBC)', () => {
+    expect(tomorrowMeetingsWords(2)).toBe('Tomorrow: 2 meetings')
+    expect(tomorrowMeetingsWords(1)).toBe('Tomorrow: 1 meeting')
   })
 
   it('one and many read right', () => {

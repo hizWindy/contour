@@ -258,6 +258,6 @@ async def test_the_list_of_the_repos_own_file_answers(client: httpx.AsyncClient)
     answer = await client.get(NEWSLETTERS)
     assert answer.status_code == 200
     assert [(one["id"], one["on"]) for one in answer.json()["items"]] == [
-        ("startup_daily", False),
-        ("smartcompany", False),
+        ("startup_daily", True),  # both are on since 8 Dec 2026 (`e0db5e24`)
+        ("smartcompany", True),
     ]

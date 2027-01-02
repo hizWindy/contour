@@ -10,6 +10,7 @@ import type {
   TodayItem,
   TodayMeeting,
   TodayMove,
+  TodayNextMeeting,
   TodaySince,
   TodayTask,
   TodayWeek,
@@ -51,6 +52,21 @@ export function meeting(change: Partial<TodayMeeting> = {}): TodayMeeting {
     form: null,
     hubspot_url: null,
     ...change,
+  }
+}
+
+/** My next client meeting after today (PLAN-V41 T1-4): Northwind, Tue 1 Dec 2026, 10:00 am. */
+export function nextMeeting(
+  change: Partial<NonNullable<TodayNextMeeting['meeting']>> = {},
+): TodayNextMeeting {
+  return {
+    state: 'found',
+    meeting: {
+      title: 'Design review',
+      starts_at: '2026-12-01T10:00:00+11:00',
+      company: NORTHWIND,
+      ...change,
+    },
   }
 }
 

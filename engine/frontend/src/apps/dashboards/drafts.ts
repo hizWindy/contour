@@ -22,18 +22,9 @@ import { newIdempotencyKey } from '@/api/client'
 import type { DashboardReminder, DashboardRow } from '@/api/types'
 import { NO_COMPANY, type TaskDraft } from '@/apps/assistant/card/draft'
 import { followUpWithWords } from '@/apps/assistant/card/words'
-import { dueDateText } from '@/lib/due-date'
+import { dueDateText, nextWorkingDay } from '@/lib/due-date'
 import { melbourneDate } from '@/lib/format'
 import { nudgeWith, proposalTo } from './words'
-
-/** The next Monday to Friday after `today` (YYYY-MM-DD). Public holidays aren't known (TBC). */
-export function nextWorkingDay(today: string): string {
-  const day = new Date(`${today}T12:00:00Z`)
-  do {
-    day.setUTCDate(day.getUTCDate() + 1)
-  } while (day.getUTCDay() === 0 || day.getUTCDay() === 6)
-  return day.toISOString().slice(0, 10)
-}
 
 interface TaskParts {
   subject: string

@@ -12,13 +12,14 @@ from typing import Any
 
 import pytest
 
-from apps.companies.facts import FactsPack, _stage_facts
+from apps.companies.facts import FactsPack, _stage_facts, day
 from apps.companies.prep import PROMPT_VERSION, SYSTEM, PrepContext, _prompt
 from apps.companies.relationship import (
     CONTACT_MONTHS,
     CUSTOMER_MONTHS,
     LOST_MONTHS,
     Pieces,
+    last_talk,
     months_before,
     relationship_of,
 )
@@ -101,6 +102,28 @@ def test_a_customer_with_a_recent_talk_and_a_past_customer_without() -> None:
     assert past.reason == (
         "A past customer: we won Perth fitout in 2023. No talk since 10 Jan 2024."
     )
+
+
+@pytest.mark.parametrize(
+    ("moment", "on"),
+    [
+        (datetime(2026, 12, 30, 21, 50, tzinfo=UTC), date(2026, 12, 31)),  # 8:50 am, in summer
+        (datetime(2026, 7, 1, 23, 30, tzinfo=UTC), date(2026, 7, 2)),  # 9:30 am, in winter
+        (datetime(2026, 12, 31, 3, 0, tzinfo=UTC), date(2026, 12, 31)),  # 2:00 pm
+    ],
+)
+def test_a_talk_is_on_its_day_in_melbourne(moment: datetime, on: date) -> None:
+    """A morning call is still the day before in UTC (PLAN-V41 T3-9): one page gave it two dates."""
+    call = a_call(on).model_copy(update={"called_at": moment})
+    person = CompanyPerson(id="p1", name="Sarah Lee", title=None, phone=None, last_activity=moment)
+    for pieces in (
+        Pieces(source="hubspot", calls=[call]),
+        Pieces(source="hubspot", people=[person]),
+    ):
+        found = last_talk(pieces)
+        assert found is not None
+        assert found.on == on
+    assert day(moment) == f"{on.day} {on:%b %Y}"
 
 
 def test_12_months_exactly_is_still_a_customer() -> None:

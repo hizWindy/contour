@@ -32,12 +32,25 @@
  *    our own rules wrote the lines; J reaches a call, and Enter opens the company's call prep;
  *    Prep a call opens call prep with "Today's first line" in it, on a laptop and on a phone; and
  *    nothing is sideways, cut off or under 44px. Every other step runs with no first calls, so
- *    the bento's shape without them is checked there.
+ *    the bento's shape without them is checked there;
+ * 6. that a tile is as tall as what it holds (PLAN-V41 T1-4), on seven made-up days (a busy one, one
+ *    meeting with one tomorrow, one meeting and none tomorrow, five meetings, no meetings, no
+ *    meetings with many things waiting, and nothing at all), at 1440 by 900, 1280 by 800, on a
+ *    tablet (768 by 1024) and on a phone: no tile has more than 80px of blank space in one piece.
+ *    With no meetings, on a laptop and a tablet, Your day is one line across the page, 72px tall
+ *    at most, with the next meeting and "Book a meeting", and Next up takes the width; tomorrow's
+ *    meetings open under the line. On a phone the tiles keep their order. With many things waiting,
+ *    the first 5 show, then "Show all 14": on a laptop the gap under the shorter of Tasks and
+ *    Waiting on you is 240px at most, and on a phone each of the two takes the whole width;
+ * 7. that the page doesn't jump as it loads (PLAN-V41 T1-4): on a second visit, on a laptop and on
+ *    a phone, every tile and every button of the header is where its loading shape was, also when
+ *    Next up went on to another thing on the last visit. Another person signing in on the same
+ *    computer gets the usual shape.
  *
- * It ends with "All checks passed." and code 0, or the failed checks and code 1. With SHOTS, it
- * also saves each width in light, and in dark. Nothing is sent anywhere: an API call it doesn't
- * know gets a 404 here, and the dev server's own `/api` proxy points at a closed port while it
- * runs. Made-up names only.
+ * It ends with "All checks passed." and code 0, or the failed checks and code 1 (about 5 minutes).
+ * With SHOTS, it also saves each width in light, and in dark. Nothing is sent anywhere: an API
+ * call it doesn't know gets a 404 here, and the dev server's own `/api` proxy points at a closed
+ * port while it runs. Made-up names only.
  */
 import { mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -52,6 +65,7 @@ const ROOT = resolve(import.meta.dirname, '..')
 const SHOTS = process.env.SHOTS ?? null
 const LAPTOP = { width: 1440, height: 900 }
 const SMALL_LAPTOP = { width: 1280, height: 800 }
+const TABLET = { width: 768, height: 1024 }
 const PHONE = { width: 390, height: 844 }
 /** Smaller phones: an iPhone SE's window, and a small Android's. */
 const SMALL_PHONES = [
@@ -62,6 +76,12 @@ const SMALL_PHONES = [
 const PANEL_WIDTH = 576
 /** A fingertip's room, each way (DESIGN.md "Touch"). */
 const TAP = 44
+/** The most blank space a tile may have in one piece (PLAN-V41 T1-4). */
+const MAX_BLANK = 80
+/** Your day with no meetings is one line across the page, at most this tall (PLAN-V41 T1-4). */
+const MAX_LINE = 72
+/** The most empty page under the shorter of two tiles side by side (PLAN-V41 T1-6). */
+const MAX_BESIDE = 240
 const NOW = new Date('2026-11-19T09:00:00+11:00')
 /** A rep's browser, in Melbourne: the greeting reads the browser's own hour, as Home's does. */
 const MELBOURNE = { timezoneId: 'Australia/Melbourne', locale: 'en-AU' }
@@ -111,6 +131,14 @@ const ME = {
   session: null,
   platform_admin_name: 'Al Sample',
   first_sign_in: false,
+}
+
+/** The same person with the Calendar tick, who may book a meeting. */
+const BOOKS = { ...ME, user: { ...ME.user, features: [...ME.user.features, 'calendar.book'] } }
+/** Someone else, signing in on the same computer. */
+const SAM = {
+  ...ME,
+  user: { ...ME.user, id: '66666666-7777-8888-9999-000000000000', username: 'sam', name: 'Sam' },
 }
 
 const OPTIONS = {
@@ -319,6 +347,9 @@ function fullDay() {
  * Waiting on you, in the server's order, each with its one button.
  */
 async function everyItemShows(page, at, day) {
+  // A long list shows its first 5 rows, and the rest after one press (PLAN-V41 T1-6).
+  const all = page.locator('[data-tile=waiting]').getByRole('button', { name: /^Show all \d+/ })
+  if ((await all.count()) === 1) await all.click()
   const seen = await page.evaluate(() => ({
     tile: document.querySelector('[data-tile=next-up]')?.textContent ?? '',
     rows: [...document.querySelectorAll('[data-tile=waiting] [data-row^="item:"]')].map((row) => ({
@@ -687,6 +718,400 @@ async function prepOpensAt(browser, size, mobile) {
   await page.close()
 }
 
+// --- A tile is as tall as what it holds (PLAN-V41 T1-4) ------------------------------------------
+
+/** One short meeting, at this hour. */
+function meetingAt(id, hour, day = 'today') {
+  const on = day === 'today' ? '2026-11-19' : '2026-11-20'
+  return fx.meeting({
+    id,
+    day,
+    company: fx.NORTHWIND,
+    starts_at: `${on}T${hour}:00:00+11:00`,
+    ends_at: `${on}T${hour}:45:00+11:00`,
+  })
+}
+
+/** The busy day's work with these meetings. The next one after today is Northwind's, 1 December. */
+function dayWith(meetings) {
+  return { ...busyDay(), meetings, next_meeting: fx.nextMeeting() }
+}
+
+/** No meeting today and two tomorrow, folded under the line. */
+function tomorrowDay() {
+  return {
+    ...dayWith([meetingAt('m2', '10', 'tomorrow'), meetingAt('m3', '14', 'tomorrow')]),
+    next_meeting: fx.nextMeeting({ starts_at: '2026-11-20T10:00:00+11:00' }),
+  }
+}
+
+/** Nothing at all: no task, no meeting, nothing waiting, and no company worth a call. */
+function emptyDay() {
+  return fx.today({
+    parts: ['tasks', 'meetings', 'pre_reads', 'calls', 'deals'],
+    tasks: [],
+    meetings: [],
+    pre_reads: [],
+    calls: { to_confirm: 0, needs_look: 0 },
+    deals: [],
+    my_week: fx.week(),
+    next_meeting: { state: 'none', meeting: null },
+  })
+}
+
+const NO_PICKS = { ...accounts.picksPage(), items: [], total: 0 }
+
+/**
+ * The made-up days: a name, its name in the shots, and what it holds. `line`: what Your day says
+ * with no meetings. `quiet`: nothing in Next up and no company worth a call.
+ */
+const DAYS = [
+  { name: 'a busy day', shot: 'busy', day: busyDay },
+  { name: 'one meeting', shot: 'one-meeting', day: () => fx.bentoDay() },
+  {
+    name: 'one meeting and none tomorrow',
+    shot: 'one-short',
+    day: () => dayWith([meetingAt('m1', '10')]),
+  },
+  {
+    name: 'five meetings',
+    shot: 'five-meetings',
+    day: () =>
+      dayWith([
+        ...['09', '10', '11', '14', '16'].map((hour) => meetingAt(`m${hour}`, hour)),
+        meetingAt('t10', '10', 'tomorrow'),
+      ]),
+  },
+  {
+    name: 'no meetings',
+    shot: 'no-meetings',
+    day: () => dayWith([]),
+    line: 'No meetings today. Next: Tue 1 Dec, 10:00 am, Northwind Pty Ltd.',
+  },
+  {
+    name: 'no meetings and many things waiting',
+    shot: 'many-waiting',
+    day: () => ({ ...fullDay(), ...dayWith([]), items: fullDay().items }),
+    line: 'No meetings today. Next: Tue 1 Dec, 10:00 am, Northwind Pty Ltd.',
+    many: true,
+  },
+  {
+    name: 'nothing at all',
+    shot: 'nothing',
+    day: emptyDay,
+    line: 'No meetings today, and none in the next 2 weeks.',
+    quiet: true,
+  },
+]
+
+/**
+ * Each tile's height, and its biggest piece of blank space: between two things it shows, or under
+ * the last one. What shows is its words, icons and buttons, and the lines drawn across it.
+ */
+function tileFits(page) {
+  return page.evaluate(() =>
+    [...document.querySelectorAll('[data-slot=today-tile]')].map((tile) => {
+      const box = tile.getBoundingClientRect()
+      const drawn = []
+      const walker = document.createTreeWalker(tile, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const words = node.nodeType === Node.TEXT_NODE
+        const element = words ? node.parentElement : node
+        if (!element || element.closest('.sr-only, [inert]')) continue
+        if (words) {
+          if (!node.textContent?.trim()) continue
+          const range = document.createRange()
+          range.selectNodeContents(node)
+          drawn.push(...range.getClientRects())
+        } else if (element.matches('svg, button, a[data-slot=button]')) {
+          drawn.push(element.getBoundingClientRect())
+        }
+      }
+      let end = box.top
+      let above = 0
+      for (const rect of drawn.filter((one) => one.height > 0).sort((a, b) => a.top - b.top)) {
+        above = Math.max(above, rect.top - end)
+        end = Math.max(end, rect.bottom)
+      }
+      return {
+        name: tile.getAttribute('data-tile'),
+        height: Math.round(box.height),
+        width: Math.round(box.width),
+        foot: Math.round(box.bottom - end),
+        blank: Math.round(Math.max(above, box.bottom - end)),
+      }
+    }),
+  )
+}
+
+/** The made-up days at this size: no tall empty tile, and Your day one line with no meetings. */
+async function fitsAt(browser, size, mobile = false) {
+  const sized = `${size.width.toString()}x${size.height.toString()}`
+  const phone = size.width < 640
+  for (const { name, shot: shotName, day, line = null, quiet = false, many = false } of DAYS) {
+    const at = `at ${sized}, ${name}`
+    const page = await browser.newPage({
+      ...MELBOURNE,
+      viewport: size,
+      isMobile: mobile,
+      hasTouch: mobile,
+    })
+    await page.route(
+      '**/api/v1/**',
+      answerWith(day(), { me: BOOKS, ...(quiet ? { picks: NO_PICKS } : {}) }),
+    )
+    await open(page, { quiet })
+    const fits = await tileFits(page)
+    const said = fits
+      .map(
+        (one) => `${one.name ?? '?'} ${one.height.toString()}px, blank ${one.blank.toString()}px`,
+      )
+      .join('; ')
+    check(
+      fits.length > 0 && fits.every((one) => one.blank <= MAX_BLANK),
+      `${at}: no tile has more than ${MAX_BLANK.toString()}px of blank space (${said})`,
+    )
+    if (phone) {
+      const order = PHONE_ORDER.filter((tile) => !quiet || tile !== 'worth')
+      check(
+        JSON.stringify(fits.map((one) => one.name)) === JSON.stringify(order),
+        `${at}: the tiles keep their order (${fits.map((one) => one.name ?? '?').join(', ')})`,
+      )
+    }
+    if (line !== null) await lineShows(page, at, fits, line, phone)
+    report(at, await measure(page, '#page', mobile), mobile)
+    await shot(page, `fits-${sized}-${shotName}`)
+    if (many) {
+      await manyWaiting(page, at, phone)
+      await shot(page, `fits-${sized}-${shotName}-open`)
+    }
+    await page.close()
+  }
+}
+
+/** Your day with no meetings: what it says, "Book a meeting", and one line across a wide page. */
+async function lineShows(page, at, fits, words, phone) {
+  const yourDay = page.locator('[data-tile=your-day]')
+  const said = (await yourDay.locator('p').first().innerText()).trim()
+  check(said === words, `${at}: Your day says "${words}" (${said})`)
+  const book = yourDay.getByRole('link', { name: 'Book a meeting' })
+  const to = (await book.count()) === 1 ? await book.getAttribute('href') : null
+  check(
+    to === '/calendar?book=1',
+    `${at}: "Book a meeting" opens Calendar's card (${to ?? 'none'})`,
+  )
+  if (phone) return
+  const day = fits.find((one) => one.name === 'your-day')
+  const next = fits.find((one) => one.name === 'next-up')
+  check(
+    day !== undefined && day.height <= MAX_LINE,
+    `${at}: Your day is one line, at most ${MAX_LINE.toString()}px tall (${day ? `${day.height.toString()}px` : 'none'})`,
+  )
+  check(
+    day !== undefined && next !== undefined && day.width === next.width,
+    `${at}: Your day runs across the page, and Next up takes the width (${day ? `${day.width.toString()}px` : 'none'} and ${next ? `${next.width.toString()}px` : 'none'})`,
+  )
+}
+
+/**
+ * Many things waiting (PLAN-V41 T1-6): the first 5 show, then "Show all 14". On a laptop that
+ * keeps Waiting on you about as tall as Tasks beside it. On a phone each of the two takes the
+ * whole width, in the same order, so neither has an empty column under it. "Show all" puts the
+ * focus on the first new row, and "Show less" folds them again.
+ */
+async function manyWaiting(page, at, phone) {
+  const seen = () =>
+    page.evaluate(() => {
+      const box = (name) => {
+        const rect = document.querySelector(`[data-tile=${name}]`)?.getBoundingClientRect()
+        return rect ? { top: rect.top, bottom: rect.bottom, width: rect.width } : null
+      }
+      const rows = [...document.querySelectorAll('[data-tile=waiting] [data-row]')]
+      return {
+        tasks: box('tasks'),
+        waiting: box('waiting'),
+        week: box('my-week'),
+        rows: rows.length,
+        // The first new row has the focus once all of them show.
+        onNew: rows[5] !== undefined && document.activeElement === rows[5],
+      }
+    })
+  const button = page.locator('[data-tile=waiting]').getByRole('button', { name: /^Show / })
+  const shut = await seen()
+  const said = (await button.count()) === 1 ? (await button.innerText()).trim() : 'no button'
+  check(
+    shut.rows === 5 && /^Show all \d+ things waiting on you$/.test(said.replace(/\s+/g, ' ')),
+    `${at}: Waiting on you shows its first 5 rows, then "Show all" with how many (${shut.rows.toString()} rows, "${said.replace(/\s+/g, ' ')}")`,
+  )
+  const { tasks, waiting, week } = shut
+  if (!tasks || !waiting || !week) {
+    check(false, `${at}: My week, Tasks and Waiting on you are on the page`)
+    return
+  }
+  const beside = Math.abs(tasks.top - waiting.top) < 1
+  const gap = Math.round(Math.abs(tasks.bottom - waiting.bottom))
+  if (phone) {
+    check(
+      !beside &&
+        tasks.bottom < waiting.top &&
+        tasks.width === week.width &&
+        waiting.width === week.width,
+      `${at}: Tasks, then Waiting on you, each take the whole width (${Math.round(tasks.width).toString()}px and ${Math.round(waiting.width).toString()}px of ${Math.round(week.width).toString()}px)`,
+    )
+  } else {
+    check(
+      beside && gap <= MAX_BESIDE,
+      `${at}: the gap under the shorter of Tasks and Waiting on you is at most ${MAX_BESIDE.toString()}px (${gap.toString()}px)`,
+    )
+  }
+  await button.click()
+  const open = await seen()
+  const less = (await button.innerText()).trim()
+  check(
+    open.rows > 6 && open.onNew && less === 'Show less',
+    `${at}: "Show all" shows the rest, with the focus on the first of them (${open.rows.toString()} rows, "${less}")`,
+  )
+  report(`${at}, all of Waiting on you`, await measure(page, '#page', phone), phone)
+  await button.click()
+  const again = await seen()
+  check(again.rows === 5, `${at}: "Show less" folds them again (${again.rows.toString()} rows)`)
+  await button.click()
+}
+
+/** With no meeting today, tomorrow's are one click away, under the line. */
+async function tomorrowOpens(browser, size, mobile) {
+  const sized = `${size.width.toString()}x${size.height.toString()}`
+  const at = `at ${sized}, no meetings today and two tomorrow`
+  const page = await browser.newPage({
+    ...MELBOURNE,
+    viewport: size,
+    isMobile: mobile,
+    hasTouch: mobile,
+  })
+  await page.route('**/api/v1/**', answerWith(tomorrowDay(), { me: BOOKS }))
+  await open(page)
+  const yourDay = page.locator('[data-tile=your-day]')
+  const shut = await yourDay.boundingBox()
+  const before = await yourDay.locator('article').count()
+  await yourDay.getByRole('button', { name: 'Tomorrow: 2 meetings' }).click()
+  await page.waitForTimeout(400)
+  const after = await yourDay.locator('article').count()
+  check(
+    before === 0 && after === 2,
+    `${at}: "Tomorrow: 2 meetings" opens them under the line (${before.toString()}, then ${after.toString()})`,
+  )
+  if (!mobile) {
+    check(
+      shut !== null && shut.height <= MAX_LINE,
+      `${at}: shut, Your day is still one line (${shut ? Math.round(shut.height).toString() : 'none'}px)`,
+    )
+  }
+  report(at, await measure(page, '#page', mobile), mobile)
+  await yourDay.scrollIntoViewIfNeeded()
+  await shot(page, `fits-${sized}-tomorrow-open`, false)
+  await page.close()
+}
+
+// --- The page doesn't jump as it loads (PLAN-V41 T1-4) -------------------------------------------
+
+/** Where each tile (or its loading shape) and each of the header's buttons is, on the page. */
+function spots(page, slot) {
+  return page.evaluate((slot) => {
+    const at = (element) => {
+      const rect = element.getBoundingClientRect()
+      return [rect.x, rect.y + window.scrollY, rect.width, rect.height]
+    }
+    return Object.fromEntries([
+      // Every button has its look in `data-variant` (Sync's slot is its tooltip's).
+      ...[...document.querySelectorAll('[data-slot=page-header] [data-variant]')].map(
+        (button, index) => [`button ${(index + 1).toString()}`, at(button)],
+      ),
+      ...[...document.querySelectorAll(`[data-slot=${slot}]`)].map((tile) => [
+        tile.getAttribute('data-tile') ?? '?',
+        at(tile),
+      ]),
+    ])
+  }, slot)
+}
+
+/**
+ * One visit in this browser, with Today's answer held back: where everything is while it loads,
+ * then once the tiles are there.
+ */
+async function visit(context, me, day) {
+  const page = await context.newPage()
+  let release = () => undefined
+  const held = new Promise((done) => {
+    release = done
+  })
+  const answer = answerWith(day, { me })
+  await page.route('**/api/v1/**', async (route) => {
+    if (new URL(route.request().url()).pathname.endsWith('/assistant/today')) await held
+    return answer(route)
+  })
+  await page.clock.setFixedTime(NOW)
+  await page.goto(`${base}assistant`)
+  await page.locator('#splash').waitFor({ state: 'detached', timeout: 15_000 })
+  await page.locator('[data-slot=today-pending]').first().waitFor({ timeout: 30_000 })
+  await page.waitForTimeout(500)
+  const loading = await spots(page, 'today-pending')
+  return {
+    page,
+    loading,
+    async answered() {
+      release()
+      await page.locator('[data-slot=today-tiles]').waitFor({ timeout: 30_000 })
+      await page.waitForTimeout(500)
+      return spots(page, 'today-tile')
+    },
+  }
+}
+
+/**
+ * On a second visit nothing moves as Today answers, and another person gets the usual shape.
+ * `act`: what the person does on the first visit, before they leave.
+ */
+async function arrivesStill(browser, size, mobile, name, day, act = async () => undefined) {
+  const sized = `${size.width.toString()}x${size.height.toString()}`
+  const at = `at ${sized}, ${name}, loading`
+  const context = await browser.newContext({
+    ...MELBOURNE,
+    viewport: size,
+    isMobile: mobile,
+    hasTouch: mobile,
+  })
+  const first = await visit(context, BOOKS, day)
+  await first.answered()
+  await act(first.page)
+  await first.page.close()
+
+  const second = await visit(context, BOOKS, day)
+  await shot(second.page, `loading-${sized}-${name.replace(/[^a-z0-9]+/gi, '-')}`, false)
+  const there = await second.answered()
+  const moved = Object.entries(there).flatMap(([what, spot]) => {
+    const was = second.loading[what]
+    if (!was) return [`${what} wasn't there`]
+    const by = Math.max(...spot.map((value, index) => Math.abs(value - was[index])))
+    return by > 1 ? [`${what} by ${Math.round(by).toString()}px`] : []
+  })
+  check(
+    Object.keys(there).length > 5 && moved.length === 0,
+    `${at}: a second visit's tiles and buttons are where their loading shapes were (${moved.join('; ') || `${Object.keys(there).length.toString()} checked`})`,
+  )
+  await second.page.close()
+
+  const other = await visit(context, SAM, day)
+  const names = Object.keys(other.loading).filter((what) => !/^(button |tools)/.test(what))
+  check(
+    names.length === 5 && other.loading['next-up']?.[3] !== there['next-up']?.[3],
+    `${at}: another person on the same computer gets the usual shape (${names.join(', ')})`,
+  )
+  // Its answer too, so the held request doesn't go on to the dev server as the page closes.
+  await other.answered()
+  await other.page.close()
+  await context.close()
+}
+
 /** A day whose "Then:" holds a task: for the phone's sheet. */
 function taskDay() {
   return fx.bentoDay({ meetings: [], deal_steps: [] })
@@ -702,15 +1127,15 @@ function panelOf(task) {
   }
 }
 
-function answerWith(day) {
+function answerWith(day, { me = ME, picks = accounts.picksPage() } = {}) {
   return async (route) => {
     const url = new URL(route.request().url())
     const path = url.pathname.replace(/^\/api\/v1/, '')
     const json = (body, status = 200) => route.fulfill({ status, json: body })
-    if (path === '/auth/me') return json(ME)
+    if (path === '/auth/me') return json(me)
     if (path === '/companies/call-notes/options') return json(OPTIONS)
     if (path === '/companies/assistant/today') return json(day)
-    if (path === '/companies/accounts/picks') return json(accounts.picksPage())
+    if (path === '/companies/accounts/picks') return json(picks)
     // Call prep, for "Prep a call" on a first call: Sample Logistics, from made-up facts.
     if (path === '/companies/201') return json(prepCompany())
     if (path === '/companies/201/facts') {
@@ -739,17 +1164,20 @@ function answerWith(day) {
   }
 }
 
-async function open(page) {
+/** Today, once its tiles are there. `quiet`: a day with nothing in Next up or Worth a call. */
+async function open(page, { quiet = false } = {}) {
   // The tests' day and time, so Next up, the now line and the due lines read as the tests have them.
   await page.clock.setFixedTime(NOW)
   await page.goto(`${base}assistant`)
   // The splash plays as the website opens (`src/pwa/splash/`), then lifts away: the checks and
   // the shots see the page, not the splash.
   await page.locator('#splash').waitFor({ state: 'detached', timeout: 15_000 })
-  await page.locator('[data-tile=next-up]').waitFor({ timeout: 30_000 })
-  await page.locator('[data-tile=worth] article').first().waitFor({ timeout: 30_000 })
-  // Log a call comes with the call notes' switches; then the tiles fade in.
-  await page.locator('[data-next-up-main]').waitFor({ timeout: 30_000 })
+  await page.locator('[data-slot=today-tiles] [data-tile=next-up]').waitFor({ timeout: 30_000 })
+  if (!quiet) {
+    await page.locator('[data-tile=worth] article').first().waitFor({ timeout: 30_000 })
+    // Log a call comes with the call notes' switches; then the tiles fade in.
+    await page.locator('[data-next-up-main]').waitFor({ timeout: 30_000 })
+  }
   await page.waitForTimeout(500)
 }
 
@@ -906,12 +1334,25 @@ function titleLines(page) {
 
 /**
  * Saves the page: all of it, or only the window while a panel or a sheet is open (a whole-page
- * shot stretches the window, and a panel fixed to it with it).
+ * shot stretches the window, and a panel fixed to it with it). For a whole page the window is made
+ * as tall as the page: Playwright's own `fullPage` makes it 1px tall for a moment, so the page
+ * scrolls and its tasks are drawn while they slide back.
  */
 async function shot(page, name, whole = true) {
   if (!SHOTS) return
   mkdirSync(SHOTS, { recursive: true })
-  await page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: whole })
+  const path = join(SHOTS, `${name}.png`)
+  const size = page.viewportSize()
+  if (!whole || size === null) {
+    await page.screenshot({ path })
+    return
+  }
+  const height = await page.evaluate(() => document.documentElement.scrollHeight)
+  await page.setViewportSize({ width: size.width, height: Math.max(height, size.height) })
+  await page.waitForTimeout(400)
+  await page.screenshot({ path })
+  await page.setViewportSize(size)
+  await page.waitForTimeout(400)
 }
 
 /** A laptop's checks, at this size. */
@@ -1010,6 +1451,28 @@ try {
   // --- Laptops -------------------------------------------------------------------------------
   await laptopAt(browser, LAPTOP)
   await laptopAt(browser, SMALL_LAPTOP)
+  await fitsAt(browser, LAPTOP)
+  await fitsAt(browser, SMALL_LAPTOP)
+  await tomorrowOpens(browser, LAPTOP, false)
+  await arrivesStill(browser, LAPTOP, false, 'no meetings', dayWith([]))
+  await arrivesStill(
+    browser,
+    LAPTOP,
+    false,
+    'a step put off on the last visit',
+    { ...dayWith([]), tasks: [] },
+    async (page) => {
+      await page
+        .locator('[data-tile=next-up]')
+        .getByRole('button', { name: /^Not now/ })
+        .click()
+      await page.waitForTimeout(600)
+    },
+  )
+  await arrivesStill(browser, SMALL_LAPTOP, false, 'a busy day', busyDay())
+
+  // --- A tablet ------------------------------------------------------------------------------
+  await fitsAt(browser, TABLET, true)
 
   // --- A phone -------------------------------------------------------------------------------
   const phone = await browser.newPage({
@@ -1062,6 +1525,9 @@ try {
   for (const size of [PHONE, ...SMALL_PHONES]) {
     await phoneAt(browser, size, longTitleDay(), 'a long task')
   }
+  await fitsAt(browser, PHONE, true)
+  await tomorrowOpens(browser, PHONE, true)
+  await arrivesStill(browser, PHONE, true, 'a busy day', busyDay())
 
   // What a made-up project adds to Today (PLAN-V35 T1-4): on a laptop, then on a phone.
   const itemsPage = await browser.newPage({ ...MELBOURNE, viewport: LAPTOP })
@@ -1144,6 +1610,9 @@ try {
       [PHONE, 'today-phone-dark', true, busyDay()],
       [LAPTOP, 'today-1440x900-first-calls-dark', false, firstCallsDay()],
       [PHONE, 'today-phone-first-calls-dark', true, firstCallsDay()],
+      [LAPTOP, 'today-1440x900-no-meetings-dark', false, dayWith([])],
+      [SMALL_LAPTOP, 'today-1280x800-one-meeting-dark', false, fx.bentoDay()],
+      [PHONE, 'today-phone-no-meetings-dark', true, dayWith([])],
     ]) {
       const page = await browser.newPage({
         ...MELBOURNE,
@@ -1155,7 +1624,7 @@ try {
       await page.addInitScript(() => {
         window.localStorage.setItem('lead-finder-theme', 'dark')
       })
-      await page.route('**/api/v1/**', answerWith(day))
+      await page.route('**/api/v1/**', answerWith(day, { me: BOOKS }))
       await open(page)
       await shot(page, name)
       await page.close()

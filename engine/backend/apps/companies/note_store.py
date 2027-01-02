@@ -7,7 +7,8 @@ sorter in notes.py.
   nobody is signed in, and every note is open, as everything else is then.
 - **No contact details are stored.** The note's text, a summary and a follow-up's subject are
   saved through `scrub`, so a phone number or an email shows as [number left out] or
-  [email left out].
+  [email left out]. A link to join a meeting stays, so people can join from the saved note: it is
+  left out of what goes to Claude (`core/scrub.py`).
 - **A double press is one note.** The same person and `Idempotency-Key` give back the first note,
   and its sort runs once.
 - **The AI.** Off: the note goes straight to the rep's batch (`to_confirm`), sorted by hand, free.
@@ -654,7 +655,7 @@ async def store_note(
         person_name=contact.name if contact is not None else None,
         person_title=contact.job_title if contact is not None else None,
         prep_id=new.prep_id,
-        text=scrub(text),
+        text=scrub(text, keep_links=True),
         source=new.source,
         called_at=new.called_at.astimezone(UTC),
         status="needs_company" if new.company_key is None else "sorting",
@@ -871,10 +872,11 @@ async def my_last_note(
 
 def _card_text(text: str, *, lines: bool = False) -> str:
     """Text the rep wrote on the card: spaces tidied, no contact details."""
+    said = scrub(text, keep_links=True)
     if lines:
-        kept = [" ".join(line.split()) for line in scrub(text).strip().splitlines()]
+        kept = [" ".join(line.split()) for line in said.strip().splitlines()]
         return "\n".join(line for line in kept if line)
-    return " ".join(scrub(text).split())
+    return " ".join(said.split())
 
 
 def _next_id(prefix: str, used: set[str]) -> str:

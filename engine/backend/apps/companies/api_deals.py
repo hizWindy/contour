@@ -7,6 +7,8 @@ updates HubSpot. Whose deals a person may see is one check, `deals/visibility.ma
 - T5-5, the tab (deals/service.py): the owner picker, the list (newest first, or by rating:
   PLAN-V31 T5-1), one deal's page (free, so the website may fetch it ahead), and its review:
   started once the page is open (POST), then read every 2 seconds until it is ready (GET).
+- PLAN-V41 T2-10, "Deals with no next meeting" on Calendar (deals_no_meeting.py): my own open
+  deals that nothing is coming up for, each with a free time from my Outlook calendar.
 - T5-4, "Update HubSpot" for a review's fills (deals/update.py): the preview, the send after the
   website's 5-second hold with Undo, and the review's write as our log has it. "Make it a task" is
   Today's task route (`POST /companies/assistant/tasks`, with the deal's `deal_id`).
@@ -21,7 +23,7 @@ from typing import Annotated, cast
 from fastapi import APIRouter, Depends, FastAPI, Path, Query, Request, Response
 
 from apps.companies.api_assistant import CardKey, TaskCopyDep, TaskLimitDep, TasksCopyDep
-from apps.companies.api_meetings import WriterDep
+from apps.companies.api_meetings import SourceDep, WriterDep
 from apps.companies.deals import send as gap_send
 from apps.companies.deals import service
 from apps.companies.deals.checks import Rating
@@ -48,6 +50,8 @@ from apps.companies.deals.update import (
     send_fills,
 )
 from apps.companies.deals.visibility import DealAccess
+from apps.companies.deals_no_meeting import NoNextMeeting, no_next_meeting
+from core import demo
 from core.api.access import SignedInDep, need
 from core.api.deps import SessionDep, SettingsDep
 from core.api.models import OFFSET_MAX
@@ -198,6 +202,45 @@ async def list_deals(
 )
 async def list_deal_owners(session: SessionDep, access: AccessDep) -> DealOwners:
     return await service.deal_owners(session, access)
+
+
+@router.get(
+    "/no-next-meeting",
+    response_model=NoNextMeeting,
+    dependencies=[Depends(READS)],
+    summary="My deals with no next meeting",
+    description=(
+        "My own open deals whose company has no meeting ahead, and that have no booking and no "
+        "next activity in HubSpot: how many (`total`), and the first 5, the soonest close date "
+        "first (a date that has passed comes after the ones to come, and no date comes last). A "
+        "meeting counts when it hasn't started and isn't cancelled, whoever at Contour it is "
+        "with, from our copy of HubSpot (`days_ahead` days) or booked in Contour HQ. So a deal "
+        "leaves the list as soon as its meeting is booked. Each deal has one free time from my own "
+        "Outlook calendar (`time`), none at a time that another one has. Outlook is read once at "
+        "most, and not at all for an empty list. Without it the deals still come, and `times` says "
+        "why there are no times: not_connected, reconnect, off, no_access or failed (it gets 10 "
+        "seconds). With no deals that can be mine the list is empty, and `state` and `sentence` "
+        "say why. No AI, and HubSpot is never asked. Behind the Deals tick (403 "
+        "`feature_not_allowed`); a Viewer may read it, and gets no times."
+    ),
+)
+async def deals_with_no_next_meeting(
+    request: Request,
+    session: SessionDep,
+    settings: SettingsDep,
+    access: AccessDep,
+    source: SourceDep,
+    now: NowDep,
+) -> NoNextMeeting:
+    return await no_next_meeting(
+        session,
+        demo.shown_apps(request.app),  # no bookings and no times while the demo hides Calendar
+        request.app,
+        access,
+        source=source,
+        settings=settings,
+        now=now,
+    )
 
 
 @router.get(

@@ -63,6 +63,7 @@ import {
   TIER_LABELS,
   TIER_ORDER,
 } from '@/lib/labels'
+import { toastsAbove } from '@/lib/toasts-above'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
 import { SHOW_DELETED, SHOW_RESET_LEADS } from '../reset-delete/words'
@@ -773,7 +774,10 @@ export function FilterBar({ filters, facets, onChange, onClear, total, trailing 
           ) : null}
           <PanelFilters {...controls} />
         </div>
-        <SheetFooter className="sticky bottom-0 mt-auto flex-row justify-between border-t bg-popover">
+        <SheetFooter
+          ref={toastsAbove}
+          className="sticky bottom-0 mt-auto flex-row justify-between border-t bg-popover"
+        >
           <Button type="button" variant="ghost" onClick={onClear}>
             <X aria-hidden="true" />
             Clear all

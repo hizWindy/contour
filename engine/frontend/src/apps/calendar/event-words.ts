@@ -3,17 +3,23 @@
  * Plain functions with no screen. The times are the person's own (`time.ts`).
  */
 import type { CalendarEvent } from '@/api/hooks/calendar'
+import { BOOKING_MARK, MOVING_MARK } from './booking/mark-words'
 import type { DayPiece } from './layout'
+import type { WeekEvent } from './marks'
 import {
   addDays,
   DAY_MINUTES,
+  daysBetween,
   longDay,
   rangeWords,
   shortDay,
+  shortWeekday,
   timeWords,
   utcDay,
   wallTime,
 } from './time'
+import type { Period } from './view'
+import { clientMeeting, NOT_KNOWN, STEP_WORDS } from './view-words'
 import { ALL_DAY, BOOKED_HERE, FREE, TENTATIVE, UNTIL } from './words'
 
 /** "Tuesday 8 December, 10:00 to 11:00 am", "All day, Friday 11 December", or null if unreadable. */
@@ -41,19 +47,63 @@ export function whenWords(event: CalendarEvent, zone: string): string | null {
   return `${shortDay(from.day)}, ${timeWords(from.minutes)} to ${shortDay(to.day)}, ${timeWords(to.minutes)}`
 }
 
-/** The marks an event carries, in words: "Booked here for Northwind", "Tentative", "Free". */
-export function markWords(event: CalendarEvent): string[] {
+/**
+ * When a meeting starts, in a list of these days: "10:00 am" in Day, "Tue 10:00 am" in Week, and
+ * with its date in Month or on any other day: "Fri 4 Dec, 3:00 pm".
+ */
+export function listWhen(
+  startsAt: string,
+  { span, days }: Pick<Period, 'span' | 'days'>,
+  zone: string,
+): string {
+  const at = wallTime(startsAt, zone)
+  if (at === null) return NOT_KNOWN
+  const time = timeWords(at.minutes)
+  if (span === 'month' || !days.includes(at.day)) return `${shortDay(at.day)}, ${time}`
+  return span === 'day' ? time : `${shortWeekday(at.day)} ${time}`
+}
+
+/**
+ * When my next meeting starts, from now: "today 10:00 am", "tomorrow 2:00 pm", its weekday in the
+ * days after that ("Fri 9:30 am"), and its date from a week ahead: "Tue 15 Dec, 9:30 am".
+ */
+export function nextWhen(startsAt: string, today: string, zone: string): string {
+  const at = wallTime(startsAt, zone)
+  if (at === null) return NOT_KNOWN
+  const time = timeWords(at.minutes)
+  const away = daysBetween(today, at.day)
+  if (away === 0) return `today ${time}`
+  if (away === 1) return `tomorrow ${time}`
+  return away > 1 && away < 7 ? `${shortWeekday(at.day)} ${time}` : `${shortDay(at.day)}, ${time}`
+}
+
+/** What an event is called in its box: a client meeting by its company, any other by its title. */
+export function eventName(event: WeekEvent): string {
+  const company = event.client && !event.onItsWay ? event.company_name?.trim() : ''
+  return company ? company : event.title
+}
+
+/**
+ * The marks an event carries, in words: "Ready", "Booked here for Northwind", "Tentative",
+ * "Free". A client meeting that wasn't booked here says who it is with.
+ */
+export function markWords(event: WeekEvent): string[] {
   const marks: string[] = []
-  if (event.booked_here) {
+  if (event.onItsWay) {
+    marks.push(event.onItsWay === 'moving' ? MOVING_MARK : BOOKING_MARK)
+  } else if (event.booked_here) {
     marks.push(event.company_name ? `${BOOKED_HERE} for ${event.company_name}` : BOOKED_HERE)
+  } else if (event.client) {
+    marks.push(clientMeeting(event.company_name))
   }
+  if (event.client) marks.push(STEP_WORDS[event.client.step])
   if (event.tentative) marks.push(TENTATIVE)
   if (!event.busy) marks.push(FREE)
   return marks
 }
 
 /** The whole event in one line, for a screen reader: its title, when, where and its marks. */
-export function eventSummary(event: CalendarEvent, zone: string): string {
+export function eventSummary(event: WeekEvent, zone: string): string {
   return [event.title, whenWords(event, zone), event.place, ...markWords(event)]
     .filter((part): part is string => typeof part === 'string' && part !== '')
     .join(', ')

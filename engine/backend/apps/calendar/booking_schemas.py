@@ -3,7 +3,10 @@
 The guest's email is in one answer only: the booking card's draft, read from our HubSpot copy
 on the server for the person about to send the invite. It is never taken from the browser, and
 never in a booking, a list, a brief or a follow-up. Private notes have no field in a booking, so
-an invite can't carry them.
+an invite can't carry them. "What it's about" (PLAN-V41 T2-8) is the person's own words for the
+meeting: it is in the invite only when they said so (`about_in_invite`).
+
+A booking's link to join is in these answers because they are only ever for the person who booked.
 """
 
 import uuid
@@ -13,9 +16,11 @@ from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
-from apps.calendar.booking import BookIn, CancelIn, MoveIn, PlaceKind, Source
+from apps.calendar.booking import BookIn, CancelIn, MoveIn, OnlineIn, PlaceKind, Source
+from apps.calendar.platforms import PLACE_SENT, OnlineWith, WarningCode
 from apps.calendar.schemas import Clash, ConnectionState
-from core.api.models import OutModel, SafeText
+from apps.calendar.tables import ABOUT_MAX_CHARS
+from core.api.models import OutModel, SafeText, no_default_in_types, optional_in_types
 from core.hubspot.activities import TaskKind
 
 BookingStatus = Literal["sending", "booked", "moved", "cancelled", "failed"]
@@ -48,6 +53,13 @@ class BookingContact(OutModel):
 class BookingOut(OutModel):
     """One meeting booked here, as it stands."""
 
+    # Added with PLAN-V41 T2-8: the API always sends them; the website's types leave them optional.
+    model_config = ConfigDict(
+        json_schema_extra=optional_in_types(
+            "online_with", "join_url", "link_missing", "about", "about_in_invite"
+        )
+    )
+
     id: uuid.UUID
     status: BookingStatus = Field(
         description=(
@@ -74,7 +86,48 @@ class BookingOut(OutModel):
         description="The start in that zone, ready to show", examples=["Tue 8 Dec, 10:00 am"]
     )
     place_kind: PlaceKind
-    place: str | None = Field(description="The address, or a few words")
+    place: str | None = Field(
+        description="The address, or a few words, as typed. For an online meeting show the "
+        "platform's name first (`online_with`): this is null, or the words typed beside it"
+    )
+    online_with: OnlineWith | None = Field(
+        None,
+        description=(
+            "An online meeting's platform: teams (Microsoft Teams), zoom or meet (Google Meet). "
+            "null: it isn't online, or it named none, like a call on another service, which has "
+            "only its link (`join_url`). A meeting that moved from online to an "
+            "office keeps its platform and its link, because Outlook can't take a link off: "
+            "`place_kind` says where it is now"
+        ),
+    )
+    join_url: str | None = Field(
+        None,
+        description=(
+            "The link to join it, https only. Show Join while `place_kind` is online. Only the "
+            "person who booked ever gets it"
+        ),
+        examples=["https://teams.microsoft.com/l/meetup-join/19%3ameeting"],
+    )
+    link_missing: bool = Field(
+        False,
+        description=(
+            'It is booked on Microsoft Teams, and Outlook gave no link. Say "Booked, but Outlook '
+            'gave no Teams link." with Open in Outlook (`outlook_link`), where the person can add '
+            "one"
+        ),
+        json_schema_extra=no_default_in_types,
+    )
+    about: str | None = Field(
+        None,
+        description="\"What it's about\", in the person's own words, on one or more lines",
+    )
+    about_in_invite: bool = Field(
+        False,
+        description=(
+            "Those words are in the invite, so the client has them. false: only the team sees them"
+        ),
+        json_schema_extra=no_default_in_types,
+    )
     company: BookingCompany | None
     contact: BookingContact | None
     deal_id: str | None = Field(description="The deal in HubSpot, if it has one")
@@ -112,7 +165,9 @@ class BookingIn(BookIn):
 
 
 class BookingMoveIn(MoveIn):
-    """The new time for a booking, and the new place when it changes."""
+    """The new time for a booking, and the new place when it changes: for an online one with its
+    platform, and its link for Zoom or Google Meet. A move never changes the invite's text, so it
+    has no "What it's about"."""
 
 
 class BookingCancelIn(CancelIn):
@@ -129,7 +184,7 @@ class BookingPage(OutModel):
 # --- The booking card's draft -------------------------------------------------------------------
 
 
-class BookingDraftIn(BaseModel):
+class BookingDraftIn(OnlineIn):
     """Who, when and where, as the card knows them so far. Every part may be left out: the
     draft says what is still missing. The time is either exact (`starts_at`, like a free time
     that was clicked) or as it was said (`day` and `time`), which code reads in my own time
@@ -174,13 +229,28 @@ class BookingDraftIn(BaseModel):
     minutes: int | None = Field(
         None, ge=MINUTES_MIN, le=MINUTES_MAX, description="Left out: the Calendar setting"
     )
-    place_kind: PlaceKind | None = Field(None, description="Left out: their office")
-    place: SafeText | None = Field(None, max_length=500)
+    place_kind: PlaceKind | None = Field(
+        None,
+        description="Left out: online when a platform is named (`online_with`), else their office. "
+        "A move starts from where it is",
+    )
+    place: SafeText | None = Field(None, max_length=500, description=PLACE_SENT)
     title: SafeText | None = Field(None, max_length=300, description="Left out: code writes one")
+    about: SafeText | None = Field(
+        None,
+        max_length=ABOUT_MAX_CHARS,
+        description='"What it\'s about", so the invite can be shown with it. A move never reads '
+        "it: the draft gives the booking's own",
+    )
+    about_in_invite: bool = Field(
+        False,
+        description='"Add it to the invite"',
+        json_schema_extra=no_default_in_types,
+    )
     booking_id: uuid.UUID | None = Field(
         None,
-        description="A move: my booking this draft changes. Its own event never clashes with "
-        "it, and its people, place and title are kept unless sent",
+        description="A move: my booking this draft changes. Its people, place and title are "
+        "kept unless sent",
     )
 
 
@@ -206,22 +276,58 @@ class BookingDraftProblem(OutModel):
             "calendar_off, outlook_not_connected, outlook_reconnect, booking_not_found, "
             "booking_cancelled, booking_not_sent, contact_not_found, contact_unclear, "
             "contact_not_at_company, guest_no_email, "
-            "day_missing, day_unreadable, time_missing, time_unreadable or in_past"
+            "day_missing, day_unreadable, time_missing, time_unreadable, in_past, "
+            "link_missing (zoom or meet with no link pasted), link_unreadable (what was pasted "
+            "isn't a whole https link, or is too long for an invite) or link_too_long (a move to a "
+            "call on another service, whose link the move can't carry)"
         ),
         examples=["guest_no_email"],
     )
     words: str = Field(description="What to do about it, in plain words")
 
 
-class BookingDraftOut(OutModel):
-    """The booking card, checked by code: who, when (with any clash), where, the title and the
-    invite's text. Nothing is saved or sent."""
+class BookingDraftWarning(OutModel):
+    """Something to know before Book it, for a quiet line. It never stops the booking."""
 
-    ready: bool = Field(description="Nothing stops Book it. A clash doesn't: it is shown")
+    code: WarningCode = Field(
+        description=(
+            "teams_not_allowed: my account can't make Teams meetings. link_not_its_own: the "
+            "pasted link isn't on Zoom's or Google Meet's own site. link_kept: the meeting moves, "
+            "and its old link stays in Outlook or in the invite. contact_left_out: an email "
+            'address or a phone number in "What it\'s about" is left out'
+        )
+    )
+    words: str = Field(description="The line to show, in plain words")
+
+
+class BookingDraftOut(OutModel):
+    """The booking card, checked by code: who, when, where, the title and the invite's text.
+    Nothing is saved or sent, and Outlook isn't asked."""
+
+    # Added with PLAN-V41 T2-8: the API always sends them; the website's types leave them optional.
+    model_config = ConfigDict(
+        json_schema_extra=optional_in_types(
+            "warnings", "teams_ok", "online_with", "join_url", "about", "about_in_invite"
+        )
+    )
+
+    ready: bool = Field(
+        description="Nothing stops Book it. A clash never does: `POST /calendar/clash` says it"
+    )
     problems: list[BookingDraftProblem] = Field(description="What stops Book it, if anything")
+    warnings: list[BookingDraftWarning] = Field(
+        default_factory=list,
+        description="What to know before Book it, each a quiet line. None of them stops it",
+        json_schema_extra=no_default_in_types,
+    )
+    teams_ok: bool | None = Field(
+        None,
+        description="As on `GET /calendar/connection`: false when my Outlook account can't make "
+        "Teams meetings, null when that isn't known yet",
+    )
     state: ConnectionState = Field(
-        description="My Outlook calendar: anything but connected means the clash couldn't be "
-        "checked, and nothing can be booked yet"
+        description="My Outlook calendar, as our own record of the connection has it: anything "
+        "but connected means nothing can be booked yet"
     )
     time_zone: str = Field(description="My own, from Outlook, else Melbourne's")
     company: BookingCompany | None
@@ -239,14 +345,39 @@ class BookingDraftOut(OutModel):
     minutes: int
     when_label: str | None = Field(examples=["Tue 8 Dec, 10:00 am"])
     place_kind: PlaceKind
-    place: str | None
+    place: str | None = Field(
+        description="Where it will be, to send back as it is. A call on another service is `other` "
+        "with its link, as it was typed"
+    )
+    online_with: OnlineWith | None = Field(
+        None,
+        description="The platform this books on, filled in with teams for an online meeting that "
+        "names none. null for any other place, and for an online one whose place was typed. A move "
+        "starts from the booking's own",
+    )
+    join_url: str | None = Field(
+        None,
+        description="The link this books with: the pasted one, tidied, or the one a move keeps. "
+        "null for a new Teams meeting: Outlook makes its link when it is booked",
+    )
+    about: str | None = Field(
+        None,
+        description='"What it\'s about" as it will be kept, with any email address or phone '
+        "number left out. A move has the booking's own, and can't change it",
+    )
+    about_in_invite: bool = Field(False, json_schema_extra=no_default_in_types)
     title: str
     invite_text: str = Field(
-        description="The invite's text, as the guest will read it: the title, where, and one "
-        "fixed line. Built by code: never notes"
+        description="The invite's text, as the guest will read it: the title, where (with the "
+        'platform, and the pasted link), "What it\'s about" only with `about_in_invite`, and one '
+        "fixed line. Built by code: never notes. Outlook adds a Teams link itself. A move doesn't "
+        "send it: the guest keeps the text they have"
     )
-    clashes: list[Clash] = Field(description="What the time clashes with. Empty: it is free")
-    outside_hours: bool
+    clashes: list[Clash] = Field(
+        description="Always empty: ask `POST /calendar/clash`. It stays so a page opened before "
+        "this changed still works"
+    )
+    outside_hours: bool = Field(description="The time is outside the working day")
     in_past: bool
     log_to_hubspot: bool = Field(description='"Also log in HubSpot", as the setting has it')
 
@@ -291,7 +422,9 @@ class BookingBriefOut(OutModel):
     """The brief for a booked client meeting, built by code from saved data only: no AI and no
     HubSpot request."""
 
-    booking: BookingOut
+    booking: BookingOut = Field(
+        description="The meeting itself, with what it's about, its platform and its link to join"
+    )
     starts_in_minutes: int | None = Field(description="null once it has started")
     who: list[BookingBriefPerson] = Field(description="Who is coming from the client")
     last_contact: BookingBriefTalk | None

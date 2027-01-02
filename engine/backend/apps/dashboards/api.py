@@ -7,7 +7,8 @@
 - `PUT "/star"`: the module that opens first for me.
 - `GET "/ask"` and `POST "/ask"`: Ask your numbers (PLAN-V35 T5-5, `ask.py`): the questions I may
   ask, and one question's answer.
-- `GET "/bd/weekly-reports"`: everyone's weekly reports, under BD pipeline.
+- `GET "/bd/weekly-reports"`: everyone's weekly reports, under BD pipeline, and the team's summary
+  of each week (PLAN-V41 T3-7).
 - `GET "/bd/leads-worked"`: Leads that worked, under BD pipeline (PLAN-V35 T5-6,
   `leads_worked.py`).
 
@@ -237,7 +238,12 @@ async def read_dashboard(
         "the newest first (this week too), paged by week with `limit` (1 to 26) and `offset`. "
         "Each week lists each person's name, code's four numbers (calls, first meetings, "
         "pre-reads sent, deals moved) and whether they sent it. A report's answers show only "
-        "once it is sent; before that `answers` is empty. Free: saved rows only, never Claude "
+        "once it is sent; before that `answers` is empty. This week's reports may be there from "
+        "the Monday on: one that isn't sent is 'Not due yet' until the week's `due_at`, and 'Not "
+        "sent' from then on. `summary` is AI's short summary of the week, written ahead from the "
+        "sent reports only (PLAN-V41): the wins, where people need help and the focus, each line "
+        "with the reports it comes from and whose they are. It is null while it is switched off. "
+        "Free: saved rows only, never Claude "
         "or HubSpot. 403 `feature_not_allowed` without the BD pipeline tick."
     ),
 )

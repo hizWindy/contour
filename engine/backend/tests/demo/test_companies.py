@@ -36,6 +36,8 @@ from tests.e2e import serve as fake_backend
 from tests.lead_finder.samples import reserved_site, reserved_sites_in
 
 TODAY = date.today()
+# Who didn't pick up when the demo Admin rang (PLAN-V41 T3-1): in both stand-ins, for Try again.
+MISSED = {person for person, *_ in shared.MISSED_PEOPLE}
 # The two tools' own sites, as the app itself links to them: HubSpot's record links (to a
 # made-up account number), and Core Signal's home page as the source of its numbers.
 OWN_TOOLS = ("app.hubspot.com", "coresignal.com")
@@ -122,7 +124,8 @@ def test_the_demos_stand_in_for_hubspot_holds_the_companies() -> None:
     hubspot = demo_hubspot()
 
     assert set(made_up.COMPANY_IDS) <= set(hubspot.companies)
-    assert len(hubspot.contacts) == len(made_up.people()) == 100
+    assert len(made_up.people()) == 100
+    assert set(hubspot.contacts) == {person.id for person in made_up.people()} | MISSED
     assert set(made_up.DEAL_IDS) <= set(hubspot.deals)
     assert set(made_up.MEETING_IDS) <= set(hubspot.meetings)
     assert len(hubspot.call_log) == sum(len(made_up.call_days(c)) for c in made_up.COMPANIES)
@@ -136,7 +139,8 @@ def test_the_fake_backend_itself_is_as_it_was(monkeypatch: pytest.MonkeyPatch) -
     them, and its samples leave their step out, so it starts with what it always had."""
     hubspot = fake_backend.fake_hubspot(export=False)
     assert not set(made_up.COMPANY_IDS) & set(hubspot.companies)
-    assert not hubspot.contacts and not hubspot.call_log and not hubspot.meetings
+    assert set(hubspot.contacts) == MISSED
+    assert not hubspot.call_log and not hubspot.meetings
 
     asked: list[dict[str, Any]] = []
 
