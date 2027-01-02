@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.calendar import booking_store
+from apps.calendar.booking import UNSENT
 from apps.calendar.booking_schemas import (
     BookingCompany,
     BookingContact,
@@ -25,12 +26,16 @@ from apps.calendar.microsoft import zone_of
 from apps.calendar.tables import Booking
 
 
+def waits_for_outlook(row: Booking) -> bool:
+    """Outlook's half is missing: it never answered, it refused the booking, or a move or a
+    cancel is on its way."""
+    return row.status in UNSENT or row.pending_change is not None
+
+
 def needs_finish(row: Booking) -> bool:
-    """Something is half-done: Outlook never answered (or refused), a move or a cancel is on
-    its way, or HubSpot's half is missing."""
-    if row.status in ("sending", "failed") or row.pending_change is not None:
-        return True
-    return row.hubspot_state in ("waiting", "failed")
+    """Something is half-done, so the booking is in Calendar's "Bookings to finish": Outlook's
+    half, or HubSpot's."""
+    return waits_for_outlook(row) or row.hubspot_state in ("waiting", "failed")
 
 
 def booking_out(row: Booking) -> BookingOut:
