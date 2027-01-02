@@ -234,7 +234,7 @@ APP = AppSpec(
     dashboard_facts=replace(DASHBOARD_FACTS, weekly_reports=team_weeks),
     coresignal_tracked=tracked_picks,  # My accounts' picks, read again monthly (PLAN-V30 T2-3)
     ai_tasks=AI_TASKS,  # its rows in Admin's AI tasks (PLAN-V31 choice 11)
-    ai_checks=AI_CHECKS,  # the deal review and call prep in `engine ai-check` (PLAN-V31 T1-6)
+    ai_checks=AI_CHECKS,  # what `engine ai-check` tries (PLAN-V31 T1-6 and PLAN-V41 T3-9)
     # Its deal reviews, preps, pre-reads, call notes and research, for the top bar (PLAN-V31)
     ai_work=AI_WORK,
     # Friday's "Check and send your weekly report" in Today (PLAN-V35 T5-2), through the hook
