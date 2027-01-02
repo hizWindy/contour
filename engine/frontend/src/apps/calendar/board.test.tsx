@@ -294,6 +294,26 @@ describe('whose meetings', () => {
 })
 
 describe('a card moves by itself', () => {
+  it('a second press on “Draft it” never opens the pre-read that took its place', async () => {
+    const { user, server, search } = open()
+    await ready()
+    server.set({ routes: started, meetings: withChanged(LOGISTICS_WEDNESDAY.key, DRAFTING) })
+    const draft = within(list('To prepare')).getByRole('button', { name: /^Draft it: Sample Log/ })
+    draft.focus()
+    await user.keyboard('{Enter}')
+    const link = await within(list('To prepare')).findByRole('link', { name: /^Open the pre-read/ })
+    await user.keyboard('{Enter}')
+    await user.click(link)
+    expect(search()).toBe('?look=board&time=week')
+    expect(link).toBeInTheDocument()
+    // Half a second later it is a link like any other.
+    await pass(600)
+    await user.click(link)
+    await waitFor(() => {
+      expect(link).not.toBeInTheDocument()
+    })
+  })
+
   it('“Draft it” stays on the page, says “Drafting”, and the card goes to Ready', async () => {
     const { user, server, search } = open()
     await ready()

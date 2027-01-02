@@ -31,6 +31,7 @@ import { Pending } from '@/components/skeletons'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
+import { aiWorkToast } from '@/shell/ai-work-toast'
 import { meetingFrom } from './address'
 import { BoardCard } from './board-card'
 import {
@@ -197,14 +198,18 @@ function BoardPending({ lists }: { lists: readonly BoardList[] }) {
   )
 }
 
-/** Says it when one of my meetings goes from "To prepare" to "Ready" while Board is open. */
+/**
+ * Says it when one of my meetings goes from "To prepare" to "Ready" while Board is open. The top
+ * bar's notice about the same pre-read takes this one's place, or this one takes its.
+ */
 function useReadyMessage(items: readonly MeetingRangeItem[] | undefined, open: string | null) {
   const before = useRef<Steps>(new Map())
   useEffect(() => {
     if (items === undefined) return
     for (const item of gotReady(before.current, items)) {
       // Its own panel is open, and says so itself.
-      if (item.key !== open) toast.success(nowReady(meetingName(item)))
+      if (item.key === open) continue
+      toast.success(nowReady(meetingName(item)), { id: aiWorkToast(item.pre_read?.id ?? item.key) })
     }
     before.current = stepsOf(items)
   }, [items, open])

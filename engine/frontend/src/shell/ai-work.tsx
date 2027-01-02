@@ -78,6 +78,7 @@ import { toastProblem } from '@/lib/problems'
 import { appPath } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
 import { missingYet, settleAnswer } from './ai-work-memory'
+import { aiWorkToast } from './ai-work-toast'
 
 /** How long a notice stays: long enough to read it and reach Open. A failure has more to read. */
 const READY_MS = 10_000
@@ -105,7 +106,7 @@ function ago(at: string | null): string | null {
 function tellDone(item: AiWorkItem, open: (to: string) => void): void {
   const to = appPath(item.link)
   const action = to ? { action: { label: OPEN_WORK, onClick: () => open(to) } } : {}
-  const id = `ai-work-${item.id}`
+  const id = aiWorkToast(item.id)
   if (item.status === 'failed') {
     toast.error(doneWords(item.kind, 'failed', item.subject), {
       id,

@@ -32,13 +32,20 @@ import { useMeetingActions, type MeetingActions } from './meeting-actions'
 import { hasNextStep, waitsIn } from './use-next-step'
 import { DRAFTING } from './view-words'
 
+/**
+ * How long a link that took a button's place waits before it answers. "Open the pre-read" comes
+ * where "Draft it" was, so a double press would leave the page (PLAN-V41 T2-11).
+ */
+const SETTLES_MS = 500
+
 function StepButton({
   item,
   draftIt,
   context,
   actions,
+  justCame,
   onPress,
-}: NextStepProps & { actions: MeetingActions }) {
+}: NextStepProps & { actions: MeetingActions; justCame: () => boolean }) {
   const noteId = useId()
   const heard = <span className="sr-only">: {context}</span>
   if (item.button === 'draft_it') {
@@ -96,7 +103,10 @@ function StepButton({
         preventScrollReset={item.button === 'how_did_it_go'}
         // A link can be dragged, and nothing on Board can.
         draggable={false}
-        onClick={onPress}
+        onClick={(event) => {
+          if (justCame()) event.preventDefault()
+          else onPress?.()
+        }}
       >
         {words}
         {heard}
@@ -118,6 +128,11 @@ export function NextStep(props: NextStepProps) {
   const actions = useMeetingActions()
   const box = useRef<HTMLSpanElement>(null)
   const focused = useRef(false)
+  const { button } = props.item
+  const came = useRef({ button, at: -Infinity })
+  useLayoutEffect(() => {
+    if (came.current.button !== button) came.current = { button, at: performance.now() }
+  }, [button])
   useLayoutEffect(() => {
     if (!focused.current || document.activeElement !== document.body) return
     box.current?.querySelector<HTMLElement>('a, button')?.focus({ preventScroll: true })
@@ -136,7 +151,11 @@ export function NextStep(props: NextStepProps) {
         focused.current = false
       }}
     >
-      <StepButton {...props} actions={actions} />
+      <StepButton
+        {...props}
+        actions={actions}
+        justCame={() => performance.now() - came.current.at < SETTLES_MS}
+      />
     </span>
   )
 }
