@@ -600,7 +600,13 @@ async def test_between_reads_any_days_and_any_meeting_by_its_id(session_factory:
     day = timedelta(days=1)
     a_meeting(fake, "401", NOW, hs_internal_meeting_notes="Long notes nobody reads in a list")
     a_meeting(fake, "402", NOW + day, hubspot_owner_id="302", hs_attendee_owner_ids="301")
-    a_meeting(fake, "403", NOW + 2 * day - timedelta(seconds=1), hubspot_owner_id="303")
+    a_meeting(
+        fake,
+        "403",
+        NOW + 2 * day - timedelta(seconds=1),
+        companies=("102",),
+        hubspot_owner_id="303",
+    )
     a_meeting(fake, "404", NOW + 2 * day)
     a_meeting(fake, "405", NOW - 3 * day)
     await meetings.copy_meetings(session_factory, fake, clock=Clock())
@@ -625,6 +631,11 @@ async def test_between_reads_any_days_and_any_meeting_by_its_id(session_factory:
         ]
         assert await ids(ids=["404"]) == ["404"]
         assert await ids() == [] and await ids(owner_id="301") == []
+        # Of these companies only (T2-10), and none when none is named.
+        assert await ids(near, company_ids={"102", "103"}) == ["403"]
+        assert await ids(near, company_ids={"101"}, owner_id="302") == ["402"]
+        assert await ids(near, company_ids=[]) == []
+        assert await ids(near, company_ids=["102"], ids=["405"]) == ["405", "403"]
         # The notes stay in the table: no list shows them, and many days of them are long.
         [first] = await meetings.between(session, ids=["401"])
         whole = await meetings.get(session, "401")

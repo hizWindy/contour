@@ -729,6 +729,7 @@ async def test_nothing_at_all(cal: Cal) -> None:
         "this_week": 0,
         "pre_reads_missing": 0,
         "follow_ups_waiting": 0,
+        "deals_no_meeting": None,  # Jo has no Deals tick (PLAN-V41 T2-10)
     }
 
 

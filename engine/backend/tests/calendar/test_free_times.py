@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from apps.calendar import free_times
-from apps.calendar.free_times import Hours, Slot
+from apps.calendar.free_times import Block, Hours, Slot
 from apps.calendar.microsoft import Event
 from apps.calendar.times import in_week, week_window
 
@@ -237,6 +237,100 @@ def test_a_day_with_no_room_is_skipped_and_a_full_week_gives_fewer() -> None:
     full = [event(day, "08:30", "17:30") for day in days[:4]]
     assert local(best(full, at(MONDAY, "08:00"))) == ["Fri 10:00"]
     assert best([*full, event(days[4], "08:30", "17:30")], at(MONDAY, "08:00")) == []
+
+
+# --- One free time for each of several meetings (PLAN-V41 T2-10) ----------------------------------
+
+BUSY_TO_FRIDAY = [all_day(MONDAY + timedelta(days=n)) for n in range(1, 5)]  # Tuesday to Friday
+TWO_HOURS_FREE = [  # Monday has 10:00 to 12:00 free, and nothing else is
+    *BUSY_TO_FRIDAY,
+    event(MONDAY, "08:30", "10:00", place="Contour office"),
+    event(MONDAY, "12:00", "17:30", place="Contour office"),
+]
+
+
+@pytest.mark.parametrize(
+    ("events", "most", "elsewhere", "expected"),
+    [
+        # One a day comes first, each where the best 3 would have it.
+        ([], 5, True, ["Mon 10:00", "Tue 10:00", "Wed 10:00", "Thu 10:00", "Fri 10:00"]),
+        ([], 2, True, ["Mon 10:00", "Tue 10:00"]),
+        # Then a second one a day, from the first day on. They come back in the order of time.
+        (
+            [],
+            7,
+            True,
+            [
+                *("Mon 10:00", "Mon 14:00", "Tue 10:00", "Tue 14:00"),
+                *("Wed 10:00", "Thu 10:00", "Fri 10:00"),
+            ],
+        ),
+        # A day that is taken is skipped, and its meeting goes to a day with room.
+        (
+            [all_day(MONDAY + timedelta(days=2))],
+            5,
+            True,
+            ["Mon 10:00", "Mon 14:00", "Tue 10:00", "Thu 10:00", "Fri 10:00"],
+        ),
+        # Only one day has room: each keeps the travel time from the ones already taken.
+        (
+            BUSY_TO_FRIDAY,
+            5,
+            True,
+            ["Mon 08:30", "Mon 10:00", "Mon 11:30", "Mon 14:00", "Mon 15:30"],
+        ),
+        # Nothing more fits, so there are fewer than asked for.
+        (
+            BUSY_TO_FRIDAY,
+            9,
+            True,
+            ["Mon 08:30", "Mon 10:00", "Mon 11:30", "Mon 14:00", "Mon 15:30"],
+        ),
+        # Two online meetings can follow each other. Two across town can't.
+        (TWO_HOURS_FREE, 2, False, ["Mon 10:00", "Mon 11:00"]),
+        (TWO_HOURS_FREE, 2, True, ["Mon 10:30"]),
+        # A full week, and nothing asked for.
+        ([all_day(MONDAY), *BUSY_TO_FRIDAY], 5, True, []),
+        ([], 0, True, []),
+    ],
+)
+def test_one_free_time_for_each_of_several_meetings(
+    events: list[Event], most: int, elsewhere: bool, expected: list[str]
+) -> None:
+    blocks = free_times.busy_blocks(events, MELBOURNE, OFFICE)
+    slots = free_times.one_each(
+        blocks,
+        most=most,
+        now=at(MONDAY, "07:00"),
+        zone=MELBOURNE,
+        hours=HOURS,
+        minutes=60,
+        travel_minutes=30,
+        elsewhere=elsewhere,
+    )
+    assert local(slots) == expected
+    # Every one of them can be booked: each is clear of the calendar and of all the others.
+    for slot in slots:
+        others = [Block(one.start, one.end, elsewhere=elsewhere) for one in slots if one != slot]
+        taken = [*blocks, *others]
+        assert not free_times.clashes(
+            slot.start, slot.end, taken, travel_minutes=30, elsewhere=elsewhere
+        )
+
+
+def test_one_each_keeps_the_rules_of_the_best_three() -> None:
+    """The same days, hours and notice, so the first three of a free week are the best 3."""
+    for now in (at(MONDAY, "08:00"), at(MONDAY, "13:01"), at(date(2026, 12, 11), "08:00")):
+        three = free_times.one_each(
+            [],
+            most=3,
+            now=now,
+            zone=MELBOURNE,
+            hours=HOURS,
+            minutes=60,
+            travel_minutes=30,
+        )
+        assert three == best([], now)
 
 
 def test_public_holidays_are_not_known() -> None:

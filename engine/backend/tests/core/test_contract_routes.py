@@ -131,6 +131,7 @@ ROUTES = [
     # Deals (PLAN-V29 T5-5): the tab's owner picker, list, deal page and review.
     ("GET", f"{API}/companies/deals"),
     ("GET", f"{API}/companies/deals/owners"),
+    ("GET", f"{API}/companies/deals/no-next-meeting"),  # PLAN-V41 T2-10: Calendar's list
     ("GET", f"{API}/companies/deals/{{deal_id}}"),
     ("POST", f"{API}/companies/deals/{{deal_id}}/review"),
     ("GET", f"{API}/companies/deals/{{deal_id}}/reviews/{{review_id}}"),

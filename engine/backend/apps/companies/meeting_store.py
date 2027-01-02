@@ -158,6 +158,7 @@ class Between(Protocol):
         windows: Sequence[tuple[datetime, datetime]] = (),
         *,
         owner_id: str | None = None,
+        company_ids: Collection[str] | None = None,
         ids: Collection[str] = (),
     ) -> list[Meeting]: ...
 

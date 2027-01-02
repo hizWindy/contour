@@ -27,6 +27,7 @@ from core.own_bookings import (
     BusyTime,
     BusyTimes,
     CanBook,
+    FreeTimes,
     OwnBooking,
     book,
     busy_times,
@@ -238,6 +239,50 @@ async def test_free_times_and_one_booking_for_another_projects_button(cal: Cal) 
     assert mine is not None and [row.id for row in mine] == [made.booking_id]
     assert (mine[0].company_id, mine[0].contact_id) == (COMPANY, PAT)
     assert GUEST not in repr((made, again, mine))
+
+
+async def test_one_read_of_outlook_gives_a_free_time_to_each_of_several_meetings(cal: Cal) -> None:
+    """PLAN-V41 T2-10: "Deals with no next meeting" asks for up to 5 at once. Left out, the hook
+    gives the best 3, as before."""
+    jo = await cal.person()
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+    cal.fake.add_event("All morning", START - timedelta(hours=1), START + timedelta(hours=3))
+    app, specs, now = cal.world.app, [APP], cal.world.clock.now
+
+    async def asked(most: int | None = None) -> FreeTimes:
+        before = len(cal.fake.requests)
+        async with cal.factory() as db:
+            found = await free_times(
+                db,
+                specs,
+                app,
+                cal.settings,
+                jo.id,
+                now,
+                minutes=60,
+                place_kind="their_office",
+                most=most,
+            )
+        assert len(cal.fake.requests) == before + 1  # one read, however many were asked for
+        assert found is not None and found.state == "connected"
+        return found
+
+    five, three = await asked(5), await asked()
+    assert [slot.label for slot in five.slots] == [
+        "Thu 5 Nov, 10:00 am",
+        "Thu 5 Nov, 2:00 pm",  # today is over, so four days have room: one of them has two
+        "Fri 6 Nov, 10:00 am",
+        "Mon 9 Nov, 10:00 am",
+        "Tue 10 Nov, 2:00 pm",  # its morning is taken
+    ]
+    assert [slot.label for slot in three.slots] == [
+        "Thu 5 Nov, 10:00 am",
+        "Fri 6 Nov, 10:00 am",
+        "Mon 9 Nov, 10:00 am",
+    ]
+    assert five.minutes == 60 and five.time_zone == "Australia/Melbourne"
+    assert cal.fake.invites_sent == 0
 
 
 @pytest.mark.parametrize("unsure", [False, True])
