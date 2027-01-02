@@ -40,6 +40,7 @@ function one(changes: Partial<Unsent> = {}): Omit<Unsent, 'tab'> {
     when: 'Wed 9 Dec, 10:00 am',
     meeting: WED,
     state: 'going',
+    at: Date.now(),
     until: Date.now() + 5000,
     sent: null,
     ...changes,
@@ -117,10 +118,11 @@ describe('what is kept', () => {
   })
 
   it('is a week’s at most, and the newest 10', () => {
-    keepUnsent(JO, one({ key: 'old', until: Date.now() - 8 * DAY_MS }))
+    // Counted from the press: a page that says it again doesn't start the week again.
+    keepUnsent(JO, one({ key: 'old', at: Date.now() - 8 * DAY_MS }))
     expect(unsentOf(JO)).toEqual([])
     for (let index = 0; index < 12; index += 1) {
-      keepUnsent(JO, one({ key: `key-${String(index)}`, until: Date.now() + index }))
+      keepUnsent(JO, one({ key: `key-${String(index)}`, at: Date.now() - 12 + index }))
     }
     expect(unsentOf(JO)).toHaveLength(10)
     expect(unsentOf(JO).some((its) => its.key === 'key-0')).toBe(false)
@@ -132,6 +134,7 @@ describe('what is kept', () => {
     ['an old shape in the list', '[{"key":"key-1"},null,7]'],
     ['one that doesn’t say its meeting', JSON.stringify([{ ...one(), tab: 'a', meeting: 'Wed' }])],
     ['one that doesn’t say where it stands', JSON.stringify([{ ...one(), tab: 'a', state: '' }])],
+    ['one that doesn’t say when', JSON.stringify([{ ...one(), tab: 'a', at: null }])],
   ])('reads %s as nothing', (_name, raw) => {
     window.localStorage.setItem(`calendar.unsent-bookings.${JO}`, raw)
     expect(unsentOf(JO)).toEqual([])
@@ -241,7 +244,7 @@ describe('another card for the same meeting', () => {
 
   it('is held back while the server keeps the first, and nothing typed stays here', async () => {
     keepUnsent(JO, one())
-    markKept(JO, one(), Date.now() + 5000)
+    markKept(JO, one())
     expect(heldBy(JO, 'key-2', WED)).toEqual({ inCalendar: true, here: true })
     const other = await anotherTab()
     expect(other.heldBy(JO, 'key-2', WED)).toEqual({ inCalendar: true, here: false })

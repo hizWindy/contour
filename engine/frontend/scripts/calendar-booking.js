@@ -20,7 +20,8 @@
  *   the focus back on the event. Cancel asks once, with the focus on "Keep it".
  * - **ends**: how a booking can end. Something to fix brings the card back with its reason. On
  *   another page the message says it, with "Open". A page change in the 5 seconds doesn't stop a
- *   booking. A lost answer says "Not confirmed yet.", and "Try again" books once.
+ *   booking. A lost answer says "Not confirmed yet.", and "Try again" books once. A move that
+ *   nobody knows about keeps Move and Cancel off, until "Check Calendar" asks Outlook again.
  * - **tabs**: a tab closed in the 5 seconds sends nothing. Another open tab leaves the booking alone
  *   until its moment, then offers it once, with what was typed.
  * - **outlook**: what my calendar says under When. A clash that comes after the press is next to
@@ -35,8 +36,8 @@
  * - **phone** (390 by 844, by touch): the card, the brief and the follow-up are sheets from the
  *   bottom, every control is at least 44px each way, and the message is above the menu. A tap on
  *   Undo sends nothing, a double tap books once, and a toast takes a tap while a sheet is open.
- * - **sizes**: the card and the message at 1280, 768, 375 and 360 wide, in light and dark: nothing
- *   scrolls sideways and nothing is cut off.
+ * - **sizes**: the card, the message and the message with two buttons at 1280, 768, 375 and 360
+ *   wide, in light and dark: nothing scrolls sideways and nothing is cut off.
  * - **assistant**: the Assistant's meeting card, from a command typed into the voice bar (V, then
  *   "Type instead"): the same press, message and Undo. A move that named no single meeting lists
  *   the choices. A cancel has its own hold in the card. Outlook not connected has no Send.
@@ -202,7 +203,8 @@ const COMPANY = companyFx.detail({
 /**
  * `state` keeps what changes between requests (the bookings) and every write (`state.wrote`). A
  * check sets the rest: what the draft, the clash and the command answer, how long each answer takes
- * (`state.takes`, in ms), and how many bookings' answers are lost on their way back (`state.lose`).
+ * (`state.takes`, in ms), how many bookings' answers are lost on their way back (`state.lose`), and
+ * which write never arrives at all (`state.drops`). `state.weeks` has what each read of the week asked.
  */
 function newState(changes = {}) {
   return {
@@ -215,6 +217,8 @@ function newState(changes = {}) {
     draft: null,
     clash: null,
     lose: 0,
+    drops: null,
+    weeks: [],
     /** For the Assistant's checks: who is signed in, the call notes' switches, the command. */
     me: null,
     options: cardFx.options(),
@@ -326,6 +330,7 @@ function answerWith(state) {
       )
     if (path === '/calendar/connection') return json(fx.connectionOut())
     if (path === '/calendar/week') {
+      state.weeks.push(url.search)
       const start = url.searchParams.get('start')
       if (start !== null && start !== fx.THIS_MONDAY) return json(fx.weekOut([], {}, start))
       return json(weekOf(state))
@@ -348,6 +353,7 @@ function answerWith(state) {
       return json({ items, total: items.length, limit: 100, offset: 0 })
     }
     if (path === '/calendar/bookings' && method === 'POST') {
+      if (state.drops === 'book') return route.abort('connectionreset')
       state.wrote.push({ what: 'book', body, at: performance.now() })
       await wait(state.takes.book)
       const before = state.byKey.get(body.send_key)
@@ -380,6 +386,7 @@ function answerWith(state) {
     if (method === 'GET' && what === 'brief')
       return json(bx.briefOut({ booking: { ...booking, meeting_form_id: bx.FORM_ID } }))
     if (method !== 'POST') return missing()
+    if (state.drops === what) return route.abort('connectionreset')
     state.wrote.push({ what, id, body })
     if (what === 'move') {
       const moved = {
@@ -1035,6 +1042,47 @@ async function theEnds(browser) {
   )
   await shot(lost, 'ends-1440-tried-again')
   await closeAll(lost)
+
+  // --- Nobody knows whether it moved: the way out (T1-6) --------------------------------------------
+  const droppedState = newState({ drops: 'move' })
+  const dropped = await newPage(browser, LAPTOP, { state: droppedState })
+  await openCalendar(dropped)
+  const meeting = dropped.getByRole('button', { name: NORTHWIND })
+  const actions = dropped.locator('[data-slot=booked-actions]')
+  const moveAndCancel = actions.locator('button')
+  await meeting.click()
+  await actions.getByRole('button', { name: /^Move/ }).click()
+  const toMove = await cardReady(dropped, 'Move the meeting', /^Move it/)
+  await toMove.getByRole('button', { name: 'Fri 11 Dec, 9:30 am' }).click()
+  await toMove.getByRole('button', { name: /^Move it/ }).click()
+  const nobodyKnows = toastOf(dropped, 'Not confirmed yet.')
+  await nobodyKnows.waitFor(ENDED)
+  await meeting.click()
+  await actions.waitFor()
+  const off = await moveAndCancel.evaluateAll((all) => all.map((one) => one.ariaDisabled))
+  check(
+    off.join() === 'true,true',
+    `${at}: while nobody knows whether it moved, Move and Cancel are off (${off.join()})`,
+  )
+  await shot(dropped, 'ends-1440-move-unsure')
+  await dropped.keyboard.press('Escape')
+  await actions.waitFor({ state: 'hidden' })
+  await nobodyKnows.getByRole('button', { name: 'Check Calendar' }).click()
+  await nobodyKnows.waitFor({ state: 'detached' })
+  await dropped.waitForFunction(() => window.location.search === '?week=2026-12-07')
+  check(
+    droppedState.weeks.at(-1) === '?fresh=true',
+    `${at}: "Check Calendar" opens its week and asks Outlook again (${droppedState.weeks.at(-1)})`,
+  )
+  await meeting.click()
+  await actions.waitFor()
+  const on = await moveAndCancel.evaluateAll((all) => all.map((one) => one.ariaDisabled))
+  check(
+    on.length === 2 && on.every((one) => one === null) && (await meeting.count()) === 1,
+    `${at}: then the meeting is there once, and can be moved or cancelled`,
+  )
+  await shot(dropped, 'ends-1440-checked')
+  await closeAll(dropped)
 }
 
 // --- A tab that closes --------------------------------------------------------------------------
@@ -1659,8 +1707,23 @@ async function everySize(browser) {
       check(await messageOnTop(page), `${at}: nothing covers the message's Undo`)
       await shot(page, `${name}-message`)
       await undoOf(page).click()
-      await cardReady(page)
+      const back = await cardReady(page)
       check(count(state, 'book') === 0, `${at}: Undo sends nothing`)
+      // Nobody knows how it ended: the message with the most to hold, and two buttons.
+      state.drops = 'book'
+      await bookIt(back).click()
+      const unsure = toastOf(page, 'Not confirmed yet.')
+      await unsure.waitFor(ENDED)
+      await page.waitForTimeout(400)
+      report(
+        `${at}, a message with two buttons`,
+        await measure(page, '[data-sonner-toast]', touch),
+        touch,
+      )
+      check(await messageOnTop(page), `${at}: nothing covers its buttons`)
+      await shot(page, `${name}-unsure`)
+      await unsure.getByRole('button', { name: 'Check Calendar' }).click()
+      await unsure.waitFor({ state: 'detached' })
       await closeAll(page)
     }
   }

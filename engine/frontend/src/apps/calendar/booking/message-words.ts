@@ -14,6 +14,7 @@ import {
   BOOKED_AND_INVITED,
   BOOKED_NO_TEAMS_LINK,
   bookingWhat,
+  CHECK_CALENDAR,
   CHECKING_TIME,
   FINISH,
   HUBSPOT_MOVED_TITLE,
@@ -37,12 +38,13 @@ import {
   wasNotSent,
 } from './words'
 
-/** Its one button. */
-export type Act = 'undo' | 'again' | 'finish' | 'open' | 'calendar' | 'outlook'
+/** What its button does. */
+export type Act = 'undo' | 'again' | 'look' | 'finish' | 'open' | 'calendar' | 'outlook'
 
 const ACT_WORDS: Readonly<Record<Act, string>> = {
   undo: UNDO,
   again: TRY_AGAIN,
+  look: CHECK_CALENDAR,
   finish: FINISH,
   open: OPEN,
   calendar: OPEN_CALENDAR,
@@ -61,6 +63,8 @@ export interface Message {
   lines: string[]
   /** Null: it has no button. */
   act: Act | null
+  /** A second button, quieter: the way out when the first one may never work (T1-6). */
+  also?: Act
   /** Where "Open in Outlook" leads, in a new tab: the meeting's own page there. */
   href?: string
   /** It stays until it is used, or until the booking moves on. False: it goes by itself. */
@@ -137,6 +141,7 @@ export function messageOf(way: OnItsWay, onCalendar: boolean): Message {
         title: NOT_CONFIRMED_YET,
         lines: lines(whoAndWhen(way), way.why, way.kept ? WAITS_IN_CALENDAR : null),
         act: 'again',
+        also: 'look',
         letsGo: way.kept,
       }
     case 'finish':

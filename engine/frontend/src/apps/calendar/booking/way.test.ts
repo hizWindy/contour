@@ -28,6 +28,7 @@ import {
   offWords,
   reasonOf,
   refusalOf,
+  saysNo,
   sendOf,
   waitsForOpen,
   whyNotReady,
@@ -401,7 +402,9 @@ describe('how a refusal ends it', () => {
     ],
     // Whatever its number says, a booking the server kept is never sent afresh.
     ['a 409 that names a kept booking', { status: 409, booking_id: NEW_BOOKING_ID }, 'unsure'],
-    ['Outlook didn’t answer, nothing kept', { status: 503, code: 'outlook_unavailable' }, 'unsure'],
+    // It changed nothing in Outlook and keeps nothing, so nobody has to wonder (T1-6).
+    ['Outlook said no, nothing kept', REFUSED, 'fix'],
+    ['a server that is being updated', { status: 503, code: 'updating' }, 'unsure'],
     ['the server broke', { status: 500 }, 'unsure'],
     ['a proxy gave up waiting', { status: 408 }, 'unsure'],
     ['a gateway gave up waiting', { status: 504 }, 'unsure'],
@@ -443,11 +446,47 @@ describe('how a refusal ends it', () => {
     expect(whyUnsure(problem(changes))).toBe(expected)
   })
 
-  it.each([
-    ['That time has passed', 'Pick a later time.', 'That time has passed. Pick a later time.'],
-    ['That time has passed.', null, 'That time has passed.'],
-    ['', 'Pick a later time.', 'Pick a later time.'],
-  ])('says "%s" and "%s" as one reason', (title, detail, expected) => {
-    expect(reasonOf(problem({ title, detail }))).toBe(expected)
+  it.each<[number, string | null, boolean]>([
+    [404, null, true],
+    [409, 'guest_no_email', true],
+    [408, null, false],
+    // Outlook's no is a 503: a check that got it is asked again while there is time.
+    [503, 'outlook_unavailable', false],
+    [500, null, false],
+    [0, 'offline', false],
+  ])('the same again changes nothing after a %i %s: %s', (status, code, expected) => {
+    expect(saysNo(problem({ status, code }))).toBe(expected)
+  })
+
+  it.each<[string, string | null, string | null, string]>([
+    [
+      'That time has passed',
+      'Pick a later time.',
+      'in_past',
+      'That time has passed. Pick a later time.',
+    ],
+    ['That time has passed.', null, 'in_past', 'That time has passed.'],
+    ['', 'Pick a later time.', null, 'Pick a later time.'],
+    // Outlook's own: the detail says it all.
+    [
+      "Outlook didn't accept it",
+      "Outlook didn't accept the request.",
+      'outlook_unavailable',
+      "Outlook didn't accept the request.",
+    ],
+    [
+      "Outlook can't be reached",
+      'Try again in a minute.',
+      'outlook_unavailable',
+      "Outlook can't be reached. Try again in a minute.",
+    ],
+    [
+      'Outlook needs reconnecting',
+      'Connect your Outlook calendar again.',
+      'outlook_reconnect',
+      'Connect your Outlook calendar again.',
+    ],
+  ])('says "%s" and "%s" (%s) as one reason', (title, detail, code, expected) => {
+    expect(reasonOf(problem({ title, detail, code }))).toBe(expected)
   })
 })

@@ -19,11 +19,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { preReadHref } from '@/apps/companies/meetings/params'
 import { renderWithProviders } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
-import { outlookDown, refused } from '../fake-server'
+import { outlookDown, refused, sentTo, WEEK_PATH } from '../fake-server'
 import { event, NORTHWIND, NOW, weekOut } from '../fixtures'
 import CalendarPage from '../index'
 import { connectingDone } from '../use-connect'
-import { bookingServer, forgetBookings, type BookingServer } from './fake-server'
+import {
+  bookingServer,
+  forgetBookings,
+  type BookingServer,
+  type BookingServerOptions,
+} from './fake-server'
 import { UNDO_GUARD_MS } from './hold-undo'
 import { InFrame } from './in-frame'
 import { forgetOnItsWay } from './on-its-way'
@@ -35,6 +40,8 @@ import {
   draftOut,
   followUpCard,
   FORM_ID,
+  FRI_1030,
+  FRI_930,
   NO_TEAMS_LINK,
   NORTHWIND_BOOKING,
   ON_TEAMS,
@@ -210,6 +217,62 @@ describe('Move and Cancel on a booked event', () => {
     await screen.findByText('Moved. Outlook told the guest.')
     expect(server.wrote('move')).toHaveLength(1)
     expect(server.wrote('cancel')).toEqual([])
+  })
+
+  describe('when nobody knows whether it moved (T1-6)', () => {
+    /** Moved to Friday, and the connection drops as it goes. */
+    async function dropped(onMove: BookingServerOptions['move'] | 'lost') {
+      server.set(
+        onMove === 'lost' ? { lost: ({ path }) => path.endsWith('/move') } : { move: onMove },
+      )
+      const app = renderCalendar()
+      await app.user.click(within(await eventCard(app.user)).getByRole('button', { name: /^Move/ }))
+      const dialog = await screen.findByRole('dialog', {}, { timeout: LAZY })
+      await app.user.click(
+        await within(dialog).findByRole('button', { name: 'Fri 11 Dec, 9:30 am' }),
+      )
+      await app.user.click(within(dialog).getByRole('button', { name: 'Move it' }))
+      await pass(5000)
+      await screen.findByText('Not confirmed yet.')
+      return app
+    }
+
+    it('Check Calendar reads the days again, and the meeting can be moved or cancelled', async () => {
+      const { user } = await dropped(() => Promise.reject(new TypeError('Failed to fetch')))
+      const held = await eventCard(user)
+      for (const name of [/^Not confirmed yet: Northwind/, /^Cancel meeting: Northwind/]) {
+        expect(within(held).getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true')
+      }
+      await user.keyboard('{Escape}')
+      await user.click(screen.getByRole('button', { name: 'Check Calendar' }))
+      await waitFor(() => {
+        expect(screen.queryByText('Not confirmed yet.')).not.toBeInTheDocument()
+      })
+      expect(sentTo(server, 'GET', WEEK_PATH).at(-1)?.search.get('fresh')).toBe('true')
+      // It never moved, so it is where it was: once, and with both its buttons on.
+      const event = await screen.findByRole('button', { name: NORTHWIND_NAME })
+      expect(event).toHaveAccessibleName(/Thursday 10 December/)
+      const actions = await eventCard(user)
+      for (const name of [/^Move: Northwind/, /^Cancel meeting: Northwind/]) {
+        expect(within(actions).getByRole('button', { name })).not.toHaveAttribute('aria-disabled')
+      }
+      await user.click(within(actions).getByRole('button', { name: /^Cancel meeting/ }))
+      expect(await screen.findByRole('alertdialog')).toBeVisible()
+    })
+
+    it('shows the new time when Outlook has it', async () => {
+      const { user } = await dropped('lost')
+      server.set({
+        week: weekOut([{ ...AHEAD, starts_at: FRI_930, ends_at: FRI_1030 }]),
+      })
+      await user.click(screen.getByRole('button', { name: 'Check Calendar' }))
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: NORTHWIND_NAME })).toHaveAccessibleName(
+          /Friday 11 December/,
+        )
+      })
+      expect(server.wrote('move')).toHaveLength(1)
+    })
   })
 
   it('opens the new time that a closed tab didn’t send: one card, one change (T1-6)', async () => {

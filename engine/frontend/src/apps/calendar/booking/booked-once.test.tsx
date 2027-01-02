@@ -187,6 +187,7 @@ function theOther(changes: Partial<Unsent> = {}): Omit<Unsent, 'tab'> {
     when: null,
     meeting: WED_WITH_JO,
     state: 'going',
+    at: Date.now(),
     until: Date.now() + HOLD_MS,
     sent: null,
     ...changes,

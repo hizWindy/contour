@@ -229,12 +229,14 @@ export const CHECK_LATE = "The time couldn't be checked. Try again in a moment."
 /** The check said no without saying why, which only an older server would do. */
 export const CHECK_THE_CARD = 'Something is missing on the card.'
 
-/** Outlook refused it, or nobody knows yet. */
+/** Nobody knows yet, or the server keeps it until Outlook takes it. */
 export const NOT_CONFIRMED_YET = 'Not confirmed yet.'
 /** Only when the server kept the booking: it is in "Bookings to finish". */
 export const WAITS_IN_CALENDAR = 'It waits in Calendar.'
 export const NO_ANSWER_WORDS =
   "Contour didn't hear back. You can try again: nothing is booked twice."
+/** Beside Try again (T1-6): it lets go of the booking, and shows what Outlook has that week. */
+export const CHECK_CALENDAR = 'Check Calendar'
 
 /** The tab was closed in the 5 seconds: "Your booking with Northwind wasn't sent." */
 export function wasNotSent(name: string | null): string {

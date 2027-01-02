@@ -284,6 +284,7 @@ describe('a meeting agreed on a call', () => {
         when: null,
         meeting: { booking: null, note: NOTE_ID, guest: null, at: null },
         state: 'going',
+        at: Date.now(),
         until: Date.now() + 5000,
         sent: null,
       })

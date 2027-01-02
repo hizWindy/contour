@@ -14,7 +14,8 @@
  *   (`heldBy`). Once the meeting is booked, no tab offers an older card for it (`endOffers`).
  * - **Each person's are their own** (as the review card's drafts are): a signed-in person has an
  *   entry of their own. So on a shared computer nobody is offered a colleague's booking.
- * - **Kept a week** at most, and the newest 10.
+ * - **Kept a week from the press** (`at`) at most, however often a page has said it since, and the
+ *   newest 10.
  * - **A browser that blocks storage** keeps them while the page is open: every read and write is in
  *   try/catch.
  *
@@ -48,7 +49,9 @@ export interface Unsent {
    * because its card waits for a person.
    */
   state: 'going' | 'waiting'
-  /** Other tabs leave it alone until this moment (ms since 1970). */
+  /** When it was pressed (ms since 1970). */
+  at: number
+  /** Other tabs leave it alone until this moment. */
   until: number
   /** What was sent, once it was, while nobody has answered. Null: nothing was sent. */
   sent: BookingSend | null
@@ -65,6 +68,7 @@ interface Mark {
    * keeps it, so it waits in Calendar, and no other card books its meeting until `until`.
    */
   state: 'offered' | 'server'
+  at: number
   until: number
   tab: string
 }
@@ -89,17 +93,18 @@ const SOURCES: readonly unknown[] = ['assistant', 'call_prep', 'call_note', 'cal
 /** One as stored, checked enough to open its card again. Anything else (an old shape) is dropped. */
 function asStored(value: unknown): Stored | null {
   if (!isRecord(value)) return null
-  const { key, until, tab, start, fields, sent, name, when, state } = value
+  const { key, at, until, tab, start, fields, sent, name, when, state } = value
   const meeting = asMeeting(value.meeting)
-  if (typeof key !== 'string' || typeof until !== 'number' || typeof tab !== 'string') return null
-  if (meeting === null) return null
-  if (state === 'offered' || state === 'server') return { key, meeting, state, until, tab }
+  if (typeof key !== 'string' || typeof tab !== 'string' || meeting === null) return null
+  if (typeof at !== 'number' || typeof until !== 'number') return null
+  if (state === 'offered' || state === 'server') return { key, meeting, state, at, until, tab }
   if (state !== 'going' && state !== 'waiting') return null
   if (!isRecord(start) || !SOURCES.includes(start.source) || !isRecord(fields)) return null
   return {
     key,
     meeting,
     state,
+    at,
     until,
     tab,
     start: start as unknown as BookingStart,
@@ -125,7 +130,7 @@ function readAll(by: string | null): Stored[] {
     const parsed: unknown = JSON.parse(raw)
     const oldest = Date.now() - KEEP_MS
     return Array.isArray(parsed)
-      ? parsed.map(asStored).filter((one): one is Stored => one !== null && one.until > oldest)
+      ? parsed.map(asStored).filter((one): one is Stored => one !== null && one.at > oldest)
       : []
   } catch {
     return []
@@ -134,7 +139,7 @@ function readAll(by: string | null): Stored[] {
 
 function writeAll(by: string | null, all: readonly Stored[]): void {
   const entry = entryOf(by)
-  const newest = [...all].sort((a, b) => b.until - a.until).slice(0, MOST)
+  const newest = [...all].sort((a, b) => b.at - a.at).slice(0, MOST)
   inMemory.set(entry, newest)
   try {
     if (newest.length === 0) window.localStorage.removeItem(entry)
@@ -158,10 +163,9 @@ export function keepUnsent(by: string | null, one: Omit<Unsent, 'tab'>): void {
 /** The server keeps it, and this tab's message says so until `until`: nothing typed stays here. */
 export function markKept(
   by: string | null,
-  { key, meeting }: Pick<Unsent, 'key' | 'meeting'>,
-  until: number,
+  { key, meeting, at, until }: Pick<Unsent, 'key' | 'meeting' | 'at' | 'until'>,
 ): void {
-  put(by, { key, meeting, state: 'server', until, tab: THIS_TAB })
+  put(by, { key, meeting, state: 'server', at, until, tab: THIS_TAB })
 }
 
 /** The server has it, or its card is back on the screen. */
@@ -216,8 +220,8 @@ export function takenElsewhere(by: string | null, key: string): boolean {
 }
 
 /** No tab offers it again. It is this tab's now, so a tab that shows it lets go of it. */
-function offered({ key, meeting, until }: Stored): Mark {
-  return { key, meeting, state: 'offered', until, tab: THIS_TAB }
+function offered({ key, meeting, at, until }: Stored): Mark {
+  return { key, meeting, state: 'offered', at, until, tab: THIS_TAB }
 }
 
 /**

@@ -24,6 +24,8 @@
  * - **Only for the person who pressed.** A sign-out stops what hasn't gone, and takes the messages
  *   and the cards away. What was typed waits for that person to sign in again.
  * - **A page that closes** in the 5 seconds sends nothing. The next page offers it (`watchUnsent`).
+ * - **Not confirmed has a way out** (T1-6): Check Calendar lets go of the booking and shows its week,
+ *   read from Outlook again. Until then its meeting can be neither moved nor cancelled.
  * - **One meeting is booked once** (T1-6), whatever the card: two tabs, or a card that wasn't sent
  *   and a new one, each have a key. Another card's press is held back while the meeting is being
  *   booked (`takenBy`), and once it is booked no older card for it is offered (`endOlder`). The
@@ -52,6 +54,7 @@ import { isTyping } from '@/lib/is-typing'
 import { MAIN_ID } from '@/shell/in-frame'
 import { safeZone } from '../time'
 import { CALENDAR_PATH } from '../words'
+import { checkCalendar } from './check-calendar'
 import { clashAsk, clashWords, connectProblem } from './clash'
 import { sayCancelled, sayWay, unsayWay, type MessageActs } from './message'
 import { noteBooking, rememberNoteBooking, type NoteBooking } from './note-bookings'
@@ -78,6 +81,7 @@ import {
   nameOf,
   reasonOf,
   refusalOf,
+  saysNo,
   sendOf,
   waitsForOpen,
   whyNotReady,
@@ -164,6 +168,8 @@ interface Run {
   returnFocus: (() => HTMLElement | null) | null
   holdMs: number
   hold: HoldTimer | null
+  /** When it was pressed, in this tab or in the one that kept it. */
+  at: number
   /** Other tabs leave it alone until then, as this browser keeps it. */
   until: number
   stopCheck: () => void
@@ -290,6 +296,9 @@ function actsOf(run: Run): MessageActs {
     again: from(['unsure'], () => {
       post(run)
     }),
+    look: from(['unsure'], () => {
+      lookForIt(run)
+    }),
     finish: from(['finish'], () => {
       finish(run)
     }),
@@ -321,9 +330,10 @@ function show(run: Run, changes: Partial<OnItsWay>): void {
 
 /** Keeps it in this browser: other tabs leave it alone until `until`. */
 function keep(run: Run, until: number, state: Unsent['state'] = 'going'): void {
-  const { key, start, fields, name, when, meeting } = run.way
+  const { way, at, send: sent } = run
+  const { key, start, fields, name, when, meeting } = way
   run.until = until
-  keepUnsent(run.by, { key, start, fields, name, when, meeting, state, until, sent: run.send })
+  keepUnsent(run.by, { key, start, fields, name, when, meeting, state, at, until, sent })
 }
 
 function stopReading(run: Run): void {
@@ -355,6 +365,7 @@ function begin(
   press: Omit<Press, 'holdMs' | 'last'> & { by: string | null; holdMs: number },
   way: Pick<OnItsWay, 'phase' | 'name' | 'when'> & {
     meeting?: Meeting
+    at?: number
     send?: BookingSend | null
   },
 ): Run {
@@ -390,6 +401,7 @@ function begin(
     returnFocus: press.returnFocus ?? null,
     holdMs,
     hold: null,
+    at: way.at ?? Date.now(),
     until: 0,
     stopCheck: () => undefined,
     clashSaid: press.clashSaid ?? null,
@@ -481,8 +493,8 @@ function check(run: Run): void {
     if (!isOn(run) || !isWaiting(run.way)) return
     if (error && data === undefined) {
       const problem = toApiProblem(error)
-      // Not found, or not allowed: asking again changes nothing.
-      if (refusalOf(problem) === 'fix') toFix(run, reasonOf(problem))
+      // Not found, or not allowed: asking again changes nothing. (A 401 is the sign-in's own.)
+      if (saysNo(problem) && problem.status !== 401) toFix(run, reasonOf(problem))
       return
     }
     if (data === undefined || data === run.way.check) return
@@ -702,12 +714,26 @@ function unsure(run: Run, changes: Partial<OnItsWay>): void {
   show(run, { ...changes, phase: 'unsure' })
   const { kept, why } = run.way
   const until = Date.now() + SAID_HERE_MS
-  if (kept) markKept(run.by, run.way, until)
+  if (kept) markKept(run.by, { ...run.way, at: run.at, until })
   else keep(run, until)
   run.tell({
     kind: 'trouble',
     words: [NOT_CONFIRMED_YET, why, kept ? WAITS_IN_CALENDAR : null].filter(Boolean).join(' '),
   })
+}
+
+/**
+ * Nobody knows what became of it, so the person looks for themselves (T1-6). It is let go: its
+ * meeting can be moved, cancelled or booked again, and this browser asks about it no more. Calendar
+ * opens on its week, with the days read from Outlook again.
+ */
+function lookForIt(run: Run): void {
+  leaveTheMessage()
+  const { client, send, way } = run
+  dropUnsent(run.by, way.key)
+  letGo(run)
+  if (send === null) return
+  here?.navigate(checkCalendar(client, send.body.starts_at, way.check?.time_zone ?? null))
 }
 
 /** The note it came from knows it is booked, on this device at once. */
@@ -966,6 +992,7 @@ function offer(client: QueryClient, by: string | null, one: Unsent): void {
       name: one.name,
       when: one.when,
       meeting: one.meeting,
+      at: one.at,
       send: one.sent,
     },
   )

@@ -10,6 +10,7 @@
  *   double press never undoes.
  * - **It stays until the booking has ended,** or its button is used. Good news goes by itself. One
  *   that Outlook gave no Teams link (T2-8) waits for "Open in Outlook" (`no-link.tsx`).
+ * - **One that nobody knows about has a way out** (T1-6): Check Calendar, beside Try again.
  * - **A button that goes while it has the focus** gives it to the message, so a keyboard isn't sent
  *   back to the top of the page.
  *
@@ -20,7 +21,7 @@
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
 import { keepTimes, labelOf, messageOf, type Message } from './message-words'
-import { MessageWords, OneAct, UndoAct } from './message-parts'
+import { MessageWords, OneAct, TwoActs, UndoAct } from './message-parts'
 import { WhileNoLink } from './no-link'
 import type { OnItsWay } from './way'
 import { bookingIn, CANCELLED_TITLE, CANCELLED_WORDS, movingIn } from './words'
@@ -29,6 +30,8 @@ import { bookingIn, CANCELLED_TITLE, CANCELLED_WORDS, movingIn } from './words'
 export interface MessageActs {
   undo: () => void
   again: () => void
+  /** Look for it in Calendar, and let go of it. */
+  look: () => void
   finish: () => void
   open: () => void
   calendar: () => void
@@ -36,12 +39,10 @@ export interface MessageActs {
   gone: () => void
 }
 
-function actionOf(
-  { act, href }: Message,
-  acts: MessageActs & { outlook: () => void },
-  holdMs: number | null,
-): ReactNode {
-  if (act === null) return undefined
+type AllActs = MessageActs & { outlook: () => void }
+
+function actionOf({ act, also, href }: Message, acts: AllActs, holdMs: number | null): ReactNode {
+  if (act === null || also !== undefined) return undefined
   // Keyed: a new button is a new one, and it isn't pressed by the press that used the last.
   if (act === 'undo') return <UndoAct key="undo" holdMs={holdMs} onUndo={acts.undo} />
   return (
@@ -52,6 +53,21 @@ function actionOf(
       onPress={() => {
         acts[act]()
       }}
+    />
+  )
+}
+
+/** The two buttons of a message that has two. */
+function actsUnder({ act, also }: Message, acts: AllActs): ReactNode {
+  if (act === null || also === undefined) return null
+  return (
+    <TwoActs
+      acts={[act, also].map((one) => ({
+        label: labelOf(one),
+        onPress: () => {
+          acts[one]()
+        },
+      }))}
     />
   )
 }
@@ -84,6 +100,8 @@ export function sayWay(
     words: keepTimes(line),
     isClash: line === way.clash,
   }))
+  // "Open in Outlook" opens in a new tab: here, its message has done its work.
+  const all = { ...acts, outlook: away }
   const show =
     message.tone === 'success'
       ? toast.success
@@ -103,11 +121,11 @@ export function sayWay(
               counts === null ? null : (way.moving ? movingIn : bookingIn)(Math.ceil(counts / 1000))
             }
           />
+          {actsUnder(message, all)}
           {noLink === null ? null : <WhileNoLink booking={noLink} onOver={away} />}
         </>
       ) : undefined,
-    // "Open in Outlook" opens in a new tab: here, its message has done its work.
-    action: actionOf(message, { ...acts, outlook: away }, counts),
+    action: actionOf(message, all, counts),
     // The hold keeps its own time: a toast's own timer stops while it is pointed at.
     duration: message.stays ? Infinity : message.lastsMs,
     dismissible: message.letsGo,

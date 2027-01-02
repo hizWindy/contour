@@ -18,7 +18,7 @@ import { HOLD_MS } from '@/lib/hold'
 import { SAMPLE_USER, signedOut } from '@/test/fake-auth'
 import { renderWithProviders, startManualClock } from '@/test/render'
 import { asLaptop } from '@/test/screen'
-import { refused } from '../fake-server'
+import { refused, WEEK_PATH } from '../fake-server'
 import { NOW } from '../fixtures'
 import { bookingServer, forgetBookings, type BookingServer } from './fake-server'
 import {
@@ -47,6 +47,7 @@ import type * as Kept from './unsent'
 import { unsentOf } from './unsent'
 
 const ME = SAMPLE_USER.id
+const DAY_MS = 24 * 60 * 60_000
 const WED_AT_10 = 'Wed 9 Dec, 10:00 am'
 const IN_PAST = { ready: false, problems: [{ code: 'in_past', words: BOOKING_WORDS.inPast }] }
 /** The server kept the booking: its 503 names it. */
@@ -644,12 +645,40 @@ describe('how it ends', () => {
     expect(second).toEqual(first)
   })
 
-  it('Outlook refused it, and nothing says it was kept: it never says that it waits', async () => {
+  it('Outlook said no, and nothing is kept: the card comes back, and nobody has to wonder', async () => {
     server.set({ book: () => outlookRefused(null) })
     await sent()
-    expect(await shown()).toEqual([`Not confirmed yet. | Northwind, ${WED_AT_10} | ${REFUSED}`])
-    // So this browser keeps it.
-    expect(unsentOf(ME)).toHaveLength(1)
+    await pass(500)
+    const back = screen.getByRole('dialog')
+    expect(within(back).getByRole('alert')).toHaveTextContent(`Not booked yet. ${REFUSED}`)
+    expect(await shown()).toEqual([])
+    // The same card again, once Outlook is back: one booking, under the same key.
+    server.set({ book: bookingOut() })
+    fireEvent.click(inCard('Book it'))
+    await pass(HOLD_MS)
+    await pass(0)
+    expect((await shown())[0]).toMatch(/^Booked\. The invite is on its way\./)
+    const [first, second, ...more] = server.booked()
+    expect(more).toEqual([])
+    expect(second).toEqual(first)
+  })
+
+  it('the same on another page: the message says why, with Open and no Try again', async () => {
+    server.set({ book: () => outlookRefused(null) })
+    const { user } = await started()
+    await openCard(user)
+    await user.click(inCard('Book it'))
+    await pass(UNDO_GUARD_MS)
+    await user.click(screen.getByRole('link', { name: 'Go to Companies' }))
+    await pass(HOLD_MS)
+    await pass(0)
+    expect(await shown()).toEqual([`Not booked yet. | Northwind, ${WED_AT_10} | ${REFUSED}`])
+    expect(acts('Try again')).toEqual([])
+    await user.click(button('Open'))
+    await pass(500)
+    expect(within(screen.getByRole('dialog')).getByRole('alert')).toHaveTextContent(
+      `Not booked yet. ${REFUSED}`,
+    )
   })
 
   it('the server keeps it while Outlook must be connected again: it says that, and that it waits', async () => {
@@ -799,11 +828,11 @@ describe('how it ends', () => {
     await pass(HOLD_MS - DRAWN_MS - 1)
     expect(server.wrote('move')).toEqual([])
 
-    // Refused: the meeting stays where it was, and nothing waits at the server.
-    server.set({ move: () => outlookRefused(null) })
+    // No answer: nobody knows, so the same move can be sent again.
+    server.set({ move: () => Promise.reject(new TypeError('Failed to fetch')) })
     await pass(1)
     expect(await shown()).toEqual([
-      `Not confirmed yet. | Northwind, ${whenLabel(THU_2)} | ${REFUSED}`,
+      `Not confirmed yet. | Northwind, ${whenLabel(THU_2)} | Contour didn't hear back. You can try again: nothing is booked twice.`,
     ])
     server.set({
       move: { ...NORTHWIND_BOOKING, status: 'moved', starts_at: THU_2, ends_at: THU_3 },
@@ -817,6 +846,28 @@ describe('how it ends', () => {
     expect(second).toEqual(first)
     expect(server.booked()).toEqual([])
   })
+
+  it('a move that Outlook refuses for good: the card comes back, and the meeting is free', async () => {
+    const { user } = await started()
+    await openCard(user, 'Move Northwind')
+    fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('Day'), {
+      target: { value: '2026-12-10' },
+    })
+    const NOT_TAKEN = "Outlook didn't accept the request."
+    server.set({ move: () => problem(503, 'outlook_unavailable', NOT_TAKEN, null) })
+    await user.click(inCard('Move it'))
+    await pass(HOLD_MS)
+    await pass(500)
+    const back = screen.getByRole('dialog')
+    expect(within(back).getByRole('alert')).toHaveTextContent(`Not moved yet. ${NOT_TAKEN}`)
+    expect(within(back).getByLabelText('Day')).toHaveValue('2026-12-10')
+    // Closed, nothing of it is left: no message, and nothing for the next page to offer.
+    await user.keyboard('{Escape}')
+    await pass(1000)
+    expect(theCard()).toBeNull()
+    expect(await shown()).toEqual([])
+    expect(unsentOf(ME)).toEqual([])
+  })
 })
 
 /** The tab closes, and another page of the same browser opens later. */
@@ -828,6 +879,111 @@ async function closeTab(app: { unmount: () => void }): Promise<void> {
   forgetOnItsWay()
   await pass(0)
 }
+
+describe('nobody knows how it ended (T1-6)', () => {
+  const NO_ANSWER = "Contour didn't hear back. You can try again: nothing is booked twice."
+  const NOT_KNOWN = `Not confirmed yet. | Northwind, ${WED_AT_10} | ${NO_ANSWER}`
+  const weekReads = (): string[] =>
+    server.sent.filter((call) => call.path === WEEK_PATH).map((call) => call.search.toString())
+
+  /** The connection drops as it goes. */
+  async function dropped(path?: string): Promise<ReturnType<typeof renderApp>> {
+    server.set({ book: () => Promise.reject(new TypeError('Failed to fetch')) })
+    const app = await started(path)
+    await openCard(app.user)
+    await app.user.click(inCard('Book it'))
+    await pass(HOLD_MS)
+    await pass(0)
+    expect(await shown()).toEqual([NOT_KNOWN])
+    return app
+  }
+
+  it('has two buttons: Try again, and Check Calendar, which lets it go', async () => {
+    const app = await dropped()
+    const message = document.querySelector<HTMLElement>('[data-sonner-toast]')
+    if (!message) throw new Error('No message')
+    expect(
+      within(message)
+        .getAllByRole('button')
+        .map((one) => one.textContent),
+    ).toEqual(['Try again', 'Check Calendar'])
+    await app.user.click(button('Check Calendar'))
+    await pass(0)
+    expect(await shown()).toEqual([])
+    // The week of its time, read from Outlook again.
+    expect(app.router.state.location).toMatchObject({
+      pathname: '/calendar',
+      search: '?week=2026-12-07',
+    })
+    expect(weekReads()).toEqual(['fresh=true'])
+    // It sends nothing more, and no page asks about it again.
+    expect(server.booked()).toHaveLength(1)
+    expect(unsentOf(ME)).toEqual([])
+    await closeTab(app)
+    await pass(60_000)
+    await started()
+    expect(await shown()).toEqual([])
+  })
+
+  it('goes to Calendar from another page', async () => {
+    const app = await dropped('/companies')
+    await app.user.click(button('Check Calendar'))
+    await pass(0)
+    expect(screen.getByRole('heading', { name: 'Calendar' })).toBeInTheDocument()
+    expect(app.router.state.location.search).toBe('?week=2026-12-07')
+    expect(await shown()).toEqual([])
+  })
+
+  it('also when the server keeps it: it waits in Calendar, and other cards are free again', async () => {
+    server.set({ book: () => outlookRefused(NEW_BOOKING_ID) })
+    const app = await started('/companies')
+    await openCard(app.user)
+    await app.user.click(inCard('Book it'))
+    await pass(HOLD_MS)
+    await pass(0)
+    expect((await shown())[0]).toMatch(/It waits in Calendar\.$/)
+    await app.user.click(button('Check Calendar'))
+    await pass(0)
+    expect(await shown()).toEqual([])
+    expect(app.router.state.location.pathname).toBe('/calendar')
+    expect(window.localStorage.getItem(`calendar.unsent-bookings.${ME}`)).toBeNull()
+  })
+
+  it('a second press of Check Calendar, or one of Try again after it, does nothing', async () => {
+    await dropped()
+    const [look, again] = [button('Check Calendar'), button('Try again')]
+    fireEvent.click(look)
+    fireEvent.click(look)
+    fireEvent.click(again)
+    await pass(1000)
+    expect(weekReads()).toEqual(['fresh=true'])
+    expect(server.booked()).toHaveLength(1)
+  })
+
+  it('a keyboard keeps its place: the focus goes back to where it was', async () => {
+    const { user } = await dropped()
+    button('Wednesday at 10').focus()
+    await user.keyboard('{Alt>}t{/Alt}')
+    act(() => {
+      button('Check Calendar').focus()
+    })
+    await user.keyboard('{Enter}')
+    await pass(300)
+    expect(button('Wednesday at 10')).toHaveFocus()
+  })
+
+  it('is asked about for a week from the press, however often a page has asked', async () => {
+    let app = await dropped()
+    const visits: number[] = []
+    for (let day = 1; day <= 8; day += 1) {
+      await closeTab(app)
+      await pass(DAY_MS)
+      app = await started()
+      visits.push((await shown()).length)
+    }
+    expect(visits).toEqual([1, 1, 1, 1, 1, 1, 0, 0])
+  })
+})
 
 describe('a closed tab', () => {
   it('sends nothing, and the next page offers it once, with everything typed and its key', async () => {

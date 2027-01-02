@@ -153,6 +153,7 @@ describe('messageOf', () => {
         title: 'Not confirmed yet.',
         lines: [WHO, REFUSED, 'It waits in Calendar.'],
         act: 'again',
+        also: 'look',
         letsGo: true,
       },
     ],
@@ -163,6 +164,7 @@ describe('messageOf', () => {
         title: 'Not confirmed yet.',
         lines: [WHO, "Contour didn't hear back."],
         act: 'again',
+        also: 'look',
         letsGo: false,
       },
     ],
@@ -207,9 +209,11 @@ describe('messageOf', () => {
   })
 
   it('names each button as the plan does', () => {
-    expect((['undo', 'again', 'finish', 'open', 'calendar'] as const).map(labelOf)).toEqual([
+    const acts = ['undo', 'again', 'look', 'finish', 'open', 'calendar'] as const
+    expect(acts.map(labelOf)).toEqual([
       'Undo',
       'Try again',
+      'Check Calendar',
       'Finish',
       'Open',
       'Open Calendar',
