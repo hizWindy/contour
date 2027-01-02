@@ -1232,6 +1232,40 @@ async def test_the_demo_admins_past_meeting_has_its_thank_you_email(
         assert not_for_them(line["text"], asked) is None and line["text"] in email.body
 
 
+@pytest.mark.integration
+async def test_the_week_both_sent_has_a_team_summary(session: AsyncSession) -> None:
+    """PLAN-V41 T3-7: of the newest week with two sent reports, and none with only Jo's."""
+    from apps.companies.helper_models import TeamSummary, WeeklyReport
+    from apps.companies.weekly_jobs import draft_week
+    from tests.e2e.samples import (
+        TEAM_LINES,
+        add_sample_dashboards,
+        add_sample_helpers,
+        add_sample_team_summary,
+    )
+    from tests.e2e.serve import make_demo_admin
+
+    await add_sample_dashboards(session, DASH_NOW)  # Jo Sample's account
+    await add_sample_helpers(session, DASH_NOW)
+    assert await add_sample_team_summary(session, DASH_NOW) is None
+    await make_demo_admin(demo_password())
+    await add_sample_helpers(session, DASH_NOW, DEMO_EMAIL)
+    said = await add_sample_team_summary(session, DASH_NOW)
+    assert said == await add_sample_team_summary(session, DASH_NOW)  # written afresh
+    assert said == "Added the team's summary of 2 of them, for Reporting's BD pipeline."
+    (row,) = (await session.scalars(select(TeamSummary))).all()
+    # The demo Admin's newest report isn't sent yet, so it is the week before it
+    assert row.week_start == draft_week(DASH_NOW).previous().start
+    sent = await session.scalars(
+        select(WeeklyReport.id).where(WeeklyReport.week_start == row.week_start)
+    )
+    ids = {str(report) for report in sent}
+    assert set(row.report_ids) == ids and len(ids) == row.reports_due == 2
+    for part, text in TEAM_LINES:
+        ((line),) = row.lines[part]
+        assert line["text"] == text and set(line["reports"]) == ids
+
+
 # --- Reporting's AI helpers' made-up rows (PLAN-V35 T5-7) ----------------------------------------
 
 

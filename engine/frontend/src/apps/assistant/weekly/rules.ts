@@ -6,17 +6,22 @@
  *   report, with or without one, because either can still be started ("Draft it now" takes this
  *   week or last week, no other). Then every earlier week that has a report. Weeks are Monday to
  *   Sunday, Melbourne time, as the server counts them.
- * - **The week on screen** (`pickWeek`): the one the address asks for, else the newest of this
- *   week and last week whose report isn't sent yet (on a Monday that is last week's, the one
- *   Today's item is about), else this week.
+ * - **The week on screen** (`pickWeek`): the one the address asks for, else the server's pick
+ *   (`opens_on`): last week's while its report isn't sent, else this week. AI fills this week's
+ *   report in from Monday on (PLAN-V41 T3-6), so "the newest one not sent" would always be this
+ *   week's, and last week's would be forgotten.
  * - **What a week's row says** (`weekStateOf`): not started, being written, not sent yet, or sent.
  * - **Who wrote an answer** (`answerBy`): AI, until the words differ from AI's lines; then the
- *   person. An answer AI never wrote has no mark.
- * - **The Draft button** (`draftOf`): "Draft it now" for a week with no report; "Draft it again"
- *   only after a draft that failed, where the server's own words say to. A report that came back
- *   with no AI text and a reason (AI is switched off, at its limit, or nothing to read) has no
- *   Draft button: pressing it would give the same answer, so the person writes it themselves.
+ *   person. An answer AI never wrote has no mark. AI's daily lines count as its draft's do.
+ * - **AI's lines beside an answer** (`waitingOf`): AI never writes in a box the person changed or
+ *   cleared. Its newer lines wait beside it, until the person adds them.
+ * - **The Draft button** (`draftOf`): "Draft it now" for a week with no report, and for one that
+ *   holds only AI's daily lines; "Draft it again" only after a draft that failed, where the
+ *   server's own words say to. A report that came back with no AI text and a reason (AI is switched
+ *   off, at its limit, or nothing to read) has no Draft button: pressing it would give the same
+ *   answer, so the person writes it themselves.
  * - **Send** (`sendBlockOf`): needs at least one answer, because a sent report can't be changed.
+ *   Before its week's Friday at noon (`sentEarly`), the question says the week isn't over.
  */
 import type {
   WeeklyAnswer,
@@ -99,15 +104,20 @@ export function askedWeek(value: string | null): string | null {
 }
 
 /**
- * The week on screen: the one asked for, when it is on the page; else the newest of this week
- * and last week with a report that isn't sent; else this week; else the newest week there is.
+ * The week on screen: the one asked for, when it is on the page; else the one the server opens on
+ * (`opensOn`: last week's while its report isn't sent, else this week); else this week; else the
+ * newest week there is.
  */
-export function pickWeek(entries: readonly WeekEntry[], asked: string | null): WeekEntry | null {
-  const wanted = asked === null ? undefined : entries.find((entry) => entry.start === asked)
-  if (wanted) return wanted
-  const recent = entries.filter((entry) => entry.which !== 'earlier')
+export function pickWeek(
+  entries: readonly WeekEntry[],
+  asked: string | null,
+  opensOn?: string,
+): WeekEntry | null {
+  const on = (start: string | null | undefined): WeekEntry | undefined =>
+    entries.find((entry) => entry.start === start)
   return (
-    recent.find((entry) => entry.report !== null && entry.report.status !== 'sent') ??
+    on(asked) ??
+    on(opensOn) ??
     entries.find((entry) => entry.which === 'this') ??
     entries[0] ??
     null
@@ -140,6 +150,26 @@ export function answerBy(
   return text.trim() === aiTextOf(answer).trim() ? 'ai' : 'you'
 }
 
+/** A line as it is compared, whatever its spaces and capitals, as the server compares them. */
+function sameLine(line: string): string {
+  return line.split(/\s+/).filter(Boolean).join(' ').toLowerCase()
+}
+
+/**
+ * AI's lines that wait beside an answer's box, oldest first: the server's, less the ones that are
+ * a line of the box already. So a line that was just added leaves at once, before it is saved.
+ */
+export function waitingOf(answer: Pick<WeeklyAnswer, 'waiting'>, text: string): string[] {
+  const inBox = new Set(text.split('\n').map(sameLine))
+  return (answer.waiting ?? []).filter((line) => !inBox.has(sameLine(line)))
+}
+
+/** An answer's words with one of AI's lines under them: what "Add" saves. */
+export function withLine(text: string, line: string): string {
+  const words = text.trimEnd()
+  return words ? `${words}\n${line}` : line
+}
+
 /** True while any answer still holds AI's own words: "Check it before you send it." */
 export function hasAiWords(
   answers: readonly WeeklyAnswer[],
@@ -152,24 +182,24 @@ export type DraftKind = 'first' | 'again'
 
 /**
  * The Draft button for a week, or null for none. `first`: "Draft it now", for a week with no
- * report, when the server says a draft would start. `again`: "Draft it again", only after a draft
- * that failed. Never for a Viewer, who starts nothing.
+ * report, or with only AI's daily lines, when the server says a draft would start. `again`: "Draft
+ * it again", only after a draft that failed. Never for a Viewer, who starts nothing, and only for
+ * this week or last week: the server starts no other.
  */
 export function draftOf(
   entry: Pick<WeekEntry, 'which' | 'report'>,
-  data: Pick<WeeklyReports, 'gets_report' | 'can_draft'>,
+  data: Pick<WeeklyReports, 'gets_report' | 'can_draft' | 'ai_enabled'>,
   canWrite: boolean,
 ): DraftKind | null {
-  if (!canWrite || !data.gets_report) return null
+  if (!canWrite || !data.gets_report || entry.which === 'earlier') return null
   const { report } = entry
-  if (report === null) {
-    // Only this week or last week can be started. This week's own answer is the server's.
-    if (entry.which === 'earlier') return null
-    return entry.which === 'this' && !data.can_draft ? null : 'first'
-  }
-  return report.status === 'failed' && report.can_draft && entry.which !== 'earlier'
-    ? 'again'
-    : null
+  // No report yet: this week's own answer is the server's.
+  if (report === null) return entry.which === 'this' && !data.can_draft ? null : 'first'
+  if (!report.can_draft) return null
+  if (report.status === 'failed') return 'again'
+  // Only AI's daily lines so far (PLAN-V41 T3-6). With AI drafting switched off, a draft would hold
+  // code's numbers alone, and they are there already.
+  return report.daily_only === true && data.ai_enabled !== false ? 'first' : null
 }
 
 export type SendBlock = 'empty' | 'too_long'
@@ -182,4 +212,12 @@ export function sendBlockOf(texts: Readonly<Record<WeeklyAnswerKey, string>>): S
   const all = ANSWER_KEYS.map((key) => texts[key].trim())
   if (all.some((text) => text.length > ANSWER_MAX_CHARS)) return 'too_long'
   return all.every((text) => text === '') ? 'empty' : null
+}
+
+/**
+ * True before the report is due, Friday at noon of its week (`due_at`, the server's): sending it
+ * now leaves out the rest of the week. False when the server doesn't say.
+ */
+export function sentEarly(report: Pick<WeeklyReport, 'due_at'>, now: number = Date.now()): boolean {
+  return report.due_at !== undefined && now < Date.parse(report.due_at)
 }

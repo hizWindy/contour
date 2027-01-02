@@ -3,11 +3,10 @@
 The samples in the database and the stand-ins' saved records are read by `test_companies.py`.
 These are the answers made on a click: a run, "Research a company" with a typed name, a Why
 now, a deal review, Reporting's helpers, and the demo's own (call prep's script, a pre-read's
-summaries, the weekly report's draft and daily lines, call tips, a day plan, what a note promises,
-the week's summary and a thank-you email). Each goes through the same reader
+summaries, the weekly report's draft, daily lines and team summary, call tips, a day plan, what a
+note promises, the week's summary and a thank-you email). Each goes through the same reader
 (`tests/demo/reserved.py`): no website, email address or phone number in an answer, in a page it
-says it read or in a search it says it made can reach
-anyone.
+says it read or in a search it says it made can reach anyone.
 
 No database, no network: the stand-in answers from saved samples.
 """
@@ -35,12 +34,15 @@ from apps.companies.day_plan import (
 from apps.companies.day_plan import build_request as build_day
 from apps.companies.day_plan import check_answer as check_day
 from apps.companies.deals.review import DealReviewAnswer
+from apps.companies.known_names import NameCandidates
 from apps.companies.meeting_form import FormAnswer
 from apps.companies.prep import PrepAnswer
 from apps.companies.promises import Checked, PromisesAnswer
 from apps.companies.promises import build_request as build_note
 from apps.companies.promises import check_answer as check_promises
 from apps.companies.promises_store import NewPromise, Note
+from apps.companies.team_summary import SentReport, SummaryAnswer, check_summary
+from apps.companies.team_summary import build_request as build_summary
 from apps.companies.thank_you import Draft, Line, ThankYouAnswer
 from apps.companies.thank_you import build_request as build_meeting
 from apps.companies.thank_you import check_answer as check_thank_you
@@ -304,6 +306,23 @@ def test_the_stand_ins_daily_lines_name_their_day_and_pass_the_checks() -> None:
     assert len(set(said)) == 4
 
 
+def test_the_stand_ins_team_summary_names_the_reports_it_was_given_and_is_kept() -> None:
+    """PLAN-V41 T3-7: a line that names no report is thrown out, so each names them all."""
+    request = build_summary(
+        week=Week(date(2026, 11, 2)),
+        reports=[
+            SentReport(f"report-{n}", {"wins": ("What were your wins?", "A lead rang back.")})
+            for n in (1, 2)
+        ],
+        candidates=NameCandidates(),
+        names_ok=False,
+    )
+    checked = check_summary(own.team_summary(request.text), request)
+    assert checked.dropped == 0
+    for lines in checked.lines.values():
+        assert [item["reports"] for item in lines] == [["report-1", "report-2"]]
+
+
 def test_the_call_tips_stand_in_answers_with_the_calls_the_request_lists() -> None:
     """Its ids are read from the request, so code finds them and keeps both habits."""
     when = datetime(2026, 11, 9, tzinfo=UTC)
@@ -483,6 +502,7 @@ async def test_the_demos_own_stand_in_answers_its_forms_and_passes_the_rest_on()
         PrepAnswer,
         WeeklyAnswer,
         FillAnswer,
+        SummaryAnswer,
         CallTipsAnswer,
         DayPlanAnswer,
         PromisesAnswer,

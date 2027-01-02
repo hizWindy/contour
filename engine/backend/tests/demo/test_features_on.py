@@ -359,6 +359,19 @@ async def test_reportings_helpers_answer(demo_site: Site) -> None:
     assert reports["weeks"] and reports["weeks"][0]["reports"]
 
 
+async def test_everyones_weeks_show_the_sample_summary_of_the_sent_reports(demo_site: Site) -> None:
+    """PLAN-V41 T3-7: one week has it, and each line says whose reports it comes from."""
+    page = await demo_site.get("/dashboards/bd/weekly-reports")
+    ((week),) = [week for week in page["weeks"] if week["summary"]]
+    summary = week["summary"]
+    assert (summary["from_reports"], summary["of_reports"]) == (2, 2), summary
+    assert (summary["note"], summary["writing"]) == (None, False), summary
+    sent = {report["id"]: report["person"] for report in week["reports"] if report["sent"]}
+    for part in ("wins", "help", "focus"):
+        ((line),) = summary[part]
+        assert line["text"] and line["people"] == [sent[report] for report in line["reports"]], line
+
+
 async def test_the_sample_leads_have_their_why_now(demo_site: Site) -> None:
     async with demo_site.sessions() as db:
         leads = (await db.scalars(select(Lead))).all()

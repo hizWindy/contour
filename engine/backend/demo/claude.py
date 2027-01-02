@@ -3,9 +3,9 @@
 The made-up Claude (`tests/lead_finder/samples.py`) answers a run, a Research, a deal review and
 Why now, and Reporting's helpers have their own stand-in. The other features that ask Claude are
 switched on in the demo too (`guard.RUNNER_ENV`): call prep's script, a pre-read's summaries, the
-weekly report's draft and its daily lines, Call tips, Plan my day, What we promised, the week's
-summary and the thank-you email. The made-up Claude has no answer in their forms, so each one
-failed.
+weekly report's draft, its daily lines and the team's summary, Call tips, Plan my day, What we
+promised, the week's summary and the thank-you email. The made-up Claude has no answer in their
+forms, so each one failed.
 
 `DemoClaude` stands in front of the made-up Claude and answers those forms (`ANSWERS`). Each
 answer is made from the request's own facts, so every line names the fact it rests on, as each
@@ -18,6 +18,7 @@ feature's checks ask:
 - **A weekly report's draft** is three short answers with no number, day or name in them, so
   the number check keeps them. **Its daily lines** (PLAN-V41 T3-6) name the weekday of the newest
   note they were given, so each day adds its own.
+- **The team's summary** (PLAN-V41 T3-7) is one line a part, from the reports it was given.
 - **Call tips** (T3-8) are two habits, each with ids of best calls the request lists, so code finds
   the calls and counts them.
 - **A day plan** (T3-5) puts the promises first, then what is before a meeting, then what is late,
@@ -67,6 +68,7 @@ from apps.companies.prep import (
 )
 from apps.companies.promises import PromiseAnswer, PromisesAnswer
 from apps.companies.tables import MeetingForm
+from apps.companies.team_summary import SummaryAnswer, SummaryLine
 from apps.companies.thank_you import EmailLine, ThankYouAnswer
 from apps.companies.week_summary import MeetingLines, WeekSummaryAnswer
 from apps.companies.weekly_fill import FillAnswer
@@ -84,6 +86,8 @@ COST_USD: Final = Decimal("0.002")
 FACT_LINE: Final = re.compile(r"^([FR]\d+) \(([^)\n]*)\): (.+)$", re.MULTILINE)
 COLD_CALL: Final = "A cold call:"  # in a call prep's prompt, for a company we don't know yet
 NOTE_DAY: Final = re.compile(r'"day": "([A-Z][a-z]+day) ')  # a note's weekday in a weekly report's
+# A sent report's id, as the team's summary is given it: {"id": "r1", ...
+REPORT_ID: Final = re.compile(r'^\{"id": "(r\d+)"', re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -214,6 +218,17 @@ def weekly_fill(prompt: str) -> FillAnswer:
         wins=[f"The notes logged{on} each say how the call went."],
         help=[],
         focus=[f"Follow up the next steps agreed{on}."],
+    )
+
+
+def team_summary(prompt: str) -> SummaryAnswer:
+    """The team's summary of the sent reports: what the sample reports say, with no number, day or
+    name, so the checks keep each line."""
+    reports = REPORT_ID.findall(prompt)
+    return SummaryAnswer(
+        wins=[SummaryLine(text="A meeting is booked, and an old lead rang back.", reports=reports)],
+        help=[SummaryLine(text="A price guide is missing for the next calls.", reports=reports)],
+        focus=[SummaryLine(text="Send the pre-reads, then follow up.", reports=reports)],
     )
 
 
@@ -362,6 +377,7 @@ ANSWERS: Final[dict[type[BaseModel], Callable[[str], BaseModel]]] = {
     CallTipsAnswer: call_tips,
     DayPlanAnswer: day_plan,
     FillAnswer: weekly_fill,
+    SummaryAnswer: team_summary,
     PromisesAnswer: promises,
     WeekSummaryAnswer: week_summary,
     ThankYouAnswer: thank_you,

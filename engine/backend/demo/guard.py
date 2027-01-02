@@ -110,6 +110,7 @@ FEATURES_ON: Final[tuple[str, ...]] = (
     "PREP_ENABLED",  # call prep: the demo's own stand-in writes the script
     "AI_WEEKLY_REPORT_ENABLED",  # samples, and the demo's own stand-in drafts one
     "AI_WEEKLY_FILL_ENABLED",  # each weekday's lines in it, from the same stand-in
+    "AI_TEAM_SUMMARY_ENABLED",  # a sample, and the same stand-in sums up the sent ones
     "AI_FIRST_CALLS_ENABLED",  # samples only: its job is held back (`demo/jobs.py`)
     "AI_WHAT_CHANGED_ENABLED",  # samples, and Reporting's own stand-in
     "AI_LEADS_WORKED_ENABLED",  # samples, and Reporting's own stand-in

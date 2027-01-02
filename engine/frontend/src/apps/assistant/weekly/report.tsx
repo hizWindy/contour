@@ -13,12 +13,26 @@
  * 5. **Send my report:** the page's one Navy button. It asks first, because a sent report can't
  *    be changed (DESIGN.md "A real confirmation"). It saves what isn't saved, then sends once: a
  *    second click or Enter does nothing more. Once sent, the report is read-only and says when
- *    it was sent.
+ *    it was sent, and the focus is on its title. After "Keep editing", or a send that didn't go,
+ *    it is back on the button.
+ *
+ * **It fills itself in** (PLAN-V41 T3-6, choice 38): with that helper on, AI adds a few lines each
+ * weekday, so this week's report is there from Monday on. Under "Your answers", "AI added 2 lines
+ * today." A box the person changed or cleared stays as it is, and AI's newer lines wait beside it
+ * (`answer-field.tsx`). Three things follow:
+ *
+ * - **"Draft it now" stays** while the report holds only those daily lines: AI's draft of the whole
+ *   week is still to come (on Friday at noon, or when it is pressed).
+ * - **Sending before Friday at noon** has its own question: "The week isn't over. Send it now?" It
+ *   is one question, never two.
+ * - **A line AI added since the page was read** is never sent unseen. A send says when AI had last
+ *   written in the report on screen as Send was pressed. If it wrote since, the server refuses and
+ *   says why, and the page shows the new line.
  *
  * A week with no report yet says so in the serif voice, with its numbers so far, and "Draft it
- * now" where the server would start one. Under it, one line says what the draft will hold: AI's three answers, or with
- * AI drafting switched off (`ai_enabled`), code's numbers only, with the answers the person's to
- * write (PLAN-V35 T5-7). A Viewer reads everything and has no buttons.
+ * now" where the server would start one. Under it, one line says what the draft will hold: AI's
+ * three answers, or with AI drafting switched off (`ai_enabled`), code's numbers only, with the
+ * answers the person's to write (PLAN-V35 T5-7). A Viewer reads everything and has no buttons.
  */
 import { CircleCheck, Info, PenLine, RefreshCw, Send } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
@@ -53,9 +67,10 @@ import { formatNumber } from '@/lib/format'
 import { toastProblem } from '@/lib/problems'
 import { AnswerField, AnswerPending, AnswerText } from './answer-field'
 import { forgetReport } from './kept'
-import { draftOf, hasAiWords, sendBlockOf, type WeekEntry } from './rules'
+import { draftOf, hasAiWords, sendBlockOf, sentEarly, type WeekEntry } from './rules'
 import { useAnswer, type AnswerBox } from './use-answer'
 import {
+  addedTodayWords,
   ANSWERS_TITLE,
   BADGE_WORDS,
   changeWords,
@@ -63,6 +78,7 @@ import {
   COUNTED_AGAIN,
   countedWords,
   draftNote,
+  DRAFT_NOTE_DAILY,
   DRAFT_WORDS,
   KEEP_EDITING,
   LOADING_CHANGE,
@@ -75,6 +91,8 @@ import {
   REPORT_SENT,
   SEND_BLOCKS,
   SEND_DETAIL,
+  SEND_EARLY_DETAIL,
+  SEND_EARLY_TITLE,
   SEND_MY_REPORT,
   SENDING,
   sendTitle,
@@ -259,6 +277,7 @@ export function Report({ entry, data, focusTitle = false }: ReportProps) {
   const { report } = entry
   const titleId = useId()
   const answersId = useId()
+  const draftNoteId = useId()
   const blockId = useId()
   const title = useRef<HTMLHeadingElement>(null)
   const canWrite = useCanWrite('companies.call_logs')
@@ -285,12 +304,18 @@ export function Report({ entry, data, focusTitle = false }: ReportProps) {
   const draft = useDraftWeeklyReport()
   const send = useSendWeeklyReport()
   const [confirming, setConfirming] = useState(false)
-  // From the first press of Send until its answer: a second click or Enter starts nothing.
+  // As Send was pressed: whether the week was still on, and when AI had last written in the report
+  // on screen. A save may bring a newer line back behind the question, and nobody has seen that one.
+  const [asked, setAsked] = useState<{ early: boolean; aiAt: string | null }>({
+    early: false,
+    aiAt: null,
+  })
   const [sending, setSending] = useState(false)
-  const sendingNow = useRef(false)
+  // One question sends once. The first press takes it, so a second click or Enter starts nothing,
+  // also while the question closes.
+  const maySend = useRef(false)
   const [sendProblem, setSendProblem] = useState<string | null>(null)
-  // The Send button goes once the report is sent: the title takes the focus the dialog gives back.
-  const focusTitleNext = useRef(false)
+  const sendButton = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     if (focusTitle) title.current?.focus({ preventScroll: true })
@@ -304,23 +329,22 @@ export function Report({ entry, data, focusTitle = false }: ReportProps) {
     return saved.every(Boolean)
   }
 
-  const draftAgain = (): void => {
+  const startDraft = (): void => {
     if (draft.isPending) return
     // The button goes while AI writes: the focus stays on the report.
     title.current?.focus({ preventScroll: true })
-    // What the person typed goes first: AI only fills the answers left empty.
+    // What the person typed goes first: AI never writes in a box they changed.
     void flushAll().then(() => {
       draft.mutate({ weekStart: report.week_start }, { onError: toastProblem })
     })
   }
 
   const sendNow = (): void => {
-    if (sendingNow.current) return
-    sendingNow.current = true
+    if (!maySend.current) return
+    maySend.current = false
     setSending(true)
     setSendProblem(null)
     const stop = (): void => {
-      sendingNow.current = false
       setSending(false)
       setConfirming(false)
     }
@@ -331,11 +355,10 @@ export function Report({ entry, data, focusTitle = false }: ReportProps) {
         return
       }
       send.mutate(
-        { reportId: report.id },
+        { reportId: report.id, aiAt: asked.aiAt },
         {
           onSuccess: () => {
             forgetReport(report.id)
-            focusTitleNext.current = true
             toast(REPORT_SENT)
             stop()
           },
@@ -351,9 +374,10 @@ export function Report({ entry, data, focusTitle = false }: ReportProps) {
   const draftKind = draftOf(entry, data, canWrite)
   const block = editable ? sendBlockOf(texts) : null
   const task = aiTask('weekly_report', weekOfWords(report.week_start))
-  // A note with no failure behind it: why there is no AI text (switched off, a limit, nothing
-  // to read). A failed draft says its own reason in AI's piece.
-  const quietNote = report.status === 'ready' && !report.ai_written ? report.note?.trim() : null
+  // A note with no failure behind it: why AI's draft isn't here (switched off, a limit, nothing
+  // to read). AI's daily lines may be. A failed draft says its own reason in AI's piece.
+  const quietNote = report.status === 'ready' ? report.note?.trim() : null
+  const added = drafting ? null : addedTodayWords(report.added_today)
 
   return (
     <section
@@ -402,7 +426,7 @@ export function Report({ entry, data, focusTitle = false }: ReportProps) {
                   size="sm"
                   className="touch:h-11"
                   disabled={draft.isPending}
-                  onClick={draftAgain}
+                  onClick={startDraft}
                 >
                   <RefreshCw aria-hidden="true" />
                   {DRAFT_WORDS.again}
@@ -419,9 +443,36 @@ export function Report({ entry, data, focusTitle = false }: ReportProps) {
       ) : null}
 
       <section aria-labelledby={answersId} className="flex flex-col gap-4 border-t pt-6">
-        <h3 id={answersId} className="text-ui font-semibold text-foreground">
-          {ANSWERS_TITLE}
-        </h3>
+        <div className="flex flex-col gap-1">
+          <h3 id={answersId} className="text-ui font-semibold text-foreground">
+            {ANSWERS_TITLE}
+          </h3>
+          {added ? (
+            <p data-slot="weekly-added" className="text-ui text-muted-foreground">
+              {added}
+            </p>
+          ) : null}
+        </div>
+        {draftKind === 'first' ? (
+          // Only AI's daily lines so far. Quiet: Send is the page's one Navy button.
+          <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="shrink-0"
+              disabled={draft.isPending}
+              aria-describedby={draftNoteId}
+              onClick={startDraft}
+            >
+              <PenLine aria-hidden="true" />
+              {DRAFT_WORDS.first}
+            </Button>
+            <p id={draftNoteId} className="text-caption text-pretty text-muted-foreground">
+              {report.ai_written ? DRAFT_NOTE_DAILY : draftNote(data.ai_enabled)}
+            </p>
+          </div>
+        ) : null}
         {quietNote ? (
           <p
             data-slot="weekly-note"
@@ -433,7 +484,9 @@ export function Report({ entry, data, focusTitle = false }: ReportProps) {
         ) : null}
         <div className="flex flex-col gap-6">
           {report.answers.map((answer) =>
-            drafting ? (
+            // Grey only where AI may write: words that are there stay in view, and a box the person
+            // cleared stays empty.
+            drafting && answer.text.trim() === '' && answer.ai_lines.length === 0 ? (
               <AnswerPending key={answer.key} answer={answer} />
             ) : editable ? (
               <AnswerField key={answer.key} answer={answer} box={boxes[answer.key]} />
@@ -463,12 +516,15 @@ export function Report({ entry, data, focusTitle = false }: ReportProps) {
             ) : null}
           </div>
           <Button
+            ref={sendButton}
             type="button"
             className="shrink-0 touch:h-11"
             disabled={block !== null || sending}
             aria-describedby={block ? blockId : undefined}
             onClick={() => {
               setSendProblem(null)
+              setAsked({ early: sentEarly(report), aiAt: report.ai_at ?? null })
+              maySend.current = true
               setConfirming(true)
             }}
           >
@@ -489,19 +545,28 @@ export function Report({ entry, data, focusTitle = false }: ReportProps) {
       >
         <AlertDialogContent
           onCloseAutoFocus={(event) => {
-            if (!focusTitleNext.current) return
-            focusTitleNext.current = false
             event.preventDefault()
-            title.current?.focus({ preventScroll: true })
+            // Back to Send. It goes once the report is sent: the title then takes the focus.
+            ;(sendButton.current ?? title.current)?.focus({ preventScroll: true })
           }}
         >
           <AlertDialogHeader>
-            <AlertDialogTitle>{sendTitle(report.week_start, report.week_end)}</AlertDialogTitle>
-            <AlertDialogDescription>{SEND_DETAIL}</AlertDialogDescription>
+            <AlertDialogTitle>
+              {asked.early ? SEND_EARLY_TITLE : sendTitle(report.week_start, report.week_end)}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {asked.early ? `${SEND_EARLY_DETAIL} ${SEND_DETAIL}` : SEND_DETAIL}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={sending}>{KEEP_EDITING}</AlertDialogCancel>
-            <Button type="button" disabled={sending} onClick={sendNow}>
+            {/* A busy button keeps the focus: marked off, never `disabled`. */}
+            <Button
+              type="button"
+              className="aria-disabled:opacity-50"
+              aria-disabled={sending || undefined}
+              onClick={sendNow}
+            >
               <Send aria-hidden="true" />
               {sending ? SENDING : SEND_MY_REPORT}
             </Button>

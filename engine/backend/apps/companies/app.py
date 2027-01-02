@@ -1,6 +1,7 @@
 """Tells the core about the Companies page (PLAN-V10): its name, endpoints, schema and HubSpot
 needs. Its rows from other projects come through their `company_leads` hook."""
 
+from contextlib import AsyncExitStack
 from dataclasses import replace
 from datetime import datetime
 
@@ -44,6 +45,7 @@ from apps.companies.promises_job import JOBS as PROMISES_JOBS
 from apps.companies.promises_job import stop_promises
 from apps.companies.research.hook import RESEARCH_REPORTS
 from apps.companies.research.service import run_finished as fill_research_reports
+from apps.companies.team_summary import stop_late_reports
 from apps.companies.thank_you_writer import stop_thank_yous
 from apps.companies.week_summary_job import JOBS as WEEK_SUMMARY_JOBS
 from apps.companies.week_summary_job import meetings_changed, stop_week_summaries
@@ -130,34 +132,26 @@ async def stop_deal_reviews(app: FastAPI) -> None:
 
 async def stop_ai_helpers(app: FastAPI) -> None:
     """Stops the AI helpers' work (PLAN-V35 Part 5): the weekly report's jobs start nothing more,
-    and a draft being written fails in plain words, with its spend kept on its row. The first
-    calls job stops too: the list it was on keeps code's three. So does the call tips job: the
-    person it was on keeps the tips from before. Each day plan being made keeps code's order. Each
-    week's summary being written keeps the text from before. No more notes are read for what we
-    promised: the one being read is free to be read again. And each thank-you email being written
-    says so, for its person to try again."""
-    try:
-        await stop_weekly_jobs(app)
-    finally:
-        try:
-            await stop_weekly_reports(app)
-        finally:
-            try:
-                await stop_first_calls(app)
-            finally:
-                try:
-                    await stop_call_tips(app)
-                finally:
-                    try:
-                        await stop_day_plans(app)
-                    finally:
-                        try:
-                            await stop_week_summaries(app)
-                        finally:
-                            try:
-                                await stop_promises(app)
-                            finally:
-                                await stop_thank_yous(app)
+    a draft being written fails in plain words, with its spend kept on its row, and the team's
+    summary keeps the lines it had. The first calls job stops too: the list it was on keeps code's
+    three. So does the call tips job: the person it was on keeps the tips from before. Each day
+    plan being made keeps code's order. Each week's summary being written keeps the text from
+    before. No more notes are read for what we promised: the one being read is free to be read
+    again. And each thank-you email being written says so, for its person to try again."""
+    stops = (
+        stop_weekly_jobs,
+        stop_weekly_reports,
+        stop_late_reports,
+        stop_first_calls,
+        stop_call_tips,
+        stop_day_plans,
+        stop_week_summaries,
+        stop_promises,
+        stop_thank_yous,
+    )
+    async with AsyncExitStack() as stack:  # each one stops, whatever happens to the one before it
+        for stop in reversed(stops):  # the last one in is the first to go
+            stack.push_async_callback(stop, app)
 
 
 async def meetings_refreshed(app: FastAPI, session: AsyncSession, now: datetime) -> None:
