@@ -167,8 +167,8 @@ export function putReport(client: QueryClient, report: WeeklyReport): void {
 }
 
 /** Asks for my weeks again, quietly: the server's own answer on what can be drafted now. */
-function readMineAgain(client: QueryClient): void {
-  void client.invalidateQueries({ queryKey: mineKey() })
+function readMineAgain(client: QueryClient): Promise<void> {
+  return client.invalidateQueries({ queryKey: mineKey() })
 }
 
 /**
@@ -189,7 +189,7 @@ export function useDraftingReport(report: WeeklyReport | null) {
       )
       putReport(client, now)
       if (now.status !== 'drafting') {
-        readMineAgain(client)
+        void readMineAgain(client)
         todayItemsChanged(client)
       }
       return now
@@ -216,11 +216,11 @@ export function useDraftWeeklyReport() {
       ),
     onSuccess: (report) => {
       putReport(client, report)
-      readMineAgain(client)
+      void readMineAgain(client)
     },
     onError: () => {
       // The server said no (not on the list, or the week is too old): show what it has.
-      readMineAgain(client)
+      void readMineAgain(client)
     },
   })
 }
@@ -246,9 +246,15 @@ export function useEditWeeklyReport(reportId: string) {
     onSuccess: (report) => {
       putReport(client, report)
     },
-    onError: (problem) => {
-      // Sent, or being drafted, somewhere else: the page shows the report as it is now.
-      if (problem.status === 409) readMineAgain(client)
+    onError: async (problem) => {
+      if (problem.status !== 409) return
+      // Sent, or being drafted, somewhere else: the page shows the report as it is now. The save
+      // has failed once that is drawn, one turn after it is read, so the box never asks to try
+      // again on its way out.
+      await readMineAgain(client)
+      await new Promise((drawn) => {
+        window.setTimeout(drawn)
+      })
     },
   })
 }
@@ -278,13 +284,13 @@ export function useSendWeeklyReport() {
       ),
     onSuccess: (report) => {
       putReport(client, report)
-      readMineAgain(client)
+      void readMineAgain(client)
       // Today's "Check and send your weekly report" goes, on Today and on Home.
       todayItemsChanged(client)
       void client.invalidateQueries({ queryKey: teamKey() })
     },
     onError: (problem) => {
-      if (problem.status === 409) readMineAgain(client)
+      if (problem.status === 409) void readMineAgain(client)
     },
   })
 }

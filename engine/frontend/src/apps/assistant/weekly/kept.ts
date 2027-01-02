@@ -10,7 +10,8 @@
  *   while these words wait here. The save then says what the person had seen, so that line waits
  *   beside the box instead of being lost.
  * - **Gone once saved:** the entry is dropped when the server keeps the words, and the whole
- *   report's when it is sent.
+ *   report's when it is sent. Words typed here after it was sent from another tab or a phone stay
+ *   (PLAN-V41 T3-9): the sent report shows them, to copy.
  * - **Another tab hears of it** (`onSavedElsewhere`, PLAN-V41 T3-9): an entry that goes is an answer
  *   the server has, so the same report open in two tabs reads it again.
  * - **Small:** the newest 8 reports. A browser that blocks storage keeps the words only while the

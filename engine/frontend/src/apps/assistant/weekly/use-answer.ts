@@ -21,6 +21,8 @@
  * - **`add`** puts one of those waiting lines under the person's own words, and saves at once.
  * - **`flush`** saves what isn't saved and says whether the server has it all: "Send my report"
  *   waits for it, and sends nothing when it fails.
+ * - **Sent from another tab or a phone while words here weren't saved yet** (PLAN-V41 T3-9): a sent
+ *   report takes no more words. They are `left`: the page shows them, to copy, on a later visit too.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -59,6 +61,10 @@ export interface AnswerBox {
   flush: () => Promise<boolean>
   /** The whole report as this box's last save left it, or null: this page saved nothing of it. */
   lastSave: () => WeeklyReport | null
+  /** The cursor is in the box, or was when the box went away. */
+  inUse: boolean
+  /** Words typed here that a sent report doesn't have, or null. */
+  left: string | null
 }
 
 function serverTextOf(report: WeeklyReport, key: WeeklyAnswerKey): string {
@@ -81,8 +87,10 @@ export function useAnswer(
 ): AnswerBox {
   const edit = useEditWeeklyReport(report.id)
   const serverText = serverTextOf(report, key)
-  // Words the server never got on an earlier visit come back, as not saved.
-  const [kept] = useState(() => (editable ? keptAnswer(report.id, key) : null))
+  const sent = report.status === 'sent'
+  // Words the server never got on an earlier visit come back, as not saved. So do the ones that a
+  // sent report doesn't have.
+  const [kept] = useState(() => (editable || sent ? keptAnswer(report.id, key) : null))
   const [text, setText] = useState(kept?.text ?? serverText)
   // The words that need no save: the server's, or the ones it last took as they were typed.
   const [base, setBase] = useState(serverText)
@@ -130,6 +138,13 @@ export function useAnswer(
   useEffect(() => {
     baseNow.current = base
   }, [base])
+
+  const left =
+    sent && text.trim() !== '' && !same(text, base) && !same(text, serverText) ? text : null
+  useEffect(() => {
+    // The tab that sent the report forgot all that was kept of it: these words stay.
+    if (left !== null) keepText(report.id, key, left, baseNow.current)
+  }, [left, report.id, key])
 
   const tooLong = text.trim().length > ANSWER_MAX_CHARS
 
@@ -281,5 +296,7 @@ export function useAnswer(
     tooLong,
     flush,
     lastSave,
+    inUse: focused,
+    left,
   }
 }

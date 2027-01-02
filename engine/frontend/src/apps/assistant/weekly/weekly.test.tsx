@@ -6,7 +6,8 @@
  * past weeks, not on the list, loading, an error, no access and a Viewer. Then the comparison with
  * the week before (PLAN-V41 T3-2), and a report that AI fills in during the week (T3-6): a box
  * typed in on Tuesday, one cleared on purpose, "Draft it now" and Send before Friday at noon. Last,
- * the same report open in two tabs (T3-9). Made-up names only.
+ * the same report open in two tabs, and words typed here after it was sent there (T3-9). Made-up
+ * names only.
  */
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { useLocation } from 'react-router'
@@ -1376,17 +1377,18 @@ describe('the weekly report: AI fills it in during the week (PLAN-V41 T3-6)', ()
   })
 })
 
+/** The page, and the same report in another tab. */
+function open(start: WeeklyReports = weeks(), routes = server(start)) {
+  return { ...openPage({ routes }), routes, other: otherTab(routes) }
+}
+
+/** The window gets the focus back. A tab that is opened again hears both. */
+function comeBack(): void {
+  document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
+  window.dispatchEvent(new Event('focus'))
+}
+
 describe('the weekly report: open in two tabs, or on a phone too (PLAN-V41 T3-9)', () => {
-  const open = (start: WeeklyReports = weeks(), routes = server(start)) => ({
-    ...openPage({ routes }),
-    routes,
-    other: otherTab(routes),
-  })
-  /** The window gets the focus back. A tab that is opened again hears both. */
-  const comeBack = (): void => {
-    document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
-    window.dispatchEvent(new Event('focus'))
-  }
   const pressSend = async (user: ReturnType<typeof openPage>['user']): Promise<void> => {
     await user.click(await screen.findByRole('button', { name: 'Send my report' }))
     const dialog = await screen.findByRole('alertdialog')
@@ -1560,5 +1562,113 @@ describe('the weekly report: open in two tabs, or on a phone too (PLAN-V41 T3-9)
     ])
     expect(box('focus')).toHaveValue('Changed on my phone.')
     expect(box('help')).toHaveValue(`${AI_LINES.help.join('\n')} Thanks.`)
+  })
+})
+
+describe('the weekly report: sent from another tab, with words typed here (PLAN-V41 T3-9)', () => {
+  const typed = `${AI_LINES.help.join('\n')} Too late.`
+  const WHY = 'Not in your report. It was sent 11 Dec 2026, 2:14 pm, before these words were saved.'
+  const SENT = "Sent 11 Dec 2026, 2:14 pm. A sent report can't be changed."
+
+  /** The page as the person left it: words typed in one box, and the report sent somewhere else. */
+  async function tooLate() {
+    const page = open()
+    await page.user.type(await screen.findByRole('textbox', { name: QUESTIONS.help }), ' Too late.')
+    page.other.send()
+    return page
+  }
+
+  it('says it was sent and when, and keeps the words in a box to copy, with the focus', async () => {
+    const { user, sent } = await tooLate()
+    // They save by themselves a moment after the last key, and the server says no.
+    const words = await screen.findByRole('textbox', { name: WHY }, { timeout: 5_000 })
+    expect(sent('PATCH', `${LIST}/${ID}`)).toHaveLength(1)
+    expect(words).toHaveValue(typed)
+    expect(words).toHaveAttribute('readonly')
+    expect(words).toHaveFocus()
+    // The sent report, with its own answer: never "Not saved yet", and nothing to try again.
+    expect(screen.getByText(SENT)).toBeInTheDocument()
+    expect(screen.getByText(AI_LINES.help.join('\n'))).toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: QUESTIONS.help })).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Copy' }))
+    expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument()
+    expect(await navigator.clipboard.readText()).toBe(typed)
+  })
+
+  it('never asks to try again on its way out', async () => {
+    const seen: string[] = []
+    const { user } = await tooLate()
+    const watch = new MutationObserver(() => {
+      seen.push(...screen.queryAllByRole('alert').map((one) => one.textContent))
+    })
+    watch.observe(document.body, { childList: true, subtree: true })
+    await user.tab()
+    await screen.findByRole('textbox', { name: WHY })
+    watch.disconnect()
+    expect(seen).toEqual([])
+  })
+
+  it('hears of it when its window gets the focus back, before it saves anything', async () => {
+    const { sent } = await tooLate()
+    comeBack()
+    expect(await screen.findByRole('textbox', { name: WHY })).toHaveFocus()
+    expect(sent('PATCH', `${LIST}/${ID}`)).toHaveLength(0)
+  })
+
+  it('keeps the words for the next visit, also when the tab that sent it forgot them', async () => {
+    const { unmount, routes } = await tooLate()
+    window.localStorage.clear()
+    comeBack()
+    await screen.findByRole('textbox', { name: WHY })
+    expect(keptAnswer(ID, 'help')?.text).toBe(typed)
+    unmount()
+
+    openPage({ routes })
+    expect(await screen.findByRole('textbox', { name: WHY })).toHaveValue(typed)
+    // Nothing went away here, so the focus stays where the person is.
+    expect(document.body).toHaveFocus()
+  })
+
+  it('closes the question that is open over it, and sends nothing', async () => {
+    const { user, sent } = await tooLate()
+    await user.click(screen.getByRole('button', { name: 'Send my report' }))
+    const words = await screen.findByRole('textbox', { name: WHY })
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    })
+    await waitFor(() => {
+      expect(words).toHaveFocus()
+    })
+    expect(sent('POST', `${LIST}/${ID}/send`)).toHaveLength(0)
+    expect(screen.queryByText('Report sent.')).not.toBeInTheDocument()
+  })
+
+  it('with nothing typed here, it is the sent report and nothing more', async () => {
+    const { user, other } = open()
+    await user.click(await screen.findByRole('textbox', { name: QUESTIONS.help }))
+    other.save('help', 'The words that were sent.')
+    other.send()
+    comeBack()
+    expect(await screen.findByText(SENT)).toBeInTheDocument()
+    expect(screen.getByText('The words that were sent.')).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    // The box that had the focus is gone: it is on the report's title.
+    expect(screen.getByRole('heading', { level: 2, name: /This week/ })).toHaveFocus()
+  })
+
+  it('a save that fails once the page is left says where to copy them', async () => {
+    const { unmount } = await tooLate()
+    unmount()
+    renderWithProviders(<p>Another page</p>)
+    expect(await screen.findByText(`"${QUESTIONS.help}" wasn't saved`)).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'This report is already sent. Your words are kept in this browser. Open Weekly report to copy them.',
+      ),
+    ).toBeInTheDocument()
+    expect(keptAnswer(ID, 'help')?.text).toBe(typed)
   })
 })
