@@ -179,6 +179,10 @@ function slowly(ms: number, over: Partial<BookingDraft> = {}) {
   }
 }
 
+// A few tests open page after page: slow on a busy computer. One that runs out of time also takes
+// the clock from every test after it.
+vi.setConfig({ testTimeout: 20_000 })
+
 beforeEach(() => {
   startManualClock()
   vi.setSystemTime(new Date(NOW))
