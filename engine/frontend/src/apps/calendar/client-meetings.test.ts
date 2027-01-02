@@ -3,7 +3,7 @@
  * events of Outlook.
  */
 import { describe, expect, it } from 'vitest'
-import { asEvent, endOf, withClientMeetings } from './client-meetings'
+import { asEvent, endOf, itemsOn, withClientMeetings } from './client-meetings'
 import { event, NORTHWIND, STAND_UP } from './fixtures'
 import {
   clientMeeting,
@@ -133,4 +133,23 @@ describe('a cancelled one', () => {
 it('changes nothing for someone with no client meetings', () => {
   const events = [STAND_UP, NORTHWIND]
   expect(withClientMeetings(events, [])).toBe(events)
+})
+
+describe('the meetings of some days', () => {
+  it('are the ones that start on them, on the person’s own clock', () => {
+    // 10:00 to 11:00 pm on Wednesday in Melbourne, and still Wednesday afternoon in London.
+    const late = clientMeeting({ key: 'meeting:1', starts_at: '2026-12-09T13:30:00Z' })
+    const all = [NORTHWIND_TODAY, LOGISTICS_WEDNESDAY, late]
+    const on = (days: string[], zone: string): string[] =>
+      itemsOn(all, days, zone).map((item) => item.key)
+    expect(on(['2026-12-09'], 'Australia/Melbourne')).toEqual([LOGISTICS_WEDNESDAY.key])
+    expect(on(['2026-12-10'], 'Australia/Melbourne')).toEqual([late.key])
+    expect(on(['2026-12-09'], 'Europe/London')).toEqual([LOGISTICS_WEDNESDAY.key, late.key])
+    expect(on([], 'Australia/Melbourne')).toEqual([])
+  })
+
+  it('leave out one whose start can’t be read', () => {
+    const unreadable = clientMeeting({ key: 'meeting:1', starts_at: 'soon' })
+    expect(itemsOn([unreadable], ['2026-12-09'], 'Australia/Melbourne')).toEqual([])
+  })
 })

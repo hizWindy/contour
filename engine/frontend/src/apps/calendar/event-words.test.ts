@@ -4,9 +4,10 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { CalendarEvent } from '@/api/hooks/calendar'
-import { eventName, eventSummary, markWords, pieceWords, whenWords } from './event-words'
+import { eventName, eventSummary, listWhen, markWords, pieceWords, whenWords } from './event-words'
 import { LOGISTICS_WEDNESDAY, NORTHWIND_TODAY } from './fixtures-meetings'
 import { marksOf, marksShown } from './marks'
+import { periodOf } from './view'
 
 const MELBOURNE = 'Australia/Melbourne'
 
@@ -135,5 +136,25 @@ describe('a client meeting (PLAN-V41 T2-2)', () => {
     ])
     expect(marksShown([tentative])).toEqual(['to_prepare', 'tentative'])
     expect(marksShown([event({})])).toEqual([])
+  })
+})
+
+describe('when a meeting starts, in a list', () => {
+  const TODAY = '2026-12-08'
+  it.each([
+    ['day', '2026-12-08', '10:00 am'],
+    ['week', '2026-12-08', 'Tue 10:00 am'],
+    ['month', '2026-12-08', 'Tue 8 Dec, 10:00 am'],
+    // Board's follow-ups are of the last 7 days, whatever days are on the screen.
+    ['day', '2026-12-09', 'Tue 8 Dec, 10:00 am'],
+    ['week', '2026-12-15', 'Tue 8 Dec, 10:00 am'],
+  ] as const)('in a %s from %s: %s', (span, day, words) => {
+    expect(listWhen('2026-12-07T23:00:00Z', periodOf(span, day, TODAY), MELBOURNE)).toBe(words)
+  })
+
+  it('is on the person’s own clock, and says when it can’t be read', () => {
+    const week = periodOf('week', TODAY, TODAY)
+    expect(listWhen('2026-12-07T23:00:00Z', week, 'Australia/Perth')).toBe('Tue 7:00 am')
+    expect(listWhen('soon', week, MELBOURNE)).toBe('Not known')
   })
 })

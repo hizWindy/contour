@@ -76,6 +76,7 @@ export function Views({
 }) {
   const { span } = period
   const checkedId = useId()
+  const syncWord = sync !== null && sync.busy && !sync.loading ? SYNCING : SYNC
   return (
     <div className="@container">
       <div data-slot="calendar-views" className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -170,6 +171,7 @@ export function Views({
                   type="button"
                   variant="outline"
                   size="sm"
+                  aria-label={syncWord}
                   aria-disabled={sync.busy || undefined}
                   aria-describedby={sync.checked ? checkedId : undefined}
                   className="aria-disabled:opacity-50 max-sm:size-11 max-sm:px-0"
@@ -179,13 +181,11 @@ export function Views({
                 >
                   <RefreshCw aria-hidden="true" />
                   {/* The longer word is there unseen, so the button keeps its width. */}
-                  <span className="grid text-left max-sm:sr-only">
+                  <span className="grid text-left max-sm:hidden">
                     <span aria-hidden="true" className="invisible col-start-1 row-start-1">
                       {SYNCING}
                     </span>
-                    <span className="col-start-1 row-start-1">
-                      {sync.busy && !sync.loading ? SYNCING : SYNC}
-                    </span>
+                    <span className="col-start-1 row-start-1">{syncWord}</span>
                   </span>
                 </Button>
               </TooltipTrigger>
