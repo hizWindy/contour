@@ -15,8 +15,9 @@
  * - **Why it came back** is said at the top until something is changed. So is why it can't be
  *   pressed: another card books its meeting, in another tab or in this one (`takenBy`, T1-6).
  * - **A clash never blocks.** The card says what else is on then, and the button stays on. One that
- *   arrives after the press is said beside Undo. My own bookings on their way count too (T1-6):
- *   their time isn't offered again, and the card says so when it is picked.
+ *   arrives after the press is said beside Undo. My own bookings on their way count too (T1-6), and
+ *   so do the client meetings that the page shows (T2-11): their time isn't offered, and the card
+ *   says so when it is picked.
  * - **A move** changes the time and, when asked, the place and the platform (PLAN-V41 T2-8). Its
  *   people and title stay. The card knows the meeting as it is now, so it can say what happens to
  *   the link it has.
@@ -27,7 +28,7 @@
  * - **By voice** (the Assistant's card, `apps/assistant/card/booking.tsx`): what holds the card can
  *   press its button and change a part (`BookingFlowHandle`), and hears how it ended.
  */
-import { useQueryClient } from '@tanstack/react-query'
+import { useIsFetching, useQueryClient } from '@tanstack/react-query'
 import { TriangleAlert } from 'lucide-react'
 import {
   useEffect,
@@ -47,6 +48,7 @@ import {
   type BookingDraftIn,
 } from '@/api/hooks/bookings'
 import { useOutlookConnection } from '@/api/hooks/calendar'
+import { meetingRangesKey } from '@/api/hooks/meetings'
 import { ErrorState } from '@/components/error-state'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
@@ -54,10 +56,11 @@ import { toastsAbove } from '@/lib/toasts-above'
 import { safeZone, wallTime } from '../time'
 import { BookingCard } from './booking-card'
 import { canBook, isAnswerTo, type Checked } from './can-book'
-import { calendarLook, clashAsk, clashWords, connectProblem, ownBookings, stillFree } from './clash'
+import { calendarLook, clashAsk, clashWords, connectProblem, stillFree } from './clash'
 import { UNDO_GUARD_MS } from './hold-undo'
 import { keepTyped, sendOff, takenBy, useOnItsWay, type BookingOutcome } from './on-its-way'
 import { noteBooking } from './note-bookings'
+import { ownThen } from './own-then'
 import { guardPresses } from './press-guard'
 import {
   clockOf,
@@ -191,11 +194,12 @@ export function BookingFlow({
   if (draft !== undefined && !draftQuery.isPlaceholderData && last?.draft !== draft) {
     setLast({ asked, draft })
   }
-  // My calendar at that time, asked on its own: nothing below waits for it. And my own bookings,
-  // which Outlook doesn't have yet.
+  // My calendar at that time, asked on its own: nothing below waits for it. And what of mine Outlook
+  // may not have. Client meetings that the page is still reading are seen as they come.
   const ask = clashAsk(asked, last)
   const clash = useClash(ask)
-  const own = ownBookings(useOnItsWay(), { key: sendKey, bookingId: start.bookingId })
+  useIsFetching({ queryKey: meetingRangesKey() })
+  const own = ownThen(client, useOnItsWay(), { key: sendKey, bookingId: start.bookingId })
   const calendar = draftQuery.isError
     ? ({ kind: 'none' } as const)
     : calendarLook(body, last, { ask, answer: clash.data, failed: clash.isError }, own)
@@ -211,7 +215,7 @@ export function BookingFlow({
     offersTimes,
   )
   const slots = free.data && stillFree(free.data.slots, own)
-  // Each of them is being booked now. "No free times" would be untrue, so nothing is said.
+  // Something of mine takes each of them. "No free times" would be untrue, so nothing is said.
   const allGoing = slots?.length === 0 && free.data?.slots.length !== 0
 
   const ownCard = useRef<HTMLDivElement>(null)

@@ -165,7 +165,8 @@ export function withCompany(title: string, company: string | null | undefined): 
 // --- My calendar, and the other things the card says about a time (PLAN-V41 T1-3) ---------------
 
 export const CHECKING = 'Checking your calendar.'
-export const FREE_THEN = "You're free then."
+/** Only Outlook was asked: a meeting in HubSpot may never have been in it (T2-11). */
+export const FREE_THEN = 'Free in your Outlook.'
 /** "You have another meeting at 10:30 am." */
 export const MEETING_THEN = (at: string | null): string =>
   `You have another meeting ${at === null ? 'then' : `at ${at}`}.`
@@ -183,6 +184,9 @@ export const BOOKING_THEN = (name: string | null, at: string | null): string =>
 /** The same for a move, at its new time: "You're moving Northwind to 10:00 am." */
 export const MOVING_THEN = (name: string | null, at: string | null): string =>
   `You're moving ${name ?? A_MEETING} ${at === null ? 'then' : `to ${at}`}.`
+/** A client meeting of mine that the page shows: "You have Sample Labs at 11:00 am then." (T2-11) */
+export const CLIENT_THEN = (name: string | null, at: string | null): string =>
+  `You have ${name ?? 'a client meeting'} ${at === null ? 'then' : `at ${at} then`}.`
 export const OWN_CLASH_NOTE = 'You can still book this.'
 export const NOT_CHECKED = "Outlook didn't answer, so your calendar wasn't checked."
 /** Outlook must be connected again, from a server that didn't say so in its own words. */

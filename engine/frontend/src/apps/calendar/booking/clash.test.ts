@@ -3,12 +3,20 @@ import { describe, expect, it } from 'vitest'
 import type { BookingDraftIn, Clash, ClashCheck, ClashIn } from '@/api/hooks/bookings'
 import { MELBOURNE } from '../fixtures'
 import {
+  clientMeeting,
+  HEALTH_CANCELLED,
+  LABS_THURSDAY,
+  NORTHWIND_TODAY,
+  TEAM_WEDNESDAY,
+} from '../fixtures-meetings'
+import {
   allThen,
   calendarLook,
   clashAsk,
   clashNames,
   clashNote,
   clashWords,
+  clientMeetings,
   connectProblem,
   ownBookings,
   sameAsk,
@@ -265,7 +273,7 @@ const NORTHWIND_AT_10: OnThen = {
   starts_at: WED_10,
   ends_at: WED_11,
   travel: false,
-  going: 'booking',
+  mine: 'booking',
 }
 const at = (starts_at: string, ends_at: string) => ({ starts_at, ends_at })
 
@@ -290,7 +298,7 @@ describe('my own bookings that Outlook doesn’t have yet', () => {
       { ends_at: '2026-12-08T23:30:00.000Z' },
     ],
     ['a time was typed, and the server hasn’t read it', { check: null }, null],
-    ['a move counts at its new time', TO_THURSDAY, { starts_at: THU_2, going: 'moving' }],
+    ['a move counts at its new time', TO_THURSDAY, { starts_at: THU_2, mine: 'moving' }],
     [
       'booked a moment ago: as Outlook will say it',
       { phase: 'booked', booking: bookingOut({ starts_at: WED_10, ends_at: WED_11 }) },
@@ -378,7 +386,7 @@ describe('my own bookings that Outlook doesn’t have yet', () => {
     ],
     [
       'moving',
-      [{ ...NORTHWIND_AT_10, going: 'moving' }],
+      [{ ...NORTHWIND_AT_10, mine: 'moving' }],
       'You’re moving Northwind to 10:00 am.',
       'You can still book this.',
     ],
@@ -403,5 +411,96 @@ describe('my own bookings that Outlook doesn’t have yet', () => {
   ])('in words: %s', (_name, clashes, words, note) => {
     expect(clashWords(clashes, MELBOURNE)).toBe(words.replaceAll('’', "'"))
     expect(clashNote(clashes, MELBOURNE)).toBe(note)
+  })
+})
+
+describe('my client meetings that the page shows (T2-11)', () => {
+  /** Only in HubSpot: Outlook calls its time free. */
+  const LABS = clientMeeting({
+    key: 'meeting:9020',
+    title: 'Floor plan questions',
+    company_name: 'Sample Labs',
+    starts_at: WED_10,
+    ends_at: WED_11,
+  })
+  const LABS_THEN: OnThen = {
+    title: 'Sample Labs',
+    starts_at: WED_10,
+    ends_at: WED_11,
+    travel: false,
+    mine: 'client',
+  }
+  const moving = { key: 'key-1', bookingId: NORTHWIND_TODAY.booking_id }
+
+  it.each<[string, readonly OnThen[], readonly string[]]>([
+    ['each once, whatever the page has read', clientMeetings([LABS, LABS], []), ['Sample Labs']],
+    [
+      'never a teammate’s, nor a cancelled one',
+      clientMeetings([TEAM_WEDNESDAY, HEALTH_CANCELLED, LABS_THURSDAY], []),
+      ['Sample Labs'],
+    ],
+    [
+      'my booking in Contour HQ is one of them',
+      clientMeetings([NORTHWIND_TODAY], []),
+      ['Northwind'],
+    ],
+    ['not the one that the card moves', clientMeetings([NORTHWIND_TODAY], [], moving), []],
+    [
+      'nor one that is on its way: the store says how that goes',
+      clientMeetings(
+        [NORTHWIND_TODAY],
+        [way({ moving: true, bookingId: NORTHWIND_TODAY.booking_id })],
+      ),
+      [],
+    ],
+    [
+      'one with no company, by its own name',
+      clientMeetings([{ ...LABS, company_name: null }], []),
+      ['Floor plan questions'],
+    ],
+  ])('%s', (_name, mine, names) => {
+    expect(mine.map(({ title }) => title)).toEqual(names)
+  })
+
+  it('one with no end is an hour long, as the page draws it', () => {
+    expect(clientMeetings([{ ...LABS, ends_at: null }], [])).toMatchObject([
+      { starts_at: WED_10, ends_at: '2026-12-09T00:00:00.000Z' },
+    ])
+  })
+
+  it.each<[string, readonly Clash[], readonly OnThen[], readonly OnThen[]]>([
+    ['Outlook calls the time free', [], [LABS_THEN], [LABS_THEN]],
+    [
+      'Outlook has it too: once, in the words that were there already',
+      [clash({ title: 'Floor plan questions', starts_at: WED_10, ends_at: WED_11 })],
+      [LABS_THEN],
+      [LABS_THEN],
+    ],
+    ['beside another one of Outlook’s', [REVIEW_CLASH], [LABS_THEN], [LABS_THEN, REVIEW_CLASH]],
+    [
+      'beside a booking of mine on its way, at the same time',
+      [],
+      [NORTHWIND_AT_10, LABS_THEN],
+      [NORTHWIND_AT_10, LABS_THEN],
+    ],
+    ['at another time', [], [{ ...LABS_THEN, starts_at: THU_2, ends_at: THU_3 }], []],
+  ])('%s', (_name, outlooks, own, expected) => {
+    expect(allThen(ASK, outlooks, own)).toEqual(expected)
+  })
+
+  it('in words, with the client’s name', () => {
+    expect(clashWords([LABS_THEN], MELBOURNE)).toBe('You have Sample Labs at 10:00 am then.')
+    expect(clashNote([LABS_THEN], MELBOURNE)).toBe('You can still book this.')
+    expect(clashWords([{ ...LABS_THEN, title: ' ' }], MELBOURNE)).toBe(
+      'You have a client meeting at 10:00 am then.',
+    )
+    expect(clashNote([LABS_THEN, REVIEW_CLASH], MELBOURNE)).toBe(
+      'Sample Labs at 10:00 am, Design review at 10:30 am. You can still book it.',
+    )
+  })
+
+  it('its time isn’t offered', () => {
+    const { slots } = freeTimesOut()
+    expect(stillFree(slots, [LABS_THEN])).toEqual(slots.slice(1))
   })
 })

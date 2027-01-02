@@ -173,10 +173,10 @@ describe('with an Outlook that takes 2 seconds', () => {
     }
     pick('2026-12-10', '14:00')
     await everyMoment()
-    expect(calendarSays()).toBe("You're free then.")
+    expect(calendarSays()).toBe('Free in your Outlook.')
     await user.click(within(card()).getByRole('radio', { name: 'Online' }))
     await everyMoment()
-    expect(calendarSays()).toBe("You're free then.")
+    expect(calendarSays()).toBe('Free in your Outlook.')
   })
 
   it('asks a quarter of a second after the last change, once, for the draft’s own times', async () => {
@@ -370,7 +370,7 @@ describe('while another booking of mine is on its way (T1-6)', () => {
     expect(calendarSays()).toBe(NORTHWIND_THEN)
     pick('2026-12-09', '11:00')
     await pass(500)
-    expect(calendarSays()).toBe("You're free then.")
+    expect(calendarSays()).toBe('Free in your Outlook.')
   })
 
   it('once it is undone its time is free again, and offered', async () => {
@@ -380,12 +380,12 @@ describe('while another booking of mine is on its way (T1-6)', () => {
     // Northwind's card is back, over this one.
     const [sams] = document.querySelectorAll('[data-slot="booking-flow"]')
     expect(sams?.querySelector('[data-slot="booking-calendar"]')).toHaveTextContent(
-      "You're free then.",
+      'Free in your Outlook.',
     )
     expect(sams?.querySelectorAll('[data-slot="booking-free-times"] button')).toHaveLength(3)
   })
 
-  it('once it is booked the card says so, with no moment of "You’re free then."', async () => {
+  it('once it is booked the card says so, with no moment of "Free in your Outlook."', async () => {
     await next()
     expect(calendarSays()).toBe(NORTHWIND_THEN)
     const line = card().querySelector('[data-slot="booking-calendar"]')
@@ -408,7 +408,7 @@ describe('while another booking of mine is on its way (T1-6)', () => {
     expect(calendarSays()).toBe(
       'You have another meeting at 10:00 am. Contour and Northwind. You can still book it.',
     )
-    expect([...said]).not.toContain("You're free then.")
+    expect([...said]).not.toContain('Free in your Outlook.')
   })
 
   it('a card that is pressed before it says so: the message does, next to Undo', async () => {

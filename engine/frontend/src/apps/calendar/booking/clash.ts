@@ -8,6 +8,8 @@
  *   invite could go out.
  * - **My own bookings count before Outlook has them** (T1-6): while they count down, are sent or wait
  *   for Try again. Outlook would call their time free, and two clients would get the same hour.
+ * - **So do my client meetings that the page shows** (T2-11): one in HubSpot may never have been in
+ *   Outlook (choice 13). "Free in your Outlook." is all that a card can say without them.
  */
 import type {
   BookingDraftIn,
@@ -16,6 +18,8 @@ import type {
   ClashCheck,
   ClashIn,
 } from '@/api/hooks/bookings'
+import type { MeetingRangeItem } from '@/api/hooks/meetings'
+import { endOf } from '../client-meetings'
 import { timeWords, wallTime } from '../time'
 import { sameWhen, type Checked } from './can-book'
 import { isUnderway, type OnItsWay } from './way'
@@ -23,6 +27,7 @@ import {
   A_MEETING,
   BOOKING_THEN,
   CLASH_NOTE,
+  CLIENT_THEN,
   CONNECT_AGAIN,
   MEETING_THEN,
   meetingsThen,
@@ -64,10 +69,13 @@ export function sameAsk(a: ClashIn | null, b: ClashIn | null): boolean {
   )
 }
 
-// --- My own bookings that Outlook doesn't have yet -----------------------------------------------
+// --- What is mine, and may not be in Outlook -----------------------------------------------------
 
-/** What else is on at a time. `going`: my own booking on its way, by the name it is with. */
-export type OnThen = Clash & { going?: 'booking' | 'moving' }
+/**
+ * What else is on at a time. `mine`: it may not be in Outlook, and its title is the name it is with.
+ * My own booking or move on its way, or a client meeting that the page shows.
+ */
+export type OnThen = Clash & { mine?: 'booking' | 'moving' | 'client' }
 
 type Times = Pick<Clash, 'starts_at' | 'ends_at'>
 
@@ -98,14 +106,20 @@ function timeOf({ check, meeting, fields }: OnItsWay): Times | null {
   return { starts_at: new Date(meeting.at).toISOString(), ends_at: new Date(ends).toISOString() }
 }
 
+/** The card that asks: its key, and the meeting that it moves. */
+export interface AskingCard {
+  key: string
+  bookingId?: string | null
+}
+
 /**
  * My own bookings that Outlook may not have yet: the ones on their way, a move at its new time, and
- * one booked a moment ago, until Outlook is read again. `card`: the one that asks. It never clashes
- * with its own booking, nor with the meeting that it moves.
+ * one booked a moment ago, until Outlook is read again. The card that asks never clashes with its
+ * own booking, nor with the meeting that it moves.
  */
 export function ownBookings(
   ways: readonly OnItsWay[],
-  card: { key: string; bookingId?: string | null } | null = null,
+  card: AskingCard | null = null,
 ): readonly OnThen[] {
   const isItself = ({ key, bookingId }: OnItsWay): boolean =>
     card !== null && (key === card.key || (Boolean(bookingId) && bookingId === card.bookingId))
@@ -118,25 +132,60 @@ export function ownBookings(
     const time = isUnderway(way) ? timeOf(way) : null
     if (time === null) return []
     return [
-      { ...time, title: way.name ?? '', travel: false, going: way.moving ? 'moving' : 'booking' },
+      { ...time, title: way.name ?? '', travel: false, mine: way.moving ? 'moving' : 'booking' },
     ]
   })
 }
 
-/** What is on at `time`, the earliest first. One of mine that Outlook has by now is its own only. */
+/**
+ * My client meetings among the ones that the page shows. Not the meeting that the card moves, nor
+ * one that is on its way: how that goes is said by `ownBookings`.
+ */
+export function clientMeetings(
+  items: readonly MeetingRangeItem[],
+  ways: readonly OnItsWay[],
+  card: AskingCard | null = null,
+): readonly OnThen[] {
+  const said = new Set<string | null | undefined>([card?.bookingId])
+  for (const { booking, bookingId } of ways) said.add(booking?.id ?? bookingId)
+  // Two reads of the page may have the same one.
+  const once = new Map(items.map((item) => [item.key, item]))
+  return [...once.values()]
+    .filter((item) => item.mine && item.step !== 'cancelled')
+    .filter((item) => item.booking_id === null || !said.has(item.booking_id))
+    .map((item) => ({
+      title: item.company_name?.trim() || item.title,
+      starts_at: item.starts_at,
+      ends_at: endOf(item),
+      travel: false,
+      mine: 'client',
+    }))
+}
+
+/**
+ * What is on at `time`, the earliest first, each once. A booking of mine that Outlook has by now is
+ * Outlook's to say. A client meeting that it has too keeps its client's name: it was said before
+ * Outlook answered, so the words stay as they are.
+ */
 export function allThen(
   time: Times,
   outlooks: readonly Clash[],
   own: readonly OnThen[],
 ): readonly OnThen[] {
-  const mine = own.filter(
-    (one) => overlaps(one, time) && !outlooks.some((other) => isSameTime(one, other)),
-  )
-  if (mine.length === 0) return outlooks
-  return [...mine, ...outlooks].sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at))
+  const then = own.filter((one) => overlaps(one, time))
+  if (then.length === 0) return outlooks
+  const clients = then.filter(({ mine }) => mine === 'client')
+  const startsWithClient = (other: Clash): boolean =>
+    clients.some((one) => Date.parse(one.starts_at) === Date.parse(other.starts_at))
+  return [
+    ...then.filter(
+      (one) => one.mine === 'client' || !outlooks.some((other) => isSameTime(one, other)),
+    ),
+    ...outlooks.filter((other) => !startsWithClient(other)),
+  ].sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at))
 }
 
-/** The free times without the ones that my own bookings take. */
+/** The free times without the ones that something of mine takes. */
 export function stillFree<Slot extends Times>(
   slots: readonly Slot[],
   own: readonly OnThen[],
@@ -163,8 +212,8 @@ function hasTime(asked: BookingDraftIn): boolean {
 
 /**
  * `body` and `last`: the card as it is, and the last answer it had. `read`: the last question to my
- * calendar, and its answer, which counts only for the very time and place on the card. `own`: my own
- * bookings that Outlook may not have yet, which are said before it answers.
+ * calendar, and its answer, which counts only for the very time and place on the card. `own`: what of
+ * mine Outlook may not have, which is said before it answers.
  */
 export function calendarLook(
   body: BookingDraftIn,
@@ -211,15 +260,14 @@ function startOf(clash: Clash, zone: string): string | null {
   return wall ? timeWords(wall.minutes) : null
 }
 
+const MINE_THEN = { booking: BOOKING_THEN, moving: MOVING_THEN, client: CLIENT_THEN } as const
+
 /** "You have another meeting at 10:30 am." Null: nothing else is on. */
 export function clashWords(clashes: readonly OnThen[], zone: string): string | null {
   const [first] = clashes
   if (!first) return null
   if (clashes.length > 1) return meetingsThen(clashes.length)
-  if (first.going) {
-    const words = first.going === 'moving' ? MOVING_THEN : BOOKING_THEN
-    return words(first.title.trim() || null, startOf(first, zone))
-  }
+  if (first.mine) return MINE_THEN[first.mine](first.title.trim() || null, startOf(first, zone))
   if (isAllDay(first, zone)) return ON_ALL_DAY
   return (first.travel ? NO_TIME_TO_TRAVEL : MEETING_THEN)(startOf(first, zone))
 }
@@ -227,7 +275,7 @@ export function clashWords(clashes: readonly OnThen[], zone: string): string | n
 /** Which ones: "Design review", or "Design review at 10:30 am, Team lunch at 12:00 pm". */
 export function clashNames(clashes: readonly OnThen[], zone: string): string {
   // One of mine is named in the words already.
-  if (clashes.length === 1) return clashes[0]?.going ? '' : (clashes[0]?.title.trim() ?? '')
+  if (clashes.length === 1) return clashes[0]?.mine ? '' : (clashes[0]?.title.trim() ?? '')
   return clashes
     .map((clash) => {
       const at = isAllDay(clash, zone) ? null : startOf(clash, zone)

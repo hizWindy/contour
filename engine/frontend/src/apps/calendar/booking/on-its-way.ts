@@ -59,9 +59,10 @@ import { MAIN_ID } from '@/shell/in-frame'
 import { safeZone } from '../time'
 import { CALENDAR_PATH } from '../words'
 import { checkCalendar } from './check-calendar'
-import { allThen, clashAsk, clashWords, connectProblem, ownBookings } from './clash'
+import { allThen, clashAsk, clashWords, connectProblem } from './clash'
 import { sayCancelled, sayWay, unsayWay, type MessageActs } from './message'
 import { noteBooking, rememberNoteBooking, type NoteBooking } from './note-bookings'
+import { ownThen } from './own-then'
 import { guardPresses } from './press-guard'
 import { isSameMeeting, meetingOf, type Meeting } from './same-meeting'
 import { draftBody, type BookingFields, type BookingStart } from './start'
@@ -548,7 +549,7 @@ function check(run: Run): void {
 /**
  * Reads my calendar at the check's own time, while it can still be undone. After the send the
  * answer could be this very meeting. Nothing waits for it, and no answer says nothing but what this
- * browser knows by itself: another booking of mine on its way then (T1-6).
+ * browser knows by itself (`own-then.ts`).
  */
 function lookAtCalendar(run: Run, check: BookingDraft): void {
   run.stopClash()
@@ -564,7 +565,7 @@ function lookAtCalendar(run: Run, check: BookingDraft): void {
       toFix(run, connect.words)
       return
     }
-    const own = ownBookings(ways, { key: run.way.key, bookingId: run.way.bookingId })
+    const own = ownThen(run.client, ways, { key: run.way.key, bookingId: run.way.bookingId })
     const words = clashWords(allThen(ask, data?.clashes ?? [], own), safeZone(check.time_zone))
     // Nothing of mine, and no answer yet: what was said stays.
     if (words === null && data === undefined) return

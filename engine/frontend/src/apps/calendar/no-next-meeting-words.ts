@@ -21,8 +21,8 @@ export function closeFirst(shown: number): string {
   return `These ${String(shown)} close first.`
 }
 
-/** What the times in the list are, once for all of them. */
-export const TIMES_ARE_FREE = 'Each time is free in your Outlook calendar.'
+/** What the times in the list are, once for all of them, as a booking card says it of its own. */
+export const TIMES_ARE_FREE = 'Each time is free in your Outlook.'
 
 export const NOTHING_TO_BOOK = 'No deals to book for.'
 export const NOTHING_TO_BOOK_WHY =

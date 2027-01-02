@@ -28,6 +28,7 @@
  * - **outlook**: what my calendar says under When. A clash that comes after the press is next to
  *   Undo. A time that has passed, and Outlook that must be connected again, turn the button off.
  *   While one booking counts, the next card doesn't offer its time, and says so when it is picked.
+ *   It says so too of a client meeting that the page shows and Outlook doesn't have (T2-11).
  * - **prep**: a free time in call prep opens the card with the person, the company and the time. The
  *   time is off, as "Booking…", until the booking ends.
  * - **moves**: with slow answers, no part of the card moves as they arrive, on a laptop and a phone.
@@ -107,7 +108,7 @@ const GRACE_MS = 2000
 
 const BOOKED = 'Booked. The invite is on its way.'
 const MOVED = 'Moved. Outlook told the guest.'
-const FREE = "You're free then."
+const FREE = 'Free in your Outlook.'
 const NO_LINK = 'Booked, but Outlook gave no Teams link.'
 
 // Any call that slips past the page's routes fails at once, and never reaches a backend.
@@ -1418,7 +1419,49 @@ async function theTabs(browser) {
 
 // --- What Outlook says --------------------------------------------------------------------------
 
+/** A client meeting in HubSpot only: Outlook calls its time free, and the page behind shows it. */
+async function aClientThen(browser) {
+  for (const [size, phone] of [
+    [LAPTOP, false],
+    [PHONE, true],
+  ]) {
+    const at = `a client meeting then, at ${String(size.width)}`
+    const state = newState({
+      me: ME_WITH_ALL,
+      // One more at the time of a free one: Thursday at 2:00 pm.
+      meetings: [
+        ...mx.MEETINGS,
+        mx.clientMeeting({ key: 'meeting:9021', starts_at: bx.THU_2, ends_at: bx.THU_3 }),
+      ],
+    })
+    const page = await newPage(browser, size, { phone, state })
+    await openCalendar(page, 'calendar?book=2026-12-10T11:00')
+    const card = await cardReady(page)
+    const line = card.locator('[data-slot=booking-calendar]')
+    const words = 'You have Sample Labs at 11:00 am then. You can still book this.'
+    await line.getByText('Sample Labs').waitFor(LONG)
+    // Outlook has answered by now.
+    await page.waitForTimeout(500)
+    const times = await card.locator('[data-slot=booking-free-times] button').allInnerTexts()
+    check(
+      (await said(line)) === words && (await bookIt(card).isVisible()),
+      `${at}: the card says which client (${await said(line)})`,
+    )
+    check(
+      times.length === 2 && !times.includes('Thu 10 Dec, 2:00 pm'),
+      `${at}: the time of another one isn't offered (${times.join('; ')})`,
+    )
+    await line.scrollIntoViewIfNeeded()
+    await shot(page, `outlook-${String(size.width)}-client`)
+    await card.getByRole('button', { name: 'Fri 11 Dec, 9:30 am' }).click()
+    await line.getByText(FREE).waitFor(LONG)
+    await shot(page, `outlook-${String(size.width)}-free`)
+    await closeAll(page)
+  }
+}
+
 async function whatOutlookSays(browser) {
+  await aClientThen(browser)
   const at = 'my calendar at 1440'
 
   // --- A clash, under When --------------------------------------------------------------------------
