@@ -5,7 +5,8 @@
  * - **Each step says itself in the right words,** in the Pre-read and Follow-up columns.
  * - **Sort, filter and whose** are in the address, so a link opens the same rows, and the page opens
  *   on My meetings each time.
- * - **Opening a meeting** by a click, by Enter and with J and K, and where the focus goes after.
+ * - **Opening a meeting** by a click, by Enter and with J and K, and where the focus goes after, also
+ *   when its row has left.
  * - **Nothing to show:** an empty week, a filter that finds nothing, days our copy doesn't hold, and
  *   the server's own reason, each in its own words.
  * - **A switch of look asks for nothing,** and is kept. Without the Meetings tick there is none.
@@ -27,7 +28,13 @@ import {
   type CalendarServerOptions,
 } from './fake-server'
 import { MELBOURNE, NOT_CONNECTED, noWeek, NOW } from './fixtures'
-import { clientMeeting, LOGISTICS_WEDNESDAY, MEETINGS, TEAM_WEDNESDAY } from './fixtures-meetings'
+import {
+  clientMeeting,
+  LABS_THURSDAY,
+  LOGISTICS_WEDNESDAY,
+  MEETINGS,
+  TEAM_WEDNESDAY,
+} from './fixtures-meetings'
 import CalendarPage from './index'
 
 const TABLE = '/calendar?look=table&time=week'
@@ -392,6 +399,80 @@ describe('opening a meeting', () => {
     expect(await panel()).toHaveTextContent('Sample Health kick-off')
     expect(search()).toContain(`meeting=${encodeURIComponent(TEAM_WEDNESDAY.key)}`)
     expect(search()).toContain('on=2026-12-09')
+  })
+})
+
+describe('a row that leaves', () => {
+  const NEEDS = `${TABLE}&show=needs_pre_read`
+  const LABS = {
+    ...LABS_THURSDAY,
+    step: 'to_prepare',
+    pre_read: null,
+    button: 'draft_it',
+  } as const
+  /** One whose pre-read got ready. */
+  const done = (item: MeetingRangeItem): MeetingRangeItem => ({
+    ...item,
+    step: 'ready',
+    pre_read: { id: 'f0f0f0f0-0000-0000-0000-000000000005', status: 'draft', sent_at: null },
+    button: 'open_pre_read',
+  })
+  /** The next answer, a minute later. */
+  async function later(server: ReturnType<typeof open>['server'], meetings: MeetingRangeItem[]) {
+    server.set({ meetings })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(61_000)
+    })
+  }
+
+  it('hands its focus to the next one, then to the days when none are left', async () => {
+    const { user, server } = open(NEEDS, { meetings: [LOGISTICS_WEDNESDAY, LABS] })
+    await table()
+    await user.keyboard('j')
+    expect(link('Sample Logistics')).toHaveFocus()
+
+    await later(server, [done(LOGISTICS_WEDNESDAY), LABS])
+    expect(await companies()).toEqual(['Sample Labs'])
+    expect(link('Sample Labs')).toHaveFocus()
+    expect(screen.getByRole('row', { name: /Sample Labs/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+
+    await later(server, [done(LOGISTICS_WEDNESDAY), done(LABS)])
+    expect(
+      await screen.findByRole('heading', { name: 'No pre-reads missing this week.' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '7 to 13 December 2026' })).toHaveFocus()
+  })
+
+  it('while its panel is open, the panel keeps the focus and gives it to the next one', async () => {
+    const { user, server } = open(NEEDS, { meetings: [LOGISTICS_WEDNESDAY, LABS] })
+    await table()
+    await user.keyboard('j{Enter}')
+    const box = await panel()
+    await later(server, [done(LOGISTICS_WEDNESDAY), LABS])
+    await waitFor(() => {
+      expect(box).toHaveTextContent('Ready. Its pre-read is ready.')
+    })
+    expect(box).toContainElement(document.activeElement as HTMLElement)
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(link('Sample Labs')).toHaveFocus()
+    })
+  })
+
+  it('on a phone’s cards too', async () => {
+    asPhone()
+    const { server } = open(NEEDS, { meetings: [LOGISTICS_WEDNESDAY, LABS] })
+    const card = await screen.findByRole('link', { name: /^Sample Logistics/ })
+    act(() => {
+      card.focus()
+    })
+    await later(server, [done(LOGISTICS_WEDNESDAY), LABS])
+    await waitFor(() => {
+      expect(screen.getByRole('link', { name: /^Sample Labs/ })).toHaveFocus()
+    })
   })
 })
 

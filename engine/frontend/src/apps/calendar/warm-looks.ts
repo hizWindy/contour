@@ -8,8 +8,12 @@
 import type { Look } from './view'
 
 export const loadTable = () => import('./table')
+export const loadBoard = () => import('./board')
 
-const LOADS: Readonly<Partial<Record<Look, () => Promise<unknown>>>> = { table: loadTable }
+const LOADS: Readonly<Partial<Record<Look, () => Promise<unknown>>>> = {
+  table: loadTable,
+  board: loadBoard,
+}
 
 export function warmLook(look: Look): void {
   void LOADS[look]?.().catch(() => undefined)

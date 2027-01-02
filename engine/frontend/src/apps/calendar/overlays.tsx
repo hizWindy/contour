@@ -50,6 +50,11 @@ export interface PageFocus {
   /** Summary's own button: what opens it, also for a link. */
   summaryButton: RefObject<HTMLButtonElement | null>
   heading: RefObject<HTMLHeadingElement | null>
+  /**
+   * What was focused last on the page itself, never in a box over it. A meeting that leaves its
+   * list while it has the focus hands it on here (`focus-after.ts`).
+   */
+  lastRef: RefObject<HTMLElement | null>
 }
 
 /** True from the first time it is, so a part's code stays for its closing. */
@@ -64,7 +69,7 @@ export function useOverlays({
   now,
   ways,
   known,
-  focus: { bookButton, summaryButton, heading },
+  focus: { bookButton, summaryButton, heading, lastRef },
 }: {
   zone: string
   now: Date
@@ -84,8 +89,6 @@ export function useOverlays({
   // The event whose Move or Cancel was pressed last, or null when it came from the brief or the
   // page's own button: where the focus goes back to.
   const lastEvent = useRef<string | null>(null)
-  // What was focused last on the page itself, never in a box over it.
-  const lastOnPage = useRef<HTMLElement | null>(null)
   // The card opened from a booked event (a move): which booking, and which event gets the focus.
   const [moving, setMoving] = useState<{ bookingId: string } | null>(null)
   const [cancelling, setCancelling] = useState<{ bookingId: string } | null>(null)
@@ -186,10 +189,10 @@ export function useOverlays({
 
   const focusOnPage = useCallback(
     (): HTMLElement | null =>
-      (lastOnPage.current?.isConnected ? lastOnPage.current : null) ??
+      (lastRef.current?.isConnected ? lastRef.current : null) ??
       bookButton.current ??
       heading.current,
-    [bookButton, heading],
+    [bookButton, heading, lastRef],
   )
   // The event is read as the box closes, from the last Move or Cancel: by then the page's own
   // state has already let go of it.
@@ -287,7 +290,7 @@ export function useOverlays({
     /** For the page's own box: remembers what was focused on it last. */
     onFocus: (event: FocusEvent<HTMLElement>): void => {
       // A box over the page is drawn elsewhere, and React still tells this one about its focus.
-      if (event.currentTarget.contains(event.target)) lastOnPage.current = event.target
+      if (event.currentTarget.contains(event.target)) lastRef.current = event.target
     },
   }
 }

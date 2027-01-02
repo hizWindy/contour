@@ -1,6 +1,7 @@
 /**
  * How far a client meeting's pre-read and follow-up are, each as an icon and a word (PLAN-V41 T2-3):
- * Table's two columns, and its cards on a phone. The words are `view-words.ts`'s, the same as in the
+ * Table's two columns, and its cards on a phone. On Board the list says the step, so a card there
+ * has a mark only for what the list doesn't say. The words are `view-words.ts`'s, the same as in the
  * meeting's panel. The icons and inks are the ones Meetings has for a pre-read (`STATUS_LOOK`) and
  * every look has for a step (`STEPS`), so the same thing looks the same. What needs nothing has no
  * icon, so the eye goes to what does.
@@ -10,7 +11,7 @@ import type { MeetingRangeItem, MeetingStep } from '@/api/hooks/meetings'
 import { STATUS_LOOK } from '@/apps/companies/meetings/status-look'
 import { cn } from '@/lib/utils'
 import { STEPS } from './steps'
-import { followUpWords, preReadWords } from './view-words'
+import { DRAFTING, followUpWords, NO_PRE_READ_NEEDED, preReadWords } from './view-words'
 
 function Mark({ icon: Icon, ink, children }: { icon?: LucideIcon; ink: string; children: string }) {
   return (
@@ -56,4 +57,23 @@ export function FollowUpMark({ item }: { item: MeetingRangeItem }) {
       {followUpWords(item)}
     </Mark>
   )
+}
+
+/**
+ * On Board's card, for what its list doesn't say: "Drafting", "Draft failed", or "No pre-read
+ * needed" for a ready one that has none to open.
+ */
+export function CardMark({ item, drafting }: { item: MeetingRangeItem; drafting: boolean }) {
+  if (drafting) {
+    const { icon, ink } = STATUS_LOOK.drafting
+    return (
+      <Mark icon={icon} ink={ink}>
+        {DRAFTING}
+      </Mark>
+    )
+  }
+  if (item.pre_read?.status === 'failed') return <PreReadMark item={item} />
+  return item.step === 'ready' && item.pre_read === null ? (
+    <Mark ink={QUIET}>{NO_PRE_READ_NEEDED}</Mark>
+  ) : null
 }

@@ -1,11 +1,13 @@
 /**
- * What Table and Board say with nothing to show (PLAN-V41 T2-3): "No client meetings" only when that
- * is known.
+ * What Table and Board say with nothing to show (PLAN-V41 T2-3 and T2-4): that there are none only
+ * when it is known.
  */
 import { describe, expect, it } from 'vitest'
-import { emptyList, isOutside } from './client-list'
+import type { MeetingRange } from '@/api/hooks/meetings'
+import { BOARD_LISTS } from './board-lists'
+import { emptyBoardList, emptyList, isOutside } from './client-list'
 import { rangeOf } from './fixtures-meetings'
-import { periodOf } from './view'
+import { periodOf, type Period } from './view'
 
 const TODAY = '2026-12-08'
 const WEEK = periodOf('week', TODAY, TODAY)
@@ -63,5 +65,31 @@ describe('an empty list', () => {
       why,
       book: false,
     })
+  })
+})
+
+describe('one of Board’s lists with no card in it', () => {
+  const words = (range: MeetingRange, period: Period): string[] =>
+    BOARD_LISTS.map((list) => emptyBoardList(range, period, list))
+
+  it('says there are none, each in its own words', () => {
+    expect(words(rangeOf([]), WEEK)).toEqual([
+      'Nothing to prepare.',
+      'Nothing ready yet.',
+      'No follow-ups waiting.',
+    ])
+  })
+
+  it('doesn’t say so of days that aren’t held: the last 7 always are', () => {
+    expect(words(rangeOf([]), periodOf('month', '2027-04-01', TODAY))).toEqual([
+      'Nothing to show for these days.',
+      'Nothing to show for these days.',
+      'No follow-ups waiting.',
+    ])
+  })
+
+  it('doesn’t say so while HubSpot’s meetings aren’t here', () => {
+    const range = rangeOf([], {}, { sentence: "HubSpot isn't connected." })
+    expect(words(range, WEEK)).toEqual(BOARD_LISTS.map(() => 'Nothing to show yet.'))
   })
 })

@@ -37,7 +37,7 @@ function MeetingCard({
     .filter((part) => part !== null)
     .join(' · ')
   return (
-    <li>
+    <li data-row-id={item.key}>
       <Link
         to={href}
         preventScrollReset

@@ -5,11 +5,19 @@
  * Nothing here says "No client meetings" while that isn't known: with HubSpot not read yet, an
  * account that isn't linked, or days our copy of HubSpot doesn't hold, the list says that instead.
  */
-import type { ReactNode } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import type { MeetingRange } from '@/api/hooks/meetings'
 import type { MeetingWho } from '@/api/types'
+import type { BoardList } from './board-lists'
 import type { Period } from './view'
-import { HELD_LINE, NO_CLIENT_MEETINGS, NO_MEETINGS_YET } from './view-words'
+import {
+  BOARD_EMPTY,
+  HELD_LINE,
+  NO_CLIENT_MEETINGS,
+  NO_MEETINGS_YET,
+  NOTHING_FOR_THESE_DAYS,
+  NOTHING_YET,
+} from './view-words'
 
 export interface ClientListProps {
   /** The days on the screen. */
@@ -25,6 +33,8 @@ export interface ClientListProps {
   whose: ReactNode
   /** "Book a meeting", or "Connect Outlook", for a list with nothing in it. Null: neither. */
   book: ReactNode
+  /** What was focused last on the page: a meeting that leaves its list hands it on (`focus-after.ts`). */
+  lastFocus: RefObject<HTMLElement | null>
 }
 
 /** True when our copy of HubSpot doesn't hold every one of these days. */
@@ -49,4 +59,12 @@ export function emptyList(range: MeetingRange, period: Period): EmptyList {
   if (why !== null) return { title: NO_MEETINGS_YET, why, book: range.who === 'mine' }
   if (isOutside(range, period)) return { title: HELD_LINE, why: null, book: false }
   return { title: NO_CLIENT_MEETINGS[period.span], why: null, book: true }
+}
+
+/** What one of Board's lists says with no card in it: that there are none, when that is known. */
+export function emptyBoardList(range: MeetingRange, period: Period, list: BoardList): string {
+  if (range.sentence?.trim()) return NOTHING_YET
+  // The last 7 days are always held, so that list can say it on any days.
+  if (list !== 'needs_follow_up' && isOutside(range, period)) return NOTHING_FOR_THESE_DAYS
+  return BOARD_EMPTY[list]
 }
