@@ -14,10 +14,12 @@
  * Nothing slides: the rows come and go at once, so reduced motion has nothing to turn off.
  *
  * Calendar's Board uses it too (PLAN-V41 T2-4), with 8 cards first (`shown`). J and K move through
- * its cards, so there the focus goes to the first new card's own link (`focusIn`).
+ * its cards, so there the focus goes to the first new card's own link (`focusIn`). So does Today's
+ * Waiting on you (T1-6), which says how many there are on the button (`count`: "Show all 8").
  */
 import { useLayoutEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
+import { formatNumber } from '@/lib/format'
 import { ROWS_SHOWN } from './activity-rows'
 import { keepInView } from './keep-in-view'
 import { SHOW_ALL, SHOW_LESS } from './words'
@@ -27,6 +29,7 @@ export function ShowAll({
   onChange,
   controls,
   what,
+  count,
   shown = ROWS_SHOWN,
   focusIn,
 }: {
@@ -36,6 +39,8 @@ export function ShowAll({
   controls: string
   /** What all of them are, for a screen reader: "12 calls and meetings". */
   what: string
+  /** How many there are, on the button itself ("Show all 8"). `what` then leaves the number out. */
+  count?: number
   /** How many rows show first. */
   shown?: number
   /** What takes the focus in the first new row, as a selector. Left out: the row itself. */
@@ -76,8 +81,13 @@ export function ShowAll({
         onChange(!open)
       }}
     >
-      {open ? SHOW_LESS : SHOW_ALL}
-      {open ? null : <span className="sr-only"> {what}</span>}
+      {open ? SHOW_LESS : count === undefined ? SHOW_ALL : `${SHOW_ALL} ${formatNumber(count)}`}
+      {open ? null : (
+        <>
+          {/* A space of its own: one inside the hidden words is lost, "Show all 8things". */}{' '}
+          <span className="sr-only">{what}</span>
+        </>
+      )}
     </Button>
   )
 }

@@ -233,6 +233,8 @@ export function callsToConfirmWords(count: number): string {
   return `${String(count)} ${callsToConfirmTail(count)}`
 }
 export const NOTHING_WAITING = 'Nothing waiting on you.'
+/** After "Show all 8", for a screen reader. */
+export const THINGS_WAITING = 'things waiting on you'
 
 /**
  * My week (choice 24): "12 of 14 calls this week", and with no target "12 calls this week". Each

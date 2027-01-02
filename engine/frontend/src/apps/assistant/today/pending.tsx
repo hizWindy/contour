@@ -86,7 +86,7 @@ export function TodayPending({ shape, canSend }: { shape: LastShape; canSend: bo
   }
   const smallTiles = (shape.tiles.tasks ? 1 : 0) + (shape.tiles.waiting ? 1 : 0)
   if (shape.phone) {
-    const alone = smallTiles === 1 ? 'col-span-2' : undefined
+    const small = smallTiles === 1 || shape.wide ? 'col-span-2' : undefined
     return (
       <Pending label={LOADING_TODAY}>
         <div className="flex flex-col gap-4">
@@ -94,8 +94,8 @@ export function TodayPending({ shape, canSend }: { shape: LastShape; canSend: bo
           <PendingTools canSend={canSend} sync={shape.sync} />
           <div className="grid grid-cols-2 items-start gap-3">
             {tile('my-week', 'col-span-2')}
-            {tile('tasks', alone)}
-            {tile('waiting', alone)}
+            {tile('tasks', small)}
+            {tile('waiting', small)}
           </div>
           {tile('your-day')}
           {tile('first-calls')}
