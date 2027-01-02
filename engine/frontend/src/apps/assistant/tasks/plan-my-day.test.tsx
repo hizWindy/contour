@@ -36,8 +36,13 @@ const PERSON = '11111111-2222-3333-4444-555555555555'
 
 type Queries = BoundFunctions<typeof queries>
 
-function signedIn(role: 'staff' | 'viewer' = 'staff'): SignIn {
-  const features: Feature[] = ['companies.companies', 'companies.call_logs', 'companies.meetings']
+function signedIn(role: 'staff' | 'viewer' = 'staff', more: Feature[] = []): SignIn {
+  const features: Feature[] = [
+    'companies.companies',
+    'companies.call_logs',
+    'companies.meetings',
+    ...more,
+  ]
   return {
     state: 'signed_in',
     user: {
@@ -47,7 +52,7 @@ function signedIn(role: 'staff' | 'viewer' = 'staff'): SignIn {
       name: ME.name,
       position: null,
       role,
-      apps: ['companies'],
+      apps: more.includes('calendar.book') ? ['companies', 'calendar'] : ['companies'],
       features,
     },
     platformAdminName: 'Al Sample',
@@ -185,13 +190,24 @@ describe.each(WIDTHS)('Plan my day at %s', (_, setWidth) => {
     const email = within(planRow(plan, 'Email: Email the floor plan'))
     expect(email.getByText('9:10 am')).toBeVisible()
     expect(email.getByRole('button', { name: 'Done: Email the floor plan' })).toBeVisible()
-    // Its meetings and busy times are words only, and a busy one never says what it is.
+    // With no Calendar tick a meeting is words only. A busy time never says what it is.
     expect(plan.getByText('Meeting, Northwind Pty Ltd')).toBeVisible()
+    expect(plan.queryByRole('link', { name: /Meeting/ })).toBeNull()
     expect(plan.getByText('Until 11:00 am')).toBeVisible()
     expect(plan.getByText('Busy')).toBeVisible()
     expect(plan.queryByText('Free')).toBeNull()
     expect(plan.getByText('Written by AI at 6:56 am')).toBeVisible()
     expect(plan.getByRole('button', { name: 'Plan the rest of my day' })).toBeVisible()
+  })
+
+  it('opens a meeting on Calendar, for a person who can open Calendar', async () => {
+    openPage({ signIn: signedIn('staff', ['calendar.book']) })
+    const plan = within(await findSection())
+    expect(plan.getByRole('link', { name: 'Meeting, Northwind Pty Ltd' })).toHaveAttribute(
+      'href',
+      '/calendar?meeting=meeting%3A9001',
+    )
+    expect(plan.getAllByRole('link')).toHaveLength(1) // a busy time links nowhere
   })
 
   it('lists what didn’t fit, and moves one to tomorrow with an Undo', async () => {
