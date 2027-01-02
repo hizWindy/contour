@@ -11,7 +11,8 @@ can bring them back. Delete, in the caller's one transaction:
   `core.hubspot.owners`); the sign-in log keeps which it was;
 - stops their invite link;
 - asks each project to forget what it keeps for them only (`core.person_deleted`): Calendar
-  deletes their saved Outlook keys;
+  deletes their saved Outlook keys, and Companies what AI wrote for them alone (their day plans,
+  call tips and week summaries);
 - and sets `deleted_at` and `deleted_by`. Nothing is written to HubSpot.
 
 The sign-in log gets "account deleted" with what it changed: whether they could sign in, how many

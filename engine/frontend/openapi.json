@@ -101586,7 +101586,7 @@
     },
     "/people/{user_id}": {
       "delete": {
-        "description": "Deletes a person and keeps the record (PLAN-V37 choices 9 to 11), in one step: they are signed out everywhere and can't sign in (`active` false), their HubSpot user is cleared so it's free for someone else, their invite link stops, and their Outlook calendar is disconnected (its keys deleted). Their calls, notes, claims and runs stay, with their name. Nothing is written to HubSpot. The sign-in log gets 'account deleted' with what it changed. Answers the person, with `deleted_at`. A person already deleted is answered as they are. 409 `cannot_delete` for your own account or the Platform admin's. Platform admin only.",
+        "description": "Deletes a person and keeps the record (PLAN-V37 choices 9 to 11), in one step: they are signed out everywhere and can't sign in (`active` false), their HubSpot user is cleared so it's free for someone else, their invite link stops, and their Outlook calendar is disconnected (its keys deleted). What AI wrote for them alone goes too: their day plans, call tips and week summaries. Their calls, notes, claims and runs stay, with their name. Nothing is written to HubSpot. The sign-in log gets 'account deleted' with what it changed. Answers the person, with `deleted_at`. A person already deleted is answered as they are. 409 `cannot_delete` for your own account or the Platform admin's. Platform admin only.",
         "operationId": "delete_person",
         "parameters": [
           {
