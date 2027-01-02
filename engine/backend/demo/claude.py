@@ -3,8 +3,8 @@
 The made-up Claude (`tests/lead_finder/samples.py`) answers a run, a Research, a deal review and
 Why now, and Reporting's helpers have their own stand-in. The other features that ask Claude are
 switched on in the demo too (`guard.RUNNER_ENV`): call prep's script, a pre-read's summaries, the
-weekly report's draft and its daily lines, Call tips and Plan my day. The made-up Claude has no
-answer in their forms, so each one failed.
+weekly report's draft and its daily lines, Call tips, Plan my day and What we promised. The made-up
+Claude has no answer in their forms, so each one failed.
 
 `DemoClaude` stands in front of the made-up Claude and answers those forms (`ANSWERS`). Each
 answer is made from the request's own facts, so every line names the fact it rests on, as each
@@ -21,6 +21,7 @@ feature's checks ask:
   the calls and counts them.
 - **A day plan** (T3-5) puts the promises first, then what is before a meeting, then what is late,
   each with a reason from the task's own line.
+- **What we promised** (T3-3) is each "I'll ..." of the note, in the note's own words.
 
 Any other form goes to the made-up Claude as before. No request leaves this process.
 
@@ -50,6 +51,7 @@ from apps.companies.call_tips import CallTipsAnswer, HabitAnswer
 from apps.companies.day_plan import DayPlanAnswer, TaskPlace
 from apps.companies.meeting_form import FormAnswer, FormSentence, MeetingFormRunner
 from apps.companies.meeting_store import MeetingSource
+from apps.companies.note_words import CURLY, day_marks
 from apps.companies.prep import (
     AnswerFollowUp,
     AnswerLine,
@@ -58,6 +60,7 @@ from apps.companies.prep import (
     PrepAnswer,
     PrepRunner,
 )
+from apps.companies.promises import PromiseAnswer, PromisesAnswer
 from apps.companies.tables import MeetingForm
 from apps.companies.weekly_fill import FillAnswer
 from apps.companies.weekly_report import WeeklyAnswer
@@ -251,6 +254,30 @@ def day_plan(prompt: str) -> DayPlanAnswer:
     )
 
 
+# What a note says Contour will do, and the words that end it when they say by when. "To do:" is
+# how code gives a task that went with the note.
+WILL_DO: Final = re.compile(r"(?:\b(?:I|we)(?:'ll| will)|\bTo do:)\s+([^,.!?;\n]+)", re.IGNORECASE)
+BY_WHEN: Final = re.compile(r"\s+((?:by|on|this|next|today|tonight|tomorrow)\b.*)$", re.IGNORECASE)
+
+
+def promises(prompt: str) -> PromisesAnswer:
+    """Each "I'll ..." of the request's note, in its own words, with the day it ends on."""
+    note = json.loads(prompt.splitlines()[1])["note"].replace(CURLY, "'")
+    found: list[PromiseAnswer] = []
+    for said in WILL_DO.finditer(note):
+        what, when = said.group(1).strip(), BY_WHEN.search(said.group(1).strip())
+        dated = when is not None and bool(day_marks(when.group(1)))
+        found.append(
+            PromiseAnswer(
+                what=what[: when.start()] if when is not None and dated else what,
+                whose="ours",
+                quote=said.group(0).strip(),
+                by_when=when.group(1) if when is not None and dated else "",
+            )
+        )
+    return PromisesAnswer(promises=found)
+
+
 ANSWERS: Final[dict[type[BaseModel], Callable[[str], BaseModel]]] = {
     FormAnswer: pre_read,
     PrepAnswer: call_script,
@@ -258,6 +285,7 @@ ANSWERS: Final[dict[type[BaseModel], Callable[[str], BaseModel]]] = {
     CallTipsAnswer: call_tips,
     DayPlanAnswer: day_plan,
     FillAnswer: weekly_fill,
+    PromisesAnswer: promises,
 }
 
 

@@ -1015,7 +1015,7 @@ async def test_the_ai_helpers_have_a_report_to_check_two_past_ones_and_first_cal
     assert said == again
     assert said == (
         "Added the AI helpers' made-up rows: 6 weekly reports, today's first calls and call tips "
-        "for 2 people."
+        "for 2 people, and 4 promises."
     )
     demo = await session.scalar(select(User).where(User.email == DEMO_EMAIL))
     assert demo is not None
@@ -1063,6 +1063,49 @@ async def test_the_ai_helpers_have_a_report_to_check_two_past_ones_and_first_cal
     assert sum(item["kind"] == "busy" for item in plan.items) == 1
     fake = fake_hubspot(export=False, today=melbourne_day(DASH_NOW))
     assert {task_id for task_id, *_ in DAY_TASKS} <= set(fake.tasks)  # Tasks lists them too
+
+
+@pytest.mark.integration
+async def test_two_companies_we_meet_soon_have_what_we_promised_them(
+    session: AsyncSession,
+) -> None:
+    """PLAN-V41 T3-3: the samples are what a real reading would keep. Each one's words are in its
+    call's note, its day is worked out from them, and its task is in the fake HubSpot."""
+    from apps.companies import promises_store
+    from apps.companies.asked_note import Quoted, asked_about
+    from apps.companies.note_words import due_day
+    from tests.e2e.samples import HELPER_PROMISES, add_sample_dashboards, add_sample_helpers
+
+    await add_sample_dashboards(session, DASH_NOW)
+    await add_sample_helpers(session, DASH_NOW)
+    since = DASH_NOW - timedelta(days=90)
+    shown = {
+        company: await promises_store.open_at(session, company, since=since)
+        for company in ("990000204", "990000225")
+    }
+    assert {company: [one.words for one in found] for company, found in shown.items()} == {
+        "990000204": [
+            "Send two floor layouts",
+            "Send the agenda for our first meeting",
+            "Ask our builder about the power on level 2",
+        ],
+        "990000225": ["Bring two options for the front desk"],
+    }
+    (late, in_tasks, looks_done), (no_day,) = shown.values()
+    said_on = late.said_at.astimezone(MELBOURNE).date()
+    assert late.due_on == due_day("by Friday", said_on) and late.due_on is not None
+    assert said_on < late.due_on < DASH_NOW.date()  # it is late by now
+    assert (in_tasks.task_state, looks_done.task_state, no_day.task_state) == ("open", "done", None)
+    assert in_tasks.due_on is looks_done.due_on is no_day.due_on is None
+
+    notes = {call.hubspot_id: call.note for call in await session.scalars(select(HubSpotCall))}
+    fake = fake_hubspot(export=False, today=DASH_NOW.date())
+    statuses = {"open": "NOT_STARTED", "done": "COMPLETED"}
+    for call, _, quote, _, task_id, state in HELPER_PROMISES:
+        asked = asked_about(notes[call] or "", company="Sample", names_ok=True)
+        assert isinstance(asked.find(quote), Quoted), quote
+        if task_id is not None and state is not None:
+            assert fake.tasks[task_id].properties["hs_task_status"] == statuses[state]
 
 
 # --- Reporting's AI helpers' made-up rows (PLAN-V35 T5-7) ----------------------------------------

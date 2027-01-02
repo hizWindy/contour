@@ -3,9 +3,10 @@
 The samples in the database and the stand-ins' saved records are read by `test_companies.py`.
 These are the answers made on a click: a run, "Research a company" with a typed name, a Why
 now, a deal review, Reporting's helpers, and the demo's own (call prep's script, a pre-read's
-summaries, the weekly report's draft and daily lines, call tips and a day plan). Each goes through
-the same reader (`tests/demo/reserved.py`): no website, email address or phone number in an answer,
-in a page it says it read or in a search it says it made can reach anyone.
+summaries, the weekly report's draft and daily lines, call tips, a day plan and what a note
+promises). Each goes through the same reader (`tests/demo/reserved.py`): no website, email address
+or phone number in an answer, in a page it says it read or in a search it says it made can reach
+anyone.
 
 No database, no network: the stand-in answers from saved samples.
 """
@@ -35,6 +36,10 @@ from apps.companies.day_plan import check_answer as check_day
 from apps.companies.deals.review import DealReviewAnswer
 from apps.companies.meeting_form import FormAnswer
 from apps.companies.prep import PrepAnswer
+from apps.companies.promises import Checked, PromisesAnswer
+from apps.companies.promises import build_request as build_note
+from apps.companies.promises import check_answer as check_promises
+from apps.companies.promises_store import NewPromise, Note
 from apps.companies.weekly_fill import FillAnswer, build_fill, check_fill
 from apps.companies.weekly_report import WeeklyAnswer
 from apps.companies.weekly_week import Week, WeekNote
@@ -54,6 +59,8 @@ from tests.e2e import serve as fake_backend
 from tests.lead_finder import samples as lead_samples
 
 TODAY = date.today()
+# A note as a helper that reads one asks about it: one JSON line in its block.
+NOTE_ASKED = '<note>\n{"kind": "call", "note": "I\'ll send the plan by Friday."}\n</note>'
 # The forms the stand-in has an answer for. `test_no_form_is_left_out` reads its code, so a new
 # one can't be added without being asked here.
 COMPANY_ASKED: tuple[type[BaseModel], ...] = (
@@ -351,10 +358,35 @@ def test_the_day_plan_stand_in_puts_the_requests_own_tasks_in_order() -> None:
     assert own.day_plan("no task here").order == []
 
 
+def test_the_promises_stand_in_reads_what_the_note_says_we_will_do() -> None:
+    """In the note's own words, so code finds each one in the note and keeps it, with the day code
+    works out. Nothing of it is thrown out."""
+    note = Note(
+        source="call",
+        source_id="990000401",
+        kind="call",
+        company_key="990000202",
+        company_name="Sample Dental Group",
+        text="Sample Dental Group want two options. I'll send a floor plan by Friday, and "
+        'I\u2019ll ring Sam before we meet. "Will they wait?"\nTo do: Book the site visit',
+        said_at=datetime(2026, 11, 9, 22, tzinfo=UTC),  # Tuesday 10 Nov, 9:00 am in Melbourne
+    )
+    request = build_note(note, names_ok=False)
+    assert "Sample Dental Group" not in request.text
+    answer = own.promises(request.text)
+    assert check_promises(answer, request, note.counted_from) == Checked(
+        promises=(
+            NewPromise("Send a floor plan", "I'll send a floor plan by Friday", date(2026, 11, 13)),
+            NewPromise("Ring Sam before we meet", "I\u2019ll ring Sam before we meet", None),
+            NewPromise("Book the site visit", "To do: Book the site visit", None),
+        )
+    )
+
+
 async def test_the_demos_own_stand_in_answers_its_forms_and_passes_the_rest_on() -> None:
-    """Call prep, a pre-read, the weekly report, call tips and a day plan are answered here
-    (`demo/claude.py`), from the request's own facts. Any other form goes to the made-up Claude,
-    as before."""
+    """Call prep, a pre-read, the weekly report, call tips, a day plan and what a note promises are
+    answered here (`demo/claude.py`), from the request's own facts. Any other form goes to the
+    made-up Claude, as before."""
     stand_in = own.DemoClaude(demo_claude(), wait_seconds=0)
     prompt = (
         "A cold call: say who you are.\n\nFacts pack:\n"
@@ -368,11 +400,13 @@ async def test_the_demos_own_stand_in_answers_its_forms_and_passes_the_rest_on()
         FillAnswer,
         CallTipsAnswer,
         DayPlanAnswer,
+        PromisesAnswer,
     }
 
     texts: list[str] = []
     for form in own.ANSWERS:
-        reply = await stand_in.ask(system="", prompt=prompt, form=form)
+        asked = NOTE_ASKED if form is PromisesAnswer else prompt
+        reply = await stand_in.ask(system="", prompt=asked, form=form)
         assert reply.parsed is not None and reply.stop_reason == "end_turn", form.__name__
         assert (reply.sources, reply.queries) == ((), ())  # no web page is read
         texts += texts_of(reply)

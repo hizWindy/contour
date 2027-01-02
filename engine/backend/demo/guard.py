@@ -115,6 +115,7 @@ FEATURES_ON: Final[tuple[str, ...]] = (
     "AI_LEADS_WORKED_ENABLED",  # samples, and Reporting's own stand-in
     "AI_CALL_TIPS_ENABLED",  # samples, and the demo's own stand-in writes them (PLAN-V41 T3-8)
     "AI_DAY_PLAN_ENABLED",  # a sample, and the demo's own stand-in makes one (PLAN-V41 T3-5)
+    "AI_PROMISES_ENABLED",  # samples, and the demo's own stand-in reads a note (PLAN-V41 T3-3)
 )
 # What the runner sets in its own process after the checks passed. Nothing here is a real key.
 RUNNER_ENV: Final[dict[str, str]] = {

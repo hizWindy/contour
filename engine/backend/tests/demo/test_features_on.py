@@ -6,13 +6,15 @@ and "Draft it now" on the weekly report was a red error.
 
 Now each feature that has samples or a stand-in starts on (`guard.FEATURES_ON`), and the three
 that ask Claude on a person's press have a stand-in of the demo's own (`demo/claude.py`): call
-prep's script, a pre-read's summaries and the weekly report's draft. The tests here press each
-button, most of them as an invited rep (a Staff person with the usual ticks, as a visitor is),
-and read what comes back. Nothing may fail, and nothing may say it is switched off.
+prep's script, a pre-read's summaries and the weekly report's draft. So does what we promised
+(PLAN-V41 T3-3), which reads a note once it is sent. The tests here press each button, most of
+them as an invited rep (a Staff person with the usual ticks, as a visitor is), and read what comes
+back. Nothing may fail, and nothing may say it is switched off.
 
 Integration: the test database and the memory model.
 """
 
+import asyncio
 import contextlib
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
@@ -25,6 +27,7 @@ from sqlalchemy import delete, select
 from apps.companies import assistant
 from apps.companies.tables import CallNote, MeetingForm
 from apps.lead_finder.tables import Lead
+from core.ai_notes import MELBOURNE
 from core.auth.models import User
 from core.hubspot.models import HubSpotCall, HubSpotCompany, HubSpotMeeting
 from demo import claude, guard
@@ -201,6 +204,50 @@ async def test_a_rep_preps_a_call_for_any_company(demo_site: Site) -> None:
             assert script["dropped"] == 0  # every line rests on a fact of the pack
             # No web page was read: nothing is said about news, or about who is still there.
             assert (script["news"], script["still_there"]) == ([], "not_checked")
+
+
+async def test_what_we_promised_shows_and_a_logged_call_is_read_for_more(demo_site: Site) -> None:
+    """PLAN-V41 T3-3: the samples on a meeting that is coming up, and then a rep's own call."""
+    site = demo_site
+    async with invited_rep(site) as rep:
+        rows = (await ok(rep, "GET", "/companies/meetings"))["items"]
+        counts = {row["meeting"]["company_id"]: row["promises"] for row in rows}
+        assert (counts["990000204"], counts["990000225"]) == (3, 1)  # both are met soon
+        shown = await ok(rep, "GET", "/companies/promises", params={"company_key": "990000204"})
+        assert (shown["on"], shown["total"], shown["sentence"]) == (True, 3, None)
+        states = {one["words"]: (one["late"], one["task_state"]) for one in shown["promises"]}
+        assert states == {
+            "Send two floor layouts": (True, None),
+            "Send the agenda for our first meeting": (False, "open"),
+            "Ask our builder about the power on level 2": (False, "done"),
+        }
+
+        # A call of their own. The stand-in reads it as soon as the stand-in for HubSpot has it.
+        called_at = datetime.now(UTC) - timedelta(minutes=5)
+        note = await ok(
+            rep,
+            "POST",
+            "/companies/call-notes",
+            json={
+                "company_key": "990000201",
+                "text": "They want to meet. I'll send two dates tomorrow.",
+                "source": "typed",
+                "called_at": called_at.isoformat(),
+                "outcome": "Connected",
+            },
+        )
+        await ok(rep, "POST", "/companies/call-notes/confirm", json={"ids": [note["id"]]})
+        await site.app.state.note_sender.wait()
+        await asyncio.gather(*site.app.state.promises.after)
+        mine = await ok(rep, "GET", "/companies/promises", params={"company_key": "990000201"})
+        (promise,) = mine["promises"]
+        assert promise["words"] == "Send two dates" and promise["said"].startswith("From your call")
+        tomorrow = called_at.astimezone(MELBOURNE).date() + timedelta(days=1)
+        assert (promise["due_on"], promise["late"]) == (tomorrow.isoformat(), False)
+        done = await ok(
+            rep, "PATCH", f"/companies/promises/{promise['id']}", json={"state": "done"}
+        )
+        assert done["state"] == "done"
 
 
 async def test_a_rep_drafts_the_weekly_report_and_it_never_fails(demo_site: Site) -> None:
