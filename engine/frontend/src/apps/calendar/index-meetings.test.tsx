@@ -144,6 +144,33 @@ describe('one meeting, one box', () => {
     )
   })
 
+  it('its card opens with nothing over it, and one Escape closes it', async () => {
+    const { user } = open()
+    const box = await logistics()
+    box.focus()
+    await user.keyboard('{Enter}')
+    // The card itself has the focus, not "Draft it", whose tooltip would open and take the Escape.
+    const card = await screen.findByRole('dialog', { name: 'Sample Logistics growth plans' })
+    expect(card).toHaveFocus()
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    // It is there for someone who goes to the button.
+    await user.tab()
+    expect(within(card).getByRole('button', { name: /^Draft it/ })).toHaveFocus()
+    expect(await screen.findByRole('tooltip')).toBeInTheDocument()
+    await user.keyboard('{Escape}{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    await user.keyboard('{Enter}')
+    expect(await screen.findByRole('dialog')).toHaveFocus()
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    expect(box).toHaveFocus()
+  })
+
   it('a cancelled one isn’t drawn, and a teammate’s only shows for the team', async () => {
     open({ meetings: [HEALTH_CANCELLED, TEAM_WEDNESDAY, LOGISTICS_WEDNESDAY] })
     await logistics()
