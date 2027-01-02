@@ -282,6 +282,8 @@ COMPANIES_ROUTES = {
     "try-again": "assistant",
     "call-tips": "assistant",
     "day-plan": "assistant",
+    "promises": "assistant",
+    "week-summary": "assistant",
     "search": "both",
     "team": "both",
 }

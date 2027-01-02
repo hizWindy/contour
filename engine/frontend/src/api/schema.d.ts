@@ -2268,6 +2268,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/week-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My week, summed up
+         * @description The signed-in person's client meetings of one week, the soonest first, with one line for the week, and for each meeting what it's about and one suggestion with its sources. AI writes it ahead: each weekday at 6:40 am (on a Friday next week's too), again about 3 minutes after a meeting changes, and by POST. The meetings are always the ones of now, so one booked since is here with code's own lines, and `changed` is true. Show the code's lines and `notes` whenever AI's aren't here. While one is being written (`writing`), read it every 2 seconds. Free: our own tables only, never Claude and never HubSpot. Behind the Meetings tick (403 `feature_not_allowed`); a Viewer may read it.
+         */
+        get: operations["read_my_week_summary"];
+        put?: never;
+        /**
+         * Write my week's summary again
+         * @description Starts the signed-in person's summary of one week again, in the background: 202, `writing`. Read it with GET every 2 seconds. The text from before stays until the new one is saved over it, and when the new one fails. Their open tasks are read from HubSpot, in 10 seconds at most, then AI is asked once, inside the week's summary's switch, its own limit for the day and the daily limit. 200 with the summary as it is while one is being written. At most 6 times a day for one person, over all weeks (409 `week_summary_limit`); a try that AI never answered doesn't count. 409 `ai_off` while it is switched off, `week_summary_ai_limit` once its limit or the daily limit is reached, and `week_summary_nothing_to_write` with no client meeting still to come. It changes nothing in HubSpot or Outlook. One Claude request, about US$0.03 (TBC). Behind the Meetings tick; a Viewer gets 403 `viewer_read_only`.
+         */
+        post: operations["write_my_week_summary_again"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/weekly-reports": {
         parameters: {
             query?: never;
@@ -19732,6 +19756,86 @@ export interface components {
              */
             summary: string;
         };
+        /** MyWeekSummary */
+        MyWeekSummary: {
+            /**
+             * Ai Written
+             * @description AI wrote lines that are here: show its mark and the time
+             */
+            ai_written: boolean;
+            /**
+             * Can Write
+             * @description 'Write it again' would start one now
+             */
+            can_write: boolean;
+            /**
+             * Changed
+             * @description Meetings changed since it was written. It is written again by itself 3 minutes after the last change, 4 times a day at most
+             */
+            changed: boolean;
+            /**
+             * Copied At
+             * @description How new its facts are: when the copy of HubSpot it was written from was made
+             */
+            copied_at: string | null;
+            /**
+             * Meetings
+             * @description Every client meeting of the week, the soonest first, without the cancelled ones. The ones that are over are here too
+             */
+            meetings: components["schemas"]["SummaryMeeting"][];
+            /**
+             * Notes
+             * @description Plain lines about this summary, ready to show: why AI didn't write it, or what is missing
+             */
+            notes: string[];
+            /**
+             * Stage
+             * @description With `writing`: how many steps are done
+             */
+            stage: number;
+            /**
+             * State
+             * @description `ready`: AI's summary is here. `writing`: one is being written, and the one from before, or code's own lines, are here while it is: read it again every 2 seconds. `own`: code's own lines only. `no_meetings`: nothing to sum up. `signed_out`: show nothing
+             * @enum {string}
+             */
+            state: "ready" | "writing" | "own" | "no_meetings" | "signed_out";
+            /**
+             * Steps
+             * @description Reading the meetings, then writing
+             */
+            steps: number;
+            /**
+             * Time Zone
+             * @description The person's own, like Australia/Perth: show times in it
+             */
+            time_zone: string;
+            /**
+             * Week
+             * @description One line for the week: AI's, or code's own. None with no meetings
+             */
+            week: string | null;
+            /**
+             * Week Start
+             * Format: date
+             * @description The week's Monday, in my time zone
+             */
+            week_start: string;
+            /**
+             * Why Not
+             * @description Why it wouldn't, in plain words: like the 409's title and its line
+             */
+            why_not: string | null;
+            /**
+             * Writes Left
+             * @description How often it can still be pressed today
+             */
+            writes_left: number;
+            /**
+             * Written At
+             * @description When AI wrote it
+             */
+            written_at: string | null;
+        };
         /** NeverSuggest */
         NeverSuggest: {
             /** Already Sent */
@@ -31130,6 +31234,60 @@ export interface components {
              * @default 0
              */
             team_notes: number;
+        };
+        /**
+         * SummaryMeeting
+         * @description One client meeting, with what is written about it.
+         */
+        SummaryMeeting: {
+            /**
+             * About
+             * @description What it's about: AI's line, else the words it was booked with, else its title
+             */
+            about: string;
+            /**
+             * About Sources
+             * @description What AI's line rests on. Empty: on the meeting's own words
+             */
+            about_sources: components["schemas"]["SummarySource"][];
+            /**
+             * Known
+             * @description Code's own line in place of a suggestion, like 'Last contact 11 Dec, a call.'. None with a suggestion, and once the meeting has started
+             */
+            known: string | null;
+            /** @description The meeting as it is now, the same as in GET /companies/meetings/range: its time, company, step and button */
+            meeting: components["schemas"]["MeetingRangeItem"];
+            /**
+             * Suggestion
+             * @description AI's one suggestion. None once the meeting has started, and when there is none
+             */
+            suggestion: string | null;
+            /**
+             * Suggestion Sources
+             * @description What it rests on: at least one with a suggestion
+             */
+            suggestion_sources: components["schemas"]["SummarySource"][];
+        };
+        /**
+         * SummarySource
+         * @description Where a line comes from.
+         */
+        SummarySource: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "promise" | "deal" | "meeting" | "call" | "task" | "news";
+            /**
+             * Label
+             * @description Ready to show, like 'Call, 11 Dec'
+             */
+            label: string;
+            /**
+             * Url
+             * @description Its page in HubSpot, or the news page. None: show the label only
+             */
+            url: string | null;
         };
         /**
          * SweepDoneData
@@ -50219,6 +50377,259 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    read_my_week_summary: {
+        parameters: {
+            query?: {
+                /** @description Any day of the week asked for, like 2027-01-04. Left out: this week, in my time zone */
+                week_start?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyWeekSummary"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    write_my_week_summary_again: {
+        parameters: {
+            query?: {
+                /** @description Any day of the week asked for, like 2027-01-04. Left out: this week, in my time zone */
+                week_start?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One is being written already: as it is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyWeekSummary"];
+                };
+            };
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyWeekSummary"];
+                };
             };
             /** @description The request can't be understood */
             400: {

@@ -3,8 +3,8 @@
 The made-up Claude (`tests/lead_finder/samples.py`) answers a run, a Research, a deal review and
 Why now, and Reporting's helpers have their own stand-in. The other features that ask Claude are
 switched on in the demo too (`guard.RUNNER_ENV`): call prep's script, a pre-read's summaries, the
-weekly report's draft and its daily lines, Call tips, Plan my day and What we promised. The made-up
-Claude has no answer in their forms, so each one failed.
+weekly report's draft and its daily lines, Call tips, Plan my day, What we promised and the week's
+summary. The made-up Claude has no answer in their forms, so each one failed.
 
 `DemoClaude` stands in front of the made-up Claude and answers those forms (`ANSWERS`). Each
 answer is made from the request's own facts, so every line names the fact it rests on, as each
@@ -22,6 +22,8 @@ feature's checks ask:
 - **A day plan** (T3-5) puts the promises first, then what is before a meeting, then what is late,
   each with a reason from the task's own line.
 - **What we promised** (T3-3) is each "I'll ..." of the note, in the note's own words.
+- **The week's summary** (T2-6) says of each meeting who it is with, and one thing to do that the
+  first fact saved about them asks for.
 
 Any other form goes to the made-up Claude as before. No request leaves this process.
 
@@ -62,6 +64,7 @@ from apps.companies.prep import (
 )
 from apps.companies.promises import PromiseAnswer, PromisesAnswer
 from apps.companies.tables import MeetingForm
+from apps.companies.week_summary import MeetingLines, WeekSummaryAnswer
 from apps.companies.weekly_fill import FillAnswer
 from apps.companies.weekly_report import WeeklyAnswer
 from core.claude.client import Reply
@@ -278,6 +281,48 @@ def promises(prompt: str) -> PromisesAnswer:
     return PromisesAnswer(promises=found)
 
 
+# One meeting of the week's request is one line. `<week>` counts them, those that are over too.
+WEEK_MEETING: Final = re.compile(r'^\{"id": "m\d+", .*$', re.MULTILINE)
+WEEK_COUNT: Final = re.compile(r"It has (\d+ client meetings?)\.")
+# What a fact saved about a client asks of their next meeting, by how code says what the fact is.
+WEEK_ASKS: Final = (
+    ("a promise", "Bring what we promised them."),
+    ("an open deal", "Ask what has to happen before they can choose."),
+    ("the last meeting", "Start from where your last meeting ended."),
+    ("a call", "Start from what they said on the phone."),
+    ("an open task", "Finish your open task with them before you meet."),
+    ("news", "Ask them about their news."),
+)
+
+
+def week_summary(prompt: str) -> WeekSummaryAnswer:
+    """The week, and each meeting the request lists: who it is with, and what the first fact saved
+    about them asks for. With no fact there is nothing to suggest."""
+    lines = []
+    for meeting in (json.loads(line) for line in WEEK_MEETING.findall(prompt)):
+        known, who = meeting["known"], meeting.get("company", "them")
+        ask = next(
+            (
+                (fact["id"], words)
+                for fact in known
+                for start, words in WEEK_ASKS
+                if fact["is"].startswith(start)
+            ),
+            None,
+        )
+        lines.append(
+            MeetingLines(
+                id=meeting["id"],
+                about=f"Your next talk with {who}." if known else f"Your first talk with {who}.",
+                about_sources=[],
+                suggestion=ask[1] if ask else "",
+                suggestion_sources=[ask[0]] if ask else [],
+            )
+        )
+    count = WEEK_COUNT.search(prompt)
+    return WeekSummaryAnswer(week=f"A week with {count.group(1)}." if count else "", meetings=lines)
+
+
 ANSWERS: Final[dict[type[BaseModel], Callable[[str], BaseModel]]] = {
     FormAnswer: pre_read,
     PrepAnswer: call_script,
@@ -286,6 +331,7 @@ ANSWERS: Final[dict[type[BaseModel], Callable[[str], BaseModel]]] = {
     DayPlanAnswer: day_plan,
     FillAnswer: weekly_fill,
     PromisesAnswer: promises,
+    WeekSummaryAnswer: week_summary,
 }
 
 

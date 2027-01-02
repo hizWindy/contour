@@ -144,10 +144,12 @@ async def test_bookings_come_from_every_project_the_soonest_first_without_a_brok
 async def test_each_project_is_told_after_a_meetings_refresh_in_its_own_session(
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
+    the_app = FastAPI()
     told: list[tuple[str, datetime]] = []
 
     def hook(name: str) -> Any:
-        async def run(db: AsyncSession, now: datetime) -> None:
+        async def run(app: FastAPI, db: AsyncSession, now: datetime) -> None:
+            assert app is the_app
             await db.execute(text("select 1"))
             told.append((name, now))
 
@@ -159,7 +161,7 @@ async def test_each_project_is_told_after_a_meetings_refresh_in_its_own_session(
         project("failing", meetings_refreshed=broken),
         project("last", meetings_refreshed=hook("last")),
     ]
-    await after_refresh(session_factory, specs, NOW)
+    await after_refresh(the_app, session_factory, specs, NOW)
     assert told == [("first", NOW), ("last", NOW)]
 
 

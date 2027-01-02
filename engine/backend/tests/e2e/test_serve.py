@@ -1108,6 +1108,86 @@ async def test_two_companies_we_meet_soon_have_what_we_promised_them(
             assert fake.tasks[task_id].properties["hs_task_status"] == statuses[state]
 
 
+@pytest.mark.integration
+async def test_the_demo_admins_week_has_a_summary(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """PLAN-V41 T2-6: it sits on the meetings Calendar shows this week, a suggestion rests on what
+    we promised them, and the page doesn't call it old. On a weekend with nothing left to come this
+    week there is none."""
+    from types import SimpleNamespace
+    from typing import cast
+
+    from apps.companies.api_week_summary import my_week_summary
+    from apps.companies.helper_models import WeekSummary
+    from apps.companies.meeting_store import MeetingSource
+    from apps.companies.week_summary_job import WeekSummaryRunner
+    from core.apps import load_apps
+    from core.auth.models import User
+    from core.auth.sessions import AuthContext
+    from core.config import Settings
+    from core.hubspot.meetings import MeetingsStatus
+    from tests.e2e.samples import (
+        add_sample_calendar,
+        add_sample_dashboards,
+        add_sample_helpers,
+        add_sample_week_summary,
+        make_admin_pat,
+    )
+    from tests.e2e.serve import CALENDAR_ENV, make_demo_admin
+
+    async def ready(session: AsyncSession) -> MeetingsStatus:
+        return MeetingsStatus(state="ready")
+
+    keys: dict[str, Any] = {name.lower(): value for name, value in CALENDAR_ENV.items()}
+    settings = Settings(_env_file=None, ai_week_summary_enabled=True, **keys)
+    monkeypatch.setattr("core.config.get_settings", lambda: settings)  # its tokens are kept locked
+
+    await add_sample_dashboards(session, DASH_NOW)
+    await make_demo_admin(demo_password())
+    await make_admin_pat(session, DEMO_EMAIL)
+    await add_sample_calendar(session, DASH_NOW.date(), DASH_NOW, DEMO_EMAIL)
+    await add_sample_helpers(session, DASH_NOW, DEMO_EMAIL)
+    nobody = await add_sample_week_summary(session, DASH_NOW, None)
+    assert nobody == "No demo Admin, so there is no summary of a week."
+    said = await add_sample_week_summary(session, DASH_NOW, DEMO_EMAIL)
+    assert said == await add_sample_week_summary(session, DASH_NOW, DEMO_EMAIL)
+    assert said == "The demo Admin's week in Calendar has a summary of 2 client meetings."
+
+    demo = await session.scalar(select(User).where(User.email == DEMO_EMAIL))
+    assert demo is not None
+    app: Any = SimpleNamespace(
+        state=SimpleNamespace(
+            apps=load_apps(settings.apps), meeting_source=MeetingSource(status=ready)
+        )
+    )
+    page = await my_week_summary(
+        session,
+        app=app,
+        auth=AuthContext(demo, cast(Any, None)),
+        settings=settings,
+        runner=WeekSummaryRunner(app),
+        week_start=None,
+        now=DASH_NOW,
+    )
+    assert (page.state, page.ai_written, page.changed, page.notes) == ("ready", True, False, [])
+    assert page.week == (
+        "2 client meetings, on Tue and Fri. Sample Engineering wait for two floor layouts."
+    )
+    over, coming = page.meetings
+    assert over.meeting.title == "Sample Logistics and Contour" and over.suggestion is None
+    assert coming.meeting.company_name == "Sample Engineering"
+    assert coming.about.startswith("A first look") and coming.suggestion is not None
+    assert [one.label for one in coming.suggestion_sources] == ["Promise, 24 Nov"]
+
+    saturday = DASH_NOW + timedelta(days=3)
+    await add_sample_dashboards(session, saturday)
+    await make_admin_pat(session, DEMO_EMAIL)
+    said = await add_sample_week_summary(session, saturday, DEMO_EMAIL)
+    assert said.endswith("has no summary: their first meeting is next week.")
+    assert await session.scalar(select(func.count()).select_from(WeekSummary)) == 0
+
+
 # --- Reporting's AI helpers' made-up rows (PLAN-V35 T5-7) ----------------------------------------
 
 

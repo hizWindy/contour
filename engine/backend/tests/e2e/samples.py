@@ -2305,6 +2305,109 @@ async def add_sample_helpers(session: Any, now: datetime, admin_email: str | Non
     )
 
 
+# --- The week's summary in Calendar (PLAN-V41 T2-6) ----------------------------------------------
+
+# The demo Admin's summary of this week, by the client's HubSpot id: what the meeting is about, one
+# thing to do in it, and the calls it rests on. Anyone else they meet is new to us.
+WEEK_LINES: dict[str, tuple[str, str, tuple[str, ...]]] = {
+    "990000204": (
+        "A first look at their floor, and when their lease ends.",
+        "Bring the two floor layouts we promised, and the builder's answer about the power.",
+        ("990000404",),
+    ),
+}
+
+
+async def add_sample_week_summary(session: Any, now: datetime, admin_email: str | None) -> str:
+    """The demo Admin's summary of this week, over the client meetings the samples before it made:
+    the week is read with Calendar's own reader, so the lines sit on the meetings it shows. Written
+    afresh on every start, and only while one of `WEEK_LINES`'s meetings is still to come this week.
+    No Claude request: every word here is made up."""
+    from types import SimpleNamespace
+
+    from sqlalchemy import delete, select
+
+    from apps.companies.helper_models import WeekSummary
+    from apps.companies.meeting_store import MeetingSource
+    from apps.companies.week_summary import Known, own_week_line, source_label
+    from apps.companies.week_summary_gather import (
+        Person,
+        SavedLines,
+        SavedSource,
+        monday_of,
+        read_week,
+    )
+    from core.ai_notes import MELBOURNE
+    from core.apps import load_apps
+    from core.auth.models import User
+    from core.config import get_settings
+    from core.hubspot.meetings import MeetingsStatus
+
+    async def ready(session: Any) -> MeetingsStatus:
+        return MeetingsStatus(state="ready")  # the samples are the copy, synced or not
+
+    user = (
+        await session.scalar(select(User).where(User.email == admin_email)) if admin_email else None
+    )
+    if user is None:
+        return "No demo Admin, so there is no summary of a week."
+    await session.execute(delete(WeekSummary).where(WeekSummary.user_id == user.id))
+    await session.commit()
+    today = now.astimezone(MELBOURNE).date()
+    monday = monday_of(today)
+    app: Any = SimpleNamespace(
+        state=SimpleNamespace(
+            apps=load_apps(get_settings().apps), meeting_source=MeetingSource(status=ready)
+        )
+    )
+    mine = await read_week(session, app, Person.of(user), monday)
+    coming = mine.to_come(now)
+    if not any(item.company_key in WEEK_LINES for item in coming):
+        return "The demo Admin's week in Calendar has no summary: their first meeting is next week."
+    called = {call: now - timedelta(days=days) for call, _, _, days in DASH_CALLS}
+    sources: list[SavedSource] = []
+    lines: list[SavedLines] = []
+    for item in coming:
+        about, suggestion, calls = WEEK_LINES.get(item.company_key or "", (None, None, ()))
+        rests_on = [len(sources) + place for place, _ in enumerate(calls)]
+        for call in calls:
+            day = called[call].astimezone(MELBOURNE).date()
+            label = source_label(Known("promise", "", day=day), today)
+            sources.append(SavedSource(kind="promise", label=label, link=None))
+        lines.append(
+            SavedLines(
+                key=item.key,
+                company=item.company_key,
+                about=about,
+                suggestion=suggestion,
+                suggestion_sources=rests_on,
+                nothing=about is None,
+            )
+        )
+    written_at = now - timedelta(minutes=40)
+    session.add(
+        WeekSummary(
+            user_id=user.id,
+            week_start=monday,
+            status="ready",
+            trigger="job",
+            stage=2,
+            headline=f"{own_week_line(mine.days)} Sample Engineering wait for two floor layouts.",
+            meetings=[line.model_dump(mode="json") for line in lines],
+            sources=[source.model_dump(mode="json") for source in sources],
+            facts={"sample": True},
+            copied_at=now,
+            fingerprint=mine.fingerprint,
+            ai_written=True,
+            started_at=written_at,
+            finished_at=written_at,
+            written_at=written_at,
+        )
+    )
+    await session.commit()
+    return f"The demo Admin's week in Calendar has a summary of {len(mine.items)} client meetings."
+
+
 # --- Reporting's AI helpers (PLAN-V35 T5-7) -----------------------------------------------------
 
 # What the made-up note says after code's own first line: words only, so no number can be wrong.
@@ -3193,6 +3296,11 @@ async def _helpers(told: Fill) -> str:
         return await add_sample_helpers(session, told.now, told.admin_email)
 
 
+async def _week_summary(told: Fill) -> str:
+    async with told.sessions() as session:
+        return await add_sample_week_summary(session, told.now, told.admin_email)
+
+
 async def _report_helpers(told: Fill) -> str:
     async with told.sessions() as session:
         return await add_sample_report_helpers(session, told.now)
@@ -3226,6 +3334,8 @@ STEPS: tuple[Step, ...] = (
     Step("claims", _claims, needs=("dashboards", "admin")),  # Jo's, and the demo Admin's own
     Step("card", _card, needs=("claims",)),  # Pat, who coded the lines
     Step("helpers", _helpers, needs=("dashboards", "admin")),
+    # Calendar's own reader finds the meetings: the Dashboards' and the one booked here
+    Step("week_summary", _week_summary, needs=("calendar", "helpers"), admin=True),
     Step("report_helpers", _report_helpers, needs=("dashboards",)),
     Step("strategy", _strategy, needs=("dashboards", "admin")),  # its deals, Jo and Pat
     # PLAN-V39 T2-2: the made-up HubSpot companies, where the client export would be. Last, so

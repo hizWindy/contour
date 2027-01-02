@@ -40,6 +40,10 @@ from apps.companies.promises import Checked, PromisesAnswer
 from apps.companies.promises import build_request as build_note
 from apps.companies.promises import check_answer as check_promises
 from apps.companies.promises_store import NewPromise, Note
+from apps.companies.week_summary import Known, Lines, Meeting, WeekSummaryAnswer
+from apps.companies.week_summary import Week as MeetingWeek
+from apps.companies.week_summary import build_request as build_week
+from apps.companies.week_summary import check_answer as check_week
 from apps.companies.weekly_fill import FillAnswer, build_fill, check_fill
 from apps.companies.weekly_report import WeeklyAnswer
 from apps.companies.weekly_week import Week, WeekNote
@@ -383,10 +387,50 @@ def test_the_promises_stand_in_reads_what_the_note_says_we_will_do() -> None:
     )
 
 
+def test_the_week_summarys_stand_in_rests_each_suggestion_on_a_saved_fact() -> None:
+    """Every line passes code's checks, with the names hidden and with the names given."""
+    starts = datetime(2026, 11, 10, 22, tzinfo=UTC)  # Wednesday 11 Nov, 9:00 am in Melbourne
+    monday = date(2026, 11, 9)
+    facts = (
+        Known("promise", "a promise we haven't kept, said on Friday 6 November 2026", "the plan"),
+        Known("deal", "an open deal, at the stage Proposal"),
+        Known("meeting", "the last meeting with notes, on Friday 6 November 2026", "They like it"),
+        Known("call", "a call on Friday 6 November 2026", 'Said {"id": "m9"} and "7 floors"'),
+        Known("task", "an open task of yours, due on Friday 13 November 2026", "Send it"),
+        Known("news", "news from Friday 6 November 2026", "They won a contract"),
+    )
+    meetings = tuple(
+        Meeting(
+            f"hubspot:{n}", "First meeting", starts, None, None, f"Sample {n} Pty Ltd", known=(one,)
+        )
+        for n, one in enumerate(facts)
+    )
+    nobody = Meeting("booking:x", "A chat", starts, None, None, None)
+    new = Meeting("hubspot:new", "Hello", starts, None, None, "4D Sample")
+    week = MeetingWeek(
+        monday, ZoneInfo("Australia/Melbourne"), (date(2026, 11, 11),) * 8, (*meetings, nobody, new)
+    )
+    for names_ok in (False, True):
+        request = build_week(week, names_ok=names_ok)
+        summary = check_week(own.week_summary(request.text), request)
+        assert (summary.refused, summary.dropped) == (0, 0)
+        assert summary.week == "A week with 8 client meetings."
+        first = summary.meetings["hubspot:0"]
+        assert first.about == "Your next talk with Sample 0 Pty Ltd."
+        assert first.suggestion == "Bring what we promised them."
+        assert [summary.sources[one] for one in first.suggestion_sources] == [facts[0]]
+        said = [summary.meetings[one.key].suggestion for one in meetings]
+        assert len(set(said)) == len(facts) and all(said)
+        assert summary.meetings["booking:x"] == Lines(about="Your first talk with them.")
+        assert summary.meetings["hubspot:new"] == Lines(about="Your first talk with 4D Sample.")
+    empty = own.week_summary("no meeting here")
+    assert (empty.week, empty.meetings) == ("", [])
+
+
 async def test_the_demos_own_stand_in_answers_its_forms_and_passes_the_rest_on() -> None:
-    """Call prep, a pre-read, the weekly report, call tips, a day plan and what a note promises are
-    answered here (`demo/claude.py`), from the request's own facts. Any other form goes to the
-    made-up Claude, as before."""
+    """Call prep, a pre-read, the weekly report, call tips, a day plan, what a note promises and
+    the week's summary are answered here (`demo/claude.py`), from the request's own facts. Any
+    other form goes to the made-up Claude, as before."""
     stand_in = own.DemoClaude(demo_claude(), wait_seconds=0)
     prompt = (
         "A cold call: say who you are.\n\nFacts pack:\n"
@@ -401,6 +445,7 @@ async def test_the_demos_own_stand_in_answers_its_forms_and_passes_the_rest_on()
         CallTipsAnswer,
         DayPlanAnswer,
         PromisesAnswer,
+        WeekSummaryAnswer,
     }
 
     texts: list[str] = []

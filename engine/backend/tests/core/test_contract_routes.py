@@ -314,6 +314,9 @@ ROUTES = [
     ("GET", f"{API}/companies/promises"),
     ("PATCH", f"{API}/companies/promises/{{promise_id}}"),
     ("PUT", f"{API}/companies/promises/{{promise_id}}/task"),
+    # The week's summary in Calendar (PLAN-V41 T2-6): a person's own, and "Write it again".
+    ("GET", f"{API}/companies/week-summary"),
+    ("POST", f"{API}/companies/week-summary"),
     ("GET", f"{API}/dashboards/bd/weekly-reports"),
     # PLAN-V35 T5-5 and T5-6: Ask your numbers, and Leads that worked under BD pipeline
     ("GET", f"{API}/dashboards/ask"),

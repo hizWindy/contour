@@ -231,7 +231,7 @@ async def test_the_samples_go_in_once_and_the_admins_samples_go_to_the_platform_
     # As the runner calls it: outside any event loop.
     said = await asyncio.to_thread(reset.at_start, NOW)
 
-    assert len(said) == 14 and said[-1] == samples.ADMIN_IS_PAT
+    assert len(said) == 15 and said[-1] == samples.ADMIN_IS_PAT
     assert said[-2].startswith("Added 40 made-up HubSpot companies")
     after = await counts(demo_database)
     assert after["users"] == 3  # the admin, and the two sample people

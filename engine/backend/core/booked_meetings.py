@@ -20,9 +20,10 @@ Three more hooks go the other way, so nobody imports Calendar either:
   T2-1), for a list that shows a meeting HubSpot doesn't have. Only bookings Outlook has
   confirmed: booked, moved or cancelled. One still on its way, or refused, isn't a meeting yet.
 - `AppSpec.meetings_refreshed`: called after each read of HubSpot's meetings (the 15-minute
-  refresh and Sync), with a session and the time (`after_refresh`). Calendar marks the meetings
-  to ask "How did it go?" about there. Each project gets its own session, saved after it. One
-  that fails is logged and left out.
+  refresh and Sync), with the app, a session and the time (`after_refresh`). Calendar marks the
+  meetings to ask "How did it go?" about there, and Companies looks whether a week's summary has
+  to be written again (PLAN-V41 T2-6). Each project gets its own session, saved after it. One
+  that fails is logged and left out. A hook must not wait: it starts its work in the background.
 
 **"How did it go?"** (PLAN-V41 T3-3). Its words go to HubSpot as a note, and our copy of HubSpot
 holds no notes. So Calendar hands them to every loaded project that has `AppSpec.meeting_went`
@@ -149,7 +150,7 @@ type OnMeetingWent = Callable[[FastAPI, MeetingWent], object]
 type OnMeetingBooked = Callable[[FastAPI, AsyncSession, BookedMeeting], Awaitable[uuid.UUID | None]]
 type BookedHere = Callable[[AsyncSession, Sequence[str]], Awaitable[Collection[str]]]
 type BookingsReader = Callable[[AsyncSession, BookingsAsk], Awaitable[Sequence[BookingRow]]]
-type OnMeetingsRefreshed = Callable[[AsyncSession, datetime], Awaitable[object]]
+type OnMeetingsRefreshed = Callable[[FastAPI, AsyncSession, datetime], Awaitable[object]]
 
 
 async def tell_projects(
@@ -250,7 +251,10 @@ async def read_bookings(
 
 
 async def after_refresh(
-    sessions: async_sessionmaker[AsyncSession], specs: Sequence["AppSpec"], now: datetime
+    app: FastAPI,
+    sessions: async_sessionmaker[AsyncSession],
+    specs: Sequence["AppSpec"],
+    now: datetime,
 ) -> None:
     """Tells each project with the hook that HubSpot's meetings were just read. Each gets its
     own session, saved after it. Never raises."""
@@ -260,7 +264,7 @@ async def after_refresh(
             continue
         try:
             async with sessions() as session:
-                await hook(session, now)
+                await hook(app, session, now)
                 await session.commit()
         except Exception as error:
             log.warning(
