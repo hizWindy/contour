@@ -15,7 +15,8 @@
  *
  * Two more addresses are older, and open what they always did: `?booking=<id>` the brief before a
  * meeting I booked, and `?follow_up=<id>` "How did it go?" after it (PLAN-V35 T6-7 and T6-8).
- * And `?summary=<a week's Monday>` opens that week's Summary (T2-7), as the top bar's sign does.
+ * And `?summary=<a week's Monday>` opens that week's Summary (T2-7), as the top bar's sign does, and
+ * `?deals=no-next-meeting` my deals with no next meeting (T2-10), as the line at the top does.
  *
  * No screen, no hooks and no other file but the page's words, so any page can import this.
  */
@@ -30,6 +31,9 @@ export const BRIEF_PARAM = 'booking'
 export const FOLLOW_UP_PARAM = 'follow_up'
 /** A week's Summary, by its Monday (`params.ts` reads it). */
 export const SUMMARY_PARAM = 'summary'
+/** A list of my deals: the one with no next meeting is all there is. */
+export const DEALS_PARAM = 'deals'
+export const DEALS_TO_MEET = { name: DEALS_PARAM, value: 'no-next-meeting' } as const
 
 /** Everything the address can have open over the page. One is open at a time. */
 const OPEN_PARAMS = [
@@ -38,6 +42,7 @@ const OPEN_PARAMS = [
   BRIEF_PARAM,
   FOLLOW_UP_PARAM,
   SUMMARY_PARAM,
+  DEALS_PARAM,
   BOOK_PARAM,
 ]
 

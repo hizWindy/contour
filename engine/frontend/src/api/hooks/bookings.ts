@@ -76,6 +76,8 @@ export const bookingKeys = {
   allFreeTimes: () => [...calendarKeys.all, 'free-times'] as const,
   freeTimes: (minutes: number | null, place: PlaceKind) =>
     [...calendarKeys.all, 'free-times', minutes, place] as const,
+  /** My deals with no next meeting, each with a free time (`./no-next-meeting`, PLAN-V41 T2-10). */
+  noNextMeeting: () => [...calendarKeys.all, 'no-next-meeting'] as const,
 }
 
 /** People, companies and what was said of a time: half a minute is fresh. */
@@ -238,6 +240,7 @@ export function bookingsChanged(client: QueryClient): void {
 export function outlookReadAgain(client: QueryClient): void {
   void client.invalidateQueries({ queryKey: bookingKeys.clashes() })
   void client.invalidateQueries({ queryKey: bookingKeys.allFreeTimes() })
+  void client.invalidateQueries({ queryKey: bookingKeys.noNextMeeting() })
 }
 
 function keep(client: QueryClient, booking: Booking): void {

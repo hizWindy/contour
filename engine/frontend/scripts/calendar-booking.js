@@ -41,6 +41,10 @@
  *   that has passed, nor for the click that closes an event's small card. Each day's "Book" is
  *   reached with Tab, is 44px on a tablet and in the list by day, and opens the card on its day. In
  *   Month a click on a day's empty room does.
+ * - **deals** (T2-10): the line's fifth fact opens my deals with no next meeting, with one read, and
+ *   the page stays on one screen. "Book" opens the card filled in. The deal leaves the list once its
+ *   meeting is booked, the fact counts one less, and the focus is on the next deal. Then the list at
+ *   every size, in light and dark, and on a phone by touch.
  * - **dark**: the words on the card, in the message and on the week are readable (4.5 to 1).
  * - **still**: with reduced motion, the message has no moving bar, and counts in numbers.
  * - **phone** (390 by 844, by touch): the card, the brief and the follow-up are sheets from the
@@ -131,6 +135,8 @@ const site = BUILT
 const base = site.resolvedUrls?.local[0] ?? 'http://127.0.0.1:5261/'
 const fx = await source.ssrLoadModule('/src/apps/calendar/fixtures.ts')
 const bx = await source.ssrLoadModule('/src/apps/calendar/booking/fixtures.ts')
+const mx = await source.ssrLoadModule('/src/apps/calendar/fixtures-meetings.ts')
+const dx = await source.ssrLoadModule('/src/apps/calendar/fixtures-deals.ts')
 const cardFx = await source.ssrLoadModule('/src/apps/assistant/card/fixtures.ts')
 const companyFx = await source.ssrLoadModule('/src/apps/companies/guide-fixtures.ts')
 const { ALL_FEATURES } = await source.ssrLoadModule('/src/auth/can.ts')
@@ -159,6 +165,12 @@ const ME_WITH_ASSISTANT = {
     ...ME.user,
     features: ['calendar.book', 'companies.meetings', 'companies.call_logs', 'companies.companies'],
   },
+}
+
+/** Someone with the Deals tick, for their deals with no next meeting. */
+const ME_WITH_DEALS = {
+  ...ME,
+  user: { ...ME.user, features: ['calendar.book', 'companies.meetings', 'companies.deals'] },
 }
 
 /** Someone with every tick, for call prep. */
@@ -215,7 +227,8 @@ const COMPANY = companyFx.detail({
  * `state` keeps what changes between requests (the bookings) and every write (`state.wrote`). A
  * check sets the rest: what the draft, the clash and the command answer, how long each answer takes
  * (`state.takes`, in ms), how many bookings' answers are lost on their way back (`state.lose`),
- * whether this account can make Teams meetings, and what Outlook adds to a booking (`state.made`).
+ * whether this account can make Teams meetings, what Outlook adds to a booking (`state.made`), and
+ * my deals with no next meeting (`state.deals`), which bring the line at the top with them.
  */
 function newState(changes = {}) {
   return {
@@ -230,6 +243,7 @@ function newState(changes = {}) {
     lose: 0,
     teamsOk: true,
     made: {},
+    deals: null,
     /** For the Assistant's checks: who is signed in, the call notes' switches, the command. */
     me: null,
     options: cardFx.options(),
@@ -237,6 +251,12 @@ function newState(changes = {}) {
     ...changes,
     takes: { check: 0, clash: 0, times: 0, book: 0, ...changes.takes },
   }
+}
+
+/** My deals still with no next meeting: one leaves as soon as its company's meeting is booked. */
+function dealsOf(state) {
+  const met = [...state.byKey.values()].map((id) => state.bookings.get(id).company?.id)
+  return state.deals.filter((deal) => !met.includes(deal.company_key))
 }
 
 /** The draft says back what it was asked. A move starts from its meeting's own time. */
@@ -346,6 +366,21 @@ function answerWith(state) {
       const start = url.searchParams.get('start')
       if (start !== null && start !== fx.THIS_MONDAY) return json(fx.weekOut([], {}, start))
       return json(weekOf(state))
+    }
+    if (path === '/companies/deals/no-next-meeting' && state.deals) {
+      state.wrote.push({ what: 'deals' })
+      return json(dx.dealsToMeet(dealsOf(state)))
+    }
+    if (path === '/companies/meetings/range' && state.deals) {
+      const range = mx.rangeOf(mx.MEETINGS, {
+        start: url.searchParams.get('start'),
+        days: Number(url.searchParams.get('days') ?? 7),
+        who: url.searchParams.get('who') ?? 'mine',
+      })
+      return json({
+        ...range,
+        top: { ...range.top, deals_no_meeting: dealsOf(state).length },
+      })
     }
     if (path === '/calendar/free-times') {
       await wait(state.takes.times)
@@ -1885,6 +1920,191 @@ async function emptyTimes(browser) {
   await emptyByTouch(browser)
 }
 
+// --- Deals with no next meeting -----------------------------------------------------------------
+
+const DEALS_LIST = '[data-slot=no-next-meeting-panel]'
+const factOf = (page, words) =>
+  page.locator('[data-slot=at-a-glance]').getByRole('link', { name: words })
+const dealBook = (page, company) =>
+  page.locator(DEALS_LIST).getByRole('button', { name: new RegExp(`^Book ${company}`) })
+
+/** The tab with my client meetings in it, so the line at the top is there too. */
+async function openWithLine(page, path = 'calendar') {
+  await page.goto(`${base}${path}`)
+  await settled(page)
+  await page.locator('[data-slot=at-a-glance]').waitFor({ state: 'attached', ...LONG })
+}
+
+/** The line's rows: how many, and how far each starts from the line's own left edge. */
+function rowsOf(page) {
+  return page.locator('[data-slot=at-a-glance]').evaluate((line) => {
+    const left = line.getBoundingClientRect().left
+    const rows = new Map()
+    for (const fact of line.querySelectorAll('li > a')) {
+      const rect = fact.getBoundingClientRect()
+      const top = Math.round(rect.top + rect.height / 2)
+      if (!rows.has(top)) rows.set(top, Math.round(rect.left - left))
+    }
+    return [...rows.values()]
+  })
+}
+
+async function dealsByKeyboard(browser) {
+  const at = 'my deals at 1440'
+  const state = newState({ me: ME_WITH_DEALS, deals: dx.DEALS_TO_MEET_NOW })
+  const page = await newPage(browser, LAPTOP, { state })
+  await openWithLine(page)
+  const fact = factOf(page, '3 deals with no next meeting')
+  await fact.waitFor(LONG)
+  check((await rowsOf(page)).length === 1, `${at}: the line's five facts are in one row`)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.waitForTimeout(300)
+  check((await rowsOf(page)).length === 1, `${at}: and at 1280`)
+  await page.setViewportSize(LAPTOP)
+  check(count(state, 'deals') === 0, `${at}: the page asks for no list`)
+  await fact.hover()
+  await page.waitForTimeout(500)
+  check(count(state, 'deals') === 1, `${at}: on the way to the link the list is asked for`)
+
+  await fact.focus()
+  await page.keyboard.press('Enter')
+  const list = page.locator(DEALS_LIST)
+  await dealBook(page, 'Northwind').waitFor(LONG)
+  await page.waitForTimeout(500)
+  check(count(state, 'deals') === 1, `${at}: one read for the way there and the list`)
+  check((await list.locator('li').count()) === 3, `${at}: it has the three deals`)
+  check(
+    await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight),
+    `${at}: the page beside it stays on one screen`,
+  )
+  await shot(page, 'deals-list')
+
+  let steps = 0
+  while (!(await focused(page)).startsWith('Book Northwind') && steps < 8) {
+    await page.keyboard.press('Tab')
+    steps += 1
+  }
+  await page.keyboard.press('Enter')
+  const card = await cardReady(page)
+  const when = await whenOn(page)
+  check(
+    when === '2026-12-09 10:00' && (await card.getByText('Jo Sample').count()) > 0,
+    `${at}: Book opens the card on the deal's person and time (${when})`,
+  )
+  await shot(page, 'deals-card')
+  await page.keyboard.press('Enter')
+  await cardGone(page)
+  const busy = list.getByRole('button', { name: 'Booking… Northwind' })
+  await busy.waitFor(LONG)
+  check((await focused(page)) === 'Booking… Northwind', `${at}: the focus is back on its button`)
+  await page.waitForTimeout(GUARD_MS + 50)
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(300)
+  check((await bookCard(page).count()) === 0, `${at}: on its way, a press opens no second card`)
+  await shot(page, 'deals-booking')
+  await toastOf(page, BOOKED).waitFor(ENDED)
+  await busy.waitFor({ state: 'detached', ...LONG })
+  check((await list.locator('li').count()) === 2, `${at}: booked, the deal leaves the list`)
+  check(
+    (await focused(page)).startsWith('Book Sample Logistics'),
+    `${at}: the focus is on the next deal (${await focused(page)})`,
+  )
+  const [sent] = sentOf(state, 'book')
+  check(
+    count(state, 'book') === 1 && sent.body.company_id === bx.COMPANY.id,
+    `${at}: one meeting was booked`,
+  )
+  await factOf(page, '2 deals with no next meeting').waitFor(LONG)
+  check(true, `${at}: the line counts one less`)
+  await shot(page, 'deals-left')
+  await page.keyboard.press('Escape')
+  await list.waitFor({ state: 'detached', ...LONG })
+  await focusOn(page, '2 deals with no next meeting')
+  check(
+    new URL(page.url()).searchParams.get('deals') === null,
+    `${at}: Escape closes it, with the focus back on the fact and the address clean`,
+  )
+  await closeAll(page)
+}
+
+async function dealsByTouch(browser) {
+  for (const size of [PHONE, { width: 360, height: 740 }]) {
+    for (const dark of [false, true]) {
+      const at = `my deals at ${String(size.width)}${dark ? ' in dark' : ''}`
+      const state = newState({ me: ME_WITH_DEALS, deals: dx.DEALS_TO_MEET_NOW })
+      const page = await newPage(browser, size, { phone: true, dark, state })
+      await openWithLine(page)
+      const fact = factOf(page, '3 to book')
+      await fact.waitFor(LONG)
+      const rows = await rowsOf(page)
+      check(
+        rows.length === 2 && rows.every((left) => left === 0),
+        `${at}: the line is two rows, and both start at its edge (${rows.join(', ')})`,
+      )
+      await fact.tap()
+      await dealBook(page, 'Northwind').waitFor(LONG)
+      await page.waitForTimeout(600)
+      report(at, await measure(page, DEALS_LIST, true), true)
+      const names = await page
+        .locator(`${DEALS_LIST} h3 a`)
+        .evaluateAll((all) => all.map((one) => one.getBoundingClientRect().height))
+      check(
+        names.every((height) => height >= TAP - 0.5),
+        `${at}: a deal's name is 44px tall to a finger (${names.join(', ')})`,
+      )
+      await readable(page, `${at}: it`, [
+        `${DEALS_LIST} h3 a`,
+        `${DEALS_LIST} li .text-caption`,
+        `${DEALS_LIST} [data-slot=times-note] p`,
+      ])
+      await shot(page, `deals-${String(size.width)}${dark ? '-dark' : ''}`)
+      await dealBook(page, 'Northwind').tap()
+      await cardReady(page)
+      check((await whenOn(page)) === '2026-12-09 10:00', `${at}: a tap on Book opens the card`)
+      await page.goBack()
+      await cardGone(page)
+      await page.waitForTimeout(400)
+      check(
+        (await page.locator(DEALS_LIST).count()) === 1,
+        `${at}: Back closes the card, and the list stays`,
+      )
+      await page.goBack()
+      await page.locator(DEALS_LIST).waitFor({ state: 'detached', ...LONG })
+      check(
+        new URL(page.url()).search === '',
+        `${at}: Back closes the list (${new URL(page.url()).search})`,
+      )
+      await closeAll(page)
+    }
+  }
+}
+
+async function dealsToBook(browser) {
+  await dealsByKeyboard(browser)
+  for (const size of [
+    { width: 1280, height: 800 },
+    { width: 768, height: 1024 },
+  ]) {
+    for (const dark of [false, true]) {
+      const at = `my deals at ${String(size.width)}${dark ? ' in dark' : ''}`
+      const state = newState({ me: ME_WITH_DEALS, deals: dx.DEALS_TO_MEET_NOW })
+      const page = await newPage(browser, size, { dark, state })
+      await openWithLine(page, 'calendar?deals=no-next-meeting')
+      await dealBook(page, 'Northwind').waitFor(LONG)
+      await page.waitForTimeout(500)
+      report(at, await measure(page, DEALS_LIST, false), false)
+      const rows = await rowsOf(page)
+      check(
+        rows.every((left) => left === 0),
+        `${at}: every row of the line starts at its edge (${rows.join(', ')})`,
+      )
+      await shot(page, `deals-${String(size.width)}${dark ? '-dark' : ''}`)
+      await closeAll(page)
+    }
+  }
+  await dealsByTouch(browser)
+}
+
 // --- Dark, and light: the words against what is behind them -------------------------------------
 
 async function readable(page, at, selectors) {
@@ -2701,6 +2921,7 @@ const PARTS = {
   panels: thePanels,
   online: onlineMeetings,
   empty: emptyTimes,
+  deals: dealsToBook,
   dark: inDark,
   still: standingStill,
   phone: byTouch,
