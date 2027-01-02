@@ -233,71 +233,36 @@ def test_another_client_is_out_behind_its_label_too() -> None:
 
 
 LIFT = "the lift comes in May"
-QUIET = (  # the line says nothing of it, and the note around its words does
-    f"Don't mention that {LIFT}.",
-    f"They want two desks. Please don\u2019t tell them that {LIFT}!",
-    f"They don't know that {LIFT}.",
-    f"We haven't told them {LIFT}.",
-    f"Off the record, {LIFT}.",
-    f"Between us: {LIFT}.",
-    f"So {LIFT} (confidential).",
-    f"So {LIFT}, but keep it between us.",
-    f"So {LIFT}. Don't tell them yet.",
-    f"So {LIFT}\nWe haven't told them yet",
-    f"So {LIFT}. That's off the record. They want two desks.",
-    f"So {LIFT}. Please keep this quiet for now.",
-    f"So {LIFT}. She asked us not to mention it.",
-    f"So {LIFT}. Don't pass it on until they've signed.",
-    f"So {LIFT}. They haven't told staff.",
-    f"So {LIFT}. Nobody knows yet.",
-    f"So {LIFT}. It's not public yet.",
-    f"So {LIFT}. This is sensitive.",
-    f"Internal - {LIFT}.",
-    f"[Internal] {LIFT}.",
-    f"Internal: {LIFT}.",
-    f"Internal: a good talk. So {LIFT}.",
-    f"They want two desks. Internal only: {LIFT}.",
-    f"INTERNAL NOTES:\n- a good talk\n- {LIFT}",
-    f"Not for the client:\nThey said: {LIFT}",
+LIFT_LINE = line("The lift comes in May", LIFT)
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        f"So {LIFT}, but don't tell them yet.",
+        f"Don't tell them that {LIFT}.",
+        f"(Not for them) {LIFT}.",
+        f"Internal:\n- {LIFT}",
+        f"Don't mention the lift. A good talk about desks. So {LIFT}.",  # wherever it says so
+    ],
 )
-NOT_QUIET = (
-    f"Don't mention the delay on level 4. So {LIFT}.",
-    f"So {LIFT}. Don't mention the delay on level 4.",
-    f"So {LIFT}. Don't tell the landlord yet.",
-    f"They don't know when they move, but {LIFT}.",
-    f"They'll discuss it internally, and {LIFT}.",
-    f"They want a room for confidential calls, and {LIFT}.",
-    f"Private offices: {LIFT}.",
-    f"Internal stairs stay, and {LIFT}.",
-    f"Two desks, not to mention {LIFT}.",
-    f"They won't say why, but {LIFT}.",
-    f"Internal notes:\n- a good talk\n\nSo {LIFT}.",
-    f"Internal:\nA good talk\nFor the client:\nSo {LIFT}.",
-    f"Internal: a good talk\nTo do: see that {LIFT}",
-    f"We met at 10:30 and {LIFT}.",
-)
+def test_what_a_note_keeps_quiet_is_taken_out(said: str) -> None:
+    """The line itself says nothing of it. The ways to say it are in test_quiet_words.py."""
+    assert check_line(LIFT_LINE, asked(said)) == "private"
 
 
-@pytest.mark.parametrize("said", QUIET)
-def test_what_the_note_keeps_quiet_is_taken_out(said: str) -> None:
-    assert check_line(line("The lift comes in May", LIFT), asked(said)) == "private"
+def test_what_one_note_keeps_quiet_stays_out_of_the_others() -> None:
+    both = asked(f"A good talk, and {LIFT}.", "We haven't told them about the lift.")
+    assert check_line(LIFT_LINE, both) == "private"
+    other = asked(f"A good talk, and {LIFT}.", "We haven't told them about the stairs.")
+    assert check_line(LIFT_LINE, other) == Line("The lift comes in May.", LIFT)
 
 
-@pytest.mark.parametrize("said", NOT_QUIET)
-def test_what_stands_beside_it_stays(said: str) -> None:
-    found = check_line(line("The lift comes in May", LIFT), asked(said))
-    assert found == Line("The lift comes in May.", LIFT)
-
-
-def test_a_transcript_with_no_full_stops_keeps_its_lines() -> None:
-    """One "don't tell them" far away says nothing of these words, and a long one isn't slow."""
-    far = " and so on" * 40
-    said = f"don't tell them yet{far} {LIFT}{far} don't tell them yet"
-    assert check_line(line("The lift comes in May", LIFT), asked(said)) == Line(
-        "The lift comes in May.", LIFT
-    )
-    slow = f"So {LIFT}. Don't tell them" + " until it it it" * 3_000 + " 9"
-    assert isinstance(check_line(line("The lift comes in May", LIFT), asked(slow)), Line)
+def test_a_line_from_words_that_a_note_says_are_not_so() -> None:
+    """ "We won't send the plan" never becomes "We'll send you the plan"."""
+    send = line("We'll send you the floor plan", "send the floor plan")
+    assert check_line(send, asked("We won't be able to send the floor plan.")) == "not_said"
+    assert isinstance(check_line(send, asked("Don't forget to send the floor plan.")), Line)
 
 
 # --- Each line comes from the notes --------------------------------------------------------------
