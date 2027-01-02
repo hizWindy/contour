@@ -308,6 +308,18 @@ function report(at, fit, taps) {
   }
 }
 
+/** Where a part is once it is still: a card glides in, for longer on a busy computer. */
+async function stillBox(part) {
+  let last = await part.boundingBox()
+  for (let tries = 0; tries < 20; tries += 1) {
+    await part.page().waitForTimeout(300)
+    const now = await part.boundingBox()
+    if (same(last, now)) break
+    last = now
+  }
+  return last
+}
+
 async function shot(page, name, whole = true) {
   if (!SHOTS) return
   mkdirSync(SHOTS, { recursive: true })
@@ -1049,13 +1061,11 @@ try {
   const card = home.getByRole('region', { name: 'Calendar' })
   await card.waitFor({ timeout: 30_000 })
   await card.getByRole('status').waitFor()
-  await home.waitForTimeout(400)
-  const cardLoading = await card.boundingBox()
+  const cardLoading = await stillBox(card)
   homeState.hold = null
   releaseHome()
   await card.getByRole('heading', { level: 3, name: 'Today' }).waitFor({ timeout: 30_000 })
-  await home.waitForTimeout(300)
-  const cardLoaded = await card.boundingBox()
+  const cardLoaded = await stillBox(card)
   const rows = await card.getByRole('listitem').count()
   const cardWords = (await card.textContent()) ?? ''
   check(
