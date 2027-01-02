@@ -260,6 +260,8 @@ def day_plan(prompt: str) -> DayPlanAnswer:
     def place(task: dict[str, Any]) -> tuple[int, str]:
         if "you promised" in task:
             return 0, "You promised them this, so it comes first."
+        if "Contour promised" in task:
+            return 0, "Contour promised them this, so it comes first."
         if "with you" in task.get("next meeting", ""):
             return 1, "You meet them next, so have this ready."
         if "late" in task["due"]:

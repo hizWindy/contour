@@ -111,7 +111,8 @@ async def open_stages(
 
 
 async def promises_of(session: AsyncSession, task_ids: Collection[str]) -> dict[str, Promise]:
-    """The open promise each of these HubSpot tasks keeps. With two for one task, the newest."""
+    """The open promise each of these HubSpot tasks keeps, whoever made it. With two for one task,
+    the newest."""
     found = await session.scalars(
         select(Promise)
         .where(Promise.hubspot_task_id.in_(sorted(task_ids)), Promise.state == "open")

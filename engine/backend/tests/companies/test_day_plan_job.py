@@ -158,6 +158,7 @@ def plan_settings(**changes: Any) -> Settings:
 
 
 ON = plan_settings()
+PROMISES_ON = plan_settings(ai_promises_enabled=True)
 
 
 @pytest.fixture
@@ -260,6 +261,26 @@ async def jo_has_a_day(world: World) -> User:
         ),
     )
     return jo
+
+
+async def promised(world: World, **more: Any) -> None:
+    """A promise to Northwind, by noon today. The late call (602) keeps it."""
+    heard = PromiseRead(source="call", source_id="k1", company_key="202")
+    await add(world, heard)
+    values: dict[str, Any] = {
+        "source": "call",
+        "source_id": "k1",
+        "company_key": "202",
+        "company_name": "Northwind",
+        "words": "Send the second floor's price",
+        "quote": "I'll send the price of the second floor on Tuesday.",
+        "said_at": melbourne(5, 11),
+        "due_on": melbourne(10, 12).date(),
+        "hubspot_task_id": "602",
+        "task_link": "made",
+        **more,
+    }
+    await add(world, Promise(read_id=heard.id, position=0, **values))
 
 
 async def row_of(world: World, user: User) -> DayPlan | None:
@@ -371,8 +392,7 @@ async def test_what_a_promise_and_a_deal_say_is_told_to_claude(
     world: World, claude: FakeClaude, hubspot: FakeHubSpot, desk: Desk
 ) -> None:
     jo = await jo_has_a_day(world)
-    heard = PromiseRead(source="call", source_id="k1", company_key="202")
-    await add(world, heard)
+    await promised(world, user_id=jo.id, words="Send Pat Sample the second floor's price")
     await add(
         world,
         HubSpotDealStage(
@@ -384,28 +404,43 @@ async def test_what_a_promise_and_a_deal_say_is_told_to_claude(
         ),
         deal("d1", "202", "Proposal Submitted", pipeline_id="default", stage_id="proposal"),
         HubSpotContact(hubspot_id="301", hubspot_company_id="202", name="Pat Sample"),
-        Promise(
-            read_id=heard.id,
-            position=0,
-            source="call",
-            source_id="k1",
-            company_key="202",
-            company_name="Northwind",
-            user_id=jo.id,
-            words="Send Pat Sample the second floor's price",
-            quote="I'll send the price of the second floor on Tuesday.",
-            said_at=melbourne(5, 11),
-            due_on=melbourne(10, 12).date(),
-            hubspot_task_id="602",
-            task_link="made",
-        ),
     )
-    await plan_all(world.app, ON, MORNING)
+    await plan_all(world.app, PROMISES_ON, MORNING)
     (asked,) = claude.asked
     late = next(line for line in asked["prompt"].splitlines() if line.startswith('{"id": "t1"'))
     assert '"task": "Ring {company' in late and '"deal stage": "Proposal Submitted"' in late
     assert '"you promised": "Send {person1} the second floor\'s price, by today' in late
     assert "Pat Sample" not in asked["prompt"]
+
+
+@pytest.mark.parametrize(
+    ("settings", "owner", "reason"),
+    [
+        (PROMISES_ON, "o1", "You promised this by today."),
+        (PROMISES_ON, "o2", "Contour promised this by today."),  # Sam did
+        (ON, "o1", "It was due on Thu 5 Nov."),  # What we promised is switched off
+        (ON, "o2", "It was due on Thu 5 Nov."),
+    ],
+)
+async def test_a_promise_is_its_makers_and_counts_only_while_promises_are_on(
+    world: World,
+    claude: FakeClaude,
+    page: dict[str, Any],
+    hubspot: FakeHubSpot,
+    desk: Desk,
+    settings: Settings,
+    owner: str,
+    reason: str,
+) -> None:
+    """T3-9's review: Sam's promise was Jo's in her plan, even while the helper was off."""
+    await jo_has_a_day(world)
+    await rep(world, "sam", owner="o2")
+    await promised(world, owner_id=owner)
+    claude.answer = order()  # Claude says nothing, so each reason is code's
+    await plan_all(world.app, settings, MORNING)
+    assert reasons(await read(world))["602"] == reason
+    asked = next(one["prompt"] for one in claude.asked if "Ring {company" in one["prompt"])
+    assert ("promised" in asked) == (settings is PROMISES_ON)
 
 
 async def test_no_name_of_our_copy_goes_and_it_is_read_once_for_all_the_tasks(

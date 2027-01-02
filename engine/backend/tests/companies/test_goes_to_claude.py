@@ -65,7 +65,7 @@ def _fill(names_ok: bool, ours: NameCandidates) -> str:
 
 def _day(names_ok: bool, ours: NameCandidates) -> str:
     task = OpenTask("701", NOTE, "call", "NOT_STARTED", None, AT, "901", company_id="201")
-    promise = day_plan.Promised(NOTE, DAY)
+    promise = day_plan.Promised(NOTE, DAY, mine=True)
     day = day_plan.Day(
         today=DAY,
         zone=ZONE,

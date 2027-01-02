@@ -17,6 +17,8 @@ meetings.
   didn't come with (`core/ai_notes.check_lines`), and no promise, meeting, deal, lateness, day or
   part of the day that the task's own line doesn't say. A reason that fails is code's own
   (`own_reason`), from the same facts.
+- **A promise** counts only while What we promised is switched on. A teammate's is never called
+  the person's: "Contour promised this by today.", not "You".
 - **Without AI** the tasks are in the order they're due, each with code's reason, and one plain line
   says so. Code's plan is saved before Claude is asked, so there is always something to show.
 - **What Claude sees:** each task's subject, type, length and due day, its company's next meeting,
@@ -40,7 +42,7 @@ import logging
 import re
 import uuid
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from functools import lru_cache
 from pathlib import Path
@@ -167,6 +169,7 @@ class Promised:
     words: str
     said_on: date
     due_on: date | None = None  # the day it names
+    mine: bool = field(kw_only=True)  # the person made it. False: someone else at Contour did
 
 
 @dataclass(frozen=True)
@@ -373,9 +376,10 @@ def own_reason(facts: TaskFacts, today: date) -> str:
     """The strongest thing code knows about a task, in one short line."""
     promise, meeting, due = facts.promise, facts.meeting, due_day(facts.task)
     if promise is not None:
+        who = "You" if promise.mine else "Contour"
         if promise.due_on is not None:
-            return f"You promised this by {_short(promise.due_on, today)}."
-        return f"You promised this {_on(promise.said_on, today)}."
+            return f"{who} promised this by {_short(promise.due_on, today)}."
+        return f"{who} promised this {_on(promise.said_on, today)}."
     if meeting is not None and (meeting.day - today).days <= MEETING_SOON:
         who = "You meet" if meeting.mine else "Contour meets"
         return f"{who} them {_on(meeting.day, today)}."
@@ -488,7 +492,8 @@ def _line(facts: TaskFacts, day: Day, typed: Callable[[str], str]) -> dict[str, 
         promise = facts.promise
         by = f", by {_said(promise.due_on, day.today)}" if promise.due_on is not None else ""
         said = _said(promise.said_on, day.today)
-        line["you promised"] = f"{typed(promise.words)}{by}. Said {said}".lstrip(",. ")
+        whose = "you promised" if promise.mine else "Contour promised"
+        line[whose] = f"{typed(promise.words)}{by}. Said {said}".lstrip(",. ")
     return line
 
 
@@ -561,6 +566,7 @@ _CLAIMS: Final = tuple(
     (re.compile(claim, re.IGNORECASE), re.compile(needs, re.IGNORECASE))
     for claim, needs in (
         (r"\bpromis", r"\bpromis"),
+        (r"\byou(?:r|'\w+)?\b.*\bpromis", r"\byou promised\b"),
         (r"\b(?:meet|met\b)", r"\b(?:meet|met\b)"),
         (r"\byou(?:r|'\w+)?\b.*\bmeet", r"\bwith you\b"),
         (r"\bdeal", r"\bdeal"),

@@ -12,6 +12,7 @@
 The job and the routes are in `test_day_plan_job.py`. Made-up companies and people only.
 """
 
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -234,6 +235,8 @@ def test_move_to_tomorrow_skips_the_weekend() -> None:
 
 # --- Code's own order and reasons ----------------------------------------------------------------
 
+PROMISED = Promised("Send the plan", date(2026, 11, 5), date(2026, 11, 10), mine=True)
+
 
 def test_codes_own_order_is_the_one_tasks_shows() -> None:
     late, morning, noon = (
@@ -268,13 +271,21 @@ def test_codes_own_order_is_the_one_tasks_shows() -> None:
                 task("1", due=melbourne(5, 9)),
                 meeting=NextMeeting(date(2026, 11, 11), mine=True),
                 stage="Design Engagement",
-                promise=Promised("Send the plan", date(2026, 11, 5), date(2026, 11, 10)),
+                promise=PROMISED,
             ),
             "You promised this by today.",  # the strongest one
         ),
         (
-            TaskFacts(task("1"), promise=Promised("Send the plan", date(2026, 11, 5))),
+            TaskFacts(task("1"), promise=replace(PROMISED, due_on=None)),
             "You promised this on Thu 5 Nov.",
+        ),
+        (
+            TaskFacts(task("1"), promise=replace(PROMISED, mine=False)),
+            "Contour promised this by today.",  # a teammate did
+        ),
+        (
+            TaskFacts(task("1"), promise=replace(PROMISED, mine=False, due_on=None)),
+            "Contour promised this on Thu 5 Nov.",
         ),
     ],
 )
@@ -289,7 +300,7 @@ CLIENT = TaskFacts(
     company="Northwind Pty Ltd",
     meeting=NextMeeting(date(2026, 11, 11), mine=True),
     stage="Design Engagement",
-    promise=Promised("Send Northwind the plan", date(2026, 11, 5), date(2026, 11, 10)),
+    promise=replace(PROMISED, words="Send Northwind the plan"),
 )
 NO_COMPANY = TaskFacts(task("702", "Ring Kim about the lease", company=None))
 
@@ -318,7 +329,7 @@ def test_names_and_contact_details_are_hidden() -> None:
 
 def test_another_client_that_a_task_or_a_promise_names_is_a_label_too() -> None:
     """T3-9's review: the task is Northwind's, and both other names went."""
-    promise = Promised("Ring Priya Example", date(2026, 11, 5))
+    promise = Promised("Ring Priya Example", date(2026, 11, 5), mine=True)
     theirs = TaskFacts(task("701", JOINS), company="Northwind", promise=promise)
     ours = NameCandidates(("Northwind", "Northwind Traders"), ("Priya Example",))
     request = build_request(a_day(theirs), names_ok=False, candidates=ours)
@@ -425,6 +436,21 @@ def test_someone_elses_meeting_is_never_yours() -> None:
     for said, kept in (
         ("You meet them tomorrow.", "Contour meets them tomorrow."),
         ("We meet them tomorrow.", "We meet them tomorrow."),
+    ):
+        assert check_answer(answer(("t1", said)), request).tasks[0][1] == kept
+
+
+def test_a_teammates_promise_is_never_yours() -> None:
+    """T3-9's review: Sam's promise, joined to Jo's task, was Jo's in her plan."""
+    theirs = TaskFacts(task("704"), company="Northwind", promise=replace(PROMISED, mine=False))
+    request = build_request(a_day(theirs), names_ok=True, candidates=NO_NAMES)
+    assert '"Contour promised": "Send the plan, by today' in request.text
+    assert "you promised" not in request.text
+    for said, kept in (
+        ("You promised them the plan.", "Contour promised this by today."),
+        ("Your team promised it by today.", "Contour promised this by today."),
+        ("Contour promised them the plan.", "Contour promised them the plan."),
+        ("We promised them the plan.", "We promised them the plan."),
     ):
         assert check_answer(answer(("t1", said)), request).tasks[0][1] == kept
 

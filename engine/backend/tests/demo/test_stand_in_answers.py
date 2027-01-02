@@ -367,8 +367,13 @@ def test_the_day_plan_stand_in_puts_the_requests_own_tasks_in_order() -> None:
             TaskFacts(task("plain"), company="Sample Labs"),
             TaskFacts(task("deal"), company="Sample Labs", stage="Design Engagement"),
             TaskFacts(task("meets"), company="Sample Labs", meeting=NextMeeting(today, mine=True)),
-            TaskFacts(
-                task("promise"), company="Sample Labs", promise=Promised("Send it", today, today)
+            *(
+                TaskFacts(
+                    task(name),
+                    company="Sample Labs",
+                    promise=Promised("Send it", today, today, mine=name == "promise"),
+                )
+                for name in ("promise", "a teammate's")
             ),
         ),
     )
@@ -376,12 +381,13 @@ def test_the_day_plan_stand_in_puts_the_requests_own_tasks_in_order() -> None:
     order = check_day(own.day_plan(request.text), request)
     assert [facts.task.id for facts, _ in order.tasks] == [
         "promise",
+        "a teammate's",
         "meets",
         "late",
         "deal",
         "plain",
     ]
-    assert (order.chosen, order.written, order.refused, order.dropped) == (5, 5, 0, 0)
+    assert (order.chosen, order.written, order.refused, order.dropped) == (6, 6, 0, 0)
     assert {reason for _, reason in order.tasks}.isdisjoint(
         {reason for _, reason in own_order(day).tasks} - {"It's due today."}
     )

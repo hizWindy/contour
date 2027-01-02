@@ -66,6 +66,7 @@ from apps.companies.day_plan import (
     typed_texts,
     working_day,
 )
+from apps.companies.helper_models import Promise
 from apps.companies.known_names import NO_NAMES, candidates_for
 from apps.companies.meeting_range import (
     Asking,
@@ -355,6 +356,17 @@ async def _todays_meetings(
     return [item for item in found if item.is_for("mine", asking) and not item.cancelled]
 
 
+def _promised(promise: Promise, person: Person) -> Promised:
+    """A promise as a task tells it. It is the person's own by the same rule as "From your call" in
+    a meeting's list: the call or the meeting is theirs in HubSpot, or they logged it here."""
+    return Promised(
+        promise.words,
+        promise.said_at.astimezone(MELBOURNE).date(),
+        promise.due_on,
+        mine=promise.owner_id == person.owner_id or promise.user_id == person.user_id,
+    )
+
+
 async def _about(
     session: AsyncSession,
     person: Person,
@@ -362,8 +374,11 @@ async def _about(
     today: Sequence[ClientMeeting],
     zone: ZoneInfo,
     now: datetime,
+    *,
+    promises_on: bool,
 ) -> tuple[list[TaskFacts], list[str]]:
-    """What we know about each task, and the names of the people at the tasks' companies."""
+    """What we know about each task, and the names of the people at the tasks' companies.
+    `promises_on`: What we promised is switched on. Switched off, it says nothing anywhere."""
     names = await company_names(session, (task.company_id for task in tasks))
     if not tasks:
         return [], []
@@ -377,23 +392,19 @@ async def _about(
         ):
             meetings[key] = (starts_at, True)
     stages = await store.open_stages(session, names, person.owner_id) if names else {}
-    promises = await store.promises_of(session, [task.id for task in tasks])
+    kept = await store.promises_of(session, [task.id for task in tasks]) if promises_on else {}
     people = await store.people_names(session, names) if names else []
     facts: list[TaskFacts] = []
     for task in tasks:
         company = task.company_id or ""
-        met, promise = meetings.get(company), promises.get(task.id)
+        met, promise = meetings.get(company), kept.get(task.id)
         facts.append(
             TaskFacts(
                 task=task,
                 company=names.get(company),
                 meeting=NextMeeting(met[0].astimezone(zone).date(), met[1]) if met else None,
                 stage=stages.get(company),
-                promise=Promised(
-                    promise.words, promise.said_at.astimezone(MELBOURNE).date(), promise.due_on
-                )
-                if promise is not None
-                else None,
+                promise=_promised(promise, person) if promise is not None else None,
             )
         )
     return facts, people
@@ -418,7 +429,15 @@ async def gather(
     )
     async with sessions_of(app)() as session:
         meetings = await _todays_meetings(session, app, person, hours)
-        facts, people = await _about(session, person, tasks.tasks, meetings, hours.zone, now)
+        facts, people = await _about(
+            session,
+            person,
+            tasks.tasks,
+            meetings,
+            hours.zone,
+            now,
+            promises_on=settings.ai_promises_enabled,
+        )
         copied = await copied_at(session)
     busy = [
         Taken(one.starts_at, one.ends_at, one.travel)
