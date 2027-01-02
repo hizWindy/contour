@@ -17,7 +17,7 @@ This plan makes the pages people open every day faster and clearer, then adds a 
 - **Status:** planned on 2 Jan 2027, at the laptop. Al-khair said to implement it the same day, and a cloud session is building Stage A. Nothing is merged.
 - **Built by:** one Claude Code session, one stage at a time. Best in a cloud session (claude.ai/code), as PLAN-V31 to PLAN-V38 and PLAN-V40 were, with the laptop for the merge, the paid checks and the deploy. It can also be built at the laptop, in the one folder. **Signed off by:** Al-khair, for the code and every screen.
 - **Last updated:** 2 Jan 2027.
-- **Progress:** Stage A: before the build 1 of 2, Parts 1 to 3 7 of 26, M1 to M4 0 of 4. Stage B: Parts 4 to 7 1 of 24, M5 to M8 0 of 4. The build is going on.
+- **Progress:** Stage A: before the build 1 of 2, Parts 1 to 3 8 of 26, M1 to M4 0 of 4. Stage B: Parts 4 to 7 1 of 24, M5 to M8 0 of 4. The build is going on.
 - **Sources:**
   - Al-khair's list of 1 Jan 2027. Its first screenshot shows a real company and staff, so the file stays off GitHub. Its asks are copied below.
   - The chat of 2 Jan 2027 (see "Decided in chat"). The AI Brain holds the same decisions, with the links to the pages read for ideas. This plan holds all that a build needs, so a cloud session doesn't need the AI Brain.
@@ -763,7 +763,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
 
 ### Part 2: Calendar
 
-- [ ] **T2-1. Your client meetings for any days.** (B new `apps/companies/meeting_range.py`; B `apps/companies/api_meetings.py`, `meeting_store.py` and `meeting_booked.py`; B `core/apps.py`, `core/booked_meetings.py` and `core/hubspot/meetings.py`; B `apps/calendar/booking_store.py`, `booking.py`, `app.py`, `times.py`, `api_times.py` and `microsoft.py`; F `api/hooks/meetings.ts` and `calendar.ts`.) Choices 11 to 14 and 17.
+- [x] **T2-1. Your client meetings for any days.** (B new `apps/companies/meeting_range.py`; B `apps/companies/api_meetings.py`, `meeting_store.py` and `meeting_booked.py`; B `core/apps.py`, `core/booked_meetings.py` and `core/hubspot/meetings.py`; B `apps/calendar/booking_store.py`, `booking.py`, `app.py`, `times.py`, `api_times.py` and `microsoft.py`; F `api/hooks/meetings.ts` and `calendar.ts`.) Choices 11 to 14 and 17.
   - **A new read:** `GET /companies/meetings/range`, with a first day, 1 to 42 days, and whose (`mine`, `team` or `all`). It needs the Meetings tick. No AI, and no wait for HubSpot: it starts the usual 15-minute refresh in the background.
   - **Each row carries:**
     - the meeting's ids, title, start, end, company, place and platform;
@@ -1354,7 +1354,7 @@ The build doesn't wait for these. Each step uses the answer that's there when it
 - 2 Jan 2027, the same cloud session: **T2-1. Your client meetings for any days** (`6fd57c5`, `244c88a`).
   - The step of a meeting is one pure function (B `apps/companies/meeting_step.py`) with its table of cases. Each meeting comes once, also when HubSpot and Contour both know it.
   - A cancel tells the other projects now, and the message says which of the three it was.
-  - Its time on the big made-up database comes with T2-11.
+  - **Its speed:** 42 days of everyone's meetings (about 700) take 0.15 to 0.24 seconds in the middle, on the big made-up database, while this computer was busy with other tests. The limit is 0.3. T2-11 times it again.
 - 2 Jan 2027, the same cloud session: **T3-1's website** (`d9b425d`, and `eb77e59` for the demo site). Built, waiting for a look. The Try again tab has its count, and each row has Log a call, Prep, Later and Stop trying.
 - 2 Jan 2027, the same cloud session: **T3-5. Plan my day** (`f665a69`, `2c4bac9`). Built, waiting for a look. What the plan left open, and what I chose:
   - It reads 25 tasks and keeps the 15 that are due last, with today's always in. The page says how many late ones are left out.
