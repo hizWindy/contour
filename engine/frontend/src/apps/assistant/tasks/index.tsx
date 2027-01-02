@@ -7,7 +7,8 @@
  * - **First, Plan my day** (Mine only, PLAN-V41 T3-5, `plan-my-day.tsx`): today's tasks in the gaps
  *   between my meetings, folded once I've seen it. Its rows take part in J and K, before the
  *   groups' rows. The plan is read again after the list is, and after a Done or a Move, as only
- *   Tasks' own copy knows what has happened to a task since.
+ *   Tasks' own copy knows what has happened to a task since. As the page opens the two come in
+ *   together, or the plan's place is held, so the list never moves under it (`plan-place.ts`).
  * - **At the top, the filters:** whose tasks (Mine, the default; My team; Assigned by me), then
  *   the types (Calls, Emails, To-dos: none picked is every type), and the search, by subject or
  *   company, which filters as you type, on the page: typing never waits on HubSpot. Each is in the
@@ -84,8 +85,9 @@ import { TASKS, TASKS_PURPOSE } from '../words'
 import { callsLogged, keepCallLogged } from './calls-logged'
 import { TaskPanel, type TaskStart } from './panel'
 import { readTasks, searchOf, writeTasks, type TasksAddress } from './params'
-import { isPlanRow, plannedTasks, planRowId, shapeOf, taskOf } from './plan'
-import { PlanFailed, PlanMyDay } from './plan-my-day'
+import { isPlanRow, mayHavePlan, plannedTasks, planRowId, shapeOf, taskOf } from './plan'
+import { PlanBox, PlanFailed, PlanMyDay, PlanPending } from './plan-my-day'
+import { usePlanPlace } from './plan-place'
 import { isPlanSeen, markPlanSeen } from './plan-seen'
 import { TaskRow } from './row'
 import {
@@ -387,6 +389,8 @@ function TasksContent() {
   const logOn = canLogCalls && callsOn
   const changes = useTaskChanges()
 
+  const data = list.data?.view === view ? list.data : undefined
+
   // Plan my day (Mine only). With sign-in off there is no "me", so nobody's day to plan.
   const client = useQueryClient()
   const person = signIn?.state === 'signed_in' ? signIn.user.id : null
@@ -395,13 +399,27 @@ function TasksContent() {
   const planShape = shapeOf(plan, !viewer)
   const [planSeen] = useState(() => person === null || isPlanSeen(person, day))
   const [planFold, setPlanFold] = useState<boolean | null>(null)
-  const planOpen = planFold ?? !planSeen
+  // While the page loads, the plan and the list come in together, or its place is held.
+  const planComing =
+    view === 'mine' &&
+    person !== null &&
+    planRead.isPending &&
+    mayHavePlan(day, data?.state ?? null)
+  const place = usePlanPlace({
+    who: person,
+    seen: planSeen,
+    coming: planComing,
+    listHere: view === 'mine' && (data !== undefined || list.isError),
+  })
+  const planOpen = planFold ?? (!planSeen && !place.folded)
   const planShown = planShape === 'plan' && planOpen
   const planned = plan && planShown ? plannedTasks(plan) : []
+  const planHold = place.late && planFold === null ? place.size : null
   const [planAsked, setPlanAsked] = useState(false)
+  const planLooked = planShown && place.measured
   useEffect(() => {
-    if (planShown && person && plan?.state === 'ready') markPlanSeen(person, plan.day)
-  }, [planShown, person, plan])
+    if (planLooked && person && plan?.state === 'ready') markPlanSeen(person, plan.day)
+  }, [planLooked, person, plan])
 
   // The search box: the list follows what is typed at once, and the address follows once typing
   // stops (Back keeps it). When the address changes by itself (Back, a link), the box follows it.
@@ -446,7 +464,6 @@ function TasksContent() {
     settle(settled)
   }, [settled])
 
-  const data = list.data?.view === view ? list.data : undefined
   const open = data ? data.tasks.filter((task) => matches(task, filter)) : []
   const sections = groupsOf(open)
   const done = data && view === 'mine' ? data.done.filter((task) => matches(task, filter)) : []
@@ -593,7 +610,7 @@ function TasksContent() {
   }
 
   useListKeyboard({
-    enabled: ids.length > 0,
+    enabled: ids.length > 0 && !place.waiting,
     ids,
     activeId,
     onActiveChange: (rowId) => {
@@ -652,7 +669,9 @@ function TasksContent() {
   }
 
   let content: ReactNode
-  if (list.error && !data) {
+  if (place.waiting) {
+    content = <TasksPending />
+  } else if (list.error && !data) {
     content = (
       <ErrorState error={list.error} context={TASKS_FAILED} onRetry={() => void list.refetch()} />
     )
@@ -732,6 +751,8 @@ function TasksContent() {
 
   // Sync reads HubSpot's tasks: none for someone with no HubSpot user, but on Assigned by me.
   const syncs = data !== undefined && !(data.state === 'none' && view !== 'assigned')
+  // Its button is there while the tasks load, so a phone's header doesn't grow when they come.
+  const syncToCome = data === undefined && !list.isError
 
   return (
     <>
@@ -740,7 +761,14 @@ function TasksContent() {
         tone="companies"
         title={TASKS}
         description={TASKS_PURPOSE}
-        actions={syncs ? <SyncButton sync={sync} note={SYNC_TASKS_NOTE} /> : null}
+        actions={
+          syncs || syncToCome ? (
+            <SyncButton
+              sync={syncToCome ? { ...sync, disabled: true } : sync}
+              note={SYNC_TASKS_NOTE}
+            />
+          ) : null
+        }
       />
       {syncs ? (
         <SyncLine line={sync.line} />
@@ -748,44 +776,54 @@ function TasksContent() {
         // The Checked line's room while the tasks load, so the list doesn't move when it comes.
         <div aria-hidden="true" className="min-h-5" />
       )}
-      {plan && planShape !== 'nothing' ? (
-        <PlanMyDay
-          plan={plan}
-          asking={planShape === 'ask'}
-          today={day}
-          open={planOpen}
-          onOpenChange={setPlanFold}
-          activeId={activeId}
-          onActivate={(id) => {
-            if (activeId !== id) setActiveId(id)
-          }}
-          actions={{
-            open: (_, rowId) => {
-              openPanel(rowId)
-            },
-            done: viewer ? null : tickDone,
-            move: viewer
-              ? null
-              : (task, rowId) => {
-                  moveOnFrom(rowId)
-                  changes.move(task, plan.move_to)
-                },
-            log: logOn
-              ? (task, rowId) => {
-                  const company = taskOf(task, day).company
-                  if (company) logWith(company, rowId)
-                }
-              : null,
-            logged,
-          }}
-          onPlan={!viewer && plan.can_plan ? planNow : null}
-          asked={planAsked}
-        />
+      {planComing ? (
+        <PlanPending size={place.size} />
+      ) : plan && planShape !== 'nothing' ? (
+        <PlanBox measure={place.measure} hold={planHold}>
+          <PlanMyDay
+            plan={plan}
+            asking={planShape === 'ask'}
+            today={day}
+            open={planOpen}
+            onOpenChange={setPlanFold}
+            activeId={activeId}
+            onActivate={(id) => {
+              if (activeId !== id) setActiveId(id)
+            }}
+            actions={{
+              open: (_, rowId) => {
+                openPanel(rowId)
+              },
+              done: viewer ? null : tickDone,
+              move: viewer
+                ? null
+                : (task, rowId) => {
+                    moveOnFrom(rowId)
+                    changes.move(task, plan.move_to)
+                  },
+              log: logOn
+                ? (task, rowId) => {
+                    const company = taskOf(task, day).company
+                    if (company) logWith(company, rowId)
+                  }
+                : null,
+              logged,
+            }}
+            onPlan={!viewer && plan.can_plan ? planNow : null}
+            asked={planAsked}
+          />
+        </PlanBox>
       ) : planRead.isError && !plan && view === 'mine' && data ? (
         // With the list down too, the list's own error is enough.
-        <PlanFailed onRetry={() => void planRead.refetch()} />
+        <PlanBox measure={place.measure} hold={planHold}>
+          <PlanFailed onRetry={() => void planRead.refetch()} />
+        </PlanBox>
       ) : null}
-      <div data-slot="tasks-toolbar" className="flex flex-wrap items-center gap-3">
+      {/* As the page opens, the filters wait for their place: the plan above them settles it. */}
+      <div
+        data-slot="tasks-toolbar"
+        className={cn('flex flex-wrap items-center gap-3', place.opening && 'invisible')}
+      >
         {signedOff ? null : (
           <Segmented
             aria-label={WHOSE_LABEL}

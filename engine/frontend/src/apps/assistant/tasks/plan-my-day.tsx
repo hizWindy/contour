@@ -33,14 +33,16 @@ import {
   RotateCcw,
   type LucideIcon,
 } from 'lucide-react'
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { MyDayPlan, PlannedItem, PlannedTask, TaskKind } from '@/api/types'
 import { meetingHref, readMeetingKey } from '@/apps/calendar/address'
 import { safeZone, timeWords, wallTime } from '@/apps/calendar/time'
 import { AiWorking, aiTask } from '@/components/ai-working'
+import { Pending, SkeletonLines } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Skeleton } from '@/components/ui/skeleton'
 import { weekdayOf } from '@/lib/due-date'
 import { formatShortDate } from '@/lib/format'
 import { useMinute } from '@/lib/use-minute'
@@ -49,11 +51,13 @@ import { useOpenable } from '@/shell/can-open'
 import { KeyButton, RowShell } from '../today/row-shell'
 import { DONE, KIND_WORDS, TRY_AGAIN } from '../today/words'
 import { leftToDo, linesOf, moveDay, nextOf, planRowId } from './plan'
+import type { PlanPlace } from './plan-place'
 import {
   BUSY,
   countWords,
   DID_NOT_FIT,
   FREE,
+  LOADING_PLAN,
   LOG_A_CALL,
   longDayWords,
   minutesWords,
@@ -447,6 +451,59 @@ export function PlanMyDay({
         </p>
       </section>
     </Collapsible>
+  )
+}
+
+/**
+ * How tall the plan is folded, with what comes next under its title: two lines on a laptop, and a
+ * third on a phone, where its button has its own.
+ */
+const ONE_LINE = 'min-h-30 sm:min-h-15 sm:touch:min-h-18'
+
+/** At least as tall as the place held for it (`plan-place.ts`). */
+function sized(size: PlanPlace['size']): { style?: CSSProperties; className?: string } {
+  return size === 'line' ? { className: ONE_LINE } : { style: { minHeight: size } }
+}
+
+/** The plan is on its way: its place, in grey after 200 ms. A line for each row it had last time. */
+export function PlanPending({ size }: { size: PlanPlace['size'] }) {
+  const { style, className } = sized(size)
+  const rows = size === 'line' ? 0 : Math.min(Math.floor(size / 72), 8)
+  return (
+    <Pending label={LOADING_PLAN}>
+      <div data-slot="plan-pending" style={style} className={cn('flex flex-col gap-2', className)}>
+        <div className="flex h-8 items-center touch:h-11">
+          <Skeleton className="h-4 w-32" />
+        </div>
+        {rows > 1 ? (
+          <div className="flex flex-1 flex-col rounded-lg border bg-card p-4 sm:px-6">
+            <SkeletonLines count={rows} className="flex-1 justify-between" />
+          </div>
+        ) : (
+          <SkeletonLines count={1} className="max-w-96" />
+        )}
+      </div>
+    </Pending>
+  )
+}
+
+/**
+ * The plan's box. `hold`: the plan came after the list showed, so it stays within the place held
+ * for it, and the list stays where it is. Null once the person folds or opens the plan.
+ */
+export function PlanBox({
+  hold,
+  measure,
+  children,
+}: {
+  hold: PlanPlace['size'] | null
+  measure: PlanPlace['measure']
+  children: ReactNode
+}) {
+  return (
+    <div ref={measure} data-slot="plan-box" {...(hold === null ? {} : sized(hold))}>
+      {children}
+    </div>
   )
 }
 

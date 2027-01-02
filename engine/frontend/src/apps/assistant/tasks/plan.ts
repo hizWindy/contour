@@ -2,7 +2,13 @@
  * The rules behind Plan my day (PLAN-V41 T3-5, choice 37), in plain code with no screen: what the
  * section on Tasks shows, its rows' ids, and what comes next. The plan itself is the server's.
  */
-import type { AssistantTaskItem, MyDayPlan, PlannedItem, PlannedTask } from '@/api/types'
+import type {
+  AssistantTaskItem,
+  AssistantTasks,
+  MyDayPlan,
+  PlannedItem,
+  PlannedTask,
+} from '@/api/types'
 import { melbourneDate } from '@/lib/format'
 import { weekdayOf } from '@/lib/due-date'
 import { groupOn, tomorrowOf } from './rows'
@@ -18,6 +24,17 @@ export function shapeOf(plan: MyDayPlan | undefined, mayPlan: boolean): PlanShap
   if (!plan) return 'nothing'
   if (plan.state === 'making' || plan.state === 'ready') return 'plan'
   return plan.state === 'none' && plan.can_plan && mayPlan ? 'ask' : 'nothing'
+}
+
+/** Where the list says that this person's tasks can't be read for them: nobody plans their day. */
+const NO_PLAN_STATES: ReadonlySet<AssistantTasks['state']> = new Set(['none', 'no_owner', 'off'])
+
+/**
+ * Whether today can have a plan, before the plan itself is here: not at a weekend, and not for
+ * someone with no tasks in HubSpot, as the list says (`listState`, null while it is on its way).
+ */
+export function mayHavePlan(today: string, listState: AssistantTasks['state'] | null): boolean {
+  return weekdayOf(today) < 6 && (listState === null || !NO_PLAN_STATES.has(listState))
 }
 
 /** The plan's tasks in its order: the ones with a time, then the ones that didn't fit. */
