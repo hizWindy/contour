@@ -5,25 +5,26 @@
  * cites its facts, and one plain source line under the whole email says where it came from
  * (PLAN-V32 T1-2, TBC at the look): a line under each sentence would break the email up.
  *
+ * How it looks is the shared email part (`components/email-draft`, PLAN-V41 T3-4). A deal's own are
+ * here: its sources, its line, and its task.
+ *
  * "Make it a task" adds it as one HubSpot email task, due today, on the deal's company and linked
  * to the deal (`task-dialog.tsx`: its preview, the 5-second hold with Undo, then the send, under
  * one Idempotency-Key). A Viewer sees the email, and no button. Someone with no HubSpot user can't
  * have a task of their own in HubSpot (the server refuses it, PLAN-V23 T3-2), and this page can't
  * give it to a teammate: they get Copy only, and the line says why.
  */
-import { ListTodo } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { AssistantTaskIn, DealRow, ReviewEmail } from '@/api/types'
 import { useNoHubSpotUser } from '@/auth/hubspot-user'
-import { CopyButton } from '@/components/copy-button'
+import { EmailDraft, EmailWords } from '@/components/email-draft'
 import { SourceLine } from '@/components/sources'
-import { Button } from '@/components/ui/button'
 import { focusIfThere } from '@/lib/focus'
 import { HOLD_MS } from '@/lib/hold'
 import { emailText, plainSourcesOf, taskBodyOf, type SourceMap } from './review-data'
 import TaskDialog from './task-dialog'
-import { MAKE_TASK } from './words'
 
+const SENDS_NO_EMAIL = 'Contour sends no email itself. Copy it, or make it a task in HubSpot.'
 /** Why there is only Copy, for someone with no HubSpot user (the server's own first sentence). */
 const NO_USER_LINE =
   "Contour sends no email itself. You don't have a HubSpot user, so this can't go to HubSpot as a task. Copy it instead."
@@ -53,43 +54,22 @@ export function EmailPart({
   // Make it a task: the focus comes back to it as the dialog closes (WCAG 2.4.3).
   const opener = useRef<HTMLButtonElement>(null)
   const noUser = useNoHubSpotUser()
+  const makeTask = (): void => {
+    setBody(taskBodyOf(deal, email))
+    setRun((now) => now + 1)
+    setOpen(true)
+  }
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex max-w-prose flex-col gap-2 rounded-md border bg-card px-3 py-2">
-        <p>
-          <span className="text-muted-foreground">Subject: </span>
-          {email.subject}
-        </p>
-        {email.lines.map((line, index) => (
-          <p key={`${String(index)}-${line.text}`}>{line.text}</p>
-        ))}
-      </div>
-      <SourceLine sources={plainSourcesOf(emailIds(email), sources)} />
-      <p className="text-caption text-muted-foreground">
-        {noUser
-          ? NO_USER_LINE
-          : 'Contour sends no email itself. Copy it, or make it a task in HubSpot.'}
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <CopyButton text={emailText(email)} label="Copy the email" />
-        {canTask && !noUser ? (
-          <Button
-            ref={opener}
-            type="button"
-            variant="outline"
-            size="sm"
-            className="touch:h-11"
-            onClick={() => {
-              setBody(taskBodyOf(deal, email))
-              setRun((now) => now + 1)
-              setOpen(true)
-            }}
-          >
-            <ListTodo aria-hidden="true" />
-            {MAKE_TASK}
-          </Button>
-        ) : null}
-      </div>
+    <>
+      <EmailDraft
+        under={<SourceLine sources={plainSourcesOf(emailIds(email), sources)} />}
+        note={noUser ? NO_USER_LINE : SENDS_NO_EMAIL}
+        copies={emailText(email)}
+        onTask={canTask && !noUser ? makeTask : undefined}
+        taskRef={opener}
+      >
+        <EmailWords subject={email.subject} lines={email.lines.map((line) => line.text)} />
+      </EmailDraft>
       {body ? (
         <TaskDialog
           key={run}
@@ -100,6 +80,6 @@ export function EmailPart({
           focusBack={() => focusIfThere(opener.current)}
         />
       ) : null}
-    </div>
+    </>
   )
 }
