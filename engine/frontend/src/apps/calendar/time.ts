@@ -11,6 +11,7 @@
  *   9:00 am on a day when the clocks change too.
  * - **An all-day event's two midnights are days,** as the server says (`free_times.py`): they are
  *   read as UTC days and never moved by a time zone.
+ * - **A month is drawn in whole weeks,** Monday first (PLAN-V41 T2-2).
  */
 import { addDays, weekdayOf } from '@/lib/due-date'
 import { TIME_ZONE } from '@/lib/format'
@@ -55,9 +56,43 @@ export function daysBetween(from: string, to: string): number {
   return Math.round((at(to) - at(from)) / 86_400_000)
 }
 
+/** `count` days in a row, from `first`. */
+export function daysFrom(first: string, count: number): string[] {
+  return Array.from({ length: count }, (_, index) => addDays(first, index))
+}
+
 /** The seven days of a week, from its first. */
 export function weekDays(first: string): string[] {
-  return Array.from({ length: 7 }, (_, index) => addDays(first, index))
+  return daysFrom(first, 7)
+}
+
+/** The 1st of a day's month. */
+export function monthOf(day: string): string {
+  return `${day.slice(0, 8)}01`
+}
+
+/** The 1st of the month `months` after a day's month (before it, when negative). */
+export function addMonths(day: string, months: number): string {
+  const { year, month } = partsOf(day)
+  const at = year * 12 + (month - 1) + months
+  const to = { year: Math.floor(at / 12), month: (at % 12) + 1 }
+  return `${String(to.year).padStart(4, '0')}-${String(to.month).padStart(2, '0')}-01`
+}
+
+/** Every day of a day's month. */
+export function monthDays(day: string): string[] {
+  const first = monthOf(day)
+  return daysFrom(first, daysBetween(first, addMonths(first, 1)))
+}
+
+/**
+ * The whole weeks a day's month is on, Monday first: where they start, and how many days they are.
+ * Four weeks (a February that starts on a Monday), five or six.
+ */
+export function monthWeeks(day: string): { start: string; days: number } {
+  const start = mondayOf(monthOf(day))
+  const end = addDays(mondayOf(addDays(addMonths(day, 1), -1)), 7)
+  return { start, days: daysBetween(start, end) }
 }
 
 const wallFormats = new Map<string, Intl.DateTimeFormat>()
@@ -111,6 +146,11 @@ export function wallTime(moment: string | number | Date, zone: string): WallTime
   if (day === null || !Number.isFinite(hours) || !Number.isFinite(minutes)) return null
   // Midnight is 00 on the 24-hour clock asked for; an older browser may still say 24.
   return { day, minutes: (hours % 24) * 60 + minutes }
+}
+
+/** Now on the wall clock of `zone`: always a day and a time. */
+export function nowIn(now: Date, zone: string): WallTime {
+  return wallTime(now, zone) ?? { day: now.toISOString().slice(0, 10), minutes: 0 }
 }
 
 /** A moment's day in UTC: how an all-day event's two midnights are read. */
@@ -206,6 +246,11 @@ export function hourWords(hour: number): string {
   return `${String(shown)} ${half}`
 }
 
+/** A start in a month's narrow day: "10 am", "2:30 pm". A whole hour as on the grid's edge. */
+export function shortTimeWords(minutes: number): string {
+  return minutes % 60 === 0 ? hourWords(minutes / 60) : timeWords(minutes)
+}
+
 /** "10:00 to 11:00 am", "11:30 am to 12:30 pm": am or pm is said once when both share it. */
 export function rangeWords(start: number, end: number): string {
   const from = clockParts(start)
@@ -277,7 +322,23 @@ export function longDay(day: string): string {
 /** "Mon 7 Dec". */
 export function shortDay(day: string): string {
   const { month, date } = partsOf(day)
-  return `${shortWeekday(day)} ${String(date)} ${(MONTHS[month - 1] ?? '').slice(0, 3)}`
+  return `${shortWeekday(day)} ${String(date)} ${shortMonth(month)}`
+}
+
+/** "Monday 7 December 2026". */
+export function fullDay(day: string): string {
+  return `${longDay(day)} ${String(partsOf(day).year)}`
+}
+
+/** "December 2026", from any of the month's days. */
+export function monthWords(day: string): string {
+  const { year, month } = partsOf(day)
+  return `${MONTHS[month - 1] ?? ''} ${String(year)}`
+}
+
+/** "January", from any of the month's days. */
+export function monthName(day: string): string {
+  return MONTHS[partsOf(day).month - 1] ?? ''
 }
 
 /**
@@ -295,4 +356,35 @@ export function weekWords(first: string): string {
     return `${String(from.date)} ${MONTHS[from.month - 1] ?? ''} to ${end}`
   }
   return `${String(from.date)} to ${end}`
+}
+
+/**
+ * A week in short, for a button row: "4 to 10 Jan", "30 Nov to 6 Dec". The year is said only when
+ * it isn't the one it is now: "3 to 9 Jan 2028".
+ */
+export function shortWeekWords(first: string, now: string | null): string {
+  const from = partsOf(first)
+  const to = partsOf(addDays(first, 6))
+  const start =
+    from.month === to.month ? String(from.date) : `${String(from.date)} ${shortMonth(from.month)}`
+  return `${start} to ${String(to.date)} ${shortMonth(to.month)}${otherYear(to.year, now)}`
+}
+
+/** A day in short, for the same row: "Tue 5 Jan", or "Tue 4 Jan 2028" in another year. */
+export function shortDayWords(day: string, now: string | null): string {
+  return `${shortDay(day)}${otherYear(partsOf(day).year, now)}`
+}
+
+/** A month in short, for the same row: "January", or "January 2028" in another year. */
+export function shortMonthWords(day: string, now: string | null): string {
+  return `${monthName(day)}${otherYear(partsOf(day).year, now)}`
+}
+
+function shortMonth(month: number): string {
+  return (MONTHS[month - 1] ?? '').slice(0, 3)
+}
+
+/** " 2028", or nothing when it is the year `now` is in. */
+function otherYear(year: number, now: string | null): string {
+  return now !== null && partsOf(now).year === year ? '' : ` ${String(year)}`
 }

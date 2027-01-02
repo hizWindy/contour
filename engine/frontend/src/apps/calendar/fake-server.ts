@@ -7,14 +7,24 @@
  *
  *     const server = calendarServer({ week: weekOut() })
  *     ... sentTo(server, 'GET', WEEK_PATH) lists each read of the week.
+ *
+ * Client meetings (PLAN-V41 T2-2) come from `meetings`, everyone's, for someone with the Meetings
+ * tick: `calendarServer({ features: WITH_MEETINGS })`. Without the tick it refuses, as the route
+ * does.
  */
 import { vi } from 'vitest'
 import type { CalendarWeek, OutlookConnection } from '@/api/hooks/calendar'
+import type { MeetingRange, MeetingRangeItem } from '@/api/hooks/meetings'
 import { SAMPLE_USER } from '@/test/fake-auth'
 import { connectionOut, MICROSOFT_ADDRESS, NOT_CONNECTED, THIS_MONDAY, weekOut } from './fixtures'
+import { MEETINGS, rangeOf, type RangeAsked } from './fixtures-meetings'
 
 export const CONNECTION_PATH = '/api/v1/calendar/connection'
 export const WEEK_PATH = '/api/v1/calendar/week'
+export const RANGE_PATH = '/api/v1/companies/meetings/range'
+export const MEETINGS_SYNC_PATH = '/api/v1/companies/meetings/sync'
+/** The ticks of someone who has client meetings on Calendar too. */
+export const WITH_MEETINGS = ['calendar.book', 'companies.companies', 'companies.meetings']
 export const START_PATH = '/api/v1/calendar/connect/start'
 export const PEOPLE_PATH = '/api/v1/calendar/connections'
 
@@ -36,8 +46,12 @@ export interface CalendarServerOptions {
   /** Their HubSpot user (PLAN-V23 T3-1). Default: not said, as an older backend. */
   hubspot?: 'linked' | 'none' | 'not_set'
   connection?: OutlookConnection
-  /** The week for a `start` (null: none given), or a Response for a failure. */
-  week?: CalendarWeek | ((start: string | null) => CalendarWeek | Response)
+  /** The week for a `start` (null: none given) and its days, or a Response for a failure. */
+  week?: CalendarWeek | ((start: string | null, days: number) => CalendarWeek | Response)
+  /** Everyone's client meetings: each request picks its days and people from these. */
+  meetings?: MeetingRangeItem[]
+  /** What a request for client meetings answers, when it isn't just that. */
+  range?: (asked: RangeAsked, answer: MeetingRange) => MeetingRange | Response
   /** What `POST /connect/start` answers. */
   start?: () => Response
   /** Each person's connection, for an Admin, by their id. */
@@ -57,6 +71,21 @@ export interface CalendarServer {
   sent: Sent[]
   /** Change what the server answers from now on. */
   set: (changes: Partial<CalendarServerOptions>) => void
+}
+
+/**
+ * The browser's own time zone, for the tests that need one. The real formatter's prototype is
+ * kept from before the fake clock starts: the fake clock puts its own `Intl` in place, and its
+ * formatters are still the real ones underneath.
+ */
+const realFormat = Intl.DateTimeFormat.prototype
+// eslint-disable-next-line @typescript-eslint/unbound-method -- called with its own formatter
+const realOptions = realFormat.resolvedOptions
+
+export function browserIn(zone: string): void {
+  vi.spyOn(realFormat, 'resolvedOptions').mockImplementation(function (this: Intl.DateTimeFormat) {
+    return { ...realOptions.call(this), timeZone: zone }
+  })
 }
 
 /** Outlook didn't answer: the server's 503, in its own words. */
@@ -134,21 +163,35 @@ export function calendarServer(options: CalendarServerOptions = {}): CalendarSer
       }
       if (path === WEEK_PATH && method === 'GET') {
         const start = search.get('start')
+        const days = Number(search.get('days') ?? 7)
         const week = state.week ?? weekOut()
         if (typeof week === 'function') {
-          const answer = week(start)
+          const answer = week(start, days)
           return answer instanceof Response ? answer : Response.json(answer)
         }
-        // A week asked for by its day is that week, with the same events moved to it.
-        return Response.json(
-          start === null || start === THIS_MONDAY
-            ? week
-            : weekOut(
-                [],
-                { state: week.state, error: week.error, time_zone: week.time_zone },
-                start,
-              ),
-        )
+        // This week is the one given. Any other days hold those of its events that are on them.
+        if ((start === null || start === THIS_MONDAY) && days === 7) return Response.json(week)
+        const { state: how, error, time_zone: zone } = week
+        const other = weekOut([], { state: how, error, time_zone: zone }, start ?? undefined, days)
+        return Response.json({
+          ...other,
+          events: week.events.filter(
+            (event) => event.starts_at < other.ends_at && event.ends_at > other.starts_at,
+          ),
+        })
+      }
+      if (path === RANGE_PATH && method === 'GET') {
+        if (!(state.features ?? []).includes('companies.meetings')) {
+          return refused(403, 'no_access', 'Not open to you', "You don't have access to Meetings.")
+        }
+        const asked: RangeAsked = {
+          start: search.get('start'),
+          days: Number(search.get('days') ?? 7),
+          who: (search.get('who') ?? 'mine') as MeetingRange['who'],
+        }
+        const answer = rangeOf(state.meetings ?? MEETINGS, asked)
+        const said = state.range ? state.range(asked, answer) : answer
+        return said instanceof Response ? said : Response.json(said)
       }
       if (path === START_PATH && method === 'POST') {
         return state.start ? state.start() : Response.json({ address: MICROSOFT_ADDRESS })

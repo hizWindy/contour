@@ -204,6 +204,29 @@ describe('Segmented', () => {
     }
   })
 
+  it('shows a segment’s key beside its words, and keeps it out of its name (PLAN-V41 T2-2)', () => {
+    wrap(
+      <Segmented
+        aria-label="Time"
+        options={[
+          { value: 'day', label: 'Day', shortcut: 'D' },
+          { value: 'week', label: 'Week' },
+        ]}
+        value="day"
+        onChange={() => undefined}
+      />,
+    )
+    const day = screen.getByRole('radio', { name: 'Day' })
+    expect(day).toHaveAttribute('aria-keyshortcuts', 'D')
+    const key = within(day).getByText('D')
+    // For the eye, and not on a touch screen, which has no keys.
+    expect(key).toHaveAttribute('aria-hidden', 'true')
+    expect(key).toHaveClass('touch:hidden')
+    const week = screen.getByRole('radio', { name: 'Week' })
+    expect(week).not.toHaveAttribute('aria-keyshortcuts')
+    expect(week.querySelector('kbd')).toBeNull()
+  })
+
   it('skips a disabled segment with the keyboard', async () => {
     const user = userEvent.setup()
     wrap(<SegmentedHarness disabled={['30d']} />)

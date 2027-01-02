@@ -77,8 +77,14 @@ const FILE_WORDS: Readonly<Record<Exclude<FileRead['kind'], 'ok'>, string>> = {
   unreadable: FILE_UNREADABLE,
 }
 
+/** What it needs of a meeting: a row of Meetings has it, and so has one on Calendar (PLAN-V41 T2-4). */
+export interface MeetingToLog {
+  company_name: MeetingItem['company_name']
+  meeting: Pick<MeetingItem['meeting'], 'id' | 'title' | 'starts_at'>
+}
+
 interface TranscriptViewProps {
-  item: MeetingItem
+  item: MeetingToLog
   onPhone: boolean
   /** Saved: the panel closes. */
   onSaved: () => void
@@ -306,13 +312,15 @@ function TranscriptView({ item, onPhone, onSaved }: TranscriptViewProps) {
 
 export interface LogMeetingSheetProps {
   /** The past meeting whose notes are being logged, or null while closed. */
-  target: MeetingItem | null
+  target: MeetingToLog | null
   onPhone: boolean
   onClose: () => void
+  /** Where the focus goes as it closes, when what opened it is gone by then. */
+  returnFocus?: () => HTMLElement | null
 }
 
 /** The transcript box in a panel from the right, 576px wide, or the whole screen on a phone. */
-export function LogMeetingSheet({ target, onPhone, onClose }: LogMeetingSheetProps) {
+export function LogMeetingSheet({ target, onPhone, onClose, returnFocus }: LogMeetingSheetProps) {
   // While the panel slides shut, it keeps showing what it had.
   const [shown, setShown] = useState(target)
   if (target !== null && target !== shown) {
@@ -339,6 +347,12 @@ export function LogMeetingSheet({ target, onPhone, onClose }: LogMeetingSheetPro
           // The box takes the focus as it opens, so Ctrl+V pastes at once.
           event.preventDefault()
           panel.current?.querySelector('textarea')?.focus()
+        }}
+        onCloseAutoFocus={(event) => {
+          const to = returnFocus?.()
+          if (!to) return
+          event.preventDefault()
+          to.focus()
         }}
       >
         {shown ? (

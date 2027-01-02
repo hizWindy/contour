@@ -1,6 +1,7 @@
 /**
  * PLAN-V35 T6-9's browser check: the Calendar tab's week view, Calendar on Home and in the
- * profile menu, on a laptop and on a phone, in light and in dark.
+ * profile menu, on a laptop and on a phone, in light and in dark. Since PLAN-V41 T2-2 also its
+ * three times, with client meetings on them.
  *
  *   node scripts/calendar-week.js                      # from engine/frontend
  *   SHOTS=/some/folder node scripts/calendar-week.js   # and a screenshot of each step there
@@ -28,7 +29,12 @@
  * 6. Home at 1440 by 900: the Calendar card with today's events, of the same size loading and
  *    loaded; Home on a phone: Calendar's row with its line;
  * 7. the profile menu: "Connect Outlook calendar" for someone not connected; who is connected,
- *    and Disconnect, which asks first and says when it is done.
+ *    and Disconnect, which asks first and says when it is done;
+ * 8. for someone with the Meetings tick (PLAN-V41 T2-2), at 1440 by 900 and 1280 by 800, in light
+ *    and in dark: Day, Week and Month in the same box, each on one screen, with each client
+ *    meeting's step in words and readable; a switch between Day and Week in 0.1 seconds at most,
+ *    with nothing asked for; "+2 more" opens its day; and the same without Outlook, with its line.
+ *    Then the lists by day at 768, 390 and 360 wide: nothing sideways, and every button 44px.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. Nothing is sent
  * anywhere: an API call it doesn't know gets a 404 here, the dev server's own `/api` proxy points
@@ -48,6 +54,10 @@ const SHOTS = process.env.SHOTS ?? null
 const LAPTOP = { width: 1440, height: 900 }
 const SMALL_LAPTOP = { width: 1280, height: 800 }
 const PHONE = { width: 390, height: 844 }
+const SMALL_PHONE = { width: 360, height: 740 }
+const TABLET = { width: 768, height: 1024 }
+/** A switch on the page, from the press to the picture, in milliseconds (PLAN-V41 "Speed"). */
+const SWITCH_MS = 100
 /** A fingertip's room, each way (DESIGN.md "Touch"). */
 const TAP = 44
 /** Words against what is behind them (DESIGN.md "Accessibility"). */
@@ -73,7 +83,15 @@ const server = await createServer({
 await server.listen()
 const base = server.resolvedUrls?.local[0] ?? 'http://127.0.0.1:5335/'
 const fx = await server.ssrLoadModule('/src/apps/calendar/fixtures.ts')
+const mx = await server.ssrLoadModule('/src/apps/calendar/fixtures-meetings.ts')
 
+/** The ticks of someone who has client meetings on Calendar too. */
+const WITH_MEETINGS = [
+  'calendar.book',
+  'companies.companies',
+  'companies.meetings',
+  'companies.call_logs',
+]
 const ME = {
   auth_required: true,
   user: {
@@ -104,6 +122,20 @@ const LONG = fx.event({
 })
 const WEEK = fx.weekOut([...fx.EVENTS, LONG])
 
+/** A busy Thursday: five client meetings, so a month has "+2 more" on that day. */
+const MEETINGS = [
+  ...mx.MEETINGS,
+  ...[1, 2, 4, 5].map((hour) =>
+    mx.clientMeeting({
+      key: `meeting:95${hour.toString().padStart(2, '0')}`,
+      title: `Fit-out questions ${hour.toString()}`,
+      starts_at: `2026-12-10T0${hour.toString()}:00:00Z`,
+      ends_at: `2026-12-10T0${hour.toString()}:30:00Z`,
+      company_name: hour % 2 === 0 ? 'Sample Logistics' : 'Sample Health',
+    }),
+  ),
+]
+
 /**
  * The fake backend. `state` can change between requests: `week` (an answer, or a function of the
  * week asked for), `connection`, and `hold` (a promise the week waits for, to see it loading).
@@ -120,7 +152,11 @@ function answerWith(state) {
         contentType: status >= 400 ? 'application/problem+json' : 'application/json',
         body: JSON.stringify(body),
       })
-    if (path === '/auth/me') return json(ME)
+    state.calls =
+      (state.calls ?? 0) + (path.startsWith('/calendar/week') || path.includes('/range') ? 1 : 0)
+    if (path === '/auth/me') {
+      return json(state.features ? { ...ME, user: { ...ME.user, features: state.features } } : ME)
+    }
     if (path === '/calendar/connection') {
       if (method === 'DELETE') {
         state.connection = fx.NOT_CONNECTED
@@ -146,10 +182,35 @@ function answerWith(state) {
           503,
         )
       }
-      if (start !== null && start !== fx.THIS_MONDAY && typeof state.week !== 'function') {
-        return json(fx.weekOut([], { state: week.state, error: week.error }, start))
+      const days = Number(url.searchParams.get('days') ?? 7)
+      if (
+        typeof state.week !== 'function' &&
+        ((start !== null && start !== fx.THIS_MONDAY) || days !== 7)
+      ) {
+        const other = fx.weekOut(
+          [],
+          { state: week.state, error: week.error, time_zone: week.time_zone },
+          start ?? undefined,
+          days,
+        )
+        return json({
+          ...other,
+          events: week.events.filter(
+            (event) => event.starts_at < other.ends_at && event.ends_at > other.starts_at,
+          ),
+        })
       }
       return json(week)
+    }
+    if (path === '/companies/meetings/range') {
+      if (state.hold) await state.hold
+      return json(
+        mx.rangeOf(state.meetings ?? MEETINGS, {
+          start: url.searchParams.get('start'),
+          days: Number(url.searchParams.get('days') ?? 7),
+          who: url.searchParams.get('who') ?? 'mine',
+        }),
+      )
     }
     return json(
       {
@@ -320,7 +381,12 @@ function contrastOf(page, selectors) {
 async function openCalendar(page, path = 'calendar') {
   await page.goto(`${base}${path}`)
   await page.getByRole('heading', { level: 1, name: 'Calendar' }).waitFor({ timeout: 30_000 })
+  // The splash plays over the page as the website opens, then lifts away.
+  await page.locator('#splash').waitFor({ state: 'detached', timeout: 30_000 })
 }
+
+/** The days on the screen, in whole words, as a screen reader hears them. */
+const DAYS = '#calendar-days'
 
 /** The grid's checks at one size, in light or in dark. */
 async function gridAt(browser, size, dark) {
@@ -340,7 +406,7 @@ async function gridAt(browser, size, dark) {
   await page.waitForTimeout(400)
   const loading = {
     grid: await boxOf(page, '[data-slot=week-grid]'),
-    title: await boxOf(page, '#calendar-week'),
+    title: await boxOf(page, DAYS),
     busy: await grid.getAttribute('aria-busy'),
     blocks: await page.locator('[data-slot=pending-block]').count(),
   }
@@ -357,7 +423,7 @@ async function gridAt(browser, size, dark) {
   await page.waitForTimeout(300)
   const loaded = {
     grid: await boxOf(page, '[data-slot=week-grid]'),
-    title: await boxOf(page, '#calendar-week'),
+    title: await boxOf(page, DAYS),
   }
   check(
     same(loading.grid, loaded.grid) && same(loading.title, loaded.title),
@@ -377,7 +443,7 @@ async function gridAt(browser, size, dark) {
     const review = rectOf('Design review')
     const line = document.querySelector('[data-slot=now-line]')
     return {
-      title: document.querySelector('#calendar-week')?.textContent,
+      title: document.querySelector('#calendar-days .sr-only')?.textContent,
       days: scroller.querySelectorAll('h3').length,
       events: document.querySelectorAll('[data-calendar-event]').length,
       today: [...document.querySelectorAll('[data-today]')].map((node) => node.textContent),
@@ -424,7 +490,7 @@ async function gridAt(browser, size, dark) {
     '[data-calendar-event][data-free]',
     '[data-calendar-event][data-tentative]',
     '[data-today]',
-    '#calendar-week',
+    DAYS,
     '[data-mark=booked]',
   ])
   const weak = contrast.filter((one) => one.ratio === null || one.ratio < CONTRAST)
@@ -440,7 +506,7 @@ async function gridAt(browser, size, dark) {
   await page.getByText('Nothing in your Outlook this week.').waitFor()
   const next = {
     grid: await boxOf(page, '[data-slot=week-grid]'),
-    title: await boxOf(page, '#calendar-week'),
+    title: await boxOf(page, DAYS),
   }
   check(
     same(next.grid, loaded.grid) && next.title?.y === loaded.title?.y,
@@ -452,12 +518,12 @@ async function gridAt(browser, size, dark) {
     `${at}: the week is in the address, and no day is marked today in another week`,
   )
   await shot(page, `calendar-${size.width.toString()}${dark ? '-dark' : ''}-empty`)
-  await page.getByRole('button', { name: 'This week' }).click()
+  await page.getByRole('button', { name: 'Today' }).click()
   await page.getByRole('button', { name: NORTHWIND }).waitFor()
   check(
     new URL(page.url()).search === '' &&
-      (await page.getByRole('button', { name: 'This week' }).isDisabled()),
-    `${at}: This week comes back, with a plain address`,
+      (await page.getByRole('button', { name: 'Today' }).isDisabled()),
+    `${at}: Today comes back, with a plain address`,
   )
   return page
 }
@@ -488,6 +554,9 @@ async function keyboard(page) {
     if (names.filter((name) => name.startsWith('Focus time')).length > 0) break
   }
   const order = [
+    'Book a meeting',
+    // The Time switch is one stop, on the time that is chosen.
+    'Week',
     'Previous week',
     'Next week',
     'Sync',
@@ -504,7 +573,7 @@ async function keyboard(page) {
   const reached = order.every((name, index) => (names[index] ?? '').startsWith(name))
   check(
     reached && names.length === order.length,
-    `${at}: Tab reaches the week's buttons, the grid, then each event in order (${names.map((name) => name.split(',')[0]).join(' > ')})`,
+    `${at}: Tab reaches the page's buttons, the grid, then each event in order (${names.map((name) => name.split(',')[0]).join(' > ')})`,
   )
   check(ringed, `${at}: each event shows a ring while it has the focus`)
 
@@ -568,6 +637,184 @@ async function keyboard(page) {
     after > before,
     `${at}: the arrow keys scroll the grid (${before.toString()} to ${after.toString()}px)`,
   )
+}
+
+/** How long a press takes to show: from the press to the second frame after what it changes. */
+function switchTime(page, name) {
+  return page.evaluate(async (name) => {
+    const radio = [...document.querySelectorAll('[role=radio]')].find((one) =>
+      one.textContent?.startsWith(name),
+    )
+    const start = performance.now()
+    radio.click()
+    await new Promise((done) => {
+      const look = () => {
+        if (radio.getAttribute('aria-checked') === 'true') requestAnimationFrame(() => done())
+        else requestAnimationFrame(look)
+      }
+      requestAnimationFrame(look)
+    })
+    return performance.now() - start
+  }, name)
+}
+
+/** Day, Week and Month with client meetings, at one laptop's size (PLAN-V41 T2-2). */
+async function timesAt(browser, size, dark) {
+  const at = `with client meetings, at ${size.width.toString()}x${size.height.toString()}${dark ? ', dark' : ''}`
+  const tag = `${size.width.toString()}${dark ? '-dark' : ''}`
+  let release
+  const state = {
+    features: WITH_MEETINGS,
+    hold: new Promise((done) => {
+      release = done
+    }),
+  }
+  const page = await newPage(browser, size, { dark, state })
+  const problems = []
+  page.on('pageerror', (error) => problems.push(error.message))
+  await openCalendar(page)
+  await page.locator('[data-slot=week-grid]').waitFor()
+  await page.waitForTimeout(400)
+  const loading = await boxOf(page, '[data-slot=week-grid]')
+  state.hold = null
+  release()
+  await page.locator('[data-calendar-event][data-step=to_prepare]').first().waitFor()
+  await page.waitForTimeout(300)
+  const week = await boxOf(page, '[data-slot=week-grid]')
+  const oneScreen = () =>
+    page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)
+  check(
+    same(loading, week) && (await oneScreen()),
+    `${at}: the week is on one screen, in the box it loaded in (${words(week)}, and was ${words(loading)})`,
+  )
+  const steps = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-calendar-event][data-step]')].map((box) => ({
+      step: box.getAttribute('data-step'),
+      name: box.getAttribute('aria-label') ?? '',
+    })),
+  )
+  const WORDS = {
+    to_prepare: 'To prepare',
+    ready: 'Ready',
+    needs_follow_up: 'Needs follow-up',
+    done: 'Done',
+  }
+  check(
+    steps.length > 5 && steps.every(({ step, name }) => name.endsWith(WORDS[step] ?? '?')),
+    `${at}: each client meeting says its step in words (${steps.length.toString()} of them)`,
+  )
+  const contrast = await contrastOf(
+    page,
+    Object.keys(WORDS).map((step) => `[data-calendar-event][data-step=${step}] span:last-child`),
+  )
+  check(
+    contrast.every((one) => one.ratio !== null && one.ratio >= CONTRAST),
+    `${at}: the step on each box is readable (${contrast.map((one) => (one.ratio ?? 0).toString()).join(', ')} to 1)`,
+  )
+  report(at, await measure(page, '#page', false), false)
+  await shot(page, `calendar-meetings-${tag}-week`)
+
+  // The same days are here already: nothing is asked for, and the picture changes at once.
+  const before = state.calls
+  const times = []
+  for (const name of ['Day', 'Week', 'Day', 'Week', 'Day']) times.push(await switchTime(page, name))
+  const day = await boxOf(page, '[data-slot=week-grid]')
+  check(
+    Math.max(...times) <= SWITCH_MS && state.calls === before,
+    `${at}: a switch between Day and Week takes ${times.map((ms) => Math.round(ms).toString()).join(', ')}ms, and asks for nothing`,
+  )
+  check(
+    same(day, week) && (await oneScreen()),
+    `${at}: the day is in the same box, on one screen (${words(day)})`,
+  )
+  await shot(page, `calendar-meetings-${tag}-day`)
+
+  await page.keyboard.press('m')
+  await page.locator('[data-slot=month-grid]:not([aria-busy])').waitFor()
+  await page.waitForTimeout(300)
+  const month = await boxOf(page, '[data-slot=month-grid]')
+  check(
+    same(month, week) && (await oneScreen()),
+    `${at}: the month is in the same box, on one screen (${words(month)})`,
+  )
+  const cells = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-slot=month-grid] li[data-day]')].map((cell) => ({
+      day: cell.getAttribute('data-day'),
+      lines: cell.querySelectorAll('ul > li').length,
+      more: cell.querySelector('[data-slot=month-more]')?.textContent ?? null,
+    })),
+  )
+  const thursday = cells.find((cell) => cell.day === '2026-12-10')
+  check(
+    cells.length === 35 && cells.every((cell) => cell.lines <= 3) && thursday?.lines === 3,
+    `${at}: five weeks, and three events a day at most (${cells.length.toString()} days)`,
+  )
+  check(
+    (thursday?.more ?? '').startsWith('+3 more'),
+    `${at}: a busy day says how many more there are (${thursday?.more ?? 'nothing'})`,
+  )
+  report(`${at}, month`, await measure(page, '#page', false), false)
+  await shot(page, `calendar-meetings-${tag}-month`)
+  await page.locator('[data-slot=month-more]').first().click()
+  await page.getByRole('heading', { level: 2, name: 'Thursday 10 December 2026' }).waitFor()
+  check(
+    new URL(page.url()).searchParams.get('day') === '2026-12-10',
+    `${at}: "+3 more" opens that day, and the address says so`,
+  )
+  await shot(page, `calendar-meetings-${tag}-busy-day`)
+  check(problems.length === 0, `${at}: nothing broke on the page ${problems.join('; ')}`)
+  await page.close()
+
+  // Without Outlook: client meetings and the one line, still on one screen.
+  const without = await newPage(browser, size, {
+    dark,
+    state: {
+      features: WITH_MEETINGS,
+      connection: fx.NOT_CONNECTED,
+      week: fx.noWeek('not_connected'),
+    },
+  })
+  await openCalendar(without)
+  await without.locator('[data-calendar-event][data-step=to_prepare]').first().waitFor()
+  await without.waitForTimeout(300)
+  const line = (await without.locator('[data-slot=calendar-line]').textContent()) ?? ''
+  const navy = await without.locator('#page [data-slot=button][data-variant=default]').count()
+  const scrolls = await without.evaluate(
+    () => document.documentElement.scrollHeight > window.innerHeight + 1,
+  )
+  check(
+    line === 'Connect Outlook to see the rest of your week.' && navy === 1 && !scrolls,
+    `${at}, without Outlook: one line, one Navy button, and one screen ("${line}")`,
+  )
+  await shot(without, `calendar-meetings-${tag}-no-outlook`)
+  await without.close()
+}
+
+/** The lists by day with client meetings, on a phone or a tablet (PLAN-V41 T2-2). */
+async function listsAt(browser, size, dark) {
+  const at = `with client meetings, ${size.width.toString()} wide${dark ? ', dark' : ''}`
+  const page = await newPage(browser, size, {
+    dark,
+    phone: true,
+    state: { features: WITH_MEETINGS },
+  })
+  for (const [time, name] of [
+    ['week', '7 to 13 December 2026'],
+    ['day', 'Tuesday 8 December 2026'],
+    ['month', 'December 2026'],
+  ]) {
+    await openCalendar(page, `calendar?look=calendar&time=${time}`)
+    await page.locator('ol[data-slot=week-list] li[data-step]').first().waitFor({ timeout: 30_000 })
+    await page.waitForTimeout(300)
+    const label = await page.locator('ol[data-slot=week-list]').getAttribute('aria-label')
+    check(
+      label === name && (await page.locator('[data-slot=month-grid]').count()) === 0,
+      `${at}: ${time} is a list by day, and no grid (${label ?? 'none'})`,
+    )
+    report(`${at}, ${time}`, await measure(page, '#page', true), true)
+    await shot(page, `calendar-meetings-${size.width.toString()}${dark ? '-dark' : ''}-${time}`)
+  }
+  await page.close()
 }
 
 /** A phone's list, in light or in dark. */
@@ -740,6 +987,15 @@ try {
   // --- A phone: the list, light and dark --------------------------------------------------------
   await phoneAt(browser, false)
   await phoneAt(browser, true)
+
+  // --- Someone with the Meetings tick: the three times, and the lists ---------------------------
+  for (const size of [LAPTOP, SMALL_LAPTOP]) {
+    await timesAt(browser, size, false)
+    await timesAt(browser, size, true)
+  }
+  await listsAt(browser, TABLET, false)
+  await listsAt(browser, PHONE, true)
+  await listsAt(browser, SMALL_PHONE, false)
 
   // --- Each state, on a laptop and on a phone ---------------------------------------------------
   for (const [name, state, look] of STATES) {
