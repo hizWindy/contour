@@ -396,6 +396,18 @@ async def test_hubspot_gets_the_words_beside_a_link_and_never_the_link(
         assert in_hubspot(hubspot)[0] == hubspots
 
 
+async def test_a_link_to_join_in_what_its_about_is_for_the_invite_and_never_for_hubspot(
+    cal: Cal,
+) -> None:
+    said = "The test fit. Join: https://sample.webex.com/meet/jo"
+    async with ready(cal) as (ctx, hubspot, _, _):
+        row = await booking.book(ctx, body(about=said, about_in_invite=True))
+        [event] = cal.fake.live_events()
+        assert row.about == said and said in event.body
+        text = in_hubspot(hubspot)[1]
+        assert "The test fit. Join: [link left out]" in text and "webex" not in text
+
+
 async def test_a_meeting_moves_to_another_service_and_keeps_its_link(cal: Cal) -> None:
     async with ready(cal) as (ctx, hubspot, _, _):
         row = await booking.book(ctx, body())

@@ -125,6 +125,7 @@ from core.hubspot.client import HubSpot, HubSpotError, HubSpotWritesOff
 from core.hubspot.meetings import place_without_links
 from core.hubspot.models import HubSpotCompany, HubSpotContact
 from core.hubspot.writer import WriteInProgress, WriteOut
+from core.scrub import scrub
 
 log = logging.getLogger(__name__)
 
@@ -410,14 +411,16 @@ def hubspot_place(row: Booking) -> str | None:
 
 
 def _text_of(row: Booking, *, link: bool) -> str:
-    """The booking's invite text. `link`: with the link that was pasted, for Outlook only."""
+    """The booking's invite text. `link`: with the links to join it, for Outlook only. One typed in
+    "What it's about" stays out of HubSpot too."""
+    about = row.about if row.about_in_invite else None
     return invite_text(
         row.title,
         row.place_kind,
         row.place if link else place_without_links(row.place),
         online_with=row.online_with,
         join_url=row.join_url if link else None,
-        about=row.about if row.about_in_invite else None,
+        about=about if link or about is None else scrub(about),
     )
 
 
