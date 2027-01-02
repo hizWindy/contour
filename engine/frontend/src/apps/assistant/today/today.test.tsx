@@ -376,6 +376,10 @@ describe("each tile's words", () => {
     expect(
       tasks.getByRole('button', { name: 'Done: Call Jo Sample about the quote' }),
     ).toBeVisible()
+    // Its words open its panel: a fingertip tall on a touch screen, with one short line too.
+    expect(
+      tasks.getByRole('button', { name: /^Call: Call Jo Sample about the quote/ }),
+    ).toHaveClass('touch:min-h-11')
     expect(tasks.getByRole('link', { name: /See all tasks/ })).toHaveAttribute(
       'href',
       '/assistant/tasks',

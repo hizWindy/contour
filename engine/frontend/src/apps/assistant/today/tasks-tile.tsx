@@ -92,7 +92,7 @@ function TaskLine({
           <button
             type="button"
             onClick={onOpen}
-            className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-sm text-left"
+            className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-sm text-left touch:min-h-11"
           >
             <span id={labelId} className="font-semibold break-words text-foreground">
               <span className="sr-only">{`${KIND_WORDS[task.kind]}:`}</span> {task.subject}
