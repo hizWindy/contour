@@ -121,6 +121,18 @@ async def promises_of(session: AsyncSession, task_ids: Collection[str]) -> dict[
     return {one.hubspot_task_id: one for one in found if one.hubspot_task_id}
 
 
+async def still_open(
+    session: AsyncSession, promises: Collection[uuid.UUID]
+) -> frozenset[uuid.UUID]:
+    """Which of these promises are still open. One that is gone isn't in it."""
+    if not promises:
+        return frozenset()
+    rows = await session.scalars(
+        select(Promise.id).where(Promise.id.in_(sorted(promises)), Promise.state == "open")
+    )
+    return frozenset(rows)
+
+
 async def people_names(session: AsyncSession, company_ids: Collection[str]) -> list[str]:
     """The names of these companies' people in our copy of HubSpot, the last ones heard from
     first."""

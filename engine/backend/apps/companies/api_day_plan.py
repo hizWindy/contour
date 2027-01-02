@@ -5,7 +5,8 @@ only for the person who is signed in, and take nobody's id. A Viewer may read, a
 
 - **Reading** is free and quick: our own tables only. It adds what has happened to each task since
   the plan was made, from what Tasks knows (`TasksCopy`): done, moved to a later day, or gone. So
-  the website reads the plan again after its list, and after a Done or a Move.
+  the website reads the plan again after its list, and after a Done or a Move. A task whose promise
+  isn't open any more has code's reason without it.
 - **"Plan the rest of my day"** starts a plan from now in the background, and the page reads it
   until it is ready. Code's plan is there within a few seconds, before Claude answers.
 
@@ -13,7 +14,8 @@ Nothing here writes to HubSpot. How a plan is made is in `day_plan.py` and `day_
 """
 
 import logging
-from collections.abc import Callable, Iterable
+import uuid
+from collections.abc import Callable, Collection, Iterable
 from datetime import date, datetime
 from typing import Annotated, Any, Final, Literal, NoReturn
 
@@ -104,7 +106,10 @@ class PlannedTask(BaseModel):
     kind: TaskKind
     minutes: int = Field(description="How long the plan keeps for it")
     due_at: datetime
-    reason: str = Field(description="Why it is here, like 'You promised an answer by today.'")
+    reason: str = Field(
+        description="Why it is here, like 'You promised this by today.' Once that promise isn't "
+        "open any more, it is code's next reason"
+    )
     state: TaskNow = Field(
         description="`done`: ticked off since. `moved`: due on a later day now. Both stay in the "
         "plan, so the day still reads as it went"
@@ -211,8 +216,18 @@ def _now(
     return state
 
 
-def _task(task: PlanTask, now: TaskNow) -> PlannedTask:
-    return PlannedTask(**task.model_dump(), state=now)
+def _promises_in(row: DayPlan) -> set[uuid.UUID]:
+    """The promises the plan's tasks keep."""
+    tasks = [item.task for item in _read(PlanItem, row.items)] + _read(PlanTask, row.did_not_fit)
+    return {task.promise for task in tasks if task is not None and task.promise is not None}
+
+
+def _task(task: PlanTask, now: TaskNow, settled: Collection[uuid.UUID]) -> PlannedTask:
+    """`settled`: the promises that aren't open any more, so none of them is a reason."""
+    shown = task.model_dump(exclude={"promise", "otherwise"})
+    if task.promise in settled and task.otherwise:
+        shown["reason"] = task.otherwise
+    return PlannedTask(**shown, state=now)
 
 
 def _meeting(meeting: PlanMeeting | None) -> PlannedMeeting | None:
@@ -253,6 +268,7 @@ def _out(
     *,
     state: PlanState,
     now_of: Callable[[str], TaskNow | None],
+    settled: Collection[uuid.UUID] = (),
 ) -> MyDayPlan:
     stuck = row is not None and row.status == "drafting" and state != "making"
     why = _may_plan(row, hours, making=state == "making")
@@ -289,7 +305,7 @@ def _out(
             now = now_of(item.task.id)
             if now is None:
                 continue
-            task = _task(item.task, now)
+            task = _task(item.task, now, settled)
         answer.items.append(
             PlannedItem(
                 kind=item.kind,
@@ -302,7 +318,7 @@ def _out(
     for left in _read(PlanTask, row.did_not_fit):
         now = now_of(left.id)
         if now is not None:
-            answer.did_not_fit.append(_task(left, now))
+            answer.did_not_fit.append(_task(left, now, settled))
     answer.ai_written = row.ai_written
     answer.tasks_missing = row.tasks_missing
     answer.more_tasks = int((row.facts or {}).get("more") or 0)
@@ -333,7 +349,9 @@ async def _mine(
             state = "ready"
     written_at = row.written_at if row is not None else None
     now_of = _now(copy, user.hubspot_owner_id or "", hours.today, written_at)
-    return _out(row, hours, state=state, now_of=now_of)
+    promises = _promises_in(row) if row is not None else set()
+    settled = promises - await store.still_open(session, promises)
+    return _out(row, hours, state=state, now_of=now_of, settled=settled)
 
 
 async def my_plan(

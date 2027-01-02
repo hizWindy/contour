@@ -12,6 +12,7 @@
 The job and the routes are in `test_day_plan_job.py`. Made-up companies and people only.
 """
 
+import uuid
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -438,6 +439,18 @@ def test_someone_elses_meeting_is_never_yours() -> None:
         ("We meet them tomorrow.", "We meet them tomorrow."),
     ):
         assert check_answer(answer(("t1", said)), request).tasks[0][1] == kept
+
+
+def test_a_plan_keeps_codes_reason_for_when_the_promise_is_settled() -> None:
+    kept, tomorrow = uuid.uuid4(), NextMeeting(date(2026, 11, 11), mine=True)
+    day = a_day(
+        TaskFacts(task("1"), promise=replace(PROMISED, id=kept), meeting=tomorrow),
+        TaskFacts(task("2"), meeting=tomorrow),
+    )
+    first, second = (item.task for item in fit(day, own_order(day)).items if item.task is not None)
+    assert (first.reason, first.promise) == ("You promised this by today.", kept)
+    assert first.otherwise == second.reason == "You meet them tomorrow."
+    assert (second.promise, second.otherwise) == (None, None)
 
 
 def test_a_teammates_promise_is_never_yours() -> None:

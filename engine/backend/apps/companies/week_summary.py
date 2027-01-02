@@ -26,6 +26,7 @@ callers run `build_request` and `check_answer` off the event loop. The request g
 
 import hashlib
 import re
+import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
@@ -79,6 +80,7 @@ class Known:
     words: str | None = field(default=None, repr=False)  # what somebody wrote: a note, a headline
     day: date | None = None  # the day its source line shows
     link: str | None = None  # its page in HubSpot, or the news page
+    promise: uuid.UUID | None = None  # a promise's own id, to see later whether it is still open
 
 
 @dataclass(frozen=True)

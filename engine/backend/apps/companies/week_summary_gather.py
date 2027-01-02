@@ -9,6 +9,8 @@ everything we know about the ones still to come.
   waits for it. If it doesn't answer, the summary goes without the tasks and says so.
   `gather_from_tables` is the same without the tasks, for the samples of `engine ai-check --own`.
 - **What the row keeps** (`to_save`, `written_of`): each meeting's lines, and their sources once.
+  A promise is kept with its id: a line that rests on it goes once the promise isn't open any more
+  (`Written.without`).
 
 It asks Claude nothing and writes nothing. `week_summary_job.py` writes the summaries, and
 `api_week_summary.py` shows them.
@@ -20,7 +22,7 @@ import json
 import logging
 import uuid
 from collections import defaultdict
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Final
@@ -362,6 +364,7 @@ class SavedSource(BaseModel):
     kind: SourceKind
     label: str
     link: str | None = None
+    promise: uuid.UUID | None = None  # a promise's own id
 
 
 class SavedLines(BaseModel):
@@ -383,6 +386,21 @@ class Written:
     lines: SavedLines
     about_sources: tuple[SavedSource, ...]
     suggestion_sources: tuple[SavedSource, ...]
+
+    @property
+    def promises(self) -> frozenset[uuid.UUID]:
+        """The promises its lines rest on."""
+        every = (*self.about_sources, *self.suggestion_sources)
+        return frozenset(one.promise for one in every if one.promise is not None)
+
+    def without(self, settled: Collection[uuid.UUID]) -> "Written":
+        """The same, less each line that rests on one of these promises."""
+        lines, about, suggestion = self.lines, self.about_sources, self.suggestion_sources
+        if any(one.promise in settled for one in about):
+            lines, about = lines.model_copy(update={"about": None}), ()
+        if any(one.promise in settled for one in suggestion):
+            lines, suggestion = lines.model_copy(update={"suggestion": None}), ()
+        return self if lines is self.lines else Written(lines, about, suggestion)
 
 
 def written_of(row: WeekSummary | None) -> dict[str, Written]:
@@ -420,7 +438,12 @@ def to_save(
         known = [summary.sources[one] for one in ids]
         return places(
             [
-                SavedSource(kind=one.kind, label=source_label(one, today), link=one.link)
+                SavedSource(
+                    kind=one.kind,
+                    label=source_label(one, today),
+                    link=one.link,
+                    promise=one.promise,
+                )
                 for one in known
             ]
         )

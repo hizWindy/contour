@@ -443,6 +443,41 @@ async def test_a_promise_is_its_makers_and_counts_only_while_promises_are_on(
     assert ("promised" in asked) == (settings is PROMISES_ON)
 
 
+@pytest.mark.parametrize("state", ["done", "not_a_promise"])
+@pytest.mark.parametrize("room", [True, False])
+async def test_a_reason_goes_with_its_promise(
+    world: World,
+    claude: FakeClaude,
+    page: dict[str, Any],
+    hubspot: FakeHubSpot,
+    desk: Desk,
+    state: str,
+    room: bool,
+) -> None:
+    """T3-9's review: after "Not a promise" the plan still said "You promised"."""
+    jo = await jo_has_a_day(world)
+    await promised(world, user_id=jo.id)
+    said = "You promised them the second floor." if room else "You promised this by today."
+    claude.answer = order(("t1", said))
+    if not room:  # so the task is under "Didn't fit today", with code's own reason
+        desk.answer = BusyTimes("connected", times=(BusyTime(at(0), at(23)),))
+    await plan_all(world.app, PROMISES_ON, MORNING)
+
+    async def reason() -> str:
+        plan = await read(world)
+        left: dict[str, str] = {task["id"]: task["reason"] for task in plan["did_not_fit"]}
+        assert ("602" in left) is not room
+        return (reasons(plan) | left)["602"]
+
+    assert await reason() == said
+    for now_is, shown in ((state, "It was due on Thu 5 Nov."), ("open", said)):  # then Undo
+        async with world.factory() as db:
+            decided = None if now_is == "open" else MORNING
+            await db.execute(update(Promise).values(state=now_is, decided_at=decided))
+            await db.commit()
+        assert await reason() == shown
+
+
 async def test_no_name_of_our_copy_goes_and_it_is_read_once_for_all_the_tasks(
     world: World, claude: FakeClaude, hubspot: FakeHubSpot, desk: Desk, engine: AsyncEngine
 ) -> None:

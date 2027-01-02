@@ -18,7 +18,8 @@ meetings.
   part of the day that the task's own line doesn't say. A reason that fails is code's own
   (`own_reason`), from the same facts.
 - **A promise** counts only while What we promised is switched on. A teammate's is never called
-  the person's: "Contour promised this by today.", not "You".
+  the person's: "Contour promised this by today.", not "You". A task that keeps one is saved with
+  code's reason without it (`PlanTask.otherwise`), which shows once the promise isn't open any more.
 - **Without AI** the tasks are in the order they're due, each with code's reason, and one plain line
   says so. Code's plan is saved before Claude is asked, so there is always something to show.
 - **What Claude sees:** each task's subject, type, length and due day, its company's next meeting,
@@ -42,7 +43,7 @@ import logging
 import re
 import uuid
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from functools import lru_cache
 from pathlib import Path
@@ -117,6 +118,8 @@ class PlanTask(BaseModel):
     company_key: str | None = None
     company_name: str | None = None
     hubspot_url: str | None = None
+    promise: uuid.UUID | None = None  # the promise it keeps,
+    otherwise: str | None = None  # and code's reason for the task without it
 
 
 class PlanMeeting(BaseModel):
@@ -170,6 +173,7 @@ class Promised:
     said_on: date
     due_on: date | None = None  # the day it names
     mine: bool = field(kw_only=True)  # the person made it. False: someone else at Contour did
+    id: uuid.UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -301,7 +305,7 @@ def fit(day: Day, order: Order) -> Plan:
     items: list[PlanItem] = []
     left_out: list[PlanTask] = []
     for facts, reason in order.tasks:
-        task = facts.task
+        task, promise = facts.task, facts.promise
         minutes = day.length(task.kind)
         planned = PlanTask(
             id=task.id,
@@ -313,6 +317,8 @@ def fit(day: Day, order: Order) -> Plan:
             company_key=task.company_id if facts.company else None,
             company_name=facts.company,
             hubspot_url=task.url,
+            promise=promise.id if promise else None,
+            otherwise=own_reason(replace(facts, promise=None), day.today) if promise else None,
         )
         length = timedelta(minutes=minutes)
         room = next((gap for gap in free if gap[1] - gap[0] >= length), None)

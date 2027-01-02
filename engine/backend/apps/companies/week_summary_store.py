@@ -22,7 +22,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Final, Literal
 
-from sqlalchemy import case, func, select, text, update
+from sqlalchemy import and_, case, func, select, text, update
 from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
@@ -90,16 +90,27 @@ def _first[Row](rows: Iterable[tuple[str, Row]], most: int) -> dict[str, list[Ro
     return found
 
 
+# A promise we still have to keep (T3-3). One whose task in HubSpot is done looks kept.
+TO_KEEP: Final = and_(Promise.state == "open", Promise.task_state.is_distinct_from("done"))
+
+
+async def still_to_keep(
+    session: AsyncSession, promises: Collection[uuid.UUID]
+) -> frozenset[uuid.UUID]:
+    """Which of these promises we still have to keep. One that is gone isn't in it."""
+    if not promises:
+        return frozenset()
+    rows = await session.scalars(
+        select(Promise.id).where(Promise.id.in_(sorted(promises)), TO_KEEP)
+    )
+    return frozenset(rows)
+
+
 async def _promises(session: AsyncSession, ids: Sequence[str], now: datetime) -> KnownBy:
-    """The open promises (T3-3), the soonest due first. One whose task is done looks kept."""
+    """The promises still to keep, the soonest due first."""
     rows = await session.scalars(
         select(Promise)
-        .where(
-            Promise.company_key.in_(ids),
-            Promise.state == "open",
-            Promise.said_at >= now - LOOK_BACK,
-            Promise.task_state.is_distinct_from("done"),
-        )
+        .where(Promise.company_key.in_(ids), TO_KEEP, Promise.said_at >= now - LOOK_BACK)
         .order_by(Promise.due_on.asc().nulls_last(), Promise.said_at.desc(), Promise.position)
     )
 
@@ -109,7 +120,7 @@ async def _promises(session: AsyncSession, ids: Sequence[str], now: datetime) ->
             late = one.due_on < _day(now)
             due = f", {'late: it was due' if late else 'due'} on {day_words(one.due_on)}"
         words = f"a promise we still have to keep{due}, said on {day_words(said)}"
-        return Known("promise", words, one.words, said)
+        return Known("promise", words, one.words, said, promise=one.id)
 
     return _first(((one.company_key, known(one)) for one in rows), PROMISES_MOST)
 

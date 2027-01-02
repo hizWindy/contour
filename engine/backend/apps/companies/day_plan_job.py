@@ -364,6 +364,7 @@ def _promised(promise: Promise, person: Person) -> Promised:
         promise.said_at.astimezone(MELBOURNE).date(),
         promise.due_on,
         mine=promise.owner_id == person.owner_id or promise.user_id == person.user_id,
+        id=promise.id,
     )
 
 

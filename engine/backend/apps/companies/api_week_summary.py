@@ -8,6 +8,9 @@ person who is signed in, and take nobody's id. A Viewer may read, and never star
   are the ones of this moment, each with its step and its button, and the saved lines are put on
   them. So a meeting booked since shows at once, with code's own lines, and the page says that
   meetings changed.
+- **A line goes with its promise:** once the promise it rests on is done, or was none, a line about
+  a meeting still to come isn't shown. Code's own takes its place, and the page says so and offers
+  "Write it again".
 - **Code's own lines** stand wherever AI's don't: what the meeting is about as it was booked, or its
   title, and the last contact with the company.
 - **"Write it again"** starts one in the background, and the page reads it until it is ready.
@@ -76,6 +79,9 @@ SummaryState = Literal["ready", "writing", "own", "no_meetings", "signed_out"]
 
 # --- Words for a person ---------------------------------------------------------------------------
 
+PROMISE_CHANGED: Final = (
+    "A promise changed since this was written, so the line about it isn't shown."
+)
 FROM_BEFORE: Final = "This is the summary from before."
 WHAT_WE_KNOW: Final = "Here's what we know."
 TASKS_MISSING: Final = "HubSpot was slow, so your open tasks aren't in this summary."
@@ -122,7 +128,8 @@ class SummaryMeeting(BaseModel):
         description="What AI's line rests on. Empty: on the meeting's own words"
     )
     suggestion: str | None = Field(
-        description="AI's one suggestion. None once the meeting has started, and when there is none"
+        description="AI's one suggestion. None once the meeting has started, once the promise it "
+        "rests on isn't open any more, and when there is none"
     )
     suggestion_sources: list[SummarySource] = Field(
         description="What it rests on: at least one with a suggestion"
@@ -154,8 +161,8 @@ class MyWeekSummary(BaseModel):
         "minutes after the last change, 4 times a day at most"
     )
     notes: list[str] = Field(
-        description="Plain lines about this summary, ready to show: why AI didn't write it, or "
-        "what is missing"
+        description="Plain lines about this summary, ready to show: why AI didn't write it, what "
+        "is missing, or that a promise changed since"
     )
     meetings: list[SummaryMeeting] = Field(
         description="Every client meeting of the week, the soonest first, without the cancelled "
@@ -163,8 +170,8 @@ class MyWeekSummary(BaseModel):
     )
     can_write: bool = Field(description="'Write it again' would start one now")
     worth_it: bool = Field(
-        description="There is a reason to press it, so offer it: meetings changed, AI hasn't "
-        "written it, its last try went wrong, or its tasks are missing"
+        description="There is a reason to press it, so offer it: meetings or a promise changed, AI "
+        "hasn't written it, its last try went wrong, or its tasks are missing"
     )
     why_not: str | None = Field(
         description="Why it wouldn't, in plain words: like the 409's title and its line"
@@ -186,6 +193,7 @@ class Mine:
     row: WeekSummary | None
     writing: bool
     written: dict[str, Written]
+    promise_changed: bool  # so a line about a meeting still to come is left out of `written`
 
     @property
     def has_text(self) -> bool:
@@ -216,7 +224,13 @@ async def _read(
     writing = row is not None and (
         row.status == "drafting" and (runner.running(row.id) or row.started_at >= now - STUCK)
     )
-    return Mine(person, week, row, writing, written_of(row))
+    written = written_of(row)
+    to_come = {item.key: written[item.key] for item in week.to_come(now) if item.key in written}
+    promises = {promise for one in to_come.values() for promise in one.promises}
+    settled = promises - await store.still_to_keep(session, promises)
+    # Not for a meeting that is over: that is how it was, and nothing writes about it again.
+    written |= {key: one.without(settled) for key, one in to_come.items()}
+    return Mine(person, week, row, writing, written, promise_changed=bool(settled))
 
 
 def _sources(every: Sequence[SavedSource]) -> list[SummarySource]:
@@ -289,6 +303,8 @@ async def _notes(
         why = GATE_WORDS.get(gate.code)
     if why is not None and not mine.writing:
         found.append(f"{why} {FROM_BEFORE if text else WHAT_WE_KNOW}")
+    if mine.promise_changed and not mine.writing:
+        found.append(PROMISE_CHANGED)
     if text and row is not None and row.tasks_missing:
         found.append(TASKS_MISSING)
     if text and len(week.to_come(now)) > MEETINGS_MOST:
@@ -334,7 +350,14 @@ async def _answer(
         meetings=await _meetings(session, mine, settings, now),
         can_write=why is None and not mine.writing,
         worth_it=bool(week.items)
-        and (mine.changed or row is None or not text or bool(row.error) or row.tasks_missing),
+        and (
+            mine.changed
+            or mine.promise_changed
+            or row is None
+            or not text
+            or bool(row.error)
+            or row.tasks_missing
+        ),
         why_not=f"{why[0]}. {why[1]}" if why is not None else None,
         writes_left=left,
         stage=row.stage if row is not None and mine.writing else 0,

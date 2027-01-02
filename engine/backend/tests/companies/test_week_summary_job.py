@@ -7,6 +7,7 @@ Claude and HubSpot, and real rows.
 - **After a change** it is written again once the meetings have settled: five quick changes are one
   rewrite, 4 times a day at most.
 - **"Write it again"** 6 times a day at most, and two presses at once write one.
+- **A line goes with its promise** once that is done or was none, and "Write it again" is offered.
 - **When it can't be written,** the text from before stays, with one plain line.
 
 It is Wednesday 6 Jan 2027, 8:30 am in Melbourne. Every company and person here is made up.
@@ -28,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from apps.calendar.tables import Booking
 from apps.companies import promises_job
+from apps.companies.api_week_summary import PROMISE_CHANGED
 from apps.companies.app import APP, meetings_refreshed
 from apps.companies.helper_models import Promise, PromiseRead, WeekSummary
 from apps.companies.meeting_booked import meeting_booked
@@ -532,6 +534,82 @@ async def test_when_hubspot_is_slow_it_goes_without_the_tasks_and_says_so(
     assert page["state"] == "ready"
     assert page["notes"] == ["HubSpot was slow, so your open tasks aren't in this summary."]
     assert (page["can_write"], page["worth_it"]) == (True, True)  # the next try may have them
+
+
+# --- When a promise isn't open any more ----------------------------------------------------------
+
+
+async def the_promise(cal: Cal, **now_is: Any) -> None:
+    """The one promise here, as a button on the pre-read or HubSpot's task leaves it."""
+    async with cal.factory() as db:
+        if "state" not in now_is:
+            await db.execute(update(Promise).values(**now_is))
+            await db.commit()
+            return
+        promise_id = await db.scalar(select(Promise.id))
+    async with cal.signed_in("jo") as browser:
+        answer = await browser.patch(f"/api/v1/companies/promises/{promise_id}", json=now_is)
+    assert answer.status_code == 200, answer.text
+
+
+@pytest.mark.parametrize("state", ["done", "not_a_promise"])
+async def test_a_suggestion_goes_with_its_promise_and_write_it_again_is_offered(
+    cal: Cal, claude: FakeClaude, state: str
+) -> None:
+    """T3-9's review: it stayed, with the promise as its source, and nothing was offered."""
+    await jos_week(cal)
+    await promised(cal, NORTHWIND, "send the revised floor plan")
+    await write(cal)
+    before = await read(cal)
+    fits = by_title(before)["Test fits"]
+    assert fits["suggestion"] == "Ask who signs off."
+    assert [one["kind"] for one in fits["suggestion_sources"]] == ["promise"]
+    assert (before["notes"], before["worth_it"]) == ([], False)
+
+    await the_promise(cal, state=state)
+    page = await read(cal)
+    fits = by_title(page)["Test fits"]
+    assert (fits["suggestion"], fits["suggestion_sources"]) == (None, [])
+    assert fits["known"] == "Last contact 4 Jan, a meeting."
+    assert fits["about"] == "A talk with Northwind."  # it rests on a call
+    assert (page["notes"], page["worth_it"]) == ([PROMISE_CHANGED], True)
+    assert page["changed"] is False  # no meeting did
+
+    await the_promise(cal, state="open")  # Undo
+    assert await read(cal) == before
+
+    await the_promise(cal, state=state)
+    claude.asked.clear()
+    await press(cal)
+    await runner(cal).wait()
+    page = await read(cal)
+    assert "floor plan" not in claude.asked[0]["prompt"]
+    assert (page["notes"], page["worth_it"]) == ([], False)
+    fits = by_title(page)["Test fits"]
+    assert [one["kind"] for one in fits["suggestion_sources"]] == ["deal"]
+
+
+async def test_what_a_meeting_is_about_goes_too_until_the_meeting_is_over(
+    cal: Cal, claude: FakeClaude
+) -> None:
+    """Here the promise is all we know, and its task was ticked off in HubSpot."""
+    await jos_week(cal)
+    await promised(cal, LABS, "send the price list", hubspot_task_id="601", task_link="made")
+    await write(cal)
+    written = by_title(await read(cal))["Hello"]
+    assert written["about"] == "A talk with Sample Labs."
+    assert written["suggestion"] == "Ask who signs off."
+    await the_promise(cal, task_state="done")
+    page = await read(cal)
+    hello = by_title(page)["Hello"]
+    assert (hello["about"], hello["about_sources"], hello["suggestion"]) == ("Hello", [], None)
+    assert page["notes"] == [PROMISE_CHANGED]
+
+    cal.world.clock.now = TODAY_10AM + 2 * DAY + 2 * HOUR  # the week's last meeting is over
+    page = await read(cal)
+    hello = by_title(page)["Hello"]
+    assert hello["about"] == written["about"]  # that is how it was
+    assert (page["notes"], page["worth_it"]) == ([], False)  # there is nothing to write again
 
 
 # --- After a change ------------------------------------------------------------------------------
