@@ -223,6 +223,8 @@ export const DID_NOT_FIT = "Didn't fit today"
 export const NOT_PLANNED = "Today isn't planned yet."
 /** Said once, to a screen reader, as a plan that was being made is ready (TBC). */
 export const PLAN_READY = 'Your plan is ready.'
+/** While the plan is on its way (TBC). */
+export const LOADING_PLAN = 'Loading your plan for today.'
 /** A plan that couldn't be read, with Try again (TBC). */
 export const PLAN_FAILED = "Your plan for today couldn't be loaded."
 

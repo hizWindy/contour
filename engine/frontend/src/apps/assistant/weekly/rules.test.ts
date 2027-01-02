@@ -1,8 +1,8 @@
 /**
  * The weekly report's rules (PLAN-V35 T5-2), each on its own: which weeks the page lists, which
  * one shows, what a week's row says, who wrote an answer, when there is a Draft button (never a
- * dead one), and when Send can be pressed. And since PLAN-V41 T3-6: which of AI's lines wait beside
- * an answer, and when sending is early.
+ * dead one), and when Send can be pressed. And since PLAN-V41: which of AI's lines wait beside an
+ * answer, when sending is early (T3-6), and which words a send says this page showed (T3-9).
  */
 import { describe, expect, it } from 'vitest'
 import type { WeeklyReport } from '@/api/hooks/weekly-reports'
@@ -27,6 +27,7 @@ import {
   answerBy,
   askedWeek,
   draftOf,
+  editedAtToSend,
   hasAiWords,
   pickWeek,
   sendBlockOf,
@@ -264,5 +265,62 @@ describe('Send my report', () => {
 
   it("isn't early when the server doesn't say when the report is due", () => {
     expect(sentEarly({}, 0)).toBe(false)
+  })
+})
+
+describe('the words a send says this page showed', () => {
+  /** The report with these words, last changed at this second. Null: never changed. */
+  const at = (second: number | null, texts: Parameters<typeof answers>[0]) => ({
+    edited_at: second === null ? null : `2026-12-11T03:10:${String(second).padStart(2, '0')}Z`,
+    answers: answers(texts),
+  })
+  const before = { wins: 'A', help: 'B', focus: 'C' }
+  const pressed = (second: number | null) => {
+    const { edited_at: editedAt, answers: shown } = at(second, before)
+    return { editedAt, answers: shown }
+  }
+  const time = (second: number | null) => at(second, {}).edited_at
+
+  it.each([
+    ['nothing was saved here: the one on the page', pressed(null), {}, time(null)],
+    ['nothing was saved here since: the one on the page', pressed(5), {}, time(5)],
+    [
+      'an older save of this page: the one on the page, which is newer',
+      pressed(5),
+      { wins: at(3, { ...before, wins: 'A' }) },
+      time(5),
+    ],
+    [
+      "this page's own save since: that one",
+      pressed(5),
+      { wins: at(6, { ...before, wins: 'A, and more' }) },
+      time(6),
+    ],
+    [
+      'two boxes saved since, and the first has the older copy of the second: the newest one',
+      pressed(5),
+      {
+        wins: at(6, { ...before, wins: 'A, and more' }),
+        help: at(7, { ...before, wins: 'A, and more', help: 'B, and more' }),
+      },
+      time(7),
+    ],
+    [
+      "another tab's words are in the save, in a box not saved here: the older one",
+      pressed(5),
+      { wins: at(7, { ...before, wins: 'A, and more', focus: 'From the other tab' }) },
+      time(5),
+    ],
+    [
+      "another tab's words are in the newest of two saves: the older one",
+      pressed(null),
+      {
+        wins: at(6, { ...before, wins: 'A, and more' }),
+        help: at(8, { wins: 'From the other tab', help: 'B, and more', focus: 'C' }),
+      },
+      time(null),
+    ],
+  ])('%s', (_, asked, saves, expected) => {
+    expect(editedAtToSend(asked, saves)).toBe(expected)
   })
 })

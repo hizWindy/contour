@@ -21,7 +21,8 @@
  *   off, at its limit, or nothing to read) has no Draft button: pressing it would give the same
  *   answer, so the person writes it themselves.
  * - **Send** (`sendBlockOf`): needs at least one answer, because a sent report can't be changed.
- *   Before its week's Friday at noon (`sentEarly`), the question says the week isn't over.
+ *   Before its week's Friday at noon (`sentEarly`), the question says the week isn't over. It sends
+ *   only the words this page showed (`editedAtToSend`), not ones typed since in another tab.
  */
 import type {
   WeeklyAnswer,
@@ -212,6 +213,39 @@ export function sendBlockOf(texts: Readonly<Record<WeeklyAnswerKey, string>>): S
   const all = ANSWER_KEYS.map((key) => texts[key].trim())
   if (all.some((text) => text.length > ANSWER_MAX_CHARS)) return 'too_long'
   return all.every((text) => text === '') ? 'empty' : null
+}
+
+/** What the report on the page held as Send was pressed: its words, and when they last changed. */
+export interface AskedReport {
+  editedAt: string | null
+  answers: readonly Pick<WeeklyAnswer, 'key' | 'text'>[]
+}
+
+type Saves = Partial<Record<WeeklyAnswerKey, Pick<WeeklyReport, 'edited_at' | 'answers'> | null>>
+
+/**
+ * The `edited_at` that Send gives the server (PLAN-V41 T3-9): when the words on this page were last
+ * changed. It is the report's as Send was pressed, or the newest of this page's own saves since
+ * (`saves`, each box's last). A save's answer is the whole report, so it may hold words typed in
+ * another tab in the meantime, which nobody has seen here. Then it stays the older one: the server
+ * sends nothing, and says why.
+ */
+export function editedAtToSend(asked: AskedReport, saves: Saves): string | null {
+  const at = (when: string | null): number => Date.parse(when ?? '') || 0
+  const textIn = (answers: AskedReport['answers'], key: WeeklyAnswerKey): string | undefined =>
+    answers.find((answer) => answer.key === key)?.text
+  const since = ANSWER_KEYS.flatMap((key) => {
+    const save = saves[key]
+    return save && at(save.edited_at) > at(asked.editedAt) ? [{ key, save }] : []
+  })
+  const last = since.toSorted((a, b) => at(b.save.edited_at) - at(a.save.edited_at))[0]?.save
+  if (!last) return asked.editedAt
+  const shown = last.answers.every(
+    ({ key, text }) =>
+      text === textIn(asked.answers, key) ||
+      since.some((own) => own.key === key && textIn(own.save.answers, key) === text),
+  )
+  return shown ? last.edited_at : asked.editedAt
 }
 
 /**

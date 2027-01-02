@@ -10,6 +10,8 @@
  *   for someone who may use it), Later (a call task, in the Assistant's card) and Stop trying (at
  *   once, with Undo: `stop-trying.ts`). After enough tries the row says "Try an email.", and its
  *   first button makes an email task instead. A Viewer sees no buttons.
+ * - **Once its task is made,** the row says "Task added for Tue 5 Jan" beside my last call, for this
+ *   visit (`tasks-added.ts`). Later can still be pressed: a second task may be meant.
  * - **How new it is:** one quiet line says up to when HubSpot's own calls are in. A call logged
  *   here counts at once: the list is read again after each one (`refreshCallNoteLists`).
  * - **25 at a time,** with Show more.
@@ -19,6 +21,7 @@
  *   server's own sentence when my account has no list, and the error box with Try again.
  */
 import { useQueryClient } from '@tanstack/react-query'
+import { ListTodo } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useMe } from '@/api/hooks/auth'
@@ -36,6 +39,7 @@ import { LOG_A_CALL } from '../words'
 import type { LogTarget } from './log-call'
 import { RowsPending, TabEmpty } from './states'
 import { stopTrying } from './stop-trying'
+import { useTasksAdded } from './tasks-added'
 import { focusEmpty, focusRow, wentWith } from './try-again-focus'
 import {
   canHaveTask,
@@ -58,6 +62,7 @@ import {
   PREP,
   SHOW_MORE,
   STOP_TRYING,
+  taskAddedWords,
   TRY_AGAIN_FAILED,
   TRY_AGAIN_KEYS,
   TRY_AGAIN_KEYS_READ,
@@ -89,6 +94,7 @@ function PersonRow({
   active,
   onActivate,
   does,
+  taskDue,
   today,
 }: {
   item: TryAgainItem
@@ -96,6 +102,8 @@ function PersonRow({
   onActivate: (key: string) => void
   /** Null: a Viewer's row, with no buttons. */
   does: RowDoes | null
+  /** The day of the task made from this row, or null. */
+  taskDue: string | null
   today: string
 }) {
   const nameId = useId()
@@ -117,7 +125,15 @@ function PersonRow({
             <p id={nameId} className="font-semibold break-words text-foreground">
               {who}
             </p>
-            <p className="text-caption text-muted-foreground">{lastCallWords(item, today)}</p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-caption text-muted-foreground">
+              <p>{lastCallWords(item, today)}</p>
+              {taskDue ? (
+                <p data-slot="task-added" className="inline-flex items-center gap-1.5">
+                  <ListTodo aria-hidden="true" className="size-3.5 shrink-0" />
+                  {taskAddedWords(taskDue, today)}
+                </p>
+              ) : null}
+            </div>
             {item.last_note ? (
               <p
                 data-slot="last-note"
@@ -239,6 +255,7 @@ export function TryAgain({ today, onLogCall }: TryAgainProps) {
   })
 
   const by = signIn?.state === 'signed_in' ? signIn.user.id : null
+  const taskDueOf = useTasksAdded(by)
   const doesOf = (item: TryAgainItem): RowDoes | null => {
     if (!onLogCall) return null
     const task = canHaveTask(item)
@@ -343,6 +360,7 @@ export function TryAgain({ today, onLogCall }: TryAgainProps) {
                     if (active !== key) setActive(key)
                   }}
                   does={doesOf(item)}
+                  taskDue={taskDueOf(item.key)}
                   today={today}
                 />
               )}

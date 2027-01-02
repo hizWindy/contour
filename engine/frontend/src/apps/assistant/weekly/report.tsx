@@ -29,13 +29,19 @@
  *   written in the report on screen as Send was pressed. If it wrote since, the server refuses and
  *   says why, and the page shows the new line.
  *
+ * **Open in two tabs, or on a phone too** (PLAN-V41 T3-9): the boxes take the newer words when this
+ * window gets the focus back (`index.tsx`, `use-answer.ts`), and words changed somewhere else are
+ * never sent unseen, in the same way as AI's (`editedAtToSend`). If it was sent somewhere else, the
+ * page shows it as sent, and words typed here that it doesn't have stay under their answer, to copy
+ * (`answer-field.tsx`). The focus goes there from the box that went, and an open question closes.
+ *
  * A week with no report yet says so in the serif voice, with its numbers so far, and "Draft it
  * now" where the server would start one. Under it, one line says what the draft will hold: AI's
  * three answers, or with AI drafting switched off (`ai_enabled`), code's numbers only, with the
  * answers the person's to write (PLAN-V35 T5-7). A Viewer reads everything and has no buttons.
  */
 import { CircleCheck, Info, PenLine, RefreshCw, Send } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useAiWorkFollows } from '@/api/hooks/ai-work'
 import {
@@ -67,7 +73,16 @@ import { formatNumber } from '@/lib/format'
 import { toastProblem } from '@/lib/problems'
 import { AnswerField, AnswerPending, AnswerText } from './answer-field'
 import { forgetReport } from './kept'
-import { draftOf, hasAiWords, sendBlockOf, sentEarly, type WeekEntry } from './rules'
+import {
+  ANSWER_KEYS,
+  draftOf,
+  editedAtToSend,
+  hasAiWords,
+  sendBlockOf,
+  sentEarly,
+  type AskedReport,
+  type WeekEntry,
+} from './rules'
 import { useAnswer, type AnswerBox } from './use-answer'
 import {
   addedTodayWords,
@@ -304,11 +319,14 @@ export function Report({ entry, data, focusTitle = false }: ReportProps) {
   const draft = useDraftWeeklyReport()
   const send = useSendWeeklyReport()
   const [confirming, setConfirming] = useState(false)
-  // As Send was pressed: whether the week was still on, and when AI had last written in the report
-  // on screen. A save may bring a newer line back behind the question, and nobody has seen that one.
-  const [asked, setAsked] = useState<{ early: boolean; aiAt: string | null }>({
+  // As Send was pressed: whether the week was still on, when AI had last written in the report on
+  // screen, and its words with when they last changed. A save may bring a newer line back behind
+  // the question, or words from another tab, and nobody has seen those.
+  const [asked, setAsked] = useState<AskedReport & { early: boolean; aiAt: string | null }>({
     early: false,
     aiAt: null,
+    editedAt: null,
+    answers: [],
   })
   const [sending, setSending] = useState(false)
   // One question sends once. The first press takes it, so a second click or Enter starts nothing,
@@ -316,12 +334,34 @@ export function Report({ entry, data, focusTitle = false }: ReportProps) {
   const maySend = useRef(false)
   const [sendProblem, setSendProblem] = useState<string | null>(null)
   const sendButton = useRef<HTMLButtonElement>(null)
+  const answersPart = useRef<HTMLElement>(null)
 
   useEffect(() => {
     if (focusTitle) title.current?.focus({ preventScroll: true })
     // Once, as the report first shows.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  /** What had the focus is gone. It goes to Send, to words that aren't in the report, or the title. */
+  const focusOn = useCallback((): void => {
+    const left = answersPart.current?.querySelector<HTMLElement>(
+      '[data-slot="weekly-left"] textarea',
+    )
+    if (left && !sendButton.current) left.focus()
+    else (sendButton.current ?? title.current)?.focus({ preventScroll: true })
+  }, [])
+
+  // Sent from another tab or a phone with the cursor in a box here: the box is gone. This page's
+  // own Send has no box in use, and its question gives the focus back as it closes.
+  const inUse = ANSWER_KEYS.some((key) => boxes[key].inUse)
+  const wasSent = useRef(sent)
+  useEffect(() => {
+    if (sent && !wasSent.current && inUse) focusOn()
+    wasSent.current = sent
+  }, [sent, inUse, focusOn])
+
+  // Sent, or being drafted, somewhere else: there is nothing to ask any more.
+  if (confirming && !editable && !sending) setConfirming(false)
 
   /** Every box saved: true when the server has every word. */
   const flushAll = async (): Promise<boolean> => {
@@ -354,8 +394,13 @@ export function Report({ entry, data, focusTitle = false }: ReportProps) {
         stop()
         return
       }
+      const editedAt = editedAtToSend(asked, {
+        wins: boxes.wins.lastSave(),
+        help: boxes.help.lastSave(),
+        focus: boxes.focus.lastSave(),
+      })
       send.mutate(
-        { reportId: report.id, aiAt: asked.aiAt },
+        { reportId: report.id, aiAt: asked.aiAt, editedAt },
         {
           onSuccess: () => {
             forgetReport(report.id)
@@ -442,7 +487,11 @@ export function Report({ entry, data, focusTitle = false }: ReportProps) {
         </div>
       ) : null}
 
-      <section aria-labelledby={answersId} className="flex flex-col gap-4 border-t pt-6">
+      <section
+        ref={answersPart}
+        aria-labelledby={answersId}
+        className="flex flex-col gap-4 border-t pt-6"
+      >
         <div className="flex flex-col gap-1">
           <h3 id={answersId} className="text-ui font-semibold text-foreground">
             {ANSWERS_TITLE}
@@ -491,7 +540,12 @@ export function Report({ entry, data, focusTitle = false }: ReportProps) {
             ) : editable ? (
               <AnswerField key={answer.key} answer={answer} box={boxes[answer.key]} />
             ) : (
-              <AnswerText key={answer.key} answer={answer} />
+              <AnswerText
+                key={answer.key}
+                answer={answer}
+                left={boxes[answer.key].left}
+                sentAt={report.sent_at}
+              />
             ),
           )}
         </div>
@@ -523,7 +577,12 @@ export function Report({ entry, data, focusTitle = false }: ReportProps) {
             aria-describedby={block ? blockId : undefined}
             onClick={() => {
               setSendProblem(null)
-              setAsked({ early: sentEarly(report), aiAt: report.ai_at ?? null })
+              setAsked({
+                early: sentEarly(report),
+                aiAt: report.ai_at ?? null,
+                editedAt: report.edited_at,
+                answers: report.answers,
+              })
               maySend.current = true
               setConfirming(true)
             }}
@@ -547,7 +606,7 @@ export function Report({ entry, data, focusTitle = false }: ReportProps) {
           onCloseAutoFocus={(event) => {
             event.preventDefault()
             // Back to Send. It goes once the report is sent: the title then takes the focus.
-            ;(sendButton.current ?? title.current)?.focus({ preventScroll: true })
+            focusOn()
           }}
         >
           <AlertDialogHeader>

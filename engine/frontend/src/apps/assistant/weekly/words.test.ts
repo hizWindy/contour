@@ -2,12 +2,13 @@
  * The words that compare a week with the week before (PLAN-V41 T3-2): when both weeks were counted
  * to, more, fewer and the same, and the team's one line. Today is Friday 11 December 2026. Then the
  * words of the team's summary (T3-7): how many reports it is from, whose focus it is, and what it
- * says about itself.
+ * says about itself. Last, words typed here that a sent report doesn't have (T3-9).
  */
 import { describe, expect, it } from 'vitest'
 import {
   changeWords,
   fromReportsWords,
+  notInReportWords,
   summaryParts,
   summaryStateWords,
   teamChangeWords,
@@ -96,5 +97,16 @@ describe("the team's summary", () => {
     [{ writing: false, written_at: null, note: ' ' }, null],
   ])('%o says %s', (summary, words) => {
     expect(summaryStateWords(summary)).toBe(words)
+  })
+})
+
+describe("words that a sent report doesn't have", () => {
+  it('says when it was sent, when the server gave that', () => {
+    expect(notInReportWords('2026-12-11T03:14:00Z')).toBe(
+      'Not in your report. It was sent 11 Dec 2026, 2:14 pm, before these words were saved.',
+    )
+    expect(notInReportWords(null)).toBe(
+      'Not in your report. It was sent before these words were saved.',
+    )
   })
 })

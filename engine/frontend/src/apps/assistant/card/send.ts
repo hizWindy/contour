@@ -41,6 +41,7 @@ import type {
   HubSpotWrite,
   TeamEmail,
 } from '@/api/types'
+import { keepTaskAdded } from '@/apps/companies/call-logs/tasks-added'
 import { needsCompanySendWords } from '@/apps/companies/call-logs/words'
 import { changeDetail } from '@/lib/problems'
 import { CALL_LOGS_PATH } from '../paths'
@@ -270,6 +271,7 @@ export async function sendDraft(draft: CardDraft, tools: SendTools): Promise<Sen
           // lays a task added here over its kept copy, so a plain read shows it.
           void tools.client.invalidateQueries({ queryKey: todayKey() })
           void tools.client.invalidateQueries({ queryKey: tasksKey() })
+          if (draft.tryAgainRow) keepTaskAdded(draft.by, draft.tryAgainRow, body.due)
           if (draft.promiseId) void joinPromiseTask(tools.client, draft.promiseId, write.id)
           toast.success(TASK_ADDED)
           return SENT_OUTCOME

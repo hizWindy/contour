@@ -62,12 +62,16 @@ function FoldButton({
   )
 }
 
-/** One call a tip was seen in. */
+/**
+ * One call a tip was seen in. Under a finger the company's link is 44px tall (PLAN-V41 T3-9), and
+ * its line has that much room of its own, so the link never lies over the one to HubSpot below it.
+ */
 function CallRow({ call, today }: { call: TipCall; today: string }) {
   const opensCompany = useCan('companies.companies')
   const opensHubSpot = useOpensHubSpot()
   const hubspot = opensHubSpot ? safeHref(call.hubspot_url) : null
   const company = call.company_name ?? SOMEONE
+  const companyPage = opensCompany && call.company_key ? companyHref(call.company_key) : null
   return (
     <li
       data-slot="tip-call"
@@ -77,11 +81,11 @@ function CallRow({ call, today }: { call: TipCall; today: string }) {
         {tipCallDay(call, today)}
       </span>
       <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="break-words">
-          {opensCompany && call.company_key ? (
+        <span className={cn('break-words', companyPage && 'touch:py-3')}>
+          {companyPage ? (
             <Link
-              to={companyHref(call.company_key)}
-              className="rounded-sm text-foreground decoration-input underline-offset-4 hover:underline"
+              to={companyPage}
+              className="rounded-sm text-foreground decoration-input underline-offset-4 hover:underline touch:py-3"
             >
               {company}
             </Link>

@@ -61,6 +61,7 @@ export function LogCallSheet({
   onPickCompany,
   onBackToList,
   onClose,
+  onSaved,
   focusBack,
 }: {
   state: LogCallState | null
@@ -69,6 +70,8 @@ export function LogCallSheet({
   onPickCompany: (target: LogTarget) => void
   onBackToList: () => void
   onClose: () => void
+  /** A call was saved here, just before the panel closes: Plan my day wants to know (T3-9). */
+  onSaved?: () => void
   /**
    * As it closes, the page that opened it puts the focus back where it belongs (Today: the row it
    * came from, PLAN-V23 T4-3), and says whether it could. Else Call logs' own Log call button.
@@ -114,7 +117,10 @@ export function LogCallSheet({
               }
             : undefined
         }
-        onSaved={onClose}
+        onSaved={() => {
+          onSaved?.()
+          onClose()
+        }}
       />
     ) : null
 

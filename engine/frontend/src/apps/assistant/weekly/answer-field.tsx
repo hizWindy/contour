@@ -12,20 +12,34 @@
  *   under the person's own words and saves; the focus goes on to the next line, then to the answer.
  * - **Read-only** (a sent report, or a Viewer): the words as text, and "No answer." for an empty
  *   one, so an empty answer never looks like a part that didn't load.
+ * - **Words a sent report doesn't have** (PLAN-V41 T3-9): it was sent from another tab or a phone
+ *   while they were typed here. They stay under the answer in a box that can't be changed, with
+ *   when it was sent, and "Copy". A box takes the focus from the one that went, so a letter still
+ *   on its way is never a page's shortcut.
  * - **While AI drafts,** a still grey block at the box's size.
  */
+import { Info } from 'lucide-react'
 import { useId, useRef } from 'react'
 import type { WeeklyAnswer } from '@/api/hooks/weekly-reports'
 import { SaveNote } from '@/apps/companies/meetings/pre-read/save-note'
 import { tooLongWords } from '@/apps/companies/meetings/pre-read/words'
 import { AiMadeMark } from '@/components/ai-working'
+import { CopyButton } from '@/components/copy-button'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { ANSWER_MAX_CHARS, answerBy, waitingOf } from './rules'
 import type { AnswerBox } from './use-answer'
-import { ADD, ANSWER_PLACEHOLDER, NO_ANSWER, questionOf, WAITING_NOTE } from './words'
+import {
+  ADD,
+  ANSWER_PLACEHOLDER,
+  COPY,
+  NO_ANSWER,
+  notInReportWords,
+  questionOf,
+  WAITING_NOTE,
+} from './words'
 
 /** "Written by AI" or "Edited by you", or nothing for words AI never wrote. */
 function ByMark({ answer, text }: { answer: WeeklyAnswer; text: string }) {
@@ -51,8 +65,42 @@ export function AnswerPending({ answer }: { answer: WeeklyAnswer }) {
   )
 }
 
-/** An answer as text: a sent report's, or what a Viewer reads. */
-export function AnswerText({ answer }: { answer: WeeklyAnswer }) {
+/** Words typed here that the sent report doesn't have, with why, to copy. */
+function NotInReport({ words, sentAt }: { words: string; sentAt: string | null }) {
+  const noteId = useId()
+  const boxId = useId()
+  return (
+    <div data-slot="weekly-left" className="mt-2 flex flex-col items-start gap-2">
+      <label
+        id={noteId}
+        htmlFor={boxId}
+        className="flex max-w-prose items-start gap-2 text-ui text-pretty text-foreground"
+      >
+        <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+        {notInReportWords(sentAt)}
+      </label>
+      <Textarea
+        id={boxId}
+        readOnly
+        value={words}
+        rows={2}
+        className="max-w-full bg-muted text-body text-pretty"
+      />
+      <CopyButton text={words} label={COPY} />
+    </div>
+  )
+}
+
+/** An answer as text: a sent report's, or what a Viewer reads. `left`: words it doesn't have. */
+export function AnswerText({
+  answer,
+  left = null,
+  sentAt = null,
+}: {
+  answer: WeeklyAnswer
+  left?: string | null
+  sentAt?: string | null
+}) {
   const text = answer.text.trim()
   return (
     <div data-slot="weekly-answer" data-answer={answer.key} className="flex flex-col gap-1.5">
@@ -67,6 +115,7 @@ export function AnswerText({ answer }: { answer: WeeklyAnswer }) {
       ) : (
         <p className="text-ui text-muted-foreground">{NO_ANSWER}</p>
       )}
+      {left === null ? null : <NotInReport words={left} sentAt={sentAt} />}
     </div>
   )
 }

@@ -118,6 +118,20 @@ describe.each([
   })
 })
 
+describe('under a finger (PLAN-V41 T3-9)', () => {
+  it('a company’s link has 44px, and its line has the room for it', async () => {
+    const { user } = openTips()
+    await user.click(await fold())
+    await user.click(screen.getByRole('button', { name: /^Show the 3 calls/ }))
+    const [link] = screen.getAllByRole('link', { name: 'Sample Logistics Pty Ltd' })
+    // 21px of text with 12px above and under it. A mouse keeps its size.
+    expect(link).toHaveClass('touch:py-3')
+    expect(link?.parentElement).toHaveClass('touch:py-3')
+    // A company with no page to open is words, and needs no room.
+    expect(screen.getByText('A company not in Contour').parentElement).not.toHaveClass('touch:py-3')
+  })
+})
+
 describe('who sees what', () => {
   it('without the Companies tick, a company is words and not a link', async () => {
     const { user } = openTips(callTips(), signedIn(['companies.call_logs']))

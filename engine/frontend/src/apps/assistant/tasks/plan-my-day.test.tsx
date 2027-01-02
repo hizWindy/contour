@@ -30,7 +30,8 @@ import { isPlanSeen, markPlanSeen } from './plan-seen'
 
 const LIST = '/api/v1/companies/assistant/tasks'
 const PLAN = '/api/v1/companies/day-plan'
-const OPTIONS = '/api/v1/companies/call-notes/options'
+const NOTES = '/api/v1/companies/call-notes'
+const OPTIONS = `${NOTES}/options`
 const LAZY = 5000
 const PERSON = '11111111-2222-3333-4444-555555555555'
 
@@ -168,7 +169,7 @@ const WIDTHS = [
   ['390px', asPhone],
 ] as const
 
-describe.each(WIDTHS)('Plan my day at %s', (_, setWidth) => {
+describe.each(WIDTHS)('Plan my day at %s', (width, setWidth) => {
   beforeEach(() => {
     setWidth()
   })
@@ -265,6 +266,50 @@ describe.each(WIDTHS)('Plan my day at %s', (_, setWidth) => {
     await user.click(plan.getByRole('button', { name: 'Log a call: Call about the quote' }))
     const logCall = await screen.findByRole('dialog', {}, { timeout: LAZY })
     expect(within(logCall).getAllByText(/Sample Logistics Pty Ltd/).length).toBeGreaterThan(0)
+  })
+
+  it('once its call is logged from the plan, a task’s one button is Done, and the person presses it', async () => {
+    // Its own task: what was logged is kept until the website is opened again, and tests share that.
+    const id = `logged-${width}`
+    const plan = dayPlan({
+      items: [stretch('09:00', '09:10', { kind: 'task', task: planned({ id }) })],
+      did_not_fit: [],
+    })
+    const page = () =>
+      openPage({
+        plan,
+        more: {
+          [NOTES]: Response.json({ id: 'n1' }, { status: 201 }),
+          [`${LIST}/${id}/done`]: () => new Response(null, { status: 204 }),
+        },
+      })
+    const { user, posts, unmount } = page()
+    const section = within(await findSection())
+    await loaded()
+    await user.click(section.getByRole('button', { name: 'Log a call: Call about the quote' }))
+    const call = within(await screen.findByRole('dialog', {}, { timeout: LAZY }))
+    await user.type(call.getByRole('textbox', { name: 'Call note' }), 'Spoke to Jo.')
+    await user.click(call.getByRole('button', { name: /^Save and next/ }))
+    expect(
+      await section.findByRole('button', { name: 'Done: Call about the quote' }, { timeout: LAZY }),
+    ).toBeVisible()
+    expect(section.queryByRole('button', { name: /^Log a call/ })).toBeNull()
+    await waitFor(() => {
+      expect(posts(NOTES)).toHaveLength(1)
+    })
+    // The task is still open: only the call went. The list under the plan is as it was.
+    expect(posts(`${LIST}/${id}/done`)).toEqual([])
+    unmount()
+
+    // Back from another page, it still has one thing left to do.
+    const again = page()
+    const back = within(await findSection())
+    const fold = back.getByRole('button', { name: /^Plan my day/ })
+    await again.user.click(fold)
+    await again.user.click(back.getByRole('button', { name: 'Done: Call about the quote' }))
+    await waitFor(() => {
+      expect(again.posts(`${LIST}/${id}/done`)).toHaveLength(1)
+    })
   })
 
   it('is open the first time that day, and folded after, with what comes next', async () => {

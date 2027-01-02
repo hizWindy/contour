@@ -1,15 +1,19 @@
 /**
  * Call logs' Try again tab (PLAN-V41 T3-1, choices 31 to 33): the second of four tabs, two groups,
- * the four buttons, Stop trying with its Undo, the keys, and every state. Against a small server
- * that keeps the list between requests. Made-up names only.
+ * the four buttons, what a row says once its task is made (T3-9), Stop trying with its Undo, the
+ * keys, and every state. Against a small server that keeps the list between requests. Made-up names
+ * only.
  */
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
 import type { TryAgain, TryAgainItem } from '@/api/hooks/try-again'
 import { queryKeys } from '@/api/query'
 import type { CallNoteOptions } from '@/api/types'
+import type { TaskDraft } from '@/apps/assistant/card/draft'
+import { write } from '@/apps/assistant/card/fixtures'
+import { sendDraft } from '@/apps/assistant/card/send'
 import { closeCard, openedCard } from '@/apps/assistant/card/store'
 import { mockApi, type Call } from '@/test/mock-api'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
@@ -347,6 +351,99 @@ describe('a row’s buttons', () => {
     expect(within(list).getAllByRole('article')).toHaveLength(4)
     expect(within(list).queryByRole('button')).toBeNull()
     expect(within(list).queryByRole('link')).toBeNull()
+  })
+})
+
+describe('once a task is made from a row (PLAN-V41 T3-9)', () => {
+  const TASKS = `${API}/assistant/tasks`
+  const LABS = 'Sample Labs'
+
+  /** The page, with one person nobody has a task for yet: what is kept lasts for the whole file. */
+  function open(id: string, changes: Partial<TryAgainItem> = {}, signIn?: SignIn) {
+    const server = serve({
+      people: [
+        person({ key: `contact:${id}`, contact_id: id, person_name: 'Priya', ...changes }),
+        SWITCHBOARD,
+      ],
+    })
+    return { server, ...renderTab(signIn) }
+  }
+
+  /** The card's own send, as its 5 seconds end, with what the person changed on the card. */
+  async function sendCard(changes: Partial<TaskDraft>, status: 'done' | 'failed' = 'done') {
+    const card = openedCard()
+    if (card?.kind !== 'draft' || card.draft.action !== 'task') throw new Error('No task card')
+    const draft = { ...card.draft, ...changes }
+    const calls = mockApi({ [TASKS]: write({ status }) })
+    await act(async () => {
+      await sendDraft(draft, {
+        client: createTestQueryClient(),
+        today: '2027-01-05',
+        reopen: vi.fn(),
+        go: vi.fn(),
+      })
+    })
+    closeCard()
+    return calls
+  }
+
+  it('Later: the row says so, with the day the card had, and Later can still be pressed', async () => {
+    const { user, unmount } = open('601')
+    const priya = await screen.findByRole('article', { name: 'Priya, Sample Logistics' })
+    await user.click(within(priya).getByRole('button', { name: /^Later/ }))
+    expect(screen.queryByText(/^Task added for/)).toBeNull()
+
+    const calls = await sendCard({ when: 'fri' })
+    expect(within(priya).getByText('Task added for Fri 8 Jan')).toBeInTheDocument()
+    expect(row(LABS)).not.toHaveTextContent('Task added')
+    // HubSpot gets the task as before: which row it was made from is ours.
+    expect(JSON.stringify(calls[0]?.body)).toContain('2027-01-08')
+    expect(JSON.stringify(calls[0]?.body)).not.toContain('contact:601')
+
+    // A second one may be meant. The row then says the newest day.
+    await user.click(within(priya).getByRole('button', { name: /^Later/ }))
+    await sendCard({ when: '12 jan' })
+    expect(within(priya).getByText('Task added for Tue 12 Jan')).toBeInTheDocument()
+
+    // Still there after a look at another page.
+    unmount()
+    open('601')
+    expect(await screen.findByText('Task added for Tue 12 Jan')).toBeInTheDocument()
+  })
+
+  it('Add email task says so too', async () => {
+    const { user } = open('602', {
+      suggestion: 'email',
+      words: '6 tries, no answer. Try an email.',
+    })
+    await user.click(await screen.findByRole('button', { name: /^Add email task/ }))
+    await sendCard({})
+    expect(screen.getByText('Task added for Wed 6 Jan')).toBeInTheDocument()
+  })
+
+  it('says nothing when HubSpot didn’t take it', async () => {
+    const { user } = open('603')
+    await user.click(await screen.findByRole('button', { name: /^Later, Priya/ }))
+    await sendCard({}, 'failed')
+    expect(screen.queryByText(/^Task added for/)).toBeNull()
+  })
+
+  it('is for the person who made it: the next one to sign in here sees none of it', async () => {
+    const { user, unmount } = open('604')
+    await user.click(await screen.findByRole('button', { name: /^Later, Priya/ }))
+    await sendCard({})
+    expect(screen.getByText('Task added for Wed 6 Jan')).toBeInTheDocument()
+    unmount()
+
+    const other = signedIn()
+    if (other.state !== 'signed_in') throw new Error('Not signed in')
+    open(
+      '604',
+      {},
+      { ...other, user: { ...other.user, id: '99999999-2222-3333-4444-555555555555' } },
+    )
+    await screen.findByRole('article', { name: 'Priya, Sample Logistics' })
+    expect(screen.queryByText(/^Task added for/)).toBeNull()
   })
 })
 

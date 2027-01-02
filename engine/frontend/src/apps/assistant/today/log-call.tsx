@@ -12,11 +12,13 @@ export interface TodayLogCallProps {
   /** The company to log a call with, or null while the panel is shut. */
   target: LogTarget | null
   onClose: () => void
+  /** A call was saved, just before the panel closes. */
+  onSaved?: () => void
   /** As the panel closes: puts the focus back on the row, and says whether it could. */
   focusBack?: () => boolean
 }
 
-export default function TodayLogCall({ target, onClose, focusBack }: TodayLogCallProps) {
+export default function TodayLogCall({ target, onClose, onSaved, focusBack }: TodayLogCallProps) {
   const options = useCallNoteOptions()
   const onPhone = useMediaQuery(PHONE)
   return (
@@ -28,6 +30,7 @@ export default function TodayLogCall({ target, onClose, focusBack }: TodayLogCal
       onPickCompany={() => undefined}
       onBackToList={() => undefined}
       onClose={onClose}
+      onSaved={onSaved}
       focusBack={focusBack}
     />
   )

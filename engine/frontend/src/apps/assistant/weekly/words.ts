@@ -188,18 +188,21 @@ export function questionOf(answer: Pick<WeeklyAnswer, 'key' | 'question'>): stri
 
 /**
  * An answer whose save failed after the person left the page, for a toast, since the page that
- * would say so is gone: what wasn't saved, why, and where the words are.
+ * would say so is gone: what wasn't saved, why, and where the words are. A report that was sent
+ * from another tab or a phone takes no more words: they are there to copy (PLAN-V41 T3-9).
  */
 export function leftNotSavedWords(
   what: string,
   error: unknown,
 ): { title: string; description: string } {
-  const why = toApiProblem(error).title.trim()
+  const problem = toApiProblem(error)
+  const why = problem.title.trim()
+  const next = problem.code === 'weekly_report_sent' ? 'copy' : 'save'
   return {
     title: `"${what}" wasn't saved`,
     description: [
       why ? (/[.!?]$/.test(why) ? why : `${why}.`) : null,
-      'Your words are kept in this browser. Open Weekly report to save them.',
+      `Your words are kept in this browser. Open Weekly report to ${next} them.`,
     ]
       .filter(Boolean)
       .join(' '),
@@ -284,6 +287,17 @@ export function sentWords(at: string | null): string {
 }
 
 export const SENT_READ_ONLY = "A sent report can't be changed."
+
+/**
+ * Over words typed here that a sent report doesn't have (PLAN-V41 T3-9): it was sent from another
+ * tab or a phone first. "Not in your report. It was sent 7 Dec 2026, 9:14 am, before these words
+ * were saved." (TBC)
+ */
+export function notInReportWords(sentAt: string | null): string {
+  const when = sentAt ? ` ${formatDateTime(sentAt)},` : ''
+  return `Not in your report. It was sent${when} before these words were saved.`
+}
+export const COPY = 'Copy'
 
 /** The report's badge. */
 export const BADGE_WORDS = {
