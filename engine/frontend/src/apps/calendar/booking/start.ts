@@ -2,7 +2,8 @@
  * What opens the booking card (PLAN-V35 T6-4 to T6-6): what is known as it opens, from wherever it
  * opens. Calendar's own button knows nothing yet; call prep knows the company, the person on the
  * call and the free time that was pressed; a call note knows what the client agreed to; a move
- * knows its booking.
+ * knows its booking. A card that comes back (Undo, or something to fix) knows all that was typed
+ * in it, a title too, and its send key, so it stays one booking (PLAN-V41 T1-2).
  *
  * Everything here is an id or words as they were said. The guest's email is never part of it: the
  * server reads it from our copy of HubSpot, and only the draft shows it.
@@ -34,6 +35,12 @@ export interface BookingStart {
   /** The place as said, for "somewhere else". */
   place?: string | null
   dealId?: string | null
+  /** A card that comes back: everything typed in it. It wins over the parts above. */
+  typed?: BookingFields | null
+  /** A card that comes back: its own send key. Left out: a new card makes a new one. */
+  sendKey?: string | null
+  /** Why it came back, like "That time has passed. Pick a later one." Left out after an Undo. */
+  reason?: string | null
 }
 
 /** What the card holds, and the person can change. Null: not said, so the server picks. */
@@ -71,6 +78,7 @@ function text(value: string | null | undefined): string | null {
 }
 
 export function fieldsFrom(start: BookingStart): BookingFields {
+  if (start.typed) return start.typed
   return {
     companyId: hubspotIdOf(start.companyId),
     companyName: text(start.companyName),
