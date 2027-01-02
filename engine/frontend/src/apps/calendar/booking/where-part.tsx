@@ -49,8 +49,6 @@ export interface WherePartProps {
   problems: readonly BookingDraftProblem[]
   /** The last answer is about this place. */
   holds: boolean
-  /** No platforms to pick from: an online meeting gets Microsoft Teams by itself. */
-  plain?: boolean
 }
 
 export function WherePart({
@@ -61,7 +59,6 @@ export function WherePart({
   moving,
   problems,
   holds,
-  plain = false,
 }: WherePartProps) {
   const whereId = useId()
   const placeId = useId()
@@ -72,8 +69,7 @@ export function WherePart({
   const teamsOk = draft?.teams_ok ?? connection?.teams_ok ?? null
   const known = { draft, was, moving }
   const shown = whereShown(fields, known)
-  const { kind, words } = shown
-  const pasted = plain ? null : shown.pasted
+  const { kind, words, pasted } = shown
   // The address, the place, or what an online meeting is on when it is none of the three.
   const place =
     kind === 'online' ? words : kind === 'our_office' ? null : (fields.place ?? draft?.place ?? '')
@@ -123,7 +119,7 @@ export function WherePart({
           onChange({ placeKind: place, place: null })
         }}
       />
-      {kind === 'online' && !plain ? (
+      {kind === 'online' ? (
         <PlatformCards
           value={shown.platform}
           lineOf={(platform) => platformLine(platform, known, teamsOk)}
@@ -184,7 +180,7 @@ export function WherePart({
           />
         </div>
       ) : null}
-      {notes.length > 0 || (!plain && keepsRoom(shown, known)) ? (
+      {notes.length > 0 || keepsRoom(shown, known) ? (
         <div
           id={notesId}
           role="status"

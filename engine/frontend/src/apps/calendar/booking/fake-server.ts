@@ -298,7 +298,11 @@ export function bookingServer(options: BookingServerOptions = {}): BookingServer
     return undefined
   }
 
-  const server = calendarServer({ ...options, routes })
+  const server = calendarServer({
+    ...options,
+    // A test's own routes come after these, like the Assistant's command step.
+    routes: async (call) => (await routes(call)) ?? options.routes?.(call),
+  })
   return {
     ...server,
     set: (changes) => {

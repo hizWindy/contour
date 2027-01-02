@@ -84,8 +84,9 @@ export function PlatformCards({
   return (
     <OptionCards
       aria-label={PLATFORM}
-      // Three in a row where the card is wide, one under another on a phone.
-      className="sm:@min-[30rem]:grid-cols-3"
+      // Three in a row in both booking cards, the Assistant's is the narrower one. One under another
+      // on a phone. The second class takes the place of the group's own two columns.
+      className="sm:@min-[28rem]:grid-cols-3 sm:@min-[30rem]:grid-cols-3"
       options={PLATFORMS.map((platform) => ({
         value: platform,
         title: PLATFORM_NAMES[platform],

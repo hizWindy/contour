@@ -21,20 +21,26 @@
  *   the link it has.
  * - **A double press books once.** The card takes one press, the store takes one booking a key, and
  *   nothing else takes the second press for 0.4 seconds (`press-guard.ts`). Nor does a card that
- *   has just opened take Enter: it is the second press on the button that opened it.
- * - **Closing** is the box's own button (the dialog's, or the sheet's), and Esc.
+ *   has just opened take Enter: it is the second press on the button that opened it. The same when
+ *   somebody was picked from a list, which goes, so the card has the focus.
+ * - **Closing** is its own Cancel, the box's close button, and Esc.
+ * - **"Speak it"** (PLAN-V41 T2-9, `use-speak-it.ts`) is over the card, where what holds it puts it
+ *   (`head`). It fills boxes and never presses "Book it", which is off while the words are read and
+ *   while the card asks who was meant.
  * - **By voice** (the Assistant's card, `apps/assistant/card/booking.tsx`): what holds the card can
  *   press its button and change a part (`BookingFlowHandle`), and hears how it ended.
  */
 import { useQueryClient } from '@tanstack/react-query'
 import { TriangleAlert } from 'lucide-react'
 import {
+  useCallback,
   useEffect,
   useImperativeHandle,
   useMemo,
   useRef,
   useState,
   type KeyboardEvent,
+  type ReactNode,
   type Ref,
   type RefObject,
 } from 'react'
@@ -49,16 +55,17 @@ import { useOutlookConnection } from '@/api/hooks/calendar'
 import { ErrorState } from '@/components/error-state'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
-import { safeZone, wallTime } from '../time'
+import { safeZone } from '../time'
 import { BookingCard } from './booking-card'
 import { canBook, isAnswerTo, type Checked } from './can-book'
 import { calendarLook, clashAsk, clashWords, connectProblem } from './clash'
+import { focusCard } from './hand-focus'
 import { UNDO_GUARD_MS } from './hold-undo'
 import { keepTyped, sendOff, takenBy, type BookingOutcome } from './on-its-way'
 import { noteBooking } from './note-bookings'
 import { guardPresses } from './press-guard'
+import { hear } from './speak'
 import {
-  clockOf,
   draftBody,
   fieldsFrom,
   isClock,
@@ -66,6 +73,8 @@ import {
   type BookingFields,
   type BookingStart,
 } from './start'
+import { useSpeakIt, type SpeakIt } from './use-speak-it'
+import { newWhen } from './when'
 import {
   BOOK_IT,
   CANCEL,
@@ -97,6 +106,8 @@ export interface BookingFlowHandle {
   confirm: () => Promise<BookingOutcome> | null
   /** A part changed from outside the card. False: it was pressed already. */
   change: (changes: Partial<BookingFields>) => boolean
+  /** As `change`, from a list that goes as it is pressed: the card has the focus then. */
+  pick: (changes: Partial<BookingFields>) => boolean
   /**
    * Another day, another time of day, or both, as `2026-12-08` and `15:00`. The half not given
    * stays as the card has it. False: it was pressed already, or the value isn't a day or a time.
@@ -119,13 +130,11 @@ export interface BookingFlowProps {
    * books, and a screen reader starts at the top.
    */
   focusRef?: RefObject<HTMLDivElement | null>
-  /** The card draws its own "Cancel", for a box with no close button (the Assistant's card). */
-  ownClose?: boolean
   /**
-   * Without "What it's about" and the platforms to pick from: the Assistant's card, until its
-   * command can fill them (PLAN-V41 T2-9). An online meeting gets Microsoft Teams by itself.
+   * What stands over the card, with "Speak it" in it. Null in it: a move, or this person has no
+   * mic here. Left out: the card has none (the Assistant's, which was spoken already).
    */
-  plain?: boolean
+  head?: (speak: SpeakIt | null) => ReactNode
 }
 
 /**
@@ -157,8 +166,7 @@ export function BookingFlow({
   holdMs,
   ref,
   focusRef,
-  ownClose = false,
-  plain = false,
+  head,
 }: BookingFlowProps) {
   const client = useQueryClient()
   const moving = Boolean(start.bookingId)
@@ -196,10 +204,32 @@ export function BookingFlow({
     ? ({ kind: 'none' } as const)
     : calendarLook(body, last, { ask, answer: clash.data, failed: clash.isError })
   const connect = connectProblem(clash.data)
-  const bookable = connect === null && canBook(body, last, was)
+
+  const put = (changes: Partial<BookingFields>): void => {
+    setReason(null)
+    setFields((now) => ({ ...now, ...changes }))
+  }
+  const known = useOutlookConnection(false).data
+  const read = {
+    startsAt: draft?.starts_at ?? null,
+    zone: draft?.time_zone ?? known?.time_zone ?? null,
+  }
+  const speak = useSpeakIt({
+    on: head !== undefined && !moving,
+    companyKey: fields.companyId ?? draft?.company?.id ?? null,
+    names: [fields.companyName ?? draft?.company?.name, draft?.contact?.name],
+    fill: (answer) => {
+      if (pressed.current) return null
+      const heard = hear(answer, fields, read)
+      if ('changes' in heard) put(heard.changes)
+      return heard
+    },
+  })
+  const question = speak?.question ?? null
+  const bookable =
+    connect === null && canBook(body, last, was) && question === null && speak?.reading !== true
   // My free times, asked for as the card opens. Only a move waits for its meeting's own length.
-  const known = useOutlookConnection(false).data?.state
-  const mine = draft?.state ?? known ?? 'connected'
+  const mine = draft?.state ?? known?.state ?? 'connected'
   const offersTimes = mine === 'connected' && (!moving || draft !== undefined)
   const free = useFreeTimes(
     fields.minutes ?? (moving ? (draft?.minutes ?? null) : null),
@@ -209,16 +239,23 @@ export function BookingFlow({
 
   const ownCard = useRef<HTMLDivElement>(null)
   const card = focusRef ?? ownCard
-  // The second press of a double press on what opened the card isn't a press of "Book it".
+  // The card has the focus once it opens, and once a list in it was pressed and went. The second
+  // press of a double one lands on it then, and isn't a press of "Book it".
   const settled = useRef(false)
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
+  const settling = useRef<number | undefined>(undefined)
+  const settleAgain = useCallback((): void => {
+    settled.current = false
+    window.clearTimeout(settling.current)
+    settling.current = window.setTimeout(() => {
       settled.current = true
     }, UNDO_GUARD_MS)
-    return () => {
-      window.clearTimeout(timer)
-    }
   }, [])
+  useEffect(() => {
+    settleAgain()
+    return () => {
+      window.clearTimeout(settling.current)
+    }
+  }, [settleAgain])
   useEffect(() => {
     // A card that came back stays kept as it is now: "Connect Outlook calendar" leaves the page.
     keepTyped(sendKey, fields)
@@ -228,9 +265,17 @@ export function BookingFlow({
     if (reason !== null) reasonBox.current?.scrollIntoView({ block: 'nearest' })
   }, [reason])
 
+  /** By hand: what the mic said about the card is over. */
   const change = (changes: Partial<BookingFields>): void => {
-    setReason(null)
-    setFields((now) => ({ ...now, ...changes }))
+    put(changes)
+    speak?.changed(changes)
+  }
+
+  /** As `change`, from a list or a button that goes as it is pressed: the next Enter books. */
+  const pick = (changes: Partial<BookingFields>): void => {
+    change(changes)
+    settleAgain()
+    focusCard(card.current)
   }
 
   const press = (): Promise<BookingOutcome> | null => {
@@ -267,17 +312,15 @@ export function BookingFlow({
       change(changes)
       return true
     },
+    pick: (changes) => {
+      if (pressed.current) return false
+      pick(changes)
+      return true
+    },
     setWhen: (day, time) => {
       if (pressed.current || (day === null && time === null)) return false
       if ((day !== null && !isDay(day)) || (time !== null && !isClock(time))) return false
-      // The half that wasn't said stays as the card shows it: the draft's own, in its time zone.
-      const wall = draft?.starts_at ? wallTime(draft.starts_at, safeZone(draft.time_zone)) : null
-      change({
-        startsAt: null,
-        day: day ?? (isDay(fields.day) ? fields.day : (wall?.day ?? fields.day)),
-        time:
-          time ?? (isClock(fields.time) ? fields.time : wall ? clockOf(wall.minutes) : fields.time),
-      })
+      change(newWhen(day, time, fields, read))
       return true
     },
   }))
@@ -310,6 +353,7 @@ export function BookingFlow({
       className="flex flex-col gap-5 outline-none"
       onKeyDown={onKeyDown}
     >
+      {head?.(speak)}
       {reason !== null ? (
         <div
           ref={reasonBox}
@@ -350,6 +394,7 @@ export function BookingFlow({
           said={reason?.words ?? null}
           fields={fields}
           onChange={change}
+          onPick={pick}
           freeTimes={
             offersTimes
               ? { data: free.data, loading: free.isPending, failed: free.isError }
@@ -357,7 +402,12 @@ export function BookingFlow({
           }
           moving={moving}
           was={was}
-          plain={plain}
+          question={question}
+          onLeaveOut={() => {
+            // A company that can't be found leaves nothing in the card: only the question goes.
+            pick(question?.about === 'company' ? {} : { contactId: null, who: null })
+            speak?.settle()
+          }}
         />
       )}
       <div
@@ -366,17 +416,16 @@ export function BookingFlow({
         // and beside it, so nothing shows past it (the box says how much, in `--card-pad-*`). A box
         // whose padding scrolls with the card says `--card-foot-b: 0px`, so the row keeps its room
         // there. It is above the card's own raised parts (a segmented control's words).
-        className="sticky bottom-[var(--card-foot-b,calc(var(--card-pad-b)*-1))] z-20 -mx-(--card-pad-x) -mb-(--card-pad-b) flex flex-wrap items-center justify-end gap-2 border-t bg-popover px-(--card-pad-x) pt-3 pb-(--card-pad-b) max-sm:flex-col-reverse max-sm:items-stretch"
+        className="sticky bottom-[var(--card-foot-b,calc(var(--card-pad-b)*-1))] z-20 -mx-(--card-pad-x) -mb-(--card-pad-b) flex items-center justify-end gap-2 border-t bg-popover px-(--card-pad-x) pt-3 pb-(--card-pad-b)"
       >
-        {ownClose ? (
-          <Button type="button" variant="outline" aria-keyshortcuts="Escape" onClick={onClose}>
-            {CANCEL}
-          </Button>
-        ) : null}
+        <Button type="button" variant="outline" aria-keyshortcuts="Escape" onClick={onClose}>
+          {CANCEL}
+        </Button>
         <Button
           type="button"
           disabled={!bookable}
           aria-keyshortcuts="Enter"
+          className="max-sm:flex-1"
           onClick={(event) => {
             // The second click of a double click that opened the card (`detail` counts them).
             if (settled.current || event.detail < 2) void press()

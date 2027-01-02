@@ -38,6 +38,7 @@ export interface BookingStart {
   onlineWith?: OnlineWith | null
   /** "What it's about", as said. */
   about?: string | null
+  /** The deal it is for, while the card holds the company it came with. */
   dealId?: string | null
   /** A card that comes back: everything typed in it. It wins over the parts above. */
   typed?: BookingFields | null
@@ -181,7 +182,10 @@ export function draftBody(start: BookingStart, fields: BookingFields): BookingDr
   Object.assign(body, whereBody(fields))
   if (text(fields.title)) body.title = text(fields.title)
   if (!start.bookingId) Object.assign(body, aboutBody(fields))
-  if (start.dealId) body.deal_id = start.dealId
+  // With another company it isn't that deal's meeting.
+  if (start.dealId && fields.companyId === hubspotIdOf(start.companyId)) {
+    body.deal_id = start.dealId
+  }
   return body
 }
 
@@ -193,6 +197,23 @@ export function isDay(value: string | null | undefined): value is string {
 /** `10:00`: a time the browser's time box can show. */
 export function isClock(value: string | null | undefined): value is string {
   return typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
+}
+
+/** As many letters of "What it's about" as the server keeps (`ABOUT_MAX_CHARS`). */
+export const ABOUT_MAX = 1000
+
+/**
+ * "What it's about" after something was said (PLAN-V41 T2-9): words said for it take the place of
+ * the ones there, and the rest, which was heard and has no box of its own, goes on a new line under
+ * them, so nothing is lost. `cut`: it was longer than the server keeps, so its end was left out.
+ */
+export function aboutWith(
+  now: string | null,
+  about: string | null | undefined,
+  rest: string | null | undefined,
+): { about: string | null; cut: boolean } {
+  const words = [text(about) ?? text(now), text(rest)].filter(Boolean).join('\n')
+  return { about: words.slice(0, ABOUT_MAX) || null, cut: words.length > ABOUT_MAX }
 }
 
 /** Minutes since midnight as `10:00`, for the time box. */
