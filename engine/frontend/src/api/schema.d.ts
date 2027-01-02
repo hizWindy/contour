@@ -2084,6 +2084,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/try-again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who to ring again
+         * @description The people whose newest call from me was No answer, Left voicemail, Left live message or Busy in the last `try_again_days` days, and nobody got through since. Each comes with the part of the day to try next, in the client's own city, and one line that says why. First the ones that are good to ring right now (`good_now`), then people at a company with an open deal or on my newest My accounts list, then the newest call. Not on it: a wrong number, someone we meet or met since, someone rung in the last `try_again_gap_hours` hours, and someone I pressed Stop trying for. Nobody at a weekend (`weekend`). After `try_again_most` tries in a row it suggests an email. A call logged in Contour counts at once, also before it is sent; HubSpot's own calls are in it up to `copied_until`. `total` is the tab's count. Always my own calls, for an Admin too: with no linked HubSpot user, `state` and `sentence` say so. Free: our own tables only.
+         */
+        get: operations["list_try_again"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/try-again/stops": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop trying
+         * @description Takes someone off my Try again list: the row's contact, or its company when the row has no contact. Only my own list changes, and nothing goes to HubSpot. They come back when I ring them again and nobody answers. Pressed twice, it is one row. Undo is DELETE with the `id` it gives. 422 `try_again_who` with neither a contact nor a company; 409 `try_again_signed_out` while sign-in is off; 403 `viewer_read_only` for a Viewer.
+         */
+        post: operations["stop_trying"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/try-again/stops/{stop_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Undo Stop trying
+         * @description Puts them back on my list, when the rules still have them on it. Twice is fine.
+         */
+        delete: operations["undo_stop_trying"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/weekly-reports": {
         parameters: {
             query?: never;
@@ -25521,6 +25581,26 @@ export interface components {
             web_searches: number;
         };
         /**
+         * StopTryingIn
+         * @description Who to stop ringing, as the list names them: the contact, or the company when the row has
+         *     no contact.
+         */
+        StopTryingIn: {
+            /** Company Key */
+            company_key?: string | null;
+            /** Contact Id */
+            contact_id?: string | null;
+        };
+        /** StoppedTrying */
+        StoppedTrying: {
+            /**
+             * Id
+             * Format: uuid
+             * @description For Undo: DELETE it, and they're on the list again
+             */
+            id: string;
+        };
+        /**
          * StrategyActionChangeItemOut
          * @description One action of several: changed, or why not, in plain words.
          */
@@ -32103,6 +32183,150 @@ export interface components {
             weak: components["schemas"]["Sign"][];
             /** Window Years */
             window_years: number;
+        };
+        /** TryAgain */
+        TryAgain: {
+            /**
+             * Copied Until
+             * @description HubSpot's own calls are in the list up to this moment (UTC). A call logged in Contour counts at once. null: HubSpot was never copied
+             */
+            copied_until: string | null;
+            /**
+             * Good Now
+             * @description How many of them are good to ring right now: the first ones
+             */
+            good_now: number;
+            /** Items */
+            items: components["schemas"]["TryAgainItem"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /**
+             * Sentence
+             * @description Why there is no list, in plain words
+             */
+            sentence: string | null;
+            /**
+             * State
+             * @description `ready`; or there is no list: nobody is signed in, my account isn't linked to HubSpot yet, or it has no HubSpot user
+             * @enum {string}
+             */
+            state: "ready" | "signed_out" | "not_linked" | "no_hubspot_user";
+            /**
+             * Total
+             * @description Everyone on the list now
+             */
+            total: number;
+            /**
+             * Weekend
+             * @description It's a weekend in Melbourne, so nobody is on the list
+             */
+            weekend: boolean;
+        };
+        /**
+         * TryAgainItem
+         * @description Someone to ring again. Never an email address or a phone number.
+         */
+        TryAgainItem: {
+            /**
+             * City
+             * @description The capital whose clock counts, like Perth: the company's city, or its state's. null: HubSpot doesn't say, so it's Melbourne time, and the row says so
+             */
+            city: string | null;
+            /**
+             * Company Key
+             * @description Their company's HubSpot id, or `lead:<id>`: what Log a call and Prep open with. null: HubSpot doesn't say where they work
+             * @example 201
+             */
+            company_key: string | null;
+            /**
+             * Company Name
+             * @example Sample Logistics
+             */
+            company_name: string | null;
+            /**
+             * Contact Id
+             * @description Their HubSpot contact. null: my call names nobody
+             */
+            contact_id: string | null;
+            /**
+             * Good Now
+             * @description It is that part of the day there right now. These rows come first
+             */
+            good_now: boolean;
+            /**
+             * Key
+             * @description This row's own key, steady while the list changes: `contact:<HubSpot id>`, or `company:<company key>` when my call names nobody
+             * @example contact:501
+             */
+            key: string;
+            /**
+             * Last At
+             * Format: date-time
+             * @description When my newest call was (UTC)
+             */
+            last_at: string;
+            /**
+             * Last Note
+             * @description That call's note on one line, at most 140 characters, with email addresses and phone numbers left out. null: no note
+             */
+            last_note: string | null;
+            /**
+             * Last Outcome
+             * @description How it went: No answer, Left voicemail, Left live message or Busy
+             * @example No answer
+             */
+            last_outcome: string;
+            /**
+             * My Account
+             * @description Their company is on my newest My accounts list
+             */
+            my_account: boolean;
+            /**
+             * Open Deal
+             * @description Their company has an open deal
+             */
+            open_deal: boolean;
+            /**
+             * Part
+             * @description The part of the client's day to try next: morning (9 to 12), midday (12 to 2) or afternoon (2 to 5)
+             */
+            part: ("morning" | "midday" | "afternoon") | null;
+            /**
+             * Person Name
+             * @description null: my call names nobody
+             * @example Jo Sample
+             */
+            person_name: string | null;
+            /**
+             * Person Title
+             * @example Office manager
+             */
+            person_title: string | null;
+            /**
+             * Suggestion
+             * @description `email` after `try_again_most` tries in a row (a setting): `part` is then null
+             * @enum {string}
+             */
+            suggestion: "call" | "email";
+            /**
+             * Time Zone
+             * @description That clock
+             * @example Australia/Perth
+             */
+            time_zone: string;
+            /**
+             * Tries
+             * @description My tries in a row since anyone last got through
+             */
+            tries: number;
+            /**
+             * Words
+             * @description Why, in one line, ready to show
+             * @example You tried twice in the afternoon. Try a morning.
+             */
+            words: string;
         };
         /** UserOut */
         UserOut: {
@@ -47843,6 +48067,371 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TeamMember"][];
                 };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    list_try_again: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TryAgain"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    stop_trying: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StopTryingIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoppedTrying"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    undo_stop_trying: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description What Stop trying gave back */
+                stop_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description The request can't be understood */
             400: {

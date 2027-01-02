@@ -6,8 +6,8 @@ those out for anyone else: hiding them in the browser would not be enough (PLAN-
 
 This file has the reads. The call prep routes are in api_preps.py, the script edits and style
 notes (PLAN-V14) in api_script.py, the call notes (PLAN-V17) in api_notes.py, Meetings
-(PLAN-V17) in api_meetings.py, the Assistant (PLAN-V22) in api_assistant.py, and Deals (PLAN-V29)
-in api_deals.py.
+(PLAN-V17) in api_meetings.py, the Assistant (PLAN-V22) in api_assistant.py, Deals (PLAN-V29)
+in api_deals.py, and Try again (PLAN-V41) in api_try_again.py.
 """
 
 from typing import Annotated, Final
@@ -21,6 +21,7 @@ from apps.companies import (
     api_notes,
     api_preps,
     api_script,
+    api_try_again,
     api_weekly,
     meeting_store,
     store,
@@ -183,6 +184,7 @@ router.include_router(live_voice_api.router)  # PLAN-V28: live voice
 router.include_router(research_api.router)  # PLAN-V29 T3-2: Research
 router.include_router(accounts_api.router)  # PLAN-V29 T4-1: My accounts
 router.include_router(api_weekly.router)  # PLAN-V35 T5-2: the weekly report
+router.include_router(api_try_again.router)  # PLAN-V41 T3-1: who to ring again
 
 
 @router.get(
