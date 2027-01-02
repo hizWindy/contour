@@ -234,7 +234,7 @@ function SortSelect({ sort, onChange }: { sort: TableSort; onChange: (sort: Tabl
         if (picked) onChange(picked.sort)
       }}
     >
-      <SelectTrigger aria-label={SORT_LABEL} className="min-w-0 flex-1">
+      <SelectTrigger aria-label={SORT_LABEL} className="min-w-40 flex-1">
         <SelectValue>{`${SORT_LABEL}: ${shown?.label ?? ''}`}</SelectValue>
       </SelectTrigger>
       <SelectContent>
@@ -383,10 +383,12 @@ export default function TableLook({
   return (
     <div ref={view} data-slot="table-view" className="flex min-w-0 flex-col gap-3">
       <div className="@container">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 max-sm:gap-x-2">
           {whose}
           <ChipGroup
             mode="one-or-none"
+            // On a phone its chips and Sort share their rows, so the first meeting starts higher.
+            className={onPhone ? 'contents' : undefined}
             aria-label={FILTER_LABEL}
             options={FILTER_OPTIONS}
             value={filter === null ? [] : [filter]}
