@@ -21,7 +21,8 @@
  *   ends.
  * - **The notice** is for your own work only: a task this tab saw running that turns ready or
  *   failed while you are on another page says so in a toast, with Open: "Deal review ready:
- *   Northwind". Once per task, even after a reload (`./ai-work-memory.ts`).
+ *   Northwind". Once per task, even after a reload (`./ai-work-memory.ts`). A page whose panel you
+ *   closed is another page too: Calendar's Board, after "How did it go?".
  * - **When it asks** is in `useRunning`: once at the start, again when the window gets focus,
  *   every 5 seconds while your own work runs, every 30 while only the rest runs, never while
  *   nothing runs, and after any change that worked.
@@ -74,6 +75,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { formatRelative } from '@/lib/format'
+import { leaveMessage } from '@/lib/message-focus'
 import { toastProblem } from '@/lib/problems'
 import { appPath } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
@@ -304,7 +306,8 @@ export function AiWorkSign() {
   const client = useQueryClient()
   const me = useMe().data
   const who = whoseWork(me)
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
+  const address = pathname + search
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const titleId = useId()
@@ -320,12 +323,14 @@ export function AiWorkSign() {
   // Never a shared job's or someone else's (choice 21).
   useEffect(() => {
     if (who === null || answer === undefined) return
-    for (const item of settleAnswer(client, who, answer.yours, seenAt, pathname)) {
+    for (const item of settleAnswer(client, who, answer.yours, seenAt, address)) {
       tellDone(item, (to) => {
+        // Open may open a panel on this very page, which takes the focus.
+        leaveMessage()
         void navigate(to)
       })
     }
-  }, [client, who, answer, seenAt, pathname, navigate])
+  }, [client, who, answer, seenAt, address, navigate])
 
   if (who === null || answer === undefined || (!anythingRuns(answer) && !open)) return null
 

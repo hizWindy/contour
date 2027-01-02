@@ -89,6 +89,21 @@ function research(change: Partial<AiWorkItem> = {}): AiWorkItem {
   })
 }
 
+const BOOKING_ID = '0a0a0a0a-1111-4aaa-8bbb-000000000007'
+
+/** The thank-you email after a meeting booked in Contour: in "How did it go?", on Calendar. */
+function email(change: Partial<AiWorkItem> = {}): AiWorkItem {
+  return review({
+    kind: 'thank_you',
+    id: '0d5c1f6e-1111-4aaa-8bbb-000000000008',
+    subject: 'Jo Sample',
+    stage: 0,
+    steps: 2,
+    link: `/calendar?follow_up=${BOOKING_ID}`,
+    ...change,
+  })
+}
+
 const ready = (item: AiWorkItem, minutes = 0): AiWorkItem => ({
   ...item,
   status: 'ready',
@@ -164,7 +179,8 @@ function workServer(answer: RunningOut, me: unknown = SIGN_IN_OFF): Server {
 const asks = (server: Server): number => server.calls.filter((call) => call.path === WORK).length
 
 function Where() {
-  return <p data-testid="where">{useLocation().pathname}</p>
+  const { pathname, search } = useLocation()
+  return <p data-testid="where">{pathname + search}</p>
 }
 
 /** The sign on a page at `at`, as the top bar draws it, for someone the app knows. */
@@ -845,6 +861,36 @@ describe('the "done" notice (choice 20)', () => {
     expect(screen.queryByText('Deal review ready: Northwind')).toBeNull()
   })
 
+  it('comes on Calendar once "How did it go?" is closed, and not while it is open (T3-9)', async () => {
+    exactClock()
+    const server = workServer(answerOf(email()))
+    const open = `/calendar?look=board&follow_up=${BOOKING_ID}`
+    const first = renderSign(open)
+    await settled()
+    // The panel is closed, and Board stays on screen.
+    await act(async () => {
+      await first.router.navigate('/calendar?look=board')
+    })
+    server.answer = answerOf(ready(email()))
+    await wait(5_000)
+    expect(await screen.findByText('Thank-you email ready: Jo Sample')).toBeInTheDocument()
+    await first.user.click(screen.getByRole('button', { name: 'Open' }))
+    expect(screen.getByTestId('where')).toHaveTextContent(`/calendar?follow_up=${BOOKING_ID}`)
+    first.unmount()
+    toast.dismiss()
+
+    // The panel open: it shows the email itself.
+    const other = email({ id: RESEARCH_ID })
+    server.answer = answerOf(other)
+    renderSign(open)
+    await settled()
+    server.answer = answerOf(ready(other))
+    await wait(5_000)
+    expect(asks(server)).toBeGreaterThan(2)
+    await wait(1_000)
+    expect(screen.queryByText('Thank-you email ready: Jo Sample')).toBeNull()
+  })
+
   it('says it once for each task, even after a reload', async () => {
     exactClock()
     const told = vi.spyOn(toast, 'success')
@@ -947,8 +993,52 @@ describe('a task’s own page', () => {
       true,
     ],
     ['/assistant', { ...review(), kind: 'call_notes', link: '/assistant/call-logs' }, false],
-  ] as const)('%s', (pathname, item, here) => {
-    expect(onItsPage(item, pathname)).toBe(here)
+    // A link with no query: whatever its page shows.
+    ['/deals/501?part=calls', review(), true],
+    ['/companies?q=north', prep(), true],
+  ] as const)('%s', (address, item, here) => {
+    expect(onItsPage(item, address)).toBe(here)
+  })
+
+  // A link with a query opens a panel or one row on its page: only an address that has it open.
+  it.each([
+    [`?follow_up=${BOOKING_ID}`, true],
+    [`?look=board&time=week&follow_up=${BOOKING_ID}#top`, true],
+    ['?look=board&time=week', false],
+    ['', false],
+    ['?follow_up=0b0b0b0b-1111-4aaa-8bbb-000000000007', false],
+    // The meeting's own panel shows its email too, and the brief before it doesn't.
+    [`?look=board&meeting=booking%3A${BOOKING_ID}`, true],
+    ['?meeting=booking%3A0b0b0b0b-1111-4aaa-8bbb-000000000007', false],
+    [`?booking=${BOOKING_ID}`, false],
+  ])('the email of a booked meeting, on /calendar%s', (query, here) => {
+    expect(onItsPage(email(), `/calendar${query}`)).toBe(here)
+  })
+
+  it.each([
+    ['?when=past&q=Sample+Logistics+Pty+Ltd', true],
+    ['?q=Sample%20Logistics%20Pty%20Ltd&who=mine&when=past', true],
+    ['?when=past', false],
+    ['?q=Sample%20Logistics%20Pty%20Ltd', false],
+    ['?when=past&q=Northwind', false],
+  ])('the email of another meeting, on /assistant/meetings%s', (query, here) => {
+    const link = '/assistant/meetings?when=past&q=Sample%20Logistics%20Pty%20Ltd'
+    expect(onItsPage(email({ link }), `/assistant/meetings${query}`)).toBe(here)
+  })
+
+  // Card coding with no month in its address shows the newest one.
+  it.each([
+    ['?month=2026-11&status=to_check', true],
+    ['', true],
+    ['?load=statement', true],
+    ['?month=2026-10', false],
+  ])('a month of card lines, on /finance/card%s', (query, here) => {
+    const item: AiWorkItem = {
+      ...review(),
+      kind: 'card_coding',
+      link: '/finance/card?month=2026-11',
+    }
+    expect(onItsPage(item, `/finance/card${query}`)).toBe(here)
   })
 })
 

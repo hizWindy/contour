@@ -6,7 +6,9 @@
  *   notice. One that was already over when the tab first asked never does.
  * - **Only on another page.** The task's own page shows its end itself, so there is no notice
  *   there: the page of its link, and for call prep the Companies list too, where its panel opens.
- *   A task that ends while its page is open is settled then, and never told later.
+ *   A link with a query opens something on its page, like a panel. Its own page is then that whole
+ *   address: with the panel closed again, the notice comes (PLAN-V41 T3-9). A task that ends while
+ *   its page is open is settled then, and never told later.
  * - **Once per task,** even after a reload: the ids told are kept in `sessionStorage` (this tab
  *   only), and so are the tasks seen running, so one that ends during a reload is still told.
  * - **A task that drops out of the list** while it was running is waited for a while
@@ -92,15 +94,38 @@ function pathOf(address: string): string {
   }
 }
 
+/** What an address asks its page for, after the "?". */
+function queryOf(address: string): URLSearchParams {
+  return new URLSearchParams(/\?([^#]*)/.exec(address)?.[1] ?? '')
+}
+
 /** Call prep opens in a panel beside the Companies list too, not only on the company's page. */
 const ALSO_SHOWN_ON: Partial<Record<AiWorkItem['kind'], readonly string[]>> = {
   call_prep: ['/companies'],
 }
 
-/** True when the page open now shows the task: its own page. */
-export function onItsPage(item: Pick<AiWorkItem, 'kind' | 'link'>, pathname: string): boolean {
-  const here = pathOf(pathname)
-  return here === pathOf(item.link) || (ALSO_SHOWN_ON[item.kind] ?? []).includes(here)
+/** True when this address has open what one value of a task's link opens. */
+function hasOpen(here: URLSearchParams, name: string, value: string): boolean {
+  if (here.getAll(name).includes(value)) return true
+  // Card coding opened from the menu shows its newest month, and its address names none.
+  if (name === 'month') return !here.has(name)
+  // A booked meeting's own panel in Calendar shows its thank-you email too, as "How did it go?"
+  // does (`apps/calendar/address.ts`).
+  return name === 'follow_up' && here.get('meeting') === `booking:${value}`
+}
+
+/**
+ * True when the page open now shows the task: its own page. `address` is the whole one, as
+ * "/calendar?look=board&follow_up=...". It may have more in it than the task's link has.
+ */
+export function onItsPage(item: Pick<AiWorkItem, 'kind' | 'link'>, address: string): boolean {
+  const path = pathOf(address)
+  if ((ALSO_SHOWN_ON[item.kind] ?? []).includes(path)) return true
+  const here = queryOf(address)
+  return (
+    path === pathOf(item.link) &&
+    [...queryOf(item.link)].every(([name, value]) => hasOpen(here, name, value))
+  )
 }
 
 export interface Settled {
@@ -111,7 +136,7 @@ export interface Settled {
 
 /**
  * Reads one answer of the list. A running task is noted, with `seenAt`. A task seen running that
- * is now ready or failed is settled: told when `pathname` isn't its page and it was never told
+ * is now ready or failed is settled: told when `address` isn't its page and it was never told
  * before, else let go quietly. A task missing from the answer for longer than `MISSING_FOR_MS` is
  * let go too.
  */
@@ -119,7 +144,7 @@ export function settle(
   memory: WorkMemory,
   items: readonly AiWorkItem[],
   seenAt: number,
-  pathname: string,
+  address: string,
 ): Settled {
   const running = { ...memory.running }
   const told = [...memory.told]
@@ -133,7 +158,7 @@ export function settle(
     }
     if (!(item.id in running)) continue // never seen running here
     delete running[item.id]
-    if (told.includes(item.id) || onItsPage(item, pathname)) continue
+    if (told.includes(item.id) || onItsPage(item, address)) continue
     told.push(item.id)
     tell.push(item)
   }
@@ -191,11 +216,11 @@ export function settleAnswer(
   who: string,
   items: readonly AiWorkItem[],
   seenAt: number,
-  pathname: string,
+  address: string,
 ): AiWorkItem[] {
   const memories = memoriesOf(client)
   const before = memories.get(who)
-  const { memory, tell } = settle(before, items, seenAt, pathname)
+  const { memory, tell } = settle(before, items, seenAt, address)
   if (JSON.stringify(memory) !== JSON.stringify(before)) memories.set(who, memory)
   return tell
 }

@@ -198,6 +198,25 @@ describe('while it is written', () => {
     expect(server.sent('GET')).toHaveLength(3)
   })
 
+  it('is there at once when it is opened from "Thank-you email ready" (T3-9)', async () => {
+    const server = thankYouServer({ draft: beingWritten() })
+    const { queryClient, unmount } = show(server)
+    expect(await screen.findByText('Reading the notes')).toBeVisible()
+    unmount()
+    // As in the app, where an answer counts as fresh for a while.
+    queryClient.setDefaultOptions({ queries: { retry: false, staleTime: 15_000 } })
+    server.draft = thankYou()
+    const asked = server.sent('GET').length
+    renderWithProviders(
+      <ThankYouEmail of={{ meetingId: 'm1' }} companyName={LOGISTICS.name} level={3} />,
+      { queryClient },
+    )
+    // Not 2 seconds later, as while it is open.
+    await pass(THANK_YOU_POLL_MS / 4)
+    expect(email()).toHaveValue(BODY)
+    expect(server.sent('GET')).toHaveLength(asked + 1)
+  })
+
   it('keeps the email from before on screen while newer notes go in', async () => {
     const { server } = await opened(
       thankYouServer({ draft: thankYou({ state: 'drafting', stage: 0 }) }),

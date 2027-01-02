@@ -11,7 +11,7 @@
  * - **"Write it again":** once a press, its refusal in words, and its limit for the day.
  * - **The focus** goes back to Summary, and the address is clean after it closes.
  */
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -281,6 +281,24 @@ describe('while AI writes it', () => {
     expect(within(box).getByText('The summary is ready.')).toHaveAttribute('aria-live', 'polite')
     expect(sentTo(server, 'GET', SUMMARY_PATH).length).toBeGreaterThan(1)
   }, 12_000)
+
+  it('is there at once when it is opened again once it is written (T3-9)', async () => {
+    let answer: MyWeekSummary = ownSummary({ state: 'writing', stage: 1, can_write: false })
+    const { queryClient, router } = open(SUMMARY_LINK, { summary: () => answer })
+    // As in the app, where an answer counts as fresh for a while.
+    queryClient.setDefaultOptions({ queries: { retry: false, staleTime: 15_000 } })
+    await within(await panel()).findByText(WRITING)
+    await act(() => router.navigate('/calendar'))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    answer = summaryOut()
+    await act(() => router.navigate(SUMMARY_LINK))
+    // Not 2 seconds later, as while it is open.
+    expect(
+      await within(await panel()).findByText('Ask who signs off. Jo says the CFO decides.'),
+    ).toBeInTheDocument()
+  })
 
   it('says nothing is ready when AI could not write it, and why instead', async () => {
     let answer: MyWeekSummary = ownSummary({ state: 'writing', stage: 1, can_write: false })

@@ -21,7 +21,7 @@ import {
   type QueryClient,
 } from '@tanstack/react-query'
 import { api, unwrap, type ApiProblem } from '../client'
-import { queryKeys } from '../query'
+import { FRESH_MS, queryKeys } from '../query'
 import type { Schemas } from '../types'
 
 export type ThankYou = Schemas['ThankYouOut']
@@ -58,6 +58,8 @@ export function useThankYou(of: ThankYouOf, { enabled = true }: { enabled?: bool
     ...thankYouQueryOptions(of),
     enabled,
     refetchInterval: ({ state }) => (state.data?.state === 'drafting' ? THANK_YOU_POLL_MS : false),
+    // Opened again, from "Thank-you email ready": what was kept still says it is being written.
+    staleTime: ({ state }) => (state.data?.state === 'drafting' ? 0 : FRESH_MS),
   })
 }
 

@@ -15,6 +15,7 @@ import {
   type QueryClient,
 } from '@tanstack/react-query'
 import { api, unwrap, type ApiProblem } from '../client'
+import { FRESH_MS } from '../query'
 import type { Schemas } from '../types'
 import { DRAFTING_POLL_MS, STEPS_POLL_MS, weekSummariesKey } from './meetings'
 
@@ -69,6 +70,8 @@ export function useWeekSummary(week: string | null) {
     ...weekSummaryQueryOptions(week ?? ''),
     enabled: week !== null,
     refetchInterval: (query) => summaryPollMs(query.state.data, query.state.fetchFailureCount),
+    // Opened again, from "Week's summary ready": what was kept still says it is being written.
+    staleTime: ({ state }) => (state.data?.state === 'writing' ? 0 : FRESH_MS),
   })
 }
 
