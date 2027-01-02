@@ -261,8 +261,8 @@ export function BookingFlow({
     freeFrom,
   )
   const slots = free.data && stillFree(free.data.slots, own)
-  // Something of mine takes each of them. "No free times" would be untrue, so nothing is said.
-  const allGoing = slots?.length === 0 && free.data?.slots.length !== 0
+  // Something of mine takes each of them, so "No free times" would be untrue.
+  const taken = slots?.length === 0 && free.data?.slots.length !== 0
 
   const ownCard = useRef<HTMLDivElement>(null)
   const card = focusRef ?? ownCard
@@ -424,9 +424,10 @@ export function BookingFlow({
           onChange={change}
           onPick={pick}
           freeTimes={
-            offersTimes && !allGoing
+            offersTimes
               ? {
                   data: free.data && slots && { ...free.data, slots },
+                  taken,
                   loading: free.isPending,
                   failed: free.isError,
                 }

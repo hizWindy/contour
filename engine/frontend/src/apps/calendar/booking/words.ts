@@ -192,6 +192,9 @@ export const CONNECT_AGAIN = 'Connect your Outlook calendar again.'
 export const OUTSIDE_HOURS_NOTE = 'This is outside your working hours.'
 export const PICK_A_FREE_TIME = 'Or pick a free time'
 export const NO_FREE_TIMES = 'No free times in the next 5 working days.'
+/** Outlook called them free, and a client meeting of mine is then. Another day has its own. */
+export const FREE_TIMES_TAKEN =
+  'Your client meetings take the free times we found. Try another day.'
 export const FREE_TIMES_FAILED = "Free times couldn't be loaded."
 export const LOADING_FREE_TIMES = 'Loading your free times.'
 export const OUTLOOK_DOWN_FREE_TIMES = "Outlook didn't answer, so your free times aren't here."

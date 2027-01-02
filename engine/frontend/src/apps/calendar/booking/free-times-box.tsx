@@ -44,6 +44,7 @@ import {
   FREE_TIMES_FAILED,
   FREE_TIMES_LEAD,
   FREE_TIMES_READ_ONLY,
+  FREE_TIMES_TAKEN,
   LOADING_FREE_TIMES,
   NO_FREE_TIMES,
   NOTE_BOOKED,
@@ -221,7 +222,9 @@ export function FreeTimesBox(call: FreeTimesBoxProps) {
       .map((slot) => ({ slot, off: offAt(ways, slot) }))
       .filter(({ slot, off }) => off !== null || free.includes(slot))
     body =
-      offered.length === 0 ? null : (
+      offered.length === 0 ? (
+        <p className="text-muted-foreground">{FREE_TIMES_TAKEN}</p>
+      ) : (
         <>
           <p className="text-caption text-muted-foreground">{FREE_TIMES_LEAD}</p>
           <ul className="flex flex-wrap gap-2">

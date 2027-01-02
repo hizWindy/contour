@@ -76,6 +76,7 @@ import {
   DAY,
   FREE_THEN,
   FREE_TIMES_FAILED,
+  FREE_TIMES_TAKEN,
   INVITE,
   INVITE_NOTE,
   LENGTH,
@@ -154,7 +155,13 @@ export interface BookingCardProps {
   /** Somebody, or a company, picked from a list that goes then. */
   onPick: (changes: Partial<BookingFields>) => void
   /** My free times, to pick from. Left out: none are offered. */
-  freeTimes?: { data: FreeTimes | undefined; loading: boolean; failed: boolean }
+  freeTimes?: {
+    data: FreeTimes | undefined
+    /** There were some, and meetings of mine take them all. */
+    taken: boolean
+    loading: boolean
+    failed: boolean
+  }
   /** A move: the people and the title stay as they are, and HubSpot's switch isn't offered. */
   moving?: boolean
   /** A move: the meeting as it is now. Null: a new meeting, or not here yet. */
@@ -462,7 +469,9 @@ export function BookingCard({
                 {FREE_TIMES_FAILED}
               </p>
             ) : slots.length === 0 ? (
-              <p className="text-muted-foreground">{freeTimes.data?.error ?? NO_FREE_TIMES}</p>
+              <p className="text-muted-foreground">
+                {freeTimes.taken ? FREE_TIMES_TAKEN : (freeTimes.data?.error ?? NO_FREE_TIMES)}
+              </p>
             ) : (
               <ul className="flex flex-wrap gap-2">
                 {slots.map((slot) => (
