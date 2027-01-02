@@ -32,7 +32,6 @@ import type { MeetingRangeItem } from '@/api/hooks/meetings'
 import type { MeetingWho } from '@/api/types'
 import { DataTable } from '@/components/data-table'
 import { EmptyState } from '@/components/empty-state'
-import { ErrorState } from '@/components/error-state'
 import { ChipGroup } from '@/components/motion'
 import { Button } from '@/components/ui/button'
 import {
@@ -57,8 +56,8 @@ import {
   SORT_KEYS,
   SOONEST_FIRST,
   sortRows,
-  tableRows,
   TABLE_FILTERS,
+  tableRows,
   tableViewFrom,
   withTableView,
   type TableFilter,
@@ -75,7 +74,6 @@ import {
   FOLLOW_UP,
   meetingCount,
   meetingName,
-  MEETINGS_FAILED,
   meetingsLabel,
   MOVE_MEETINGS_HINT,
   NOT_KNOWN,
@@ -414,7 +412,7 @@ export default function TableLook({
       </div>
       <ClientLines range={range} period={period} said={said} />
       {failed ? (
-        <ErrorState error={failed.error} context={MEETINGS_FAILED} onRetry={failed.again} />
+        failed
       ) : onPhone ? (
         empty !== null ? (
           <div className="rounded-lg border bg-card">{empty}</div>

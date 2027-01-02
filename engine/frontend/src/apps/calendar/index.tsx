@@ -72,7 +72,6 @@ import { useDealsAfterSync } from '@/api/hooks/no-next-meeting'
 import { useCan, useCanWrite, usePlatformAdminName, viewerReadOnlyWords } from '@/auth/can'
 import { FeatureGuard } from '@/auth/guard'
 import { EmptyState } from '@/components/empty-state'
-import { ErrorState } from '@/components/error-state'
 import { PageHeader } from '@/components/page-header'
 import { Pending } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
@@ -94,6 +93,7 @@ import { CalendarLook } from './calendar-look'
 import type { ClientListProps } from './client-list'
 import { withClientMeetings } from './client-meetings'
 import { ConnectButton } from './connect'
+import { FailedDays, type TryAgain } from './failed-days'
 import { ClientLook } from './late'
 import { Line } from './line'
 import { MeetingActionsContext } from './meeting-actions'
@@ -113,6 +113,7 @@ import {
 } from './time'
 import { AskedContext, useAddress, useAsked } from './use-address'
 import { useClientDays, useOutlookDays } from './use-days'
+import { useFailure } from './use-failure'
 import { useReturnWords } from './use-return-words'
 import { useSummaryAhead } from './use-summary'
 import { useCalendarView } from './use-view'
@@ -121,6 +122,7 @@ import {
   CONNECT_OUTLOOK,
   connectLine,
   LOADING_MEETINGS,
+  MEETINGS_FAILED,
   MEETINGS_FAILED_LINE,
   NOTHING_YET,
   OFF_LINE,
@@ -245,7 +247,9 @@ function Calendar() {
   // Asked for only once the tick is known, so someone without it sends nothing.
   const outlook = useOutlookDays(period, wall.day, allowed)
   const mine = useClientDays(period, wall.day, { enabled: allowed && hasMeetings })
-  const meetingsOff = isMeetingFormsOff(mine.query.error)
+  // What went wrong stays said until the answer is here, so "Try again" keeps its place.
+  const meetingsWrong = useFailure(mine.query, mine.range !== undefined)
+  const meetingsOff = isMeetingFormsOff(mine.query.error ?? meetingsWrong?.error)
   const looks = hasMeetings && !meetingsOff ? LOOKS : ONLY_CALENDAR
   // Why client meetings may be missing, in the server's words. While it says so, nothing here says
   // that there are none.
@@ -260,8 +264,10 @@ function Calendar() {
     enabled: allowed && hasMeetings && who !== 'mine',
   })
   const list = who === 'mine' ? mine : theirs
+  const listWrong = useFailure(list.query, list.range !== undefined)
   const week = outlook.query
   const data = week.data
+  const outlookWrong = useFailure(week, data !== undefined)
   // Outlook's own zone wins. Our copy's is the same one, or Contour's while nobody knows.
   const zoneNow = data?.time_zone ?? heard.zone ?? mine.latest?.time_zone ?? null
   const stateNow = data?.state ?? heard.state
@@ -337,17 +343,22 @@ function Calendar() {
   })
 
   // --- What is missing ---------------------------------------------------------------------------
-  const outlookFailed = without === null && week.isError && data === undefined
-  const meetingsFailed = hasMeetings && !meetingsOff && mine.query.isError && range === undefined
+  const outlookFailed = without === null && outlookWrong !== null
+  const meetingsFailed = hasMeetings && !meetingsOff && meetingsWrong !== null
   // Client meetings are there, or on their way.
   const withMeetings = hasMeetings && !meetingsOff && !meetingsFailed
   const pending =
     (without === null && !outlookFailed && data === undefined) ||
     // One of ours that failed once is asked again behind what Outlook has.
     (withMeetings && range === undefined && (mine.query.failureCount === 0 || without !== null))
-  const again = (): void => {
-    if (outlookFailed) void week.refetch()
-    if (meetingsFailed) void mine.query.refetch()
+  const toDays = (): HTMLElement | null => heading.current
+  const retry: TryAgain = {
+    busy: (outlookFailed && week.isFetching) || (meetingsFailed && mine.query.isFetching),
+    again: () => {
+      if (outlookFailed) void week.refetch()
+      if (meetingsFailed) void mine.query.refetch()
+    },
+    next: toDays,
   }
 
   // Nothing of Outlook's and nothing of ours: there are no days to show, only what to do about it.
@@ -419,10 +430,17 @@ function Calendar() {
     zone,
     who,
     range: list.range,
-    failed:
-      list.query.isError && list.range === undefined
-        ? { error: list.query.error, again: () => void list.query.refetch() }
-        : null,
+    failed: listWrong ? (
+      <FailedDays
+        error={listWrong.error}
+        context={MEETINGS_FAILED}
+        retry={{
+          busy: list.query.isFetching,
+          again: () => void list.query.refetch(),
+          next: toDays,
+        }}
+      />
+    ) : null,
     whose: (
       <Whose
         who={who}
@@ -456,10 +474,10 @@ function Calendar() {
     body = <NoWeek state={without} words={data?.error ?? known?.error ?? null} />
   } else if (look === 'calendar' && (outlookFailed || without !== null) && !withMeetings) {
     body = (
-      <ErrorState
-        error={outlookFailed ? week.error : mine.query.error}
+      <FailedDays
+        error={(outlookFailed ? outlookWrong : meetingsWrong)?.error}
         context={WEEK_FAILED}
-        onRetry={again}
+        retry={retry}
       />
     )
   } else if (look !== 'calendar') {
@@ -590,11 +608,11 @@ function Calendar() {
                   : viewerReadOnlyWords(adminName)}
               </Line>
             ) : outlookFailed && withMeetings ? (
-              <Line trouble again={again}>
+              <Line trouble retry={retry}>
                 {OUTLOOK_DOWN_LINE}
               </Line>
             ) : meetingsFailed && !outlookFailed ? (
-              <Line trouble again={again}>
+              <Line trouble retry={retry}>
                 {MEETINGS_FAILED_LINE}
               </Line>
             ) : null}

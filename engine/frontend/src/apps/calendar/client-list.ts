@@ -27,8 +27,8 @@ export interface ClientListProps {
   who: MeetingWho
   /** The answer for these days and these people. Undefined: on its way, or it failed. */
   range: MeetingRange | undefined
-  /** Why there is none, when it failed. */
-  failed: { error: unknown; again: () => void } | null
+  /** The message in the list's place, when it failed (`FailedDays`). Null: it didn't. */
+  failed: ReactNode
   /** The switch for whose meetings, in its place before the look's own controls. */
   whose: ReactNode
   /** "Book a meeting", or "Connect Outlook", for a list with nothing in it. Null: neither. */

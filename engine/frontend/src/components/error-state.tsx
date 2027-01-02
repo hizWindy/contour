@@ -6,7 +6,7 @@ import { toApiProblem } from '@/api/client'
 import { connectionOf, problemKind, runFailedReadsAgain } from '@/api/connection'
 import { WORDS } from '@/api/words'
 import { SupportDetails } from '@/components/support-details'
-import { Button } from '@/components/ui/button'
+import { TryAgainButton } from '@/components/try-again-button'
 import { humanise } from '@/lib/format'
 import { problemHint } from '@/lib/problems'
 import { browser } from '@/lib/reload'
@@ -23,6 +23,8 @@ export interface ErrorStateProps {
    */
   onRetry?: () => void
   retryLabel?: string
+  /** For a message that stays while its read is asked for again (`TryAgainButton`): it is, now. */
+  busy?: boolean
   className?: string
 }
 
@@ -58,7 +60,14 @@ function retryFailedReads(client: QueryClient | undefined): void {
 /** For a box outside the app's providers: there is no connection to hear from. */
 const NEVER = (): (() => void) => () => undefined
 
-export function ErrorState({ error, context, onRetry, retryLabel, className }: ErrorStateProps) {
+export function ErrorState({
+  error,
+  context,
+  onRetry,
+  retryLabel,
+  busy,
+  className,
+}: ErrorStateProps) {
   const problem = toApiProblem(error)
   const hint = problemHint(problem)
   const inRouter = useInRouterContext()
@@ -77,6 +86,11 @@ export function ErrorState({ error, context, onRetry, retryLabel, className }: E
     useSyncExternalStore(connection?.subscribe ?? NEVER, () =>
       connection ? connection.get().state !== 'resetting' : false,
     ) && resetting
+  const again = (
+    <div className="mt-2">
+      <TryAgainButton label={retryLabel} busy={busy} onPress={retry} />
+    </div>
+  )
   if (kind === 'offline' || kind === 'unreachable' || kind === 'updating' || resetting) {
     const Icon = resetting ? RefreshCw : CloudOff
     return (
@@ -102,11 +116,7 @@ export function ErrorState({ error, context, onRetry, retryLabel, className }: E
                 ? (problem.detail ?? WORDS.resetting.detail)
                 : 'The bar at the top shows when the connection is back.'}
           </p>
-          <div className="mt-2">
-            <Button type="button" variant="outline" size="sm" onClick={retry}>
-              {retryLabel ?? 'Try again'}
-            </Button>
-          </div>
+          {again}
         </div>
       </div>
     )
@@ -146,11 +156,7 @@ export function ErrorState({ error, context, onRetry, retryLabel, className }: E
             </Link>
           </p>
         ) : null}
-        <div className="mt-2">
-          <Button type="button" variant="outline" size="sm" onClick={retry}>
-            {retryLabel ?? 'Try again'}
-          </Button>
-        </div>
+        {again}
         <SupportDetails problem={problem} className="mt-2" />
       </div>
     </div>

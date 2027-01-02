@@ -10,7 +10,7 @@
  *   `index.test.tsx`).
  * - **Sync** asks Outlook and HubSpot, each for who may.
  */
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -304,7 +304,12 @@ describe('without Outlook', () => {
       })
       await screen.findByText(NOT_LINKED)
       await user.click(screen.getByRole('button', { name: 'Summary' }))
-      const box = await screen.findByRole('dialog', { name: 'Your week, 7 to 13 Dec' })
+      // Its code is fetched as it opens.
+      const box = await screen.findByRole(
+        'dialog',
+        { name: 'Your week, 7 to 13 Dec' },
+        { timeout: 5_000 },
+      )
       expect(
         await within(box).findByRole('heading', { name: 'No client meetings to show yet.' }),
       ).toBeInTheDocument()
@@ -389,6 +394,20 @@ describe('when a read fails', () => {
     expect(await screen.findByRole('button', { name: /^Team stand-up/ })).toBeInTheDocument()
     expect(line()).toBeNull()
     expect(sentTo(server, 'GET', RANGE_PATH)).toHaveLength(1)
+  })
+
+  it('Meetings are turned off while the page is open: the same, from the next answer on', async () => {
+    const { server } = open()
+    await logistics()
+    expect(screen.getByRole('radio', { name: 'Table' })).toBeInTheDocument()
+    server.set({ range: () => refused(409, 'meeting_forms_off', 'Meetings are off', 'Off.') })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(61_000)
+    })
+    await waitFor(() => {
+      expect(screen.queryByRole('radio', { name: 'Table' })).toBeNull()
+    })
+    expect(screen.getByRole('button', { name: /^Team stand-up/ })).toBeInTheDocument()
   })
 
   it('Meetings are turned off and Outlook isn’t connected: the Connect prompt', async () => {

@@ -72,7 +72,6 @@ export const OUTLOOK_DOWN_LINE = "Outlook didn't answer, so only client meetings
 /** Our own read failed: Outlook's events still show. */
 export const MEETINGS_FAILED_LINE =
   "Your client meetings couldn't be loaded, so only Outlook's events show."
-export const TRY_AGAIN = 'Try again'
 
 /** The zone's line while Outlook isn't connected: the times are Contour's own then. */
 export function zoneLine(zone: string): string {
