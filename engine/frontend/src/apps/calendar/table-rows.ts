@@ -4,12 +4,17 @@
  * they are sorted here and not by the server.
  *
  * - **Cancelled meetings show only with their own filter** (choice 14).
+ * - **"Needs follow-up" is Board's list while today is on the screen:** the last 7 days' too, so
+ *   Monday has Friday's, and the line at the top, Board and Table give one number.
  * - **Pre-read and Follow-up sort by what needs work first,** then by the word in the cell, so the
  *   same words sit together.
  * - **The same in both directions:** rows that are equal come the soonest first, and a meeting with
  *   no company comes after the ones with a name.
  */
-import type { MeetingFollowUp, MeetingRangeItem } from '@/api/hooks/meetings'
+import type { MeetingFollowUp, MeetingRange, MeetingRangeItem } from '@/api/hooks/meetings'
+import { boardRows } from './board-lists'
+import { itemsOn } from './client-meetings'
+import type { Period } from './view'
 
 export const SORT_KEYS = ['when', 'company', 'pre_read', 'follow_up'] as const
 export type SortKey = (typeof SORT_KEYS)[number]
@@ -35,6 +40,20 @@ export function filterRows(
   if (filter === 'needs_pre_read') return items.filter((item) => item.step === 'to_prepare')
   if (filter === null) return items.filter((item) => item.step !== 'cancelled')
   return items.filter((item) => item.step === filter)
+}
+
+/** The rows of the days on the screen, with this filter. */
+export function tableRows(
+  range: Pick<MeetingRange, 'items' | 'follow_ups'>,
+  period: Pick<Period, 'days' | 'hasToday'>,
+  zone: string,
+  filter: TableFilter | null,
+): MeetingRangeItem[] {
+  const shown = filterRows(itemsOn(range.items, period.days, zone), filter)
+  if (filter !== 'needs_follow_up' || !period.hasToday) return shown
+  const here = new Set(shown.map(({ key }) => key))
+  const waiting = boardRows(range, period, zone).needs_follow_up
+  return [...waiting.filter(({ key }) => !here.has(key)), ...shown]
 }
 
 /** Not started, failed, being drafted, ready, sent, then the ones that need none or had none. */

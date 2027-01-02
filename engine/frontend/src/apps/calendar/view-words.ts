@@ -14,7 +14,7 @@ import type {
 } from '@/api/hooks/meetings'
 import type { BoardList } from './board-lists'
 import type { TableFilter, TableSort } from './table-rows'
-import type { Look, Span } from './view'
+import type { Look, Period, Span } from './view'
 import { EMPTY_WEEK, gridName, LOADING_WEEK } from './words'
 
 // --- The two switches and the days ---------------------------------------------------------------
@@ -354,8 +354,13 @@ const IN_DAYS: Readonly<Record<Span, string>> = {
 }
 
 /** With a filter on and nothing to show: "No pre-reads missing this week." */
-export function filteredEmpty(filter: TableFilter, span: Span): string {
-  return `${FILTERED_EMPTY[filter]} ${IN_DAYS[span]}.`
+export function filteredEmpty(
+  filter: TableFilter,
+  { span, hasToday }: Pick<Period, 'span' | 'hasToday'>,
+): string {
+  // With today on the screen those are the last 7 days', as on Board (`table-rows.ts`).
+  const days = filter === 'needs_follow_up' && hasToday ? '' : ` ${IN_DAYS[span]}`
+  return `${FILTERED_EMPTY[filter]}${days}.`
 }
 
 /** With nothing to show because of something else: the server's own sentence says what. */

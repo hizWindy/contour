@@ -9,7 +9,8 @@
  *   each meeting is a card (`table-cards.tsx`), and a list picks the order.
  * - **The soonest first** at the start. When, Company, Pre-read and Follow-up sort.
  * - **One filter at a time:** Needs a pre-read, Needs follow-up, or Cancelled. Cancelled meetings
- *   show only with theirs.
+ *   show only with theirs. While today is on the screen, Needs follow-up has the last 7 days' too,
+ *   as Board's list.
  * - **Opening one** is a click anywhere on its row, or Enter. J and K move, and take the focus to
  *   the company's link, so a screen reader hears each one and the focus comes back to it after.
  * - **The address holds the filter and the order,** so a reload and a shared link keep them.
@@ -44,7 +45,6 @@ import {
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { ClientLines } from './client-lines'
 import { emptyList, type ClientListProps } from './client-list'
-import { itemsOn } from './client-meetings'
 import { listWhen } from './event-words'
 import { joinMeeting } from './join'
 import { JoinLink } from './join-link'
@@ -54,10 +54,10 @@ import { useMeetingActions } from './meeting-actions'
 import { FollowUpMark, PreReadMark } from './status-marks'
 import { TableCards } from './table-cards'
 import {
-  filterRows,
   SORT_KEYS,
   SOONEST_FIRST,
   sortRows,
+  tableRows,
   TABLE_FILTERS,
   tableViewFrom,
   withTableView,
@@ -286,14 +286,15 @@ export default function TableLook({
         : {
             who,
             period,
-            rows: sortRows(filterRows(itemsOn(range.items, period.days, zone), filter), {
+            rows: sortRows(tableRows(range, period, zone, filter), {
               key: sort.key,
               desc: sort.desc,
             }),
           },
-    // The period is made again on each draw: its first day and how long it is say which one it is.
+    // The period is made again on each draw: its first day, how long it is, and whether today is in
+    // it say which one it is.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [range, who, period.span, period.first, zone, filter, sort.key, sort.desc],
+    [range, who, period.span, period.first, period.hasToday, zone, filter, sort.key, sort.desc],
   )
   // The last rows of the same people stay, dimmed, while other days are on their way.
   const [kept, setKept] = useState<Shown | null>(now)
@@ -351,7 +352,7 @@ export default function TableLook({
   if (none && filter !== null) {
     empty = (
       <EmptyState
-        title={filteredEmpty(filter, period.span)}
+        title={filteredEmpty(filter, period)}
         headingLevel={3}
         className="border-0 p-3"
         action={

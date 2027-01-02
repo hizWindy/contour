@@ -241,12 +241,47 @@ describe('the filters', () => {
     expect(screen.getByText('1 client meeting')).toBeInTheDocument()
 
     await user.click(chip('Needs follow-up'))
-    expect(await companies()).toEqual(['Sample Health'])
+    expect(await companies()).toEqual(['Sample Labs', 'Sample Health'])
     expect(chip('Needs a pre-read')).toHaveAttribute('aria-pressed', 'false')
 
     await user.click(chip('Needs follow-up'))
     expect(await companies()).toHaveLength(5)
     expect(search()).toBe('?look=table&time=week')
+  })
+
+  it('"Needs follow-up" shows last week’s too while today is here, as Board and the line at the top', async () => {
+    const { user } = open(`${TABLE}&show=needs_follow_up`)
+    expect((await table()).slice(1).map((cells) => [cells[0], cells[1], cells[5]])).toEqual([
+      ['Fri 4 Dec, 3:00 pm', 'Sample Labs', 'Needs follow-up'],
+      ['Mon 3:00 pm', 'Sample Health', 'Needs follow-up'],
+    ])
+    // The same number three times.
+    expect(screen.getByText('2 client meetings')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '2 follow-ups waiting' })).toBeInTheDocument()
+    await user.click(look('Board'))
+    expect(
+      await screen.findByRole('list', { name: 'Needs follow-up, 2 client meetings' }),
+    ).toBeInTheDocument()
+    await user.click(look('Table'))
+    await table()
+
+    // Another week has its own only.
+    await user.click(screen.getByRole('button', { name: 'Next week' }))
+    expect(
+      await screen.findByRole('heading', { name: 'No follow-ups waiting this week.' }),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Previous week' }))
+    await user.click(screen.getByRole('button', { name: 'Previous week' }))
+    await waitFor(async () => {
+      expect(await companies()).toEqual(['Sample Labs'])
+    })
+  })
+
+  it('"Needs follow-up" with none waiting says what Board says', async () => {
+    open(`${TABLE}&show=needs_follow_up`, { meetings: [LOGISTICS_WEDNESDAY] })
+    expect(
+      await screen.findByRole('heading', { name: 'No follow-ups waiting.' }),
+    ).toBeInTheDocument()
   })
 
   it('cancelled meetings show only with their own', async () => {
@@ -593,7 +628,7 @@ describe('a switch of look', () => {
       expect(screen.queryByRole('table')).toBeNull()
     })
     await user.click(look('Table'))
-    expect(await companies()).toEqual(['Sample Health'])
+    expect(await companies()).toEqual(['Sample Labs', 'Sample Health'])
     expect(whose('All')).toHaveAttribute('aria-checked', 'true')
   })
 
@@ -701,6 +736,7 @@ describe('on a phone', () => {
       expect(screen.queryByRole('link', { name: 'Northwind Tue 10:00 am' })).toBeNull()
     })
     expect(screen.getByRole('link', { name: 'Sample Health Mon 3:00 pm' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Sample Labs Fri 4 Dec, 3:00 pm' })).toBeInTheDocument()
   })
 
   it('an empty week says so, with “Book a meeting”', async () => {
