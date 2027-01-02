@@ -13,6 +13,8 @@
  * - **Tasks** (PLAN-V33 T3-2 and T3-3): one view's open tasks of any date and Done lately, kept by
  *   the server for 5 minutes a view; one task's side panel; and Move it to, whose Undo sends the
  *   old due time back.
+ * - **Plan my day** (PLAN-V41 T3-5): my plan for today, free to read, and "Plan the rest of my
+ *   day", which makes one in the background.
  */
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
 import { api, unwrap } from '../client'
@@ -28,6 +30,7 @@ import type {
   AssistantTaskPanel,
   AssistantTasks,
   DealNotNowOut,
+  MyDayPlan,
   TasksView,
   Today,
 } from '../types'
@@ -212,6 +215,55 @@ export async function reopenTask(taskId: string): Promise<void> {
       params: { path: { task_id: taskId } },
     }),
   )
+}
+
+// --- Plan my day (PLAN-V41 T3-5) -----------------------------------------------------------------
+
+/** My plan for today. Outside `tasksKey`: a list read again and the plan are two reads. */
+export function dayPlanKey() {
+  return [...queryKeys.companies.all, 'assistant', 'day-plan'] as const
+}
+
+/** How often the plan is read while one is being made. */
+const PLAN_POLL_MS = 2000
+
+/** When to read the plan again by itself: every 2 seconds while one is made, slower as reads fail. */
+export function dayPlanPollMs(
+  state: MyDayPlan['state'] | undefined,
+  failures: number,
+): number | false {
+  if (state !== 'making') return false
+  return Math.min(PLAN_POLL_MS * 2 ** Math.max(0, failures), 30_000)
+}
+
+export function dayPlanQueryOptions() {
+  return queryOptions({
+    queryKey: dayPlanKey(),
+    queryFn: async ({ signal }): Promise<MyDayPlan> =>
+      unwrap(await api.GET('/companies/day-plan', { signal })),
+  })
+}
+
+/** My plan for today: our own tables only, so reading it asks HubSpot, Outlook and AI nothing. */
+export function useDayPlan(enabled = true) {
+  return useQuery({
+    ...dayPlanQueryOptions(),
+    enabled,
+    refetchInterval: (query) =>
+      dayPlanPollMs(query.state.data?.state, query.state.fetchFailureCount),
+  })
+}
+
+/**
+ * "Plan the rest of my day": starts a plan from now, and answers at once with the state `making`
+ * (one already being made is the answer too), or the `ApiProblem` (409 `day_plan_limit`,
+ * `day_plan_day_over` and the rest).
+ */
+export async function planRestOfDay(client: QueryClient): Promise<MyDayPlan> {
+  await client.cancelQueries({ queryKey: dayPlanKey() })
+  const plan = unwrap(await api.POST('/companies/day-plan'))
+  client.setQueryData(dayPlanKey(), plan)
+  return plan
 }
 
 // --- Not now on a deal's line (PLAN-V29 T5-6, choice 37) -----------------------------------------

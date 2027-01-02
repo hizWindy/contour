@@ -19598,7 +19598,7 @@ export interface components {
             time_zone: string;
             /**
              * Why Not
-             * @description Why it wouldn't, in plain words
+             * @description Why it wouldn't, in plain words: like the 409's title and its line
              */
             why_not: string | null;
             /**

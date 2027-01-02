@@ -156,7 +156,9 @@ class MyDayPlan(BaseModel):
     written_at: datetime | None = Field(description="When it was made")
     move_to: date = Field(description="Where 'Move to tomorrow' goes: on a Friday, Monday")
     can_plan: bool = Field(description="'Plan the rest of my day' would make one now")
-    why_not: str | None = Field(description="Why it wouldn't, in plain words")
+    why_not: str | None = Field(
+        description="Why it wouldn't, in plain words: like the 409's title and its line"
+    )
     plans_left: int = Field(description="How often it can still be pressed today")
     stage: int = Field(description="With `making`: how many steps are done")
     steps: int = Field(description="Reading the tasks, then putting them in order")
@@ -268,7 +270,7 @@ def _out(
         written_at=None,
         move_to=next_working_day(hours.today),
         can_plan=why is None and state in ("ready", "none"),
-        why_not=why[1] if why is not None else None,
+        why_not=f"{why[0]}. {why[1]}" if why is not None else None,
         plans_left=max(0, store.REMAKES - (row.remakes if row is not None else 0)),
         stage=0,
         steps=STEPS,

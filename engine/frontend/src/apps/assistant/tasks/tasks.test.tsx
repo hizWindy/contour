@@ -30,7 +30,17 @@ import { asLaptop, asPhone } from '@/test/screen'
 import { VoiceKey } from '../voice/key'
 import { onScreen, showOnScreen } from '../voice/on-screen'
 import { closeVoiceBar, isVoiceBarOpen } from '../voice/store'
-import { doneTask, item, ME, panelOf, tasks, teammateTask, TEST_DAY, TEST_NOW } from './fixtures'
+import {
+  doneTask,
+  item,
+  ME,
+  noPlan,
+  panelOf,
+  tasks,
+  teammateTask,
+  TEST_DAY,
+  TEST_NOW,
+} from './fixtures'
 import TasksPage from './index'
 import { dueAtOf, groupOn, placeTask } from './rows'
 import { longDay } from './use-changes'
@@ -45,6 +55,8 @@ vi.mock('../voice/bar', async () => {
 
 const LIST = '/api/v1/companies/assistant/tasks'
 const OPTIONS = '/api/v1/companies/call-notes/options'
+/** Plan my day's own tests are in `plan-my-day.test.tsx`: here there is no plan to show. */
+const DAY_PLAN = '/api/v1/companies/day-plan'
 const LAZY = 5000
 
 function options(): CallNoteOptions {
@@ -114,6 +126,7 @@ function taskServer(views: Views = {}, more: Record<string, unknown> = {}) {
     [...open, ...done, ...known].find((task) => task.id === id)
   const answers: Record<string, unknown> = {
     [OPTIONS]: options(),
+    [DAY_PLAN]: noPlan(),
     [LIST]: (call: Call) => {
       const view = new URLSearchParams(call.search).get('view') ?? 'mine'
       if (view === 'team') return Response.json(views.team ?? tasks({ view, tasks: [], done: [] }))

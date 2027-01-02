@@ -751,7 +751,8 @@ async def test_six_a_day_and_not_after_hours(
         assert (plan["can_plan"], plan["plans_left"]) == (False, 0)
         refused = await client.post(API)
         assert (refused.status_code, refused.json()["code"]) == (409, "day_plan_limit")
-        assert refused.json()["detail"] == plan["why_not"]
+        said = refused.json()
+        assert plan["why_not"] == f"{said['title']}. {said['detail']}"
     world.clock.now = melbourne(11, 17, 31)
     async with browser(world, "jo") as client:
         late = await client.post(API)

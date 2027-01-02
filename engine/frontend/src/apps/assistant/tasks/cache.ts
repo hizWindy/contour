@@ -1,30 +1,36 @@
 /**
  * A change to a task, made at once on every copy of it the website holds (DESIGN.md "Act at once,
- * undo after"): each view of the Tasks page (Mine, My team, Assigned by me), Today's answer (so
- * Today and Home's "Needs you today" follow it) and the task's side panel. Each change gives back
- * how to put it back, for a refusal from HubSpot or an Undo. It puts back only what it changed,
- * task by task, so two changes made close together never undo each other.
+ * undo after"): each view of the Tasks page (Mine, My team, Assigned by me), my plan for today
+ * (`plan-my-day.tsx`), Today's answer (so Today and Home's "Needs you today" follow it) and the
+ * task's side panel. Each change gives back how to put it back, for a refusal from HubSpot or an
+ * Undo. It puts back only what it changed, task by task, so two changes made close together never
+ * undo each other.
  *
  * - **Done:** the task leaves every list of open tasks and Today, and comes first in Mine's Done
  *   lately.
  * - **Open again:** it leaves Done lately and comes back to its group in Mine, in its place.
  * - **Move it to:** it takes its new day and group on every list, and on Today (or leaves Today,
  *   whose tasks are those due in the next 7 days).
+ * - **In my plan** (PLAN-V41 T3-5) a task keeps its place, so the day still reads as it went: it
+ *   says it is done, or moved to a later day.
  *
  * A read on its way is stopped first, so it can't put back what was just changed. The server shows
  * each change at once, so once HubSpot has it, every list and Today are read again
  * (`readAgain`). A task's panel isn't read again: it is open for one task, and reads HubSpot.
  */
 import type { QueryClient, QueryKey } from '@tanstack/react-query'
-import { taskPanelKey, tasksKey, tasksListKey, todayKey } from '@/api/hooks/assistant'
+import { dayPlanKey, taskPanelKey, tasksKey, tasksListKey, todayKey } from '@/api/hooks/assistant'
 import type {
   AssistantTaskItem,
   AssistantTaskPanel,
   AssistantTasks,
+  MyDayPlan,
+  PlannedTask,
   Today,
   TodayTask,
 } from '@/api/types'
 import { addDays } from '@/lib/due-date'
+import { inPlan, plannedTasks } from './plan'
 import { dueAtOf, groupOn, placeTask } from './rows'
 
 /** Puts back what a change did. */
@@ -56,6 +62,7 @@ function stopReads(client: QueryClient): void {
   }
   void client.cancelQueries({ queryKey: tasksKey(), ...answered })
   void client.cancelQueries({ queryKey: todayKey(), ...answered })
+  void client.cancelQueries({ queryKey: dayPlanKey(), ...answered })
 }
 
 function update(
@@ -101,6 +108,25 @@ function panelOf(client: QueryClient, taskId: string): AssistantTaskPanel | unde
 function setPanelTask(client: QueryClient, task: AssistantTaskItem): void {
   const panel = panelOf(client, task.id)
   if (panel) client.setQueryData<AssistantTaskPanel>(taskPanelKey(task.id), { ...panel, task })
+}
+
+/**
+ * Says in my plan what has happened to a task, and how to put it back. Null: it isn't in the plan,
+ * or that is what the plan says already.
+ */
+function markInPlan(
+  client: QueryClient,
+  taskId: string,
+  state: PlannedTask['state'],
+): Revert | null {
+  const plan = client.getQueryData<MyDayPlan>(dayPlanKey())
+  const old = plan && plannedTasks(plan).find((task) => task.id === taskId)
+  if (!plan || !old || old.state === state) return null
+  client.setQueryData<MyDayPlan>(dayPlanKey(), inPlan(plan, taskId, state))
+  return () => {
+    const now = client.getQueryData<MyDayPlan>(dayPlanKey())
+    if (now) client.setQueryData<MyDayPlan>(dayPlanKey(), inPlan(now, taskId, old.state))
+  }
 }
 
 /** Takes the task off Today, and says how to put it back where it was. Null: it wasn't there. */
@@ -161,6 +187,8 @@ export function markDone(
   }
   const fromToday = takeFromToday(client, taskId)
   if (fromToday) reverts.push(fromToday)
+  const planned = markInPlan(client, taskId, 'done')
+  if (planned) reverts.push(planned)
   const panel = panelOf(client, taskId)
   if (panel && panel.task.done_at === null) {
     item ??= panel.task
@@ -215,6 +243,8 @@ export function markOpen(
       }))
     })
   }
+  const planned = markInPlan(client, task.id, 'open')
+  if (planned) reverts.push(planned)
   const panel = panelOf(client, task.id)
   if (panel && panel.task.done_at !== null) {
     setPanelTask(client, openCopy(panel.task, today))
@@ -270,6 +300,8 @@ export function markMoved(client: QueryClient, taskId: string, day: string, toda
       })
     })
   }
+  const planned = markInPlan(client, taskId, day > today ? 'moved' : 'open')
+  if (planned) reverts.push(planned)
   const panel = panelOf(client, taskId)
   if (panel && panel.task.done_at === null) {
     setPanelTask(client, movedCopy(panel.task, day, today))
@@ -295,7 +327,7 @@ export function placeMoved(client: QueryClient, task: AssistantTaskItem): void {
   setPanelTask(client, task)
 }
 
-/** A task gone from HubSpot: off every list and Today. */
+/** A task gone from HubSpot: off every list, my plan and Today. */
 export function forget(client: QueryClient, taskId: string): void {
   stopReads(client)
   for (const [key, data] of lists(client)) {
@@ -306,10 +338,13 @@ export function forget(client: QueryClient, taskId: string): void {
     })
   }
   takeFromToday(client, taskId)
+  const plan = client.getQueryData<MyDayPlan>(dayPlanKey())
+  if (plan) client.setQueryData<MyDayPlan>(dayPlanKey(), inPlan(plan, taskId, null))
 }
 
-/** Once HubSpot has a change: every view of Tasks, and Today, read again. */
+/** Once HubSpot has a change: every view of Tasks, my plan, and Today, read again. */
 export function readAgain(client: QueryClient): void {
   void client.invalidateQueries({ queryKey: tasksKey() })
+  void client.invalidateQueries({ queryKey: dayPlanKey() })
   void client.invalidateQueries({ queryKey: todayKey() })
 }

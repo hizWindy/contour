@@ -9,6 +9,9 @@ import type {
   AssistantTaskMoved,
   AssistantTaskPanel,
   AssistantTasks,
+  MyDayPlan,
+  PlannedItem,
+  PlannedTask,
 } from '@/api/types'
 import { NORTHWIND, SAMPLE, VITERA } from '../today/fixtures'
 
@@ -168,4 +171,113 @@ export function movedOf(
     sentence,
     write_id: 'w1',
   }
+}
+
+// --- Plan my day (PLAN-V41 T3-5) -----------------------------------------------------------------
+
+/** A task in my plan: the same overdue call as the list's first row. */
+export function planned(change: Partial<PlannedTask> = {}): PlannedTask {
+  return {
+    id: 't1',
+    subject: 'Call about the quote',
+    kind: 'call',
+    minutes: 10,
+    due_at: '2026-11-17T09:00:00+11:00',
+    reason: 'You promised an answer by today.',
+    state: 'open',
+    company_key: SAMPLE.key,
+    company_name: SAMPLE.name,
+    hubspot_url: 'https://app.hubspot.com/tasks/1/view/t1',
+    ...change,
+  }
+}
+
+/** One stretch of the day, from `HH:MM` to `HH:MM` in Melbourne. */
+export function stretch(
+  from: string,
+  to: string,
+  change: Pick<PlannedItem, 'kind'> & Partial<PlannedItem>,
+): PlannedItem {
+  return {
+    starts_at: `2026-11-19T${from}:00+11:00`,
+    ends_at: `2026-11-19T${to}:00+11:00`,
+    ...change,
+  }
+}
+
+/**
+ * Today's plan, made at 6:56 am and ordered by AI: a call, an email, a meeting with Northwind and
+ * a busy time, with one task that didn't fit.
+ */
+export function dayPlan(change: Partial<MyDayPlan> = {}): MyDayPlan {
+  return {
+    state: 'ready',
+    day: '2026-11-19',
+    time_zone: 'Australia/Melbourne',
+    ai_written: true,
+    notes: [],
+    items: [
+      stretch('09:00', '09:10', { kind: 'task', task: planned() }),
+      stretch('09:10', '09:25', {
+        kind: 'task',
+        task: planned({
+          id: 't2',
+          subject: 'Email the floor plan',
+          kind: 'email',
+          minutes: 15,
+          due_at: '2026-11-19T09:00:00+11:00',
+          reason: 'Vitera meets you tomorrow.',
+          company_key: VITERA.key,
+          company_name: VITERA.name,
+          hubspot_url: 'https://app.hubspot.com/tasks/1/view/t2',
+        }),
+      }),
+      stretch('09:25', '10:00', { kind: 'gap' }),
+      stretch('10:00', '11:00', {
+        kind: 'meeting',
+        meeting: { key: 'm1', company_key: NORTHWIND.key, company_name: NORTHWIND.name },
+      }),
+      stretch('11:30', '12:00', { kind: 'busy' }),
+    ],
+    did_not_fit: [
+      planned({
+        id: 't6',
+        subject: 'Update the lease dates',
+        kind: 'todo',
+        minutes: 30,
+        due_at: '2026-11-18T09:00:00+11:00',
+        reason: 'Late since yesterday.',
+        company_key: null,
+        company_name: null,
+        hubspot_url: null,
+      }),
+    ],
+    tasks_missing: false,
+    more_tasks: 0,
+    planned_from: '2026-11-19T09:00:00+11:00',
+    written_at: '2026-11-19T06:56:00+11:00',
+    move_to: '2026-11-20',
+    can_plan: true,
+    why_not: null,
+    plans_left: 6,
+    stage: 2,
+    steps: 2,
+    ...change,
+  }
+}
+
+/** No plan, and none to make: an account with no HubSpot user. The page shows nothing for it. */
+export function noPlan(change: Partial<MyDayPlan> = {}): MyDayPlan {
+  return dayPlan({
+    state: 'no_hubspot_user',
+    ai_written: false,
+    items: [],
+    did_not_fit: [],
+    planned_from: null,
+    written_at: null,
+    can_plan: false,
+    plans_left: 0,
+    stage: 0,
+    ...change,
+  })
 }

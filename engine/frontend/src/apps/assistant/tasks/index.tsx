@@ -1,9 +1,13 @@
 /**
  * Tasks (PLAN-V33 T3-4, choices 15 to 18 and 20), at /assistant/tasks, between Today and Meetings:
  * all my open HubSpot tasks of any date, with or without a due date, then the ones I finished
- * lately. Today stays the short "do now" list, with "See all tasks" to here. It makes no Claude
- * request, so it is free.
+ * lately. Today stays the short "do now" list, with "See all tasks" to here. Opening it asks
+ * Claude nothing, so it is free.
  *
+ * - **First, Plan my day** (Mine only, PLAN-V41 T3-5, `plan-my-day.tsx`): today's tasks in the gaps
+ *   between my meetings, folded once I've seen it. Its rows take part in J and K, before the
+ *   groups' rows. The plan is read again after the list is, and after a Done or a Move, as only
+ *   Tasks' own copy knows what has happened to a task since.
  * - **At the top, the filters:** whose tasks (Mine, the default; My team; Assigned by me), then
  *   the types (Calls, Emails, To-dos: none picked is every type), and the search, by subject or
  *   company, which filters as you type, on the page: typing never waits on HubSpot. Each is in the
@@ -32,6 +36,7 @@
  * - **No read before the page opens** (TBC): the Assistant warms its other pages' first reads, but
  *   this page's first read can ask HubSpot for up to 500 tasks, so it waits to be opened.
  */
+import { useQueryClient } from '@tanstack/react-query'
 import { ChevronRight, ClipboardList, Info, RotateCcw, Search } from 'lucide-react'
 import {
   lazy,
@@ -45,11 +50,12 @@ import {
 } from 'react'
 import { NavigationType, useLocation, useNavigationType, useSearchParams } from 'react-router'
 import { useMe } from '@/api/hooks/auth'
-import { useTasks } from '@/api/hooks/assistant'
+import { dayPlanKey, planRestOfDay, useDayPlan, useTasks } from '@/api/hooks/assistant'
 import { useCallNoteOptions } from '@/api/hooks/call-note-counts'
 import type {
   AssistantTaskItem,
   AssistantTasks,
+  PlannedTask,
   TaskKind,
   TasksView,
   TodayCompany,
@@ -69,13 +75,17 @@ import { Input } from '@/components/ui/input'
 import { useDebounced } from '@/hooks/useDebounced'
 import { useListKeyboard } from '@/hooks/useListKeyboard'
 import { melbourneDate } from '@/lib/format'
+import { toastProblem } from '@/lib/problems'
 import { cn } from '@/lib/utils'
 import { MAIN_ID } from '@/shell/in-frame'
 import { SYNC_TASKS_NOTE, TRY_AGAIN } from '../today/words'
 import { showOnScreen } from '../voice/on-screen'
 import { TASKS, TASKS_PURPOSE } from '../words'
-import { TaskPanel } from './panel'
+import { TaskPanel, type TaskStart } from './panel'
 import { readTasks, searchOf, writeTasks, type TasksAddress } from './params'
+import { isPlanRow, plannedTasks, planRowId, shapeOf, taskOf } from './plan'
+import { PlanFailed, PlanMyDay } from './plan-my-day'
+import { isPlanSeen, markPlanSeen } from './plan-seen'
 import { TaskRow } from './row'
 import {
   doneRowId,
@@ -90,7 +100,7 @@ import {
   type TaskFilter,
   type TaskSection,
 } from './rows'
-import { useTaskChanges } from './use-changes'
+import { useTaskChanges, type TaskRef } from './use-changes'
 import { useTasksSync } from './use-sync'
 import {
   ASSIGNED_NOTE,
@@ -376,6 +386,22 @@ function TasksContent() {
   const logOn = canLogCalls && callsOn
   const changes = useTaskChanges()
 
+  // Plan my day (Mine only). With sign-in off there is no "me", so nobody's day to plan.
+  const client = useQueryClient()
+  const person = signIn?.state === 'signed_in' ? signIn.user.id : null
+  const planRead = useDayPlan(view === 'mine' && person !== null)
+  const plan = view === 'mine' ? planRead.data : undefined
+  const planShape = shapeOf(plan, !viewer)
+  const [planSeen] = useState(() => person === null || isPlanSeen(person, day))
+  const [planFold, setPlanFold] = useState<boolean | null>(null)
+  const planOpen = planFold ?? !planSeen
+  const planShown = planShape === 'plan' && planOpen
+  const planned = plan && planShown ? plannedTasks(plan) : []
+  const [planAsked, setPlanAsked] = useState(false)
+  useEffect(() => {
+    if (planShown && person && plan?.state === 'ready') markPlanSeen(person, plan.day)
+  }, [planShown, person, plan])
+
   // The search box: the list follows what is typed at once, and the address follows once typing
   // stops (Back keeps it). When the address changes by itself (Back, a link), the box follows it.
   // The page's own writes never put words in the box: one that lands late would take the letters
@@ -422,12 +448,22 @@ function TasksContent() {
   const open = data ? data.tasks.filter((task) => matches(task, filter)) : []
   const sections = groupsOf(open)
   const done = data && view === 'mine' ? data.done.filter((task) => matches(task, filter)) : []
-  const ids = rowIdsOf(sections, doneOpen ? done : [])
-  const byRow = (rowId: string): AssistantTaskItem | undefined => {
+  const ids = [...planned.map(planRowId), ...rowIdsOf(sections, doneOpen ? done : [])]
+  const plannedBy = (rowId: string): PlannedTask | undefined =>
+    isPlanRow(rowId) ? planned.find((task) => task.id === taskIdOfRow(rowId)) : undefined
+  const byRow = (rowId: string): TaskStart | undefined => {
+    const inPlan = plannedBy(rowId)
+    if (inPlan) return taskOf(inPlan, day)
     const taskId = taskIdOfRow(rowId)
     const pool = rowId.startsWith('done:') ? done : open
     return pool.find((task) => task.id === taskId)
   }
+  /** The row's task is mine and still to do, so D ticks it done. */
+  const canTick = (rowId: string, task: TaskStart): boolean =>
+    !viewer &&
+    task.can_change === true &&
+    !task.done_at &&
+    (!isPlanRow(rowId) || plannedBy(rowId)?.state === 'open')
   const active = activeId ? byRow(activeId) : undefined
   const openId = openRow ? taskIdOfRow(openRow) : null
   const openTask = openRow ? (byRow(openRow) ?? null) : null
@@ -442,6 +478,26 @@ function TasksContent() {
       showOnScreen(null)
     }
   }, [companyKey, companyName])
+
+  // Only the list knows what has happened to a planned task since: read after it, the plan says so.
+  const checkedAt = view === 'mine' ? data?.checked_at : undefined
+  useEffect(() => {
+    if (checkedAt) void client.invalidateQueries({ queryKey: dayPlanKey() })
+  }, [client, checkedAt])
+
+  /** "Plan the rest of my day": the server answers at once, and the section shows the steps. */
+  const planNow = (): void => {
+    setPlanAsked(true)
+    setPlanFold(true)
+    planRestOfDay(client)
+      .catch((error: unknown) => {
+        toastProblem(error)
+        void client.invalidateQueries({ queryKey: dayPlanKey() })
+      })
+      .finally(() => {
+        setPlanAsked(false)
+      })
+  }
 
   // A change that left no row to move on to (see `Landing`).
   const landing = useRef<Landing | null>(null)
@@ -518,7 +574,7 @@ function TasksContent() {
     focusRow(rowId)
   }
 
-  const tickDone = (task: AssistantTaskItem, rowId: string): void => {
+  const tickDone = (task: TaskRef, rowId: string): void => {
     moveOnFrom(rowId)
     changes.done(task)
   }
@@ -540,7 +596,7 @@ function TasksContent() {
     letters: {
       d: (rowId) => {
         const task = byRow(rowId)
-        if (task?.can_change && !task.done_at && !viewer) tickDone(task, rowId)
+        if (task && canTick(rowId, task)) tickDone(task, rowId)
       },
       l: (rowId) => {
         const company = byRow(rowId)?.company
@@ -684,6 +740,42 @@ function TasksContent() {
         // The Checked line's room while the tasks load, so the list doesn't move when it comes.
         <div aria-hidden="true" className="min-h-5" />
       )}
+      {plan && planShape !== 'nothing' ? (
+        <PlanMyDay
+          plan={plan}
+          asking={planShape === 'ask'}
+          today={day}
+          open={planOpen}
+          onOpenChange={setPlanFold}
+          activeId={activeId}
+          onActivate={(id) => {
+            if (activeId !== id) setActiveId(id)
+          }}
+          actions={{
+            open: (_, rowId) => {
+              openPanel(rowId)
+            },
+            done: viewer ? null : tickDone,
+            move: viewer
+              ? null
+              : (task, rowId) => {
+                  moveOnFrom(rowId)
+                  changes.move(task, plan.move_to)
+                },
+            log: logOn
+              ? (task, rowId) => {
+                  const company = taskOf(task, day).company
+                  if (company) logWith(company, rowId)
+                }
+              : null,
+          }}
+          onPlan={!viewer && plan.can_plan ? planNow : null}
+          asked={planAsked}
+        />
+      ) : planRead.isError && !plan && view === 'mine' && data ? (
+        // With the list down too, the list's own error is enough.
+        <PlanFailed onRetry={() => void planRead.refetch()} />
+      ) : null}
       <div data-slot="tasks-toolbar" className="flex flex-wrap items-center gap-3">
         {signedOff ? null : (
           <Segmented
