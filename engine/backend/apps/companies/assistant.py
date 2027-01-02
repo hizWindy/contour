@@ -167,12 +167,12 @@ def claude_down() -> Problem:
     )
 
 
-def daily_limit() -> Problem:
+def daily_limit(*, is_booking: bool = False) -> Problem:
+    by_hand = "fill in the form by hand" if is_booking else "log the call by hand instead"
     return Problem(
         503,
         "Today's AI limit is reached",
-        "The Assistant can't read commands until tomorrow. Your words are kept: log the call by "
-        "hand instead.",
+        f"The Assistant can't read commands until tomorrow. Your words are kept: {by_hand}.",
         code="claude_unavailable",
         headers={"Retry-After": str(RETRY_SECONDS)},
     )
@@ -279,7 +279,7 @@ async def read_command(
             last=body.last_turn,
             is_booking=body.is_booking,
         )
-        answer = await ask(session, assistant, prompt, settings)
+        answer = await ask(session, assistant, prompt, settings, is_booking=body.is_booking)
     context = Context(
         said=said,
         typed=text,
@@ -305,7 +305,12 @@ async def read_command(
 
 
 async def ask(
-    session: AsyncSession, assistant: Assistant, prompt: str, settings: Settings
+    session: AsyncSession,
+    assistant: Assistant,
+    prompt: str,
+    settings: Settings,
+    *,
+    is_booking: bool = False,
 ) -> CommandAnswer:
     """One request, within its cap, the daily limit and the wait. No database connection is held
     while Claude answers. The log gets why it failed, never the words."""
@@ -333,7 +338,7 @@ async def ask(
         raise too_slow() from None
     except DailyLimitReached:
         log.info("assistant_command_failed", extra={"why": "daily limit"})
-        raise daily_limit() from None
+        raise daily_limit(is_booking=is_booking) from None
     except (BudgetSpent, ClaudeError) as error:  # their words hold nothing from the command
         log.warning("assistant_command_failed", extra={"why": str(error)})
         raise claude_down() from None

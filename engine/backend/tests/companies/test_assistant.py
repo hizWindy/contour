@@ -352,6 +352,7 @@ def test_no_word_a_person_sees_names_a_setting_or_a_command() -> None:
         *(p.detail or "" for p in (assistant_off(notes_on=True), assistant_off(notes_on=False))),
         *(p.title for p in (command_empty(), command_too_long(), too_slow(), daily_limit())),
         *(p.detail or "" for p in (command_too_long(), claude_down(), daily_limit())),
+        daily_limit(is_booking=True).detail or "",
     ]
     for text in texts:
         assert not FORBIDDEN.search(text) and not SETTING_NAMES.search(text), text

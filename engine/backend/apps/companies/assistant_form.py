@@ -234,9 +234,10 @@ CARD_WORDS: Final = {
 BOOKING_WORDS: Final = (
     "The rep is filling in the form for one meeting to book, still to come. The only actions now "
     "are book_meeting, whatever the words are, and unclear. A word like call, email or note is "
-    "about that meeting: 'call Jo on Tuesday' is a meeting by phone, never a call to log. The rep "
-    "may say only one part of it, like 'make it an hour'. That is clear: leave every part they "
-    "don't say empty or unknown, and don't put it in unsure."
+    "about that meeting: 'call Jo on Tuesday' is a meeting by phone, never a call to log, and "
+    "'move it to Friday' is its new day. The rep may say only one part of it, like 'make it an "
+    "hour'. That is clear: leave every part they don't say empty or unknown, and don't put it in "
+    "unsure."
 )
 FENCE: Final = re.compile(r"<\s*/?\s*command\s*>", re.IGNORECASE)
 

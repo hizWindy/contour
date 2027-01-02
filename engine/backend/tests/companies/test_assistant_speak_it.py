@@ -15,6 +15,7 @@ Melbourne. Every company, person and address here is made up.
 from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass, field
 from datetime import date
+from decimal import Decimal
 from typing import Any
 
 import httpx
@@ -39,6 +40,7 @@ from apps.companies.assistant_form import (
     shortcut,
 )
 from apps.companies.assistant_schemas import AssistantCommandIn
+from core.claude.daily import DailyLimitReached
 from core.hubspot.matching import forget_loaded_copy
 from core.hubspot.models import HubSpotCompany, HubSpotContact, HubSpotWrite
 from tests.calendar.test_bookings_api import DRAFT, PAT, booked, rows, seed
@@ -382,6 +384,28 @@ async def test_an_open_card_isnt_read_and_words_too_unclear_stop(
         long = await speak(browser, "All right then, off it goes")
         assert (long["unsure"], filled(long["booking"])) == (ONLY_FILLS, {})
     assert len(claude.asked) == 3
+
+
+@pytest.mark.integration
+async def test_on_the_days_limit_the_form_is_filled_in_by_hand(
+    cal: Cal, claude: CommandClaude
+) -> None:
+    await cal.person(features=BOTH)
+    spent = DailyLimitReached(
+        cap=Decimal("5"), spent=Decimal("5"), held=Decimal("0"), needed=Decimal("0.01")
+    )
+    claude.replies = [spent, spent]
+    async with cal.signed_in() as browser:
+        form, assistant = [
+            await browser.post(
+                COMMAND, json={"text": "Make it an hour", "source": "mic", "is_booking": on_form}
+            )
+            for on_form in (True, False)
+        ]
+    for answer in (form, assistant):
+        assert (answer.status_code, answer.json()["code"]) == (503, "claude_unavailable")
+    assert form.json()["detail"].endswith("Your words are kept: fill in the form by hand.")
+    assert assistant.json()["detail"].endswith("Your words are kept: log the call by hand instead.")
 
 
 @pytest.mark.integration
