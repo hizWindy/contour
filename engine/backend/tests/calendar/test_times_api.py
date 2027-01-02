@@ -137,6 +137,48 @@ async def test_the_week_shows_events_and_marks_the_ones_booked_here(cal: Cal) ->
     assert [item["title"] for item in later["events"]] == ["Next week"]
 
 
+async def test_the_week_takes_a_number_of_days(cal: Cal) -> None:
+    """A day or a month on the screen (PLAN-V41 T2-1), in the same shape. Left out, it is a week."""
+    await cal.person()
+    first = datetime(2026, 11, 4, 13, 0, tzinfo=UTC)  # Thursday 5 Nov, midnight in Melbourne
+    for title, start in (
+        ("Wednesday", first - 2 * HOUR),
+        ("Thursday", first + 10 * HOUR),
+        ("Thursday's last hour", first + 23 * HOUR),
+        ("Friday", first + 24 * HOUR),
+        ("In five weeks", first + timedelta(days=41, hours=10)),
+        ("In six weeks", first + timedelta(days=42)),
+    ):
+        cal.fake.add_event(title, start, start + HOUR)
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+
+        async def shown(**params: Any) -> list[str]:
+            answer = await browser.get(f"{API}/week", params={"start": "2026-11-05", **params})
+            assert answer.status_code == 200, answer.text
+            page = answer.json()
+            assert page["starts_at"] == "2026-11-04T13:00:00Z"
+            ends = datetime.fromisoformat(page["ends_at"])
+            assert ends == first + timedelta(days=int(params.get("days", 7)))
+            return [event["title"] for event in page["events"]]
+
+        assert await shown(days=1) == ["Thursday", "Thursday's last hour"]
+        week = ["Thursday", "Thursday's last hour", "Friday"]
+        assert await shown() == await shown(days=7) == week
+        assert await shown(days=42) == [*week, "In five weeks"]
+        for wrong in ({"days": 0}, {"days": 43}, {"start": "9999-12-31"}, {"start": "0001-01-01"}):
+            refused = await browser.get(f"{API}/week", params=wrong)
+            assert refused.status_code == 422, refused.text
+
+
+async def test_the_days_are_as_long_for_someone_not_connected(cal: Cal) -> None:
+    await cal.person()
+    async with cal.signed_in() as browser:
+        page = (await browser.get(f"{API}/week", params={"start": "2026-11-05", "days": 1})).json()
+    assert page["state"] == "not_connected" and page["events"] == []
+    assert (page["starts_at"], page["ends_at"]) == ("2026-11-04T13:00:00Z", "2026-11-05T13:00:00Z")
+
+
 def _day(year: int, month: int, day: int) -> datetime:
     """An all-day event's midnight, as Outlook sends it: a day, not a moment."""
     return datetime(year, month, day, tzinfo=UTC)

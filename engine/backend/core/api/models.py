@@ -11,9 +11,13 @@ refuses it at the edge, with a 422 that names the field.
 
 `INT32_MAX` and `OFFSET_MAX` are the upper bounds for numbers that are compared with, or used
 to skip rows of, a database column. Above them PostgreSQL says "out of range" (a 500).
+
+`FIRST_DAY` and `LAST_DAY` are the bounds for a day someone asks a calendar for (PLAN-V41 T2-1).
+Counting days from one near the end of Python's dates runs out of them (a 500).
 """
 
 from collections.abc import Callable
+from datetime import date
 from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, StringConstraints
@@ -24,6 +28,8 @@ SafeText = Annotated[str, StringConstraints(pattern=NO_NUL_PATTERN)]
 
 INT32_MAX = 2_147_483_647  # the largest value of a PostgreSQL integer column
 OFFSET_MAX = 1_000_000  # nobody pages past a million rows, and huge offsets are slow
+FIRST_DAY = date(2000, 1, 1)
+LAST_DAY = date(2100, 1, 1)
 
 
 class OutModel(BaseModel):

@@ -1,6 +1,7 @@
 """The Microsoft client against the fake Microsoft (PLAN-V35 T6-1): the sign-in with PKCE, the
 refresh, the calendar calls, and writes that land once. No database."""
 
+import logging
 from datetime import UTC, datetime, timedelta
 
 import httpx2
@@ -133,6 +134,45 @@ async def test_a_next_page_on_another_host_is_never_followed() -> None:
     async with client:
         assert await client.events("made-up-access", START, END) == []
     assert asked == ["graph.microsoft.com"]
+
+
+@pytest.mark.parametrize(
+    ("days", "pages", "cut"),
+    [(9, 5, True), (9, 4, False), (10, 10, True), (44, 10, True), (44, 7, False)],
+    ids=["a week, full", "a week", "more than a week, full", "a month, full", "a month"],
+)
+async def test_a_month_reads_more_pages_than_a_week(
+    days: int, pages: int, cut: bool, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A week (with the day either side that `times.py` reads) is 5 pages at most, and a longer
+    time 10. Microsoft has `pages` pages, or more than we read."""
+    asked: list[httpx2.URL] = []
+
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        asked.append(request.url)
+        number = len(asked)
+        item = {
+            "id": f"evt-{number}",
+            "subject": "Northwind and Contour",
+            "start": {"dateTime": "2026-12-08T10:00:00.0000000", "timeZone": "UTC"},
+            "end": {"dateTime": "2026-12-08T11:00:00.0000000", "timeZone": "UTC"},
+        }
+        answer: dict[str, object] = {"value": [item]}
+        if cut or number < pages:
+            answer["@odata.nextLink"] = f"https://graph.microsoft.com/v1.0/me/more?page={number}"
+        return httpx2.Response(200, json=answer)
+
+    client = HttpMicrosoft(
+        tenant="t", client_id="c", client_secret="s", transport=httpx2.MockTransport(handle)
+    )
+    with caplog.at_level(logging.WARNING, logger="apps.calendar.microsoft"):
+        async with client:
+            found = await client.events("made-up-access", START, START + timedelta(days=days))
+    assert len(found) == len(asked) == pages
+    assert asked[0].params["$top"] == "100"
+    lines = [record for record in caplog.records if record.message == "outlook_events_cut"]
+    assert [getattr(line, "events", None) for line in lines] == ([pages] if cut else [])
+    assert "Northwind" not in caplog.text
 
 
 async def test_a_meeting_is_created_once_after_a_timeout() -> None:

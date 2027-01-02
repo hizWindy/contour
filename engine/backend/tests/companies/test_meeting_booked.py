@@ -199,6 +199,36 @@ async def test_told_again_the_pre_read_keeps_the_new_time_and_takes_the_hubspot_
     assert await meeting_booked(app, session, gone) is None and len(await forms(session)) == 1
 
 
+async def test_a_cancelled_meeting_starts_no_pre_read_and_changes_none(
+    session: AsyncSession, forms_on: None
+) -> None:
+    """PLAN-V41 T2-1: a cancel tells the projects too. It needs no pre-read, and one it has stays
+    as it was: it isn't moved, joined to the HubSpot meeting, or drafted again."""
+    jo = await a_company(session)
+    app, runner = an_app(Copy(HUBSPOT_MEETING))
+    later = START + timedelta(days=2)
+    gone: dict[str, Any] = {
+        "what": "cancelled",
+        "user_id": jo,
+        "starts_at": later,
+        "ends_at": later + timedelta(hours=1),
+        "place_kind": "online",
+        "hubspot_meeting_id": "9101",
+    }
+    # It had none.
+    assert await meeting_booked(app, session, a_meeting(**gone)) is None
+    assert (await session.scalars(select(MeetingForm))).all() == [] and runner.started == []
+    # It has one.
+    form_id = await meeting_booked(app, session, a_meeting(user_id=jo))
+    assert form_id is not None and runner.started == [form_id]
+    assert await meeting_booked(app, session, a_meeting(**gone, form_id=form_id)) is None
+    [form] = (await session.scalars(select(MeetingForm))).all()
+    await session.refresh(form)
+    assert (form.id, form.starts_at, form.ends_at) == (form_id, START, END)
+    assert (form.where, form.meeting_id) == ("in_person", None)
+    assert runner.started == [form_id]
+
+
 async def test_another_pre_read_keeps_its_hubspot_meeting(
     session: AsyncSession, forms_on: None
 ) -> None:

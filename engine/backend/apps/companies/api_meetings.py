@@ -4,16 +4,25 @@ Behind the Companies tick, like every Companies route. Each answers 409 `meeting
 meetings and pre-reads are switched off. A rep sees everyone's meetings, their own, or their
 HubSpot team's (PLAN-V18 T1-4). The fixed
 paths come before `/meetings/{meeting_id}`, and the whole router before `/{key}`. The services
-are meeting_store.py (the reads), meeting_form.py (the pre-read's draft), meeting_send.py
-(sending it, T2-14) and meeting_log.py (a past meeting's transcript, T2-15).
+are meeting_store.py (the reads), meeting_range.py (any days, with each meeting's step, PLAN-V41
+T2-1), meeting_form.py (the pre-read's draft), meeting_send.py (sending it, T2-14) and
+meeting_log.py (a past meeting's transcript, T2-15).
 """
 
 import uuid
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response
 
-from apps.companies import meeting_form, meeting_log, meeting_send, meeting_store, note_store
+from apps.companies import (
+    meeting_form,
+    meeting_log,
+    meeting_range,
+    meeting_send,
+    meeting_store,
+    note_store,
+)
 from apps.companies.api_notes import SorterDep
 from apps.companies.deps import LeadsDep
 from apps.companies.meeting_form import MeetingFormRunner
@@ -29,6 +38,7 @@ from apps.companies.schemas import (
     MeetingFormPatch,
     MeetingFormStart,
     MeetingPage,
+    MeetingRange,
     MeetingsSyncOut,
     MeetingSummary,
     MeetingTranscriptIn,
@@ -39,7 +49,7 @@ from apps.companies.schemas import (
 from core import demo
 from core.api.access import SignedInDep, need
 from core.api.deps import SessionDep, SettingsDep
-from core.api.models import OFFSET_MAX, SafeText
+from core.api.models import FIRST_DAY, LAST_DAY, OFFSET_MAX, SafeText
 from core.api.runs import IDEMPOTENCY_PATTERN
 from core.api.signin import NowDep
 from core.auth.features import is_viewer
@@ -192,6 +202,61 @@ async def list_meetings(
     # Nothing while the demo site hides Calendar (PLAN-V39 choice 11).
     await meeting_store.mark_booked_here(session, demo.shown_apps(request.app), page.items)
     return page
+
+
+@router.get(
+    "/meetings/range",
+    response_model=MeetingRange,
+    dependencies=[Depends(need("companies.meetings"))],
+    summary="Client meetings for any days",
+    description=(
+        "Client meetings for 1 to 42 days from `start` (a day in my time zone; left out: this "
+        "week's Monday), each with its one step, for Calendar's three looks. They come from our "
+        "copy of HubSpot, from the bookings made in Contour HQ and from my own pre-reads typed by "
+        "hand, and one meeting shows once. `who`: `mine` (the default: the ones I own, am on, "
+        "booked or typed), `team` (my HubSpot team's) or `all`. A booking with no company shows "
+        "only to whoever booked it. `step` is decided here and nowhere else, and it can change as "
+        "time passes. `top` is the line at the top: always about me and now, whatever days or "
+        "people were asked for. `follow_ups` and `done_this_week` are always about the last 7 "
+        "days and this week. No email address, phone number or anyone else's join link is ever "
+        "in it. No AI, and no wait for HubSpot: opening it asks HubSpot for changed meetings in "
+        "the background (at most every 15 minutes), and `syncing` is true while that runs. 409 "
+        "`meeting_forms_off`."
+    ),
+)
+async def meeting_range_of(
+    request: Request,
+    session: SessionDep,
+    settings: MeetingsOnDep,
+    auth: SignedInDep,
+    source: SourceDep,
+    now: NowDep,
+    start: Annotated[
+        date | None,
+        Query(
+            ge=FIRST_DAY,
+            le=LAST_DAY,
+            description="The first day, like 2027-01-04",
+            examples=["2027-01-04"],
+        ),
+    ] = None,
+    days: Annotated[
+        int, Query(ge=1, le=meeting_range.MOST_DAYS, description="How many days, from 1 to 42")
+    ] = meeting_range.WEEK_DAYS,
+    who: Annotated[MeetingWho, Query(description="Whose meetings: mine, team or all")] = "mine",
+) -> MeetingRange:
+    refresh_meetings_soon(request.app)  # in the background, at most every 15 minutes
+    return await meeting_range.read_range(
+        session,
+        demo.shown_apps(request.app),  # no bookings while the demo site hides Calendar
+        auth,
+        source=source,
+        settings=settings,
+        who=who,
+        start=start,
+        days=days,
+        now=now,
+    )
 
 
 @router.get(

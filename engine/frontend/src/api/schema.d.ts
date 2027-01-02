@@ -605,7 +605,7 @@ export interface paths {
         };
         /**
          * My week in Outlook
-         * @description My own Outlook events for 7 days from `start` (a day in my time zone; left out: this week's Monday), for the week view: each event's start, end, title and place, whether it holds the time, and whether it is a client meeting booked here (with its booking and the client's name). Never an event's text or its guests. What is read from Outlook is kept in memory for 30 seconds. A booking, a move, a cancel or a finish made here empties it, and so does `fresh=true` (Sync), which then reads Outlook again. `state` says why there are none: off, not_connected or reconnect. 503 `outlook_unavailable` when Outlook doesn't answer.
+         * @description My own Outlook events for a week, or for `days` days (1 to 42, for a day or a month), from `start` (a day in my time zone; left out: this week's Monday): each event's start, end, title and place, whether it holds the time, and whether it is a client meeting booked here (with its booking and the client's name). Never an event's text or its guests. What is read from Outlook is kept in memory for 30 seconds. A booking, a move, a cancel or a finish made here empties it, and so does `fresh=true` (Sync), which then reads Outlook again. `state` says why there are none: off, not_connected or reconnect. 503 `outlook_unavailable` when Outlook doesn't answer.
          */
         get: operations["my_week"];
         put?: never;
@@ -1626,6 +1626,26 @@ export interface paths {
          * @description Retries HubSpot task creation only for people whose task previously failed, without sending any email. Partial successes are saved. Raises 502 `task_failed` if any task still fails. 409 `hubspot_writes_off`, `form_not_ready`. 404 `form_not_found`.
          */
         post: operations["retry_form_tasks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/meetings/range": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Client meetings for any days
+         * @description Client meetings for 1 to 42 days from `start` (a day in my time zone; left out: this week's Monday), each with its one step, for Calendar's three looks. They come from our copy of HubSpot, from the bookings made in Contour HQ and from my own pre-reads typed by hand, and one meeting shows once. `who`: `mine` (the default: the ones I own, am on, booked or typed), `team` (my HubSpot team's) or `all`. A booking with no company shows only to whoever booked it. `step` is decided here and nowhere else, and it can change as time passes. `top` is the line at the top: always about me and now, whatever days or people were asked for. `follow_ups` and `done_this_week` are always about the last 7 days and this week. No email address, phone number or anyone else's join link is ever in it. No AI, and no wait for HubSpot: opening it asks HubSpot for changed meetings in the background (at most every 15 minutes), and `syncing` is true while that runs. 409 `meeting_forms_off`.
+         */
+        get: operations["meeting_range_of"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -18800,6 +18820,253 @@ export interface components {
              */
             who: "all" | "mine" | "team";
         };
+        /**
+         * MeetingPreRead
+         * @description A meeting's pre-read, in short. Who got it is left out.
+         */
+        MeetingPreRead: {
+            /**
+             * Id
+             * Format: uuid
+             * @description Opens it: GET /companies/meetings/forms/{form_id}
+             */
+            id: string;
+            /**
+             * Sent At
+             * @description When it was last sent, or none
+             */
+            sent_at: string | null;
+            /**
+             * Status
+             * @description drafting (being written now), draft (ready to check), sent, or failed
+             * @enum {string}
+             */
+            status: "drafting" | "draft" | "sent" | "failed";
+        };
+        /**
+         * MeetingRange
+         * @description Client meetings for any days, with each one's step, and the line at the top.
+         */
+        MeetingRange: {
+            /**
+             * Checked At
+             * @description When the last good read of HubSpot's meetings finished, or none
+             */
+            checked_at: string | null;
+            /**
+             * Days
+             * @description How many days, from 1 to 42
+             */
+            days: number;
+            /**
+             * Done This Week
+             * @description How many of this week's meetings are done, for the same `who`, whatever days were asked for. Under Board's third list: '3 done this week.'
+             */
+            done_this_week: number;
+            /**
+             * Ends At
+             * Format: date-time
+             * @description When the last day ends
+             */
+            ends_at: string;
+            /**
+             * Follow Ups
+             * @description Every meeting that needs a follow-up, for the same `who`: the last 7 days, whatever days were asked for. The soonest first. Board's third list
+             */
+            follow_ups: components["schemas"]["MeetingRangeItem"][];
+            /**
+             * Held From
+             * Format: date
+             * @description The first day our copy of HubSpot holds: 90 days back. Before it, only bookings and typed pre-reads can show
+             */
+            held_from: string;
+            /**
+             * Held To
+             * Format: date
+             * @description The last day our copy of HubSpot holds: 60 days ahead. After it, only bookings and typed pre-reads can show
+             */
+            held_to: string;
+            /**
+             * Items
+             * @description The client meetings that start in these days, the soonest first, the cancelled ones too
+             */
+            items: components["schemas"]["MeetingRangeItem"][];
+            /**
+             * Linked
+             * @description My account is linked to a HubSpot owner. False with sign-in off
+             */
+            linked: boolean;
+            /**
+             * Meetings State
+             * @description ready, waiting (HubSpot's meetings aren't read yet) or off. The ones booked or typed in Contour HQ show in any state
+             * @enum {string}
+             */
+            meetings_state: "ready" | "waiting" | "off";
+            /**
+             * Sentence
+             * @description One plain sentence when this can't show everything asked for: HubSpot's meetings aren't ready, or My meetings or My team can't pick them out (my account isn't linked to a HubSpot owner, I'm in no HubSpot team, or nobody is signed in)
+             */
+            sentence: string | null;
+            /**
+             * Start
+             * Format: date
+             * @description The first day
+             */
+            start: string;
+            /**
+             * Starts At
+             * Format: date-time
+             * @description When the first day begins
+             */
+            starts_at: string;
+            /**
+             * Sync Problem
+             * @description One plain sentence when the newest read of HubSpot's meetings failed or is waiting for a permission, or none
+             */
+            sync_problem: string | null;
+            /**
+             * Syncing
+             * @description A read of HubSpot's meetings is running: ask again until it is false
+             */
+            syncing: boolean;
+            /**
+             * Team Names
+             * @description My HubSpot teams' names, by name, or an empty list
+             */
+            team_names: string[];
+            /**
+             * Team State
+             * @description ready (I'm in a HubSpot team), not_linked (my account has no HubSpot owner, or nobody is signed in), no_team (I'm in none) or none_in_hubspot (HubSpot has no teams: hide My team)
+             * @enum {string}
+             */
+            team_state: "ready" | "not_linked" | "no_team" | "none_in_hubspot";
+            /**
+             * Time Zone
+             * @description The time zone the days are in: mine, like Australia/Perth
+             */
+            time_zone: string;
+            top: components["schemas"]["MeetingTopLine"];
+            /**
+             * Who
+             * @description Whose meetings: mine, team or all
+             * @enum {string}
+             */
+            who: "all" | "mine" | "team";
+        };
+        /**
+         * MeetingRangeItem
+         * @description One client meeting, once, wherever it comes from: our copy of HubSpot, a booking made in
+         *     Contour HQ, or a pre-read typed by hand. No email address and no phone number is ever in it.
+         */
+        MeetingRangeItem: {
+            /**
+             * Booked Here
+             * @description It was booked in Contour HQ, by me or by a teammate
+             */
+            booked_here: boolean;
+            /**
+             * Booking Id
+             * @description My own booking of it: the same id as `booking_id` in GET /calendar/week, and the one a brief, a move, a cancel and 'How did it go?' take. None when someone else booked it, or when it wasn't booked in Contour HQ
+             */
+            booking_id: string | null;
+            /**
+             * Button
+             * @description The one button, for a person who may make changes. draft_it: POST /companies/meetings/forms with `meeting_id`, or when that is none with `company_key`, `title`, `starts_at`, `ends_at` and `where` from here. open_pre_read: its page. how_did_it_go: with `booking_id`. log_meeting: 'Log meeting', with `meeting_id`. None: there is nothing to do, or only a teammate can (they know how it went)
+             */
+            button: ("draft_it" | "open_pre_read" | "how_did_it_go" | "log_meeting") | null;
+            /**
+             * Company Key
+             * @description The company's HubSpot id, or lead:<id> for a typed pre-read on a lead. None: my own booking with no company
+             */
+            company_key: string | null;
+            /**
+             * Company Name
+             * @description The company's name. None with no company
+             */
+            company_name: string | null;
+            /**
+             * Ends At
+             * @description None: no end time was given. Its step counts it as one hour long
+             */
+            ends_at: string | null;
+            /**
+             * Follow Up
+             * @description What was written about it. not_yet: it hasn't ended. waiting: it ended in the last 7 days, and nothing is written. notes: notes are logged. answered: 'How did it go?' was answered. held or no_show: HubSpot says so. skipped: 'How did it go?' was skipped. missed: it ended more than 7 days ago, and nothing was written. none: there is nothing to follow up (cancelled, typed by hand, or a booking with no company)
+             * @enum {string}
+             */
+            follow_up: "not_yet" | "waiting" | "notes" | "answered" | "held" | "no_show" | "skipped" | "missed" | "none";
+            /**
+             * Join Url
+             * @description The link that joins it, https only. Only on my own online booking that isn't cancelled, and only when it has a link
+             */
+            join_url: string | null;
+            /**
+             * Key
+             * @description Names the meeting on the page: one key, one meeting. A booking keeps its key when it moves, is cancelled or gets its HubSpot copy. Not for showing
+             */
+            key: string;
+            /**
+             * Meeting Id
+             * @description HubSpot's id for it, to start its pre-read or log it. None: it isn't in HubSpot, isn't there yet, or has no client company there
+             */
+            meeting_id: string | null;
+            /**
+             * Mine
+             * @description I own it or am on it in HubSpot, I booked it, or I typed its pre-read
+             */
+            mine: boolean;
+            /**
+             * More People
+             * @description How many more of the client's people are on it, for '+2 more'. It also counts those whose name we don't have
+             */
+            more_people: number;
+            /**
+             * Owner Name
+             * @description Whose it is: its owner in HubSpot, or who booked it. None when we don't know
+             */
+            owner_name: string | null;
+            /**
+             * People
+             * @description The client's people on it, by name: 3 at most, in HubSpot's order
+             */
+            people: string[];
+            /**
+             * Place
+             * @description Where, in words: the address, or what was typed. Never a link. None for an online one (`platform` says it), and when nobody said
+             */
+            place: string | null;
+            /**
+             * Platform
+             * @description For an online one: teams, zoom or meet. None for any other, and for an online booking that doesn't say which: show 'Online'
+             */
+            platform: ("teams" | "zoom" | "meet") | null;
+            /** @description Its pre-read, or none yet */
+            pre_read: components["schemas"]["MeetingPreRead"] | null;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /**
+             * Step
+             * @description Its one step, decided here only. to_prepare: still to come or under way, and its pre-read isn't ready. ready: still to come or under way, with a pre-read that is ready or sent. needs_follow_up: it ended in the last 7 days, and nothing is written. done: it ended, and it is written up. no_notes: it ended more than 7 days ago, with nothing written. cancelled: in Contour HQ or in HubSpot. It can change as time passes, so ask again
+             * @enum {string}
+             */
+            step: "to_prepare" | "ready" | "needs_follow_up" | "done" | "no_notes" | "cancelled";
+            /** Title */
+            title: string;
+            /**
+             * Typed
+             * @description A pre-read typed by hand, with no meeting in HubSpot and no booking. Only my own are here
+             */
+            typed: boolean;
+            /**
+             * Where
+             * @description online (a video call), in_person (an office or another address), or unknown
+             * @enum {string}
+             */
+            where: "online" | "in_person" | "unknown";
+        };
         /** MeetingSummary */
         MeetingSummary: {
             /**
@@ -18812,6 +19079,37 @@ export interface components {
              * @description My upcoming meetings (the next 7 days) with no pre-read, or one that failed
              */
             need_pre_read: number;
+        };
+        /**
+         * MeetingTopLine
+         * @description The line at the top of Calendar (choice 17): always about me and about now, whatever days
+         *     or people were asked for. Each number is the one Board and Table show for this week and My
+         *     meetings.
+         */
+        MeetingTopLine: {
+            /**
+             * Follow Ups Waiting
+             * @description My meetings of the last 7 days whose step is needs_follow_up
+             */
+            follow_ups_waiting: number;
+            /** @description My next meeting that hasn't started and isn't cancelled, or none */
+            next: components["schemas"]["MeetingRangeItem"] | null;
+            /**
+             * Pre Reads Missing
+             * @description My meetings this week whose step is to_prepare
+             */
+            pre_reads_missing: number;
+            /**
+             * This Week
+             * @description My client meetings this week, without the cancelled ones
+             */
+            this_week: number;
+            /**
+             * Week Start
+             * Format: date
+             * @description This week's Monday, in my time zone
+             */
+            week_start: string;
         };
         /**
          * MeetingTranscriptIn
@@ -37725,6 +38023,8 @@ export interface operations {
             query?: {
                 /** @description The first day, like 2026-12-07 */
                 start?: string | null;
+                /** @description How many days, from 1 to 42 */
+                days?: number;
                 /** @description Sync: empty what is kept of my events, and read Outlook again */
                 fresh?: boolean;
             };
@@ -44986,6 +45286,132 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeetingFormOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    meeting_range_of: {
+        parameters: {
+            query?: {
+                /** @description The first day, like 2027-01-04 */
+                start?: string | null;
+                /** @description How many days, from 1 to 42 */
+                days?: number;
+                /** @description Whose meetings: mine, team or all */
+                who?: "all" | "mine" | "team";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeetingRange"];
                 };
             };
             /** @description The request can't be understood */

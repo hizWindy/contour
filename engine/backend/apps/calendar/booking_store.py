@@ -1,21 +1,31 @@
 """The database code for `calendar.bookings` (PLAN-V35 T6-1): one row a meeting booked here.
 
 Nothing here calls Outlook or HubSpot, and nothing here commits: the booking service does both.
+Two reads are for the other projects, through the core's hooks (`core/booked_meetings.py`):
+`by_hubspot_meetings` and `asked_for`.
 """
 
 import uuid
 from collections.abc import Sequence
 from datetime import datetime
-from typing import Any
+from typing import Any, Final
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.calendar.tables import Booking
+from core.booked_meetings import BookingRow, BookingsAsk, BookingWhat
 
 # A booking that holds time in the calendar.
 LIVE = ("booked", "moved")
+# A booking Outlook has confirmed, and how it stands in the core's words. One that is still on its
+# way, or that Outlook refused, isn't a meeting.
+CONFIRMED: Final[dict[str, BookingWhat]] = {
+    "booked": "booked",
+    "moved": "moved",
+    "cancelled": "cancelled",
+}
 
 
 async def get(session: AsyncSession, booking_id: uuid.UUID) -> Booking | None:
@@ -179,3 +189,55 @@ async def by_hubspot_meetings(session: AsyncSession, meeting_ids: Sequence[str])
         select(Booking.hubspot_meeting_id).where(Booking.hubspot_meeting_id.in_(list(meeting_ids)))
     )
     return {row for row in rows if row}
+
+
+def _as_read(row: Booking) -> BookingRow:
+    """A booking as another project reads it."""
+    return BookingRow(
+        id=row.id,
+        user_id=row.user_id,
+        what=CONFIRMED[row.status],
+        title=row.title,
+        starts_at=row.starts_at,
+        ends_at=row.ends_at,
+        place_kind=row.place_kind,
+        place=row.place,
+        online_with=row.online_with,
+        company_id=row.hubspot_company_id,
+        company_name=row.company_name,
+        contact_id=row.hubspot_contact_id,
+        contact_name=row.contact_name,
+        deal_id=row.hubspot_deal_id,
+        hubspot_meeting_id=row.hubspot_meeting_id,
+        hubspot_done=row.hubspot_state == "done",
+        form_id=row.meeting_form_id,
+        follow_up=row.follow_up,
+        about=row.about,
+        join_url=row.join_url,
+    )
+
+
+async def asked_for(session: AsyncSession, ask: BookingsAsk) -> list[BookingRow]:
+    """The confirmed bookings another project asks for (PLAN-V41 T2-1), the soonest first."""
+    wanted: list[ColumnElement[bool]] = []
+    if ask.windows and (ask.user_ids is None or ask.user_ids):
+        inside = or_(
+            *(
+                and_(Booking.starts_at >= start, Booking.starts_at < end)
+                for start, end in ask.windows
+            )
+        )
+        theirs = None if ask.user_ids is None else Booking.user_id.in_(list(ask.user_ids))
+        wanted.append(inside if theirs is None else and_(inside, theirs))
+    if ask.meeting_ids:
+        wanted.append(Booking.hubspot_meeting_id.in_(list(ask.meeting_ids)))
+    if ask.form_ids:
+        wanted.append(Booking.meeting_form_id.in_(list(ask.form_ids)))
+    if not wanted:
+        return []
+    rows = await session.scalars(
+        select(Booking)
+        .where(Booking.status.in_(list(CONFIRMED)), or_(*wanted))
+        .order_by(Booking.starts_at, Booking.id)
+    )
+    return [_as_read(row) for row in rows]
