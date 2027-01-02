@@ -29,11 +29,13 @@ import { InFrame } from './in-frame'
 import {
   bookingOut,
   BOOKING_WORDS,
+  clashOut,
   COMPANY,
   draftFor,
   draftOut,
   JO,
   PAT,
+  REVIEW_CLASH,
   THU_2,
   WED_10,
   WED_11,
@@ -278,25 +280,19 @@ describe('the booking card on a laptop', () => {
 
   it('shows a clash and what it clashes with, and still books', async () => {
     server.set({
-      draft: draftOut({
-        clashes: [
-          {
-            title: 'Design review',
-            starts_at: '2026-12-08T23:30:00Z',
-            ends_at: '2026-12-09T00:30:00Z',
-            travel: false,
-          },
-          { title: 'Site visit', starts_at: '2026-12-08T22:30:00Z', ends_at: WED_10, travel: true },
-        ],
-        outside_hours: true,
-      }),
+      draft: draftOut({ outside_hours: true }),
+      clash: clashOut([
+        REVIEW_CLASH,
+        { title: 'Site visit', starts_at: '2026-12-08T22:30:00Z', ends_at: WED_10, travel: true },
+      ]),
     })
     const { user } = renderCalendar('/calendar?book=1')
     const dialog = await openCard()
-    const clash = dialog.querySelector<HTMLElement>('[data-slot="booking-clash"]')
-    expect(clash).toHaveTextContent('This time clashes with your calendar. You can still book it.')
-    expect(clash).toHaveTextContent('Design review, 10:30 to 11:30 am')
-    expect(clash).toHaveTextContent('Site visit, 9:30 to 10:00 am (travel time only)')
+    // My calendar is asked on its own (PLAN-V41 T1-3, `outlook.test.tsx`), and says it under When.
+    const clash = await within(dialog).findByText('You have 2 other meetings then.')
+    expect(clash.closest('[data-slot="booking-calendar"]')).toHaveTextContent(
+      'You have 2 other meetings then. Design review at 10:30 am, Site visit at 9:30 am. You can still book it.',
+    )
     expect(within(dialog).getByText('This is outside your working hours.')).toBeVisible()
 
     await user.click(bookIt(dialog))
@@ -417,9 +413,12 @@ describe('the booking card on a laptop', () => {
       'false',
       'false',
     ])
-    expect(server.sent.filter((call) => call.path === FREE_TIMES_PATH)[0]?.search.toString()).toBe(
-      'minutes=60&place_kind=their_office',
-    )
+    // Asked for as the card opened, so with no length: the server takes the one in Settings.
+    expect(
+      server.sent
+        .filter((call) => call.path === FREE_TIMES_PATH)
+        .map((call) => call.search.toString()),
+    ).toEqual(['place_kind=their_office'])
 
     const [, thursday] = picks
     if (!thursday) throw new Error('No second free time')

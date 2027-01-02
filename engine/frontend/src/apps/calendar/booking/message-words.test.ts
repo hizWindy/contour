@@ -16,6 +16,7 @@ function way(changes: Partial<OnItsWay> = {}): OnItsWay {
     name: 'Sample Logistics',
     when: 'Tue 5 Jan, 10:00 am',
     check: null,
+    clash: null,
     booking: null,
     bookingId: null,
     kept: false,
@@ -26,6 +27,7 @@ function way(changes: Partial<OnItsWay> = {}): OnItsWay {
 }
 
 const WHO = 'Sample Logistics, Tue 5 Jan, 10:00 am'
+const CLASH = 'You have another meeting at 10:30 am.'
 const REFUSED = "Outlook didn't answer just now. Try again in a minute."
 
 describe('messageOf', () => {
@@ -62,6 +64,21 @@ describe('messageOf', () => {
       { lines: ['Checking the time…'], act: 'undo', stays: true },
     ],
     ['while it goes', { phase: 'sending' }, { lines: ['Sending…'], act: null, stays: true }],
+    [
+      'a clash that came after the press: next to Undo',
+      { clash: CLASH },
+      { title: 'Booking Sample Logistics, Tue 5 Jan, 10:00 am', lines: [CLASH], act: 'undo' },
+    ],
+    [
+      'the same while it goes, since it may have come a moment before',
+      { phase: 'sending', clash: CLASH },
+      { lines: [CLASH, 'Sending…'] },
+    ],
+    [
+      'and at the end',
+      { phase: 'booked', booking: bookingOut(), clash: CLASH },
+      { title: 'Booked. The invite is on its way.', lines: [WHO, CLASH] },
+    ],
     [
       'booked, with a guest',
       { phase: 'booked', booking: bookingOut() },

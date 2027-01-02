@@ -32,12 +32,14 @@ import {
 import {
   BOOKING_ID,
   bookingOut,
+  clashOut,
   COMPANY,
   draftFor,
   draftOut,
   JO,
   NORTHWIND_BOOKING,
   PAST_BOOKING_ID,
+  REVIEW_CLASH,
   THU_2,
   THU_3,
   WED_10,
@@ -445,24 +447,14 @@ describe('book a meeting in the Assistant', () => {
 
   it('shows a clash and what it clashes with, and still books', async () => {
     const { server } = serverWith()
-    server.set({
-      draft: draftOut({
-        clashes: [
-          {
-            title: 'Design review',
-            starts_at: '2026-12-08T23:30:00Z',
-            ends_at: '2026-12-09T00:30:00Z',
-            travel: false,
-          },
-        ],
-      }),
-    })
+    server.set({ clash: clashOut([REVIEW_CLASH]) })
     const { user } = show(bookCommand())
     const found = await card()
     await ready(found)
-    const clash = found.querySelector<HTMLElement>('[data-slot="booking-clash"]')
-    expect(clash).toHaveTextContent('This time clashes with your calendar. You can still book it.')
-    expect(clash).toHaveTextContent('Design review, 10:30 to 11:30 am')
+    const clash = await within(found).findByText('You have another meeting at 10:30 am.')
+    expect(clash.parentElement).toHaveTextContent(
+      'You have another meeting at 10:30 am. Design review. You can still book it.',
+    )
     await user.click(within(found).getByRole('button', { name: 'Book it' }))
     await wait(HOLD_MS)
     expect(await screen.findByText('Booked. The invite is on its way.')).toBeVisible()
@@ -787,15 +779,16 @@ describe('a move or a cancel that named no single meeting', () => {
       expect(picks[1]).toHaveTextContent(
         'Fri 11 Dec, 9:30 am · Pat Sample at Sample Logistics Pty Ltd · Online',
       )
-      // No Send, and nothing asked of Calendar: the card never guesses.
+      // No Send, and nothing sent to Calendar: the card never guesses.
       expect(within(found).queryByRole('button', { name: button })).toBeNull()
       await waitFor(() => {
         expect(picks[0]).toHaveFocus()
       })
       await user.keyboard('{Enter}')
       await wait(HOLD_MS + 1000)
+      // The draft and the clash check are reads: each saves and sends nothing.
       expect(
-        server.sent.filter((call) => call.method === 'POST' && !call.path.endsWith('/draft')),
+        server.sent.filter((call) => call.method === 'POST' && !/\/(draft|clash)$/.test(call.path)),
       ).toEqual([])
 
       // The first one had the focus, so Enter picked it: its own card, with its own button.

@@ -60,18 +60,15 @@ export function sayWay(
     acts,
     holdMs,
     onCalendar,
-    more = null,
   }: {
     acts: MessageActs
     holdMs: number
     onCalendar: boolean
-    /** One more line under the rest, like a clash that came after the press. */
-    more?: string | null
   },
 ): void {
   const message = messageOf(way, onCalendar)
   const counts = way.phase === 'holding' ? holdMs : null
-  const lines = [...message.lines, more].filter((line): line is string => Boolean(line))
+  const { lines } = message
   const show =
     message.tone === 'success'
       ? toast.success

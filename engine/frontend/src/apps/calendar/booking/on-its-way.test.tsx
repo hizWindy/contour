@@ -9,7 +9,6 @@
  * Made-up names only: Northwind, Jo Sample, Sam Sample and Pat Sample.
  */
 import { act, fireEvent, screen, within } from '@testing-library/react'
-import { useRef, useState } from 'react'
 import { createMemoryRouter, Link, Outlet, RouterProvider } from 'react-router'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -21,7 +20,6 @@ import { renderWithProviders, startManualClock } from '@/test/render'
 import { asLaptop } from '@/test/screen'
 import { refused } from '../fake-server'
 import { NOW } from '../fixtures'
-import BookingDialog from './booking-dialog'
 import { bookingServer, forgetBookings, type BookingServer } from './fake-server'
 import {
   BOOKING_ID,
@@ -41,8 +39,9 @@ import {
   whenLabel,
 } from './fixtures'
 import { UNDO_GUARD_MS } from './hold-undo'
-import { InFrame } from './in-frame'
+import { InFrame, Opener } from './in-frame'
 import { forgetOnItsWay, LATE_CHECK_MS } from './on-its-way'
+import { pass } from './pass'
 import type { BookingStart } from './start'
 import type * as Kept from './unsent'
 import { unsentOf } from './unsent'
@@ -77,32 +76,6 @@ const AT_WED_10: BookingStart = {
 }
 const AT_THU_2: BookingStart = { ...AT_WED_10, startsAt: THU_2 }
 const A_MOVE: BookingStart = { source: 'calendar', bookingId: BOOKING_ID }
-
-/** A button that opens the booking card, as every page with one has it. */
-function Opener({ name, start }: { name: string; start: BookingStart }) {
-  const [open, setOpen] = useState<BookingStart | null>(null)
-  const button = useRef<HTMLButtonElement>(null)
-  return (
-    <>
-      <button
-        ref={button}
-        type="button"
-        onClick={() => {
-          setOpen(start)
-        }}
-      >
-        {name}
-      </button>
-      <BookingDialog
-        start={open}
-        onClose={() => {
-          setOpen(null)
-        }}
-        returnFocus={() => button.current}
-      />
-    </>
-  )
-}
 
 function Page({ title }: { title: string }) {
   return (
@@ -143,30 +116,6 @@ function renderApp(path = '/calendar') {
 }
 
 type User = ReturnType<typeof renderApp>['user']
-
-/** The real one, from before the clock was stopped. */
-const immediately = setImmediate
-
-/**
- * In steps, as a clock goes: what one tick draws may start the next. To the millisecond. Then what
- * takes no time on the clock, like reading an answer.
- */
-async function pass(ms: number): Promise<void> {
-  const step = ms > 20_000 ? 1000 : 250
-  for (let left = ms; left > 0; left -= step) {
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(Math.min(left, step))
-    })
-  }
-  for (let turn = 0; turn < 4; turn += 1) {
-    await act(async () => {
-      await new Promise((next) => {
-        immediately(next)
-      })
-      await vi.advanceTimersByTimeAsync(0)
-    })
-  }
-}
 
 /** The page is there: who is signed in is known, and so is what this browser kept. */
 async function started(path?: string): Promise<ReturnType<typeof renderApp>> {

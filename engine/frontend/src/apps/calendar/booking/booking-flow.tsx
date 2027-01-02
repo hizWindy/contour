@@ -9,8 +9,12 @@
  *   something to fix) has its first key, and everything that was typed in it.
  * - **"Book it" is off only when the card knows that something is missing** (`can-book.ts`), never
  *   because a check is on its way. The store waits for the check of exactly what was typed.
+ * - **Nothing waits for Outlook** (PLAN-V41 T1-3). Three reads, each on its own: the draft (our own
+ *   tables, so at once), whether the time is free (`clash.ts`), and my free times, from the moment
+ *   the card opens.
  * - **Why it came back** is said at the top until something is changed.
- * - **A clash never blocks.** The card says what it clashes with, and the button stays on.
+ * - **A clash never blocks.** The card says what else is on then, and the button stays on. One that
+ *   arrives after the press is said beside Undo.
  * - **A move** changes the time and, when asked, the place. Its people and title stay.
  * - **A double press books once.** The card takes one press, the store takes one booking a key, and
  *   nothing else takes the second press for 0.4 seconds (`press-guard.ts`). Nor does a card that
@@ -31,14 +35,16 @@ import {
   type Ref,
   type RefObject,
 } from 'react'
-import { newBookingKey, useBookingDraft, useFreeTimes } from '@/api/hooks/bookings'
+import { newBookingKey, useBookingDraft, useClash, useFreeTimes } from '@/api/hooks/bookings'
+import { useOutlookConnection } from '@/api/hooks/calendar'
 import { ErrorState } from '@/components/error-state'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { useDebounced } from '@/hooks/useDebounced'
 import { safeZone, wallTime } from '../time'
 import { BookingCard } from './booking-card'
-import { canBook, isAnswerTo, type Checked } from './can-book'
+import { canBook, type Checked } from './can-book'
+import { calendarLook, clashAsk, clashWords, connectProblem } from './clash'
 import { UNDO_GUARD_MS } from './hold-undo'
 import { sendOff, takenBy, type BookingOutcome } from './on-its-way'
 import { noteBooking } from './note-bookings'
@@ -138,12 +144,22 @@ export function BookingFlow({
   if (draft !== undefined && !draftQuery.isPlaceholderData && last?.draft !== draft) {
     setLast({ asked, draft })
   }
-  const bookable = canBook(body, last)
-  const connected = draft?.state === 'connected'
+  // My calendar at that time, asked on its own: nothing below waits for it.
+  const ask = clashAsk(asked, last)
+  const clash = useClash(ask)
+  const calendar = draftQuery.isError
+    ? ({ kind: 'none' } as const)
+    : calendarLook(body, last, { ask, answer: clash.data, failed: clash.isError })
+  const connect = connectProblem(clash.data)
+  const bookable = connect === null && canBook(body, last)
+  // My free times, asked for as the card opens. Only a move waits for its meeting's own length.
+  const known = useOutlookConnection(false).data?.state
+  const mine = draft?.state ?? known ?? 'connected'
+  const offersTimes = mine === 'connected' && (!moving || draft !== undefined)
   const free = useFreeTimes(
-    fields.minutes ?? draft?.minutes ?? null,
+    fields.minutes ?? (moving ? (draft?.minutes ?? null) : null),
     fields.placeKind ?? draft?.place_kind ?? 'their_office',
-    connected,
+    offersTimes,
   )
 
   const ownCard = useRef<HTMLDivElement>(null)
@@ -179,7 +195,17 @@ export function BookingFlow({
       return null
     }
     guardPresses()
-    const outcome = sendOff({ client, start, fields, sendKey, last: draft, returnFocus, holdMs })
+    const outcome = sendOff({
+      client,
+      start,
+      fields,
+      sendKey,
+      last: draft,
+      clashSaid:
+        calendar.kind === 'clash' ? clashWords(calendar.clashes, safeZone(draft?.time_zone)) : null,
+      returnFocus,
+      holdMs,
+    })
     pressed.current = outcome
     onSent?.(outcome)
     onClose()
@@ -271,12 +297,13 @@ export function BookingFlow({
           draft={draft}
           asked={last?.asked ?? null}
           body={body}
-          checking={last === null ? !draftQuery.isError : !isAnswerTo(last, body)}
+          calendar={calendar}
+          connect={connect}
           said={reason}
           fields={fields}
           onChange={change}
           freeTimes={
-            connected
+            offersTimes
               ? { data: free.data, loading: free.isPending, failed: free.isError }
               : undefined
           }

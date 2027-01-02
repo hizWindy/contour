@@ -88,11 +88,11 @@ export function messageOf(way: OnItsWay, onCalendar: boolean): Message {
   const notDone = { tone: 'warning', stays: true } as const
   switch (way.phase) {
     case 'holding':
-      return { ...going, lines: [], act: 'undo' }
+      return { ...going, lines: lines(way.clash), act: 'undo' }
     case 'checking':
       return { ...going, lines: [CHECKING_TIME], act: 'undo' }
     case 'sending':
-      return { ...going, lines: [SENDING_IT], act: null }
+      return { ...going, lines: lines(way.clash, SENDING_IT), act: null }
     case 'unsure':
       return {
         ...notDone,
@@ -132,7 +132,8 @@ export function messageOf(way: OnItsWay, onCalendar: boolean): Message {
       return {
         tone: 'success',
         title: before ?? doneWords(moving, Boolean(booking?.contact)),
-        lines: before === null ? lines(whoAndWhen(way)) : [],
+        // A clash that came late may have shown for only a moment: it stays to the end.
+        lines: before === null ? lines(whoAndWhen(way), way.clash) : [],
         act: onCalendar ? null : 'calendar',
         stays: false,
         letsGo: true,

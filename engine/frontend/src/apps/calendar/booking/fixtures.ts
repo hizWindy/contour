@@ -8,6 +8,8 @@ import type {
   BookingBrief,
   BookingDraft,
   BookingDraftIn,
+  Clash,
+  ClashCheck,
   FollowUpCard,
   FreeTimes,
 } from '@/api/hooks/bookings'
@@ -61,6 +63,8 @@ export const THU_LABEL = 'Thu 10 Dec, 2:00 pm to 3:00 pm'
 /** The server's own words (`apps/calendar/booking.py`). */
 export const BOOKING_WORDS = {
   connectFirst: 'Connect your Outlook calendar first.',
+  connectAgain:
+    'Microsoft no longer accepts the saved sign-in. Connect your Outlook calendar again.',
   noEmail: 'Jo Sample has no email in HubSpot. Add one in HubSpot, or pick someone else.',
   whichOne: 'More than one person matches. Pick who to invite.',
   noTime: 'Pick a time.',
@@ -90,6 +94,31 @@ export function noFreeTimes(state: 'off' | 'not_connected' | 'reconnect'): FreeT
     slots: [],
     error: state === 'not_connected' ? null : 'Connect your Outlook calendar again.',
   })
+}
+
+/** What my calendar says of a time: it is free, unless a test gives what else is on. */
+export function clashOut(clashes: Clash[] = [], overrides: Partial<ClashCheck> = {}): ClashCheck {
+  return {
+    state: 'connected',
+    clashes,
+    outside_hours: false,
+    in_past: false,
+    error: null,
+    ...overrides,
+  }
+}
+
+/** Another meeting, Wednesday 9 December, 10:30 to 11:30 am. */
+export const REVIEW_CLASH: Clash = {
+  title: 'Design review',
+  starts_at: '2026-12-08T23:30:00Z',
+  ends_at: '2026-12-09T00:30:00Z',
+  travel: false,
+}
+
+/** Microsoft refused the saved sign-in while it was asked (`apps/calendar/times.py`). */
+export function reconnectFirst(): ClashCheck {
+  return clashOut([], { state: 'reconnect', error: BOOKING_WORDS.connectAgain })
 }
 
 /** A draft that is ready to book: Northwind, Jo Sample, Wednesday at 10, at their office. */

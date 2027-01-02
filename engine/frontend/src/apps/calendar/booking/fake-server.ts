@@ -15,6 +15,8 @@ import type {
   BookingDraftIn,
   BookingIn,
   BookingMoveIn,
+  ClashCheck,
+  ClashIn,
   FollowUpCard,
   FollowUpSend,
   FollowUpSent,
@@ -28,7 +30,15 @@ import {
   type CalendarServerOptions,
   type Sent,
 } from '../fake-server'
-import { bookingOut, briefOut, draftOut, followUpCard, freeTimesOut, whenLabel } from './fixtures'
+import {
+  bookingOut,
+  briefOut,
+  clashOut,
+  draftOut,
+  followUpCard,
+  freeTimesOut,
+  whenLabel,
+} from './fixtures'
 import { forgetNoteBookings } from './note-bookings'
 import { forgetOnItsWay } from './on-its-way'
 import { endGuard } from './press-guard'
@@ -37,6 +47,7 @@ import { forgetUnsent } from './unsent'
 export const BOOKINGS_PATH = '/api/v1/calendar/bookings'
 export const DRAFT_PATH = '/api/v1/calendar/bookings/draft'
 export const FREE_TIMES_PATH = '/api/v1/calendar/free-times'
+export const CLASH_PATH = '/api/v1/calendar/clash'
 
 type Answer<In, Out> = Out | Response | ((body: In) => Out | Response | Promise<Out | Response>)
 
@@ -46,6 +57,8 @@ export interface BookingServerOptions extends CalendarServerOptions {
   /** What the draft answers. Default: a draft that is ready, with the body's own time. */
   draft?: Answer<BookingDraftIn, BookingDraft>
   freeTimes?: Answer<URLSearchParams, FreeTimes>
+  /** Whether a time is free. Default: it is. */
+  clash?: Answer<ClashIn, ClashCheck>
   /** What a new key's "Book it" answers. Default: 201 with the booking. */
   book?: Answer<BookingIn, Booking>
   move?: Answer<BookingMoveIn, Booking>
@@ -66,6 +79,8 @@ export interface BookingServer extends CalendarServer {
   booked: () => BookingIn[]
   /** What each draft was asked, in order. */
   drafts: () => BookingDraftIn[]
+  /** Each time that my calendar was asked about, in order. */
+  clashes: () => ClashIn[]
   /** Each write to one booking: `move`, `cancel`, `finish`, `follow-up/send` ... */
   wrote: (what: string) => Sent[]
   /** The bookings as they stand now. */
@@ -117,6 +132,9 @@ export function bookingServer(options: BookingServerOptions = {}): BookingServer
     const { method, path, search } = call
     if (path === FREE_TIMES_PATH && method === 'GET') {
       return (await answer(state.freeTimes, search, () => freeTimesOut())).response
+    }
+    if (path === CLASH_PATH && method === 'POST') {
+      return (await answer(state.clash, call.body as ClashIn, () => clashOut())).response
     }
     if (path === DRAFT_PATH && method === 'POST') {
       const body = (call.body ?? {}) as BookingDraftIn
@@ -247,6 +265,7 @@ export function bookingServer(options: BookingServerOptions = {}): BookingServer
     },
     booked: () => sentTo(server, 'POST', BOOKINGS_PATH).map((call) => call.body as BookingIn),
     drafts: () => sentTo(server, 'POST', DRAFT_PATH).map((call) => call.body as BookingDraftIn),
+    clashes: () => sentTo(server, 'POST', CLASH_PATH).map((call) => call.body as ClashIn),
     wrote: (what) =>
       server.sent.filter(
         (call) =>

@@ -41,6 +41,8 @@ export interface OnItsWay {
   when: string | null
   /** The server's check for exactly what was typed. Null: it isn't here yet. */
   check: BookingDraft | null
+  /** What else is on then, when my calendar said so only after the press (PLAN-V41 T1-3). */
+  clash: string | null
   /** The booking, as the server last answered. */
   booking: Booking | null
   /** The server's id for it, once it has one. A move has it from the start. */

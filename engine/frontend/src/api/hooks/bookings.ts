@@ -6,13 +6,16 @@
  *
  * - **The draft is a read.** `POST /calendar/bookings/draft` saves and sends nothing, so it is a
  *   query, keyed by what the card knows so far: the same card twice asks once. Only the draft
- *   carries the guest's email, and the browser never sends one back.
+ *   carries the guest's email, and the browser never sends one back. It doesn't ask Outlook, so it
+ *   answers at once (PLAN-V41 T1-3).
+ * - **Outlook is asked on its own** (PLAN-V41 T1-3): `POST /calendar/clash` says whether the time
+ *   is free, and nothing waits for it. The server keeps what it read for 30 seconds.
  * - **A booking is sent under a key the card makes once** (`send_key`). The same key again books
  *   nothing new: the server answers 200 with the first booking, and `repeated` says so here. A
  *   move and a cancel have their own key (`change_key`), for the same reason.
  * - **Booking and moving are plain functions, not hooks** (PLAN-V41 T1-2): the card has closed by
  *   the time they go, so the store of bookings on their way sends them (`on-its-way.ts`).
- * - **Outlook not answering is two things.** A draft or a list that can't be read is a 503
+ * - **Outlook not answering is two things.** A clash or a list that can't be read is a 503
  *   (`outlook_unavailable`). A booking Outlook never confirmed is an answer: `status` is
  *   `sending`, and Finish does only what is missing, with never a second invite.
  * - **After any change** the week, my bookings, Meetings and Today are asked again
@@ -21,6 +24,7 @@
 import {
   keepPreviousData,
   queryOptions,
+  skipToken,
   useMutation,
   useQuery,
   useQueryClient,
@@ -44,6 +48,9 @@ export type BookingSource = BookingIn['source']
 export type PlaceKind = BookingDraft['place_kind']
 export type BookingWhen = 'upcoming' | 'past' | 'all'
 export type Clash = Schemas['Clash']
+export type ClashIn = Schemas['ClashIn']
+/** Whether one time is free in my Outlook, and what else is on then. */
+export type ClashCheck = Schemas['ClashOut']
 export type FreeTimes = Schemas['FreeTimesOut']
 export type FreeSlot = Schemas['Slot']
 export type BookingBrief = Schemas['BookingBriefOut']
@@ -56,16 +63,21 @@ export type FollowUpSent = Schemas['BookingFollowUpSent']
 export const bookingKeys = {
   drafts: () => [...calendarKeys.all, 'booking-draft'] as const,
   draft: (body: BookingDraftIn) => [...calendarKeys.all, 'booking-draft', body] as const,
+  clashes: () => [...calendarKeys.all, 'clash'] as const,
+  clash: (body: ClashIn | null) => [...calendarKeys.all, 'clash', body] as const,
   lists: () => [...calendarKeys.all, 'bookings'] as const,
   list: (when: BookingWhen) => [...calendarKeys.all, 'bookings', when] as const,
   one: (id: string) => [...calendarKeys.all, 'booking', id] as const,
   brief: (id: string) => [...calendarKeys.all, 'booking', id, 'brief'] as const,
+  allFreeTimes: () => [...calendarKeys.all, 'free-times'] as const,
   freeTimes: (minutes: number | null, place: PlaceKind) =>
     [...calendarKeys.all, 'free-times', minutes, place] as const,
 }
 
-/** A clash is read from Outlook, which changes outside Contour: half a minute is fresh. */
+/** People, companies and what was said of a time: half a minute is fresh. */
 const DRAFT_FRESH_MS = 30_000
+/** Outlook changes outside Contour. The server keeps what it read for as long as this. */
+const CLASH_FRESH_MS = 30_000
 /** Free times come from Outlook too. A minute, as the week's. */
 const FREE_TIMES_FRESH_MS = 60_000
 
@@ -79,7 +91,7 @@ export function newBookingKey(): string {
   return crypto.randomUUID()
 }
 
-/** The booking card, checked by code: who, when (with any clash), where, and what is missing. */
+/** The booking card, checked by code: who, when, where, and what is missing. */
 export function bookingDraftQueryOptions(body: BookingDraftIn) {
   return queryOptions({
     queryKey: bookingKeys.draft(body),
@@ -98,20 +110,51 @@ export function useBookingDraft(body: BookingDraftIn, enabled = true) {
   return useQuery({ ...bookingDraftQueryOptions(body), enabled, placeholderData: keepPreviousData })
 }
 
-/** My free times: the best 3, for a meeting of this length at this kind of place. */
+/**
+ * Whether one time is free in my Outlook: what else is on then, or that Outlook must be connected
+ * again. Nothing waits for it, and a clash never stops a booking.
+ */
+export function clashQueryOptions(body: ClashIn | null) {
+  return queryOptions({
+    queryKey: bookingKeys.clash(body),
+    queryFn:
+      body === null
+        ? skipToken
+        : async ({ signal }): Promise<ClashCheck> =>
+            unwrap(await api.POST('/calendar/clash', { body, signal })),
+    staleTime: CLASH_FRESH_MS,
+    retry: retryUnlessOutlookDown,
+  })
+}
+
+/** `body` null: there is no time to ask about yet. */
+export function useClash(body: ClashIn | null) {
+  return useQuery(clashQueryOptions(body))
+}
+
+/**
+ * My free times: the best 3, for a meeting of this length at this kind of place. `minutes` null:
+ * the length in Settings, which the answer names, so the same question with that length is answered
+ * too (the booking card that call prep's times open).
+ */
 export function freeTimesQueryOptions(
   minutes: number | null = null,
   place: PlaceKind = 'their_office',
 ) {
   return queryOptions({
     queryKey: bookingKeys.freeTimes(minutes, place),
-    queryFn: async ({ signal }): Promise<FreeTimes> =>
-      unwrap(
+    queryFn: async ({ signal, client }): Promise<FreeTimes> => {
+      const times = unwrap(
         await api.GET('/calendar/free-times', {
           params: { query: { ...(minutes === null ? {} : { minutes }), place_kind: place } },
           signal,
         }),
-      ),
+      )
+      if (minutes === null) {
+        client.setQueryData(bookingKeys.freeTimes(times.minutes, place), times)
+      }
+      return times
+    },
     staleTime: FREE_TIMES_FRESH_MS,
     retry: retryUnlessOutlookDown,
   })
@@ -185,6 +228,12 @@ export function bookingsChanged(client: QueryClient): void {
   void client.invalidateQueries({ queryKey: calendarKeys.all })
   void client.invalidateQueries({ queryKey: queryKeys.companies.meetings() })
   todayItemsChanged(client)
+}
+
+/** After Sync: what the booking card read from Outlook is asked again when it is next needed. */
+export function outlookReadAgain(client: QueryClient): void {
+  void client.invalidateQueries({ queryKey: bookingKeys.clashes() })
+  void client.invalidateQueries({ queryKey: bookingKeys.allFreeTimes() })
 }
 
 function keep(client: QueryClient, booking: Booking): void {

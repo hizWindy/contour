@@ -9,8 +9,10 @@
  *   it is never sent back). With nobody picked, the company's people to pick from. With no company
  *   yet, a search for one.
  * - **When:** a day, a time and a length. The server reads them in the person's own Outlook time
- *   zone, so this file does no time zone sums. A clash is said, with what it clashes with, and
- *   never stops the booking. The best three free times sit under it, one press each.
+ *   zone, so this file does no time zone sums. Under them, in room of its own that is kept: what
+ *   the server read, and whether my calendar is free then. Outlook is asked on its own, so that
+ *   line comes when it comes (`clash.ts`), and a clash never stops the booking. The best three free
+ *   times sit under it, one press each, and their room is kept too.
  * - **Where:** their office (the company's address, which can be changed), our office, online or
  *   somewhere else.
  * - **The invite's text** is the server's, read only: the title, where, and one fixed line.
@@ -19,22 +21,22 @@
  *   passed" under When. Each is the server's own sentence, and one the card says at its top (why
  *   it came back) isn't said twice.
  * - **While the next check is on its way** nothing locks. The last one stays on screen for what
- *   hasn't changed, and a line says that the rest is being checked.
+ *   hasn't changed.
  */
-import { CalendarClock, ChevronsUpDown, TriangleAlert } from 'lucide-react'
+import { CalendarClock, Check, ChevronsUpDown, TriangleAlert } from 'lucide-react'
 import { useId, useState, type ReactNode } from 'react'
 import type {
   BookingDraft,
   BookingDraftIn,
   BookingDraftProblem,
   BookingGuest,
-  Clash,
   FreeTimes,
   PlaceKind,
 } from '@/api/hooks/bookings'
 import { useOutlookConnection } from '@/api/hooks/calendar'
 import { CompanySearch } from '@/apps/companies/company-search'
 import { Segmented } from '@/components/motion/segmented'
+import { Pending } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -46,12 +48,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import { ConnectButton } from '../connect'
-import { browserZone, rangeWords, safeZone, sameClock, wallTime, zoneWords } from '../time'
+import { browserZone, safeZone, sameClock, wallTime, zoneWords } from '../time'
 import { zoneNote } from '../words'
 import { asksToConnect, partOf, sameWhen, sameWho } from './can-book'
+import { clashNames, clashWords, type CalendarLook } from './clash'
 import { clockOf, hubspotIdOf, isClock, isDay, type BookingFields } from './start'
 import {
   ADDRESS,
@@ -65,9 +69,9 @@ import {
   CHECKING_GUEST,
   CHECKING_INVITE,
   CLASH_NOTE,
-  CLASH_TITLE,
   COMPANY,
   DAY,
+  FREE_THEN,
   FREE_TIMES_FAILED,
   INVITE,
   INVITE_NOTE,
@@ -81,6 +85,7 @@ import {
   NO_GUEST,
   NO_PEOPLE,
   NO_TITLE_ON_RECORD,
+  NOT_CHECKED,
   NOT_LINKED,
   OTHER_PLACE,
   OUTSIDE_HOURS_NOTE,
@@ -92,7 +97,6 @@ import {
   TIME,
   TITLE,
   TITLE_HELP,
-  TRAVEL_ONLY,
   WHEN,
   WHERE,
   WHICH_COMPANY,
@@ -144,13 +148,36 @@ function GuestLines({ guest }: { guest: BookingGuest }) {
   )
 }
 
-/** When a clash is, in the person's own zone: "10:30 to 11:30 am". */
-function clashWhen(clash: Clash, zone: string): string {
-  const from = wallTime(clash.starts_at, zone)
-  const to = wallTime(clash.ends_at, zone)
-  if (!from || !to) return ''
-  // An end on a later day is said as the day's end; a clash is about one day's time.
-  return rangeWords(from.minutes, to.day === from.day ? to.minutes : 24 * 60)
+const LOOK_WORDS = { checking: CHECKING, free: FREE_THEN, unknown: NOT_CHECKED } as const
+
+/** Whether my calendar is free then. Its line is there before its answer, so nothing moves. */
+function CalendarLine({ look, zone }: { look: CalendarLook; zone: string }) {
+  return (
+    <p
+      data-slot="booking-calendar"
+      data-look={look.kind}
+      className="grid min-h-5 grid-cols-[1rem_1fr] gap-x-2"
+    >
+      {look.kind === 'none' ? null : look.kind === 'clash' ? (
+        <>
+          <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 text-review-ink" />
+          <span className="min-w-0 break-words text-review-ink">
+            <span className="font-semibold">{clashWords(look.clashes, zone)}</span>{' '}
+            {clashNames(look.clashes, zone)}. {CLASH_NOTE}
+          </span>
+        </>
+      ) : (
+        <>
+          <span aria-hidden="true">
+            {look.kind === 'free' ? (
+              <Check className="mt-0.5 size-4 text-muted-foreground" />
+            ) : null}
+          </span>
+          <span className="text-muted-foreground">{LOOK_WORDS[look.kind]}</span>
+        </>
+      )}
+    </p>
+  )
 }
 
 export interface BookingCardProps {
@@ -159,8 +186,10 @@ export interface BookingCardProps {
   /** What that draft was asked, and what the card would ask now. */
   asked: BookingDraftIn | null
   body: BookingDraftIn
-  /** The next draft is on its way: the one shown is the last. */
-  checking: boolean
+  /** Whether my calendar is free at the time on the card. */
+  calendar: CalendarLook
+  /** Outlook must be connected again, as its own check said. */
+  connect?: BookingDraftProblem | null
   /** What the card says at its top: its words aren't said again by their part. */
   said?: string | null
   fields: BookingFields
@@ -175,7 +204,8 @@ export function BookingCard({
   draft,
   asked,
   body,
-  checking,
+  calendar,
+  connect = null,
   said = null,
   fields,
   onChange,
@@ -220,6 +250,8 @@ export function BookingCard({
     const part = partOf(problem)
     return part === 'top' || (part === 'who' ? whoHolds : whenHolds)
   })
+  // The draft says it too, once our own record of the connection has changed.
+  if (connect !== null && !problems.some(asksToConnect)) problems.push(connect)
   const mustConnect = problems.some(asksToConnect)
   const toSay = problems.filter((problem) => !said?.includes(problem.words.trim()))
   const whoProblems = toSay.filter((problem) => partOf(problem) === 'who')
@@ -236,6 +268,7 @@ export function BookingCard({
   const guestNamed = !whoHolds && Boolean(fields.contactId ?? fields.who)
   const ownClock = startsAt === null || !zoneName || sameClock(zone, browserZone(), [startsAt])
   const slots = freeTimes?.data?.state === 'connected' ? freeTimes.data.slots : []
+  const whenRead = draft?.when_label && whenHolds ? draft.when_label : null
 
   const setDay = (value: string): void => {
     onChange({ startsAt: null, day: value || null, time: time || fields.time })
@@ -407,57 +440,47 @@ export function BookingCard({
             </Select>
           </div>
         </div>
-        <p
+        {/* Room for two lines, kept: what the server read, and my calendar. Or what is missing. */}
+        <div
           role="status"
+          aria-atomic="false"
           data-slot="booking-when"
-          className="flex min-h-5 flex-wrap items-center gap-x-2 text-foreground tabular-nums"
+          className="flex min-h-11 flex-col gap-1 max-sm:min-h-16"
         >
-          {draft?.when_label && whenHolds ? (
-            <>
+          {whenRead !== null ? (
+            <p className="flex min-h-5 flex-wrap items-center gap-x-2 text-foreground tabular-nums">
               <CalendarClock aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-              <span className="font-semibold">{draft.when_label}</span>
+              <span className="font-semibold">{whenRead}</span>
               <span className="text-muted-foreground">{lengthWords(minutes)}</span>
-            </>
-          ) : null}
-          {checking ? <span className="text-muted-foreground">{CHECKING}</span> : null}
-        </p>
+              {draft?.outside_hours ? (
+                <span className="text-muted-foreground">{OUTSIDE_HOURS_NOTE}</span>
+              ) : null}
+            </p>
+          ) : whenProblems.length > 0 ? null : (
+            <p className="min-h-5" />
+          )}
+          {whenProblems.length > 0 ? (
+            <Problems problems={whenProblems} />
+          ) : (
+            <CalendarLine look={calendar} zone={zone} />
+          )}
+        </div>
         {ownClock || startsAt === null ? null : (
           <p className="text-caption text-muted-foreground">
             {zoneNote(zoneWords(zone, startsAt))}
           </p>
         )}
-        <Problems problems={whenProblems} />
-        {draft && whenHolds && draft.clashes.length > 0 ? (
-          <div
-            data-slot="booking-clash"
-            className="flex flex-col gap-1 rounded-lg border border-review bg-review-soft p-3 text-review-ink"
-          >
-            <p className="flex items-start gap-2">
-              <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-              <span>
-                <span className="font-semibold">{CLASH_TITLE}</span> {CLASH_NOTE}
-              </span>
-            </p>
-            <ul className="flex flex-col gap-0.5 pl-6">
-              {draft.clashes.map((clash) => (
-                <li key={`${clash.starts_at}|${clash.title}`} className="break-words">
-                  {clash.title}, {clashWhen(clash, zone)}
-                  {clash.travel ? ` (${TRAVEL_ONLY})` : ''}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-        {draft?.outside_hours && whenHolds ? (
-          <p className="text-muted-foreground">{OUTSIDE_HOURS_NOTE}</p>
-        ) : null}
-        {freeTimes ? (
+        {freeTimes && !mustConnect ? (
           <div data-slot="booking-free-times" className="flex flex-col gap-1.5">
             <p className="text-caption text-muted-foreground">{PICK_A_FREE_TIME}</p>
             {freeTimes.loading ? (
-              <p role="status" className="text-muted-foreground">
-                {LOADING_FREE_TIMES}
-              </p>
+              <Pending label={LOADING_FREE_TIMES}>
+                <div className="flex flex-wrap gap-2">
+                  {['first', 'second', 'third'].map((slot) => (
+                    <Skeleton key={slot} className="h-8 w-40 touch:h-11" />
+                  ))}
+                </div>
+              </Pending>
             ) : freeTimes.failed ? (
               <p role="status" className="text-muted-foreground">
                 {FREE_TIMES_FAILED}

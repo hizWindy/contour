@@ -58,7 +58,6 @@ export const TITLE_HELP = 'The guest sees it as the invite’s subject.'
 export const INVITE = 'The invite says'
 export const INVITE_NOTE = 'Private notes never go in the invite.'
 export const ALSO_LOG_HELP = 'The meeting is added to the contact, the company and the deal.'
-export const CHECKING = 'Checking your calendar.'
 /** In the guest's place and the invite's, until the first check is here. */
 export const THE_GUEST = 'The guest'
 export const CHECKING_GUEST = 'Reading their details.'
@@ -95,11 +94,23 @@ export function withCompany(title: string, company: string | null | undefined): 
   return name ? `${title}: ${name}` : title
 }
 
-// --- A clash, and the other things the card says about a time -----------------------------------
+// --- My calendar, and the other things the card says about a time (PLAN-V41 T1-3) ---------------
 
-export const CLASH_TITLE = 'This time clashes with your calendar.'
+export const CHECKING = 'Checking your calendar.'
+export const FREE_THEN = "You're free then."
+/** "You have another meeting at 10:30 am." */
+export const MEETING_THEN = (at: string | null): string =>
+  `You have another meeting ${at === null ? 'then' : `at ${at}`}.`
+/** The meeting itself is clear of this one, but the way to or from it isn't. */
+export const NO_TIME_TO_TRAVEL = (at: string | null): string =>
+  `Your meeting ${at === null ? 'near then' : `at ${at}`} leaves no time to travel.`
+export const ON_ALL_DAY = 'You have something on all day.'
+export const meetingsThen = (count: number): string =>
+  `You have ${String(count)} other meetings then.`
 export const CLASH_NOTE = 'You can still book it.'
-export const TRAVEL_ONLY = 'travel time only'
+export const NOT_CHECKED = "Outlook didn't answer, so your calendar wasn't checked."
+/** Outlook must be connected again, from a server that didn't say so in its own words. */
+export const CONNECT_AGAIN = 'Connect your Outlook calendar again.'
 export const OUTSIDE_HOURS_NOTE = 'This is outside your working hours.'
 export const PICK_A_FREE_TIME = 'Or pick a free time'
 export const NO_FREE_TIMES = 'No free times in the next 5 working days.'

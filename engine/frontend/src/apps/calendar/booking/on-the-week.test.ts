@@ -36,6 +36,7 @@ function way(changes: Partial<OnItsWay> = {}): OnItsWay {
     name: 'Northwind',
     when: 'Wed 9 Dec, 10:00 am',
     check: draftOut(),
+    clash: null,
     booking: null,
     bookingId: null,
     kept: false,

@@ -10,7 +10,8 @@
  *    (`unsent.ts`), and the message starts its 5 seconds (`message.tsx`).
  * 2. **The check.** Only the server's answer for exactly what was typed counts, and its times are
  *    the ones sent. Something to fix stops it at once. Not here after the 5 seconds: it waits up to
- *    10 more, then counts as something to fix.
+ *    10 more, then counts as something to fix. My calendar is read at that time too, and nothing
+ *    waits for it: a clash the card hadn't shown is said beside Undo (PLAN-V41 T1-3, choice 7).
  * 3. **The send,** once, under the card's key. "Try again" sends the same booking again, so the
  *    server never books it twice.
  * 4. **The end,** one of four: booked; something to fix, so the card comes back; not confirmed;
@@ -33,17 +34,21 @@ import type { SignIn } from '@/api/hooks/auth'
 import {
   bookingDraftQueryOptions,
   bookingKeys,
+  clashQueryOptions,
   finishBooking,
   sendBooking,
   type Booking,
   type BookingDraft,
   type BookingSend,
+  type ClashCheck,
 } from '@/api/hooks/bookings'
 import { queryKeys } from '@/api/query'
 import { HOLD_MS, runHold, type HoldTimer } from '@/lib/hold'
 import { isTyping } from '@/lib/is-typing'
 import { MAIN_ID } from '@/shell/in-frame'
+import { safeZone } from '../time'
 import { CALENDAR_PATH } from '../words'
+import { clashAsk, clashWords, connectProblem } from './clash'
 import { sayCancelled, sayWay, unsayWay, type MessageActs } from './message'
 import { noteBooking, rememberNoteBooking, type NoteBooking } from './note-bookings'
 import { guardPresses } from './press-guard'
@@ -119,6 +124,8 @@ export interface Press {
   sendKey: string
   /** The card's last check, for a name until the check for these very values is here. */
   last?: BookingDraft | null
+  /** What the card said of a clash as it was pressed: it isn't said again. */
+  clashSaid?: string | null
   /** Where the focus goes when a card that came back closes. */
   returnFocus?: () => HTMLElement | null
   holdMs?: number
@@ -147,6 +154,8 @@ interface Run {
   holdMs: number
   hold: HoldTimer | null
   stopCheck: () => void
+  clashSaid: string | null
+  stopClash: () => void
   /** What was sent: "Try again" sends exactly this. */
   send: BookingSend | null
   /** It went once, and nobody knows what became of it. */
@@ -299,11 +308,16 @@ function keep(run: Run, until: number): void {
   keepUnsent(run.by, { key, start, fields, name, when, until, sent: run.send })
 }
 
+function stopReading(run: Run): void {
+  run.stopCheck()
+  run.stopClash()
+}
+
 /** Stops what runs, and takes it and its message away. What was typed stays where it is kept. */
 function letGo(run: Run): void {
   run.hold?.stop()
   run.hold = null
-  run.stopCheck()
+  stopReading(run)
   window.clearTimeout(run.timer)
   if (isOn(run)) runs.delete(run.way.key)
   unsayWay(run.message)
@@ -338,6 +352,7 @@ function begin(
       name: way.name,
       when: way.when,
       check: null,
+      clash: null,
       booking: null,
       bookingId: press.start.bookingId ?? null,
       kept: false,
@@ -352,6 +367,8 @@ function begin(
     holdMs,
     hold: null,
     stopCheck: () => undefined,
+    clashSaid: press.clashSaid ?? null,
+    stopClash: () => undefined,
     send: way.send ?? null,
     inDoubt: way.phase === 'unsure',
     message: `booking-${String(made)}`,
@@ -447,13 +464,42 @@ function check(run: Run): void {
       run.hold?.stop()
       run.hold = null
       post(run)
+      return
     }
+    lookAtCalendar(run, data)
   }
   const stop = observer.subscribe(look)
   run.stopCheck = stop
   look(observer.getCurrentResult())
   // Settled within the look above, so nobody listens any more.
   if (!isWaiting(run.way) || !isOn(run)) stop()
+}
+
+/**
+ * Reads my calendar at the check's own time, while it can still be undone. After the send the
+ * answer could be this very meeting. Nothing waits for it, and no answer says nothing.
+ */
+function lookAtCalendar(run: Run, check: BookingDraft): void {
+  run.stopClash()
+  const asked = draftBody(run.way.start, run.way.fields)
+  const ask = clashAsk(asked, { asked, draft: check })
+  if (ask === null) return
+  const observer = new QueryObserver(run.client, clashQueryOptions(ask))
+  const look = ({ data }: { data: ClashCheck | undefined }): void => {
+    if (data === undefined || !isOn(run) || !isWaiting(run.way)) return
+    const connect = connectProblem(data)
+    if (connect !== null) {
+      // No invite could go out, so it is said now and not after the send.
+      toFix(run, connect.words)
+      return
+    }
+    const words = clashWords(data.clashes, safeZone(check.time_zone))
+    if (words !== run.way.clash && words !== run.clashSaid) show(run, { clash: words })
+  }
+  run.stopClash = observer.subscribe(look)
+  look(observer.getCurrentResult())
+  // Settled within the look above, so nobody listens any more.
+  if (!isWaiting(run.way) || !isOn(run)) run.stopClash()
 }
 
 /** The 5 seconds are over. */
@@ -479,7 +525,7 @@ function held(run: Run): void {
 
 /** Sends it: the first time with the check's own times, and again with the very same booking. */
 function post(run: Run): void {
-  run.stopCheck()
+  stopReading(run)
   // The computer slept, and another tab has offered this booking: that tab has it now.
   if (takenElsewhere(run.by, run.way.key)) {
     letGo(run)
@@ -658,7 +704,7 @@ function undone(run: Run): void {
 function toFix(run: Run, why: string): void {
   run.hold?.stop()
   run.hold = null
-  run.stopCheck()
+  stopReading(run)
   const title = run.way.moving ? NOT_MOVED_YET : NOT_BOOKED_YET
   run.tell({ kind: 'trouble', words: `${title} ${why}` })
   if (canComeBack(run)) {
