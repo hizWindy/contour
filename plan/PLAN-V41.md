@@ -17,7 +17,7 @@ This plan makes the pages people open every day faster and clearer, then adds a 
 - **Status:** planned on 2 Jan 2027, at the laptop. Al-khair said to implement it the same day, and a cloud session is building Stage A. Nothing is merged.
 - **Built by:** one Claude Code session, one stage at a time. Best in a cloud session (claude.ai/code), as PLAN-V31 to PLAN-V38 and PLAN-V40 were, with the laptop for the merge, the paid checks and the deploy. It can also be built at the laptop, in the one folder. **Signed off by:** Al-khair, for the code and every screen.
 - **Last updated:** 2 Jan 2027.
-- **Progress:** Stage A: before the build 1 of 2, Parts 1 to 3 22 of 26, M1 to M4 0 of 4. Stage B: Parts 4 to 7 1 of 24, M5 to M8 0 of 4. The build is going on.
+- **Progress:** Stage A: before the build 1 of 2, Parts 1 to 3 24 of 26, M1 to M4 0 of 4. Stage B: Parts 4 to 7 1 of 24, M5 to M8 0 of 4. The build is going on.
 - **Sources:**
   - Al-khair's list of 1 Jan 2027. Its first screenshot shows a real company and staff, so the file stays off GitHub. Its asks are copied below.
   - The chat of 2 Jan 2027 (see "Decided in chat"). The AI Brain holds the same decisions, with the links to the pages read for ideas. This plan holds all that a build needs, so a cloud session doesn't need the AI Brain.
@@ -548,7 +548,8 @@ Short, sentence case, no jargon. Buttons that exist keep their words ("Draft it"
 | Booking, still checking | "Checking the time…" |
 | Booking, done | "Booked. The invite is on its way." |
 | Booking, something to fix | "Not booked yet." and the reason, like "That time has passed. Pick a new one.", with "Open" on another page |
-| Booking, refused or no answer yet | "Not confirmed yet." with "Try again". It adds "It waits in Calendar." only when the server kept it |
+| Booking, no answer yet | "Not confirmed yet." with "Try again". It adds "It waits in Calendar." only when the server kept it |
+| Booking, refused with nothing kept | "Not booked yet." with its reason, and the card comes back (T1-6) |
 | Booking, the tab was closed | "Your booking with Northwind wasn't sent." with "Open" |
 | Booking, a clash | "You have another meeting at 10:30 am." |
 | Booking, what it's about | "What it's about (optional)", "Only your team sees this.", "Add it to the invite" |
@@ -755,7 +756,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - These tests pin the lists, and change with this step: B `tests/conftest.py`, `tests/core/test_fixtures.py`, `test_v31_ai_task_rows.py`, `test_ai_notes.py`, `test_config.py`, `test_auth_admin.py` and `test_first_admin.py`.
   - **Done when:** the migration runs up, down and up again. `engine/schema/SCHEMA-0058.md` is made. Admin → Settings shows the seven switches, all off. The full backend tests pass, and the demo site's tests still pass.
 
-- [ ] **T1-6. Part 1's check.**
+- [x] **T1-6. Part 1's check.**
   - `review-agent`: `flow-trace` on a booking from the press to HubSpot, and `security-check` on the memory of Outlook events.
   - `simulator-agent`: book fast, book two at once, press Undo late, close the tab, lose the connection, all with a keyboard only and on a phone.
   - Write the numbers of "Speed and size, before and after" in the Log. Mark Part 1's last commit there.
@@ -847,7 +848,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - **Join** shows in the meeting's panel, in Table, on Board and in the brief, for your own meetings.
   - **Done when:** tests cover a Teams link, no link, an account that can't make one, a pasted link, a bad link, a move each way, a move online at the same time that is cut off and finished, and a repeated send. The invite's text holds "What it's about" only when the switch is on. A page opened before the deploy can still book. Built, waiting for a look.
 
-- [ ] **T2-9. "Speak it".** (B `apps/companies/assistant_form.py`, `assistant_bookings.py`, `assistant_schemas.py` and `api_assistant.py`; F `apps/calendar/booking/booking-card.tsx` and `start.ts`; F `apps/assistant/card/booking-said.ts`; F `apps/companies/call-notes/mic/mic-card.tsx`, used as it is.) Choice 25.
+- [x] **T2-9. "Speak it".** (B `apps/companies/assistant_form.py`, `assistant_bookings.py`, `assistant_schemas.py` and `api_assistant.py`; F `apps/calendar/booking/booking-card.tsx` and `start.ts`; F `apps/assistant/card/booking-said.ts`; F `apps/companies/call-notes/mic/mic-card.tsx`, used as it is.) Choice 25.
   - The Assistant's command answer gets two more parts: what the meeting is about, and the platform. So "Book Jo at Sample Logistics on Tuesday at 10 on Teams, about the test fit" fills the whole form, in the Assistant too. Today the Assistant hears "Teams" and keeps only "online" (`booking-said.ts`).
   - From the form, the request says "this is a booking" (a new field in `assistant_schemas.py`, which refuses unknown ones). So words like "call" can't turn it into a call log.
   - **On a laptop,** the button opens the mic card that Log call uses. **On a phone,** it opens a small box with the keyboard, because the keyboard's own mic does the typing there, as in Log call. "Fill it in" then reads the words.
@@ -1391,7 +1392,6 @@ The build doesn't wait for these. Each step uses the answer that's there when it
     - The week marks a booking on its way with a dashed blue edge and "Booking…", or "Moving…".
     - While someone types or has another box open, something to fix shows as a message with "Open", so the card never covers their work.
     - The page takes no press for 0.4 seconds after "Book it". Esc undoes the newest booking.
-    - On a laptop, the message covers call prep's "Copy script" and "Log call" while it counts.
   - **Not tried:** the real Outlook and HubSpot, a real phone, and any browser but Chromium.
 - 2 Jan 2027, the same cloud session: **T2-6. The summary, written ahead** (`9a3db9b`). What the plan left open, and what I chose:
   - AI is asked only about meetings that are still to come. One that is over keeps what it was about.
@@ -1403,7 +1403,7 @@ The build doesn't wait for these. Each step uses the answer that's there when it
   - The page reads the saved summary while it's quiet, so the panel opens with its words in it. Opening it asks AI nothing.
   - "Write it again" shows only when it helps: meetings changed, AI hasn't written it yet, its last try went wrong, or HubSpot was too slow for your tasks.
   - It opens the week on the screen. For another week, change the days first, then press Summary.
-  - **An older fault, fixed:** on a phone, closing one of Calendar's panels and then pressing Back opened the panel again. Now Back goes to the page before. It was checked in Chromium on the brief, the meeting's panel and the Summary.
+  - **An older fault, fixed:** on a phone, closing one of Calendar's panels and then pressing Back opened the panel again. Now Back goes to the page before. It was checked in Chromium on the brief, the meeting's panel and the Summary. (T2-11 did the rest: on a laptop too, and a panel that is closed leaves no step.)
 - 2 Jan 2027, the same cloud session: **T3-6. Fills itself in** (`9088ea8`, `7a9c83a`, `44e96aa`). Built, waiting for a look.
   - AI adds 2 lines at most to a box each day. None of them says "today" or "tomorrow", because you read them on Friday.
   - If AI wrote something after you opened the page, "Send my report" says so first, so you never send a line you haven't seen.
@@ -1457,3 +1457,25 @@ The build doesn't wait for these. Each step uses the answer that's there when it
   - A deal leaves the list when anyone at Contour has a meeting ahead with its company, or when HubSpot has a next activity for it. After a cancel, it can stay off until the next morning's copy of HubSpot.
   - **Its speed:** 34 ms in the middle and 51 ms at most, with 600 made-up deals. Outlook's own time comes on top.
   - **For Al-khair:** free times read only Outlook. A client meeting that is only in HubSpot isn't counted as busy (**TBC**).
+- 2 Jan 2027, the same cloud session: **T1-6. Part 1's check.** One review and one browser run, by two helpers that built none of it. They found 7 and 12 things, and the booking itself was solid. All are fixed but the three at the end.
+  - **The worst one:** one meeting could be booked twice, from two tabs or after a closed tab, so the client got two invites. Now a meeting is booked once, whatever the card. The server refuses a second one and says when the first one is (`edf44cc`, `d40d4d8`).
+  - **The next worst:** in the Assistant, a press on a message closed the card you had open, and its words were lost (`b310262`).
+  - **Also fixed:**
+    - Call prep never opens another client's card.
+    - "Not confirmed yet." has a way out, and a refusal from Outlook is said as one.
+    - After a lost answer, a refusal never says "Not booked yet."
+    - A card that came back loses nothing when you leave its page.
+    - While one booking counts down, the next card doesn't offer the same time.
+    - On a phone, Back after a booking doesn't open an empty card.
+    - The booking's message no longer covers "Log call", "Copy script" or "Save and next".
+    - With many things waiting, Today has no tall gap: "Waiting on you" shows 5 rows, then "Show all 8" (`e469807`).
+  - **Left as they are, each with its reason:**
+    - Enter books only from the card itself, as on every review card in the app.
+    - A refused booking is told in the message and in "Bookings to finish", not in a third place (choice 5).
+    - Two open windows can both offer a booking that wasn't sent. Once one of them sends it, the other offer goes away.
+- 2 Jan 2027, the same cloud session: **T2-9. "Speak it"** (`1ec7969`, `1cb78fd`, `a6f7a39`). Built, waiting for a look. What the plan left open, and what I chose:
+  - 22 spoken lines are tests, with the stand-in. How the real AI reads them isn't confirmed (**TBC**): M1's paid check shows it.
+  - Words that fit no box go on a new line under "What it's about". "Add it to the invite" goes off then, because nobody has read those words yet.
+  - "By phone" is an online meeting with no platform. So "call Jo on Tuesday" gets no Teams link.
+  - While the words are read, "Book it" is off. So is it while a question like "Which Jo?" is open. The mic can never send.
+  - The demo site has no "Speak it", because it has no stand-in for the Assistant's commands.
