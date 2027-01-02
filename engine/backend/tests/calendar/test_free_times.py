@@ -310,6 +310,13 @@ def test_the_week_that_holds_a_time_is_mondays_to_mondays_on_my_own_clock(
     # A day asked for wins over the moment: the view steps from week to week by its first day.
     later = date(2027, 1, 6)
     assert week_window(moment, zone, later)[0] == at(later, "00:00", zone)
+    # A day, or the six weeks of a month on the screen (PLAN-V41 T2-1).
+    for days in (1, 42):
+        window = week_window(moment, zone, later, days)
+        assert window == (
+            at(later, "00:00", zone),
+            at(later + timedelta(days=days), "00:00", zone),
+        )
 
 
 SUNDAY_BEFORE, SUNDAY, MONDAY_AFTER = date(2026, 12, 6), date(2026, 12, 13), date(2026, 12, 14)

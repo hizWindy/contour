@@ -4,6 +4,8 @@
 Calendar tells every project once a meeting is booked. Companies starts the pre-read's draft
 here and answers its id, which Calendar keeps on the booking. Neither project imports the other.
 
+- **A cancelled meeting** (`BookedMeeting.what`, PLAN-V41 T2-1) starts nothing and changes
+  nothing: it needs no pre-read, and one it has stays as it was.
 - **Only while pre-reads are on** (`meeting_forms_enabled`) and the meeting has a HubSpot
   company. Else nothing starts, and the booking stands as it is.
 - **One pre-read a meeting.** With the booking's HubSpot meeting in our copy, the pre-read is
@@ -85,6 +87,8 @@ async def meeting_booked(
     app: FastAPI, session: AsyncSession, booked: BookedMeeting
 ) -> uuid.UUID | None:
     """Starts the booked meeting's pre-read and answers its id, or None when none starts."""
+    if booked.what == "cancelled":
+        return None
     settings = await effective_settings(session)
     if not settings.meeting_forms_enabled or booked.company_id is None:
         return None

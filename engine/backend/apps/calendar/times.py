@@ -46,7 +46,8 @@ from core.config import Settings
 
 DEFAULT_ZONE: Final = "Australia/Melbourne"
 DAY: Final = timedelta(days=1)
-WEEK: Final = timedelta(days=7)
+WEEK_DAYS: Final = 7
+MOST_DAYS: Final = 42  # a month on the screen: six weeks (PLAN-V41 T2-1)
 NOT_BUSY: Final = free_times.NOT_BUSY
 
 
@@ -159,14 +160,15 @@ async def best(
 
 
 def week_window(
-    moment: datetime, zone: ZoneInfo, start: date | None = None
+    moment: datetime, zone: ZoneInfo, start: date | None = None, days: int = WEEK_DAYS
 ) -> tuple[datetime, datetime]:
-    """Seven days from `start` (a day in the person's time zone), else from the Monday of the
-    week that holds `moment`."""
+    """A week, or `days` days, from `start` (a day in the person's time zone), else from the
+    Monday of the week that holds `moment`."""
     day = moment.astimezone(zone).date()
     first = start or day - timedelta(days=day.weekday())
     begins = datetime.combine(first, time.min, tzinfo=zone).astimezone(UTC)
-    ends = datetime.combine(first + WEEK, time.min, tzinfo=zone).astimezone(UTC)
+    last = first + timedelta(days=days)
+    ends = datetime.combine(last, time.min, tzinfo=zone).astimezone(UTC)
     return begins, ends
 
 
@@ -197,14 +199,16 @@ async def week(
     now: datetime,
     *,
     start: date | None = None,
+    days: int = WEEK_DAYS,
     fresh: bool = False,
 ) -> WeekOut:
-    """The week's events for the week view: the person's own Outlook events, each with only
-    its start, end, title and place, and whether it is a client meeting booked here. `fresh`
-    (Sync) empties what is kept of this person's events first, so it reads Outlook again."""
+    """The week's events for the week view, or those of `days` days for a day or a month: the
+    person's own Outlook events, each with only its start, end, title and place, and whether it
+    is a client meeting booked here. `fresh` (Sync) empties what is kept of this person's events
+    first, so it reads Outlook again."""
     zone_name = await outlook.time_zone(session, user_id) if outlook is not None else DEFAULT_ZONE
     zone = ZoneInfo(zone_name)
-    begins, ends = week_window(now, zone, start)
+    begins, ends = week_window(now, zone, start, days)
 
     def answer(state: ConnectionState, events: list[WeekEvent], words: str | None) -> WeekOut:
         return WeekOut(

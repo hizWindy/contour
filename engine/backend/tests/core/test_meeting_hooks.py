@@ -1,12 +1,12 @@
 """The hooks that join Calendar to the other projects (PLAN-V35 T6-6 to T6-8), so nobody imports
-it: `booked_here` (Meetings' "Booked here" mark), `meetings_refreshed` (after each read of
-HubSpot's meetings) and `person_zone` (a person's own time zone). A hook that fails is left
-out, and nothing else changes.
+it: `booked_here` (Meetings' "Booked here" mark), `bookings` (the bookings by person and days,
+PLAN-V41 T2-1), `meetings_refreshed` (after each read of HubSpot's meetings) and `person_zone` (a
+person's own time zone). A hook that fails is left out, and nothing else changes.
 """
 
 import uuid
 from collections.abc import Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -15,7 +15,13 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from core.apps import AppSpec
-from core.booked_meetings import after_refresh, booked_here
+from core.booked_meetings import (
+    BookingRow,
+    BookingsAsk,
+    after_refresh,
+    booked_here,
+    read_bookings,
+)
 from core.hubspot.meetings import MeetingsRefresher
 from core.person_zone import zone_for
 
@@ -66,6 +72,67 @@ async def test_booked_here_joins_every_projects_answer_and_leaves_a_broken_one_o
     assert (await session.execute(text("select 1"))).scalar() == 1
     # No ids: nobody is asked.
     assert await booked_here(session, specs, []) == set() and len(asked) == 1
+
+
+def a_row(number: int, starts_at: datetime) -> BookingRow:
+    return BookingRow(
+        id=uuid.UUID(int=number),
+        user_id=JO,
+        what="booked",
+        title="Northwind and Contour",
+        starts_at=starts_at,
+        ends_at=starts_at + timedelta(hours=1),
+        place_kind="online",
+        place=None,
+        online_with="teams",
+        company_id="101",
+        company_name="Northwind",
+        contact_id=None,
+        contact_name=None,
+        deal_id=None,
+        hubspot_meeting_id=None,
+        hubspot_done=False,
+        form_id=None,
+        follow_up="none",
+        about="Made-up words for our own people",
+        join_url="https://teams.microsoft.com/l/sample",
+    )
+
+
+@pytest.mark.integration
+async def test_bookings_come_from_every_project_the_soonest_first_without_a_broken_one(
+    session: AsyncSession, caplog: pytest.LogCaptureFixture
+) -> None:
+    asked: list[BookingsAsk] = []
+    later, sooner = a_row(1, NOW + timedelta(days=1)), a_row(2, NOW)
+
+    async def calendar(db: AsyncSession, ask: BookingsAsk) -> list[BookingRow]:
+        asked.append(ask)
+        await db.execute(text("select 1"))
+        return [later, sooner]
+
+    async def bad_sql(db: AsyncSession, ask: BookingsAsk) -> list[BookingRow]:
+        await db.execute(text("select * from no_such_table"))
+        return []
+
+    specs = [
+        project("plain"),
+        project("failing", bookings=broken),
+        project("bad", bookings=bad_sql),
+        project("calendar", bookings=calendar),
+    ]
+    ask = BookingsAsk(windows=[(NOW, NOW + timedelta(days=7))], user_ids=[JO])
+    assert await read_bookings(session, specs, ask) == [sooner, later]
+    assert asked == [ask]
+    # The session still works after a reader's SQL failed, and the log has its kind only.
+    assert (await session.execute(text("select 1"))).scalar() == 1
+    failed = [line for line in caplog.records if line.message == "read_bookings_failed"]
+    assert [getattr(line, "app", None) for line in failed] == ["failing", "bad"]
+    # Nothing asked for: nobody is asked.
+    assert await read_bookings(session, specs, BookingsAsk(user_ids=[JO])) == []
+    assert asked == [ask]
+    # What is for one person, or for our own people, never lands in a log by itself.
+    assert "teams.microsoft.com" not in repr(sooner) and "our own people" not in repr(sooner)
 
 
 @pytest.mark.integration

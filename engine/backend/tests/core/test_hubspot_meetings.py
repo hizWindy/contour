@@ -8,6 +8,7 @@ import asyncio
 import logging
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 from fastapi import FastAPI
@@ -590,6 +591,45 @@ async def test_upcoming_and_past_keep_to_their_windows_and_the_owner(
         assert await ids("past", "303", 30) == ["404"]
         assert await meetings.get(session, "406") is not None  # in our copy, outside the 30
         assert await meetings.get(session, "999") is None
+
+
+@pytest.mark.integration
+async def test_between_reads_any_days_and_any_meeting_by_its_id(session_factory: Factory) -> None:
+    """PLAN-V41 T2-1: several stretches of days at once, and meetings by their id beside them."""
+    fake = FakeHubSpot()
+    day = timedelta(days=1)
+    a_meeting(fake, "401", NOW, hs_internal_meeting_notes="Long notes nobody reads in a list")
+    a_meeting(fake, "402", NOW + day, hubspot_owner_id="302", hs_attendee_owner_ids="301")
+    a_meeting(fake, "403", NOW + 2 * day - timedelta(seconds=1), hubspot_owner_id="303")
+    a_meeting(fake, "404", NOW + 2 * day)
+    a_meeting(fake, "405", NOW - 3 * day)
+    await meetings.copy_meetings(session_factory, fake, clock=Clock())
+    near, before = (NOW, NOW + 2 * day), (NOW - 4 * day, NOW - 2 * day)
+
+    async with session_factory() as session:
+
+        async def ids(*windows: tuple[datetime, datetime], **more: Any) -> list[str]:
+            return [meeting.id for meeting in await meetings.between(session, windows, **more)]
+
+        assert await ids(near) == ["401", "402", "403"]  # soonest first, without the last moment
+        assert await ids(near, before) == ["405", "401", "402", "403"]
+        assert await ids(near, near) == ["401", "402", "403"]  # once each
+        assert await ids(near, owner_id="301") == ["401", "402"]  # owner, then attendee
+        assert await ids(near, owner_id="999") == []
+        # By id: whoever owns it, and whenever it starts.
+        assert await ids(near, owner_id="301", ids=["405", "403", "999"]) == [
+            "405",
+            "401",
+            "402",
+            "403",
+        ]
+        assert await ids(ids=["404"]) == ["404"]
+        assert await ids() == [] and await ids(owner_id="301") == []
+        # The notes stay in the table: no list shows them, and many days of them are long.
+        [first] = await meetings.between(session, ids=["401"])
+        whole = await meetings.get(session, "401")
+        assert whole is not None and whole.notes and first.notes is None
+        assert first == whole.model_copy(update={"notes": None})
 
 
 @pytest.mark.integration

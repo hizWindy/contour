@@ -79,6 +79,22 @@ async def test_three_tries_in_one_week_read_outlook_once(cal: Cal) -> None:
         assert cal.fake.count(READ) == 2
 
 
+async def test_a_month_is_kept_too_beside_the_week(cal: Cal) -> None:
+    """PLAN-V41 T2-1: `days` uses the same memory. A month is its own read, and its own list."""
+    await cal.person()
+    cal.fake.add_event("Team catch-up", START, END)
+    cal.fake.add_event("In three weeks", START + timedelta(days=21), END + timedelta(days=21))
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+        for _ in range(2):
+            assert await week(browser) == ["Team catch-up"]
+            assert await week(browser, days=42) == ["Team catch-up", "In three weeks"]
+        assert cal.fake.count(READ) == 2 and len(cal.outlook.kept) == 2
+        # Sync empties both.
+        assert await week(browser, days=42, fresh="true") == ["Team catch-up", "In three weeks"]
+        assert cal.fake.count(READ) == 3 and len(cal.outlook.kept) == 1
+
+
 async def test_outlook_is_read_again_after_30_seconds(cal: Cal) -> None:
     await cal.person()
     async with cal.signed_in() as browser:

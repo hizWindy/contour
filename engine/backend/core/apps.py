@@ -23,7 +23,12 @@ if TYPE_CHECKING:
     from core.ai_check import AICheck
     from core.ai_tasks import AITask
     from core.ai_work import AiWorkPart
-    from core.booked_meetings import BookedHere, OnMeetingBooked, OnMeetingsRefreshed
+    from core.booked_meetings import (
+        BookedHere,
+        BookingsReader,
+        OnMeetingBooked,
+        OnMeetingsRefreshed,
+    )
     from core.company_leads import CompanyLeads
     from core.config import Settings
     from core.coresignal.growth import GrowthMarks
@@ -169,11 +174,16 @@ class AppSpec:
     outlook_health: "OutlookReader | None" = None
     # PLAN-V35 choice 43: called once a meeting is booked in Calendar (core/booked_meetings.py),
     # with (the app, a session, the meeting). Companies starts the pre-read's draft there and
-    # answers its id. A failure is logged and never changes the booking.
+    # answers its id. Called again when it moves and when it is cancelled: the meeting's `what`
+    # says which (PLAN-V41 T2-1). A failure is logged and never changes the booking.
     meeting_booked: "OnMeetingBooked | None" = None
     # PLAN-V35 T6-7: which of these HubSpot meetings were booked in Contour HQ, for Meetings'
     # "Booked here" mark (core/booked_meetings.py). Calendar gives it, from its own tables.
     booked_here: "BookedHere | None" = None
+    # PLAN-V41 T2-1: the meetings booked in Contour HQ, by person and days
+    # (core/booked_meetings.py), for the client meetings of any days: one that HubSpot doesn't
+    # have shows too. Calendar gives it, from its own tables: no Outlook request.
+    bookings: "BookingsReader | None" = None
     # PLAN-V35 T6-8: called after each read of HubSpot's meetings (the 15-minute refresh and
     # Sync), with a session and the time. Calendar marks the meetings to ask "How did it go?"
     # about. It writes its own tables only; a failure is logged and nothing else changes.

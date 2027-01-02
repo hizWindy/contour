@@ -5,13 +5,20 @@ project that has `AppSpec.meeting_booked`. Companies starts the pre-read's draft
 Calendar never imports Companies and Companies never imports Calendar. The first id a hook gives
 back is kept on the booking as its pre-read.
 
+They are told again when the meeting moves, and when it is cancelled (PLAN-V41 T2-1).
+`BookedMeeting.what` says which of the three it was, so a hook can leave one out: Companies starts
+no pre-read for a cancelled meeting.
+
 A hook reads and writes its own tables only. One that fails is logged (its kind only) and left
 out: the booking stands.
 
-Two more hooks go the other way, so nobody imports Calendar either:
+Three more hooks go the other way, so nobody imports Calendar either:
 
 - `AppSpec.booked_here`: which of these HubSpot meetings were booked in Contour HQ, for the
   Meetings list's "Booked here" mark (`booked_here`). Calendar answers from its bookings.
+- `AppSpec.bookings`: the bookings themselves, by person and days (`read_bookings`, PLAN-V41
+  T2-1), for a list that shows a meeting HubSpot doesn't have. Only bookings Outlook has
+  confirmed: booked, moved or cancelled. One still on its way, or refused, isn't a meeting yet.
 - `AppSpec.meetings_refreshed`: called after each read of HubSpot's meetings (the 15-minute
   refresh and Sync), with a session and the time (`after_refresh`). Calendar marks the meetings
   to ask "How did it go?" about there. Each project gets its own session, saved after it. One
@@ -21,9 +28,9 @@ Two more hooks go the other way, so nobody imports Calendar either:
 import logging
 import uuid
 from collections.abc import Awaitable, Callable, Collection, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -32,6 +39,9 @@ if TYPE_CHECKING:
     from core.apps import AppSpec
 
 log = logging.getLogger(__name__)
+
+# What happened to a booking, or how it stands now (PLAN-V41 T2-1).
+BookingWhat = Literal["booked", "moved", "cancelled"]
 
 
 @dataclass(frozen=True)
@@ -51,13 +61,60 @@ class BookedMeeting:
     deal_id: str | None
     hubspot_meeting_id: str | None  # None: not logged in HubSpot (yet)
     # The pre-read this meeting already has: the project is told again because the meeting
-    # moved, or because its HubSpot meeting arrived after the pre-read started. None: the first
-    # time it is told.
+    # moved or was cancelled, or because its HubSpot meeting arrived after the pre-read started.
+    # None: it has none (the first time it is told, or none was started then).
     form_id: uuid.UUID | None = None
+    # PLAN-V41 T2-1: which of the three it was. A cancelled one comes with its last time.
+    what: BookingWhat = "booked"
+
+
+@dataclass(frozen=True)
+class BookingsAsk:
+    """Which bookings to read: the ones that start in one of these `windows` (from each start, up
+    to but not at its end), for these people or for everyone. `meeting_ids` and `form_ids` add
+    the bookings of these HubSpot meetings and pre-reads, whoever booked them and whenever they
+    start, so a meeting that moved in one place is still known for the same one."""
+
+    windows: Sequence[tuple[datetime, datetime]] = ()
+    user_ids: Collection[uuid.UUID] | None = None  # None: everyone's. Empty: nobody's
+    meeting_ids: Collection[str] = ()
+    form_ids: Collection[uuid.UUID] = ()
+
+
+@dataclass(frozen=True)
+class BookingRow:
+    """One meeting booked in Contour HQ, as another project reads it. Never the guest's email.
+
+    `join_url` is for the person who booked it and nobody else: whoever shows a booking checks
+    `user_id` first. `about` is for Contour's own people, and never for the client."""
+
+    id: uuid.UUID
+    user_id: uuid.UUID | None  # who booked it. None: their account is gone
+    what: BookingWhat  # how it stands
+    title: str
+    starts_at: datetime
+    ends_at: datetime
+    place_kind: str  # their_office, our_office, online or other
+    place: str | None  # the address, or what was typed
+    online_with: str | None  # teams, zoom or meet, for an online one that names it
+    company_id: str | None  # HubSpot's ids, and two names to show
+    company_name: str | None
+    contact_id: str | None
+    contact_name: str | None
+    deal_id: str | None
+    hubspot_meeting_id: str | None  # None: not logged in HubSpot (yet)
+    # HubSpot has this booking as it stands here. So another time there is newer: someone changed
+    # the meeting in HubSpot itself.
+    hubspot_done: bool
+    form_id: uuid.UUID | None  # its pre-read
+    follow_up: str  # "How did it go?": none, asked, done or skipped
+    about: str | None = field(default=None, repr=False)  # "What it's about"
+    join_url: str | None = field(default=None, repr=False)
 
 
 type OnMeetingBooked = Callable[[FastAPI, AsyncSession, BookedMeeting], Awaitable[uuid.UUID | None]]
 type BookedHere = Callable[[AsyncSession, Sequence[str]], Awaitable[Collection[str]]]
+type BookingsReader = Callable[[AsyncSession, BookingsAsk], Awaitable[Sequence[BookingRow]]]
 type OnMeetingsRefreshed = Callable[[AsyncSession, datetime], Awaitable[object]]
 
 
@@ -108,6 +165,28 @@ async def booked_here(
                 "booked_here_failed", extra={"app": spec.name, "error": type(error).__name__}
             )
     return found
+
+
+async def read_bookings(
+    session: AsyncSession, specs: Sequence["AppSpec"], ask: BookingsAsk
+) -> list[BookingRow]:
+    """The bookings asked for, the soonest first. A reader that fails adds nothing: the list
+    still shows what it has from HubSpot. Never raises."""
+    found: list[BookingRow] = []
+    if not (ask.windows or ask.meeting_ids or ask.form_ids):
+        return found
+    for spec in specs:
+        reader = spec.bookings
+        if reader is None:
+            continue
+        try:
+            async with session.begin_nested():
+                found.extend(await reader(session, ask))
+        except Exception as error:
+            log.warning(
+                "read_bookings_failed", extra={"app": spec.name, "error": type(error).__name__}
+            )
+    return sorted(found, key=lambda row: (row.starts_at, row.id))
 
 
 async def after_refresh(

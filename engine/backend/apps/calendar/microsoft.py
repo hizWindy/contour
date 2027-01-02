@@ -67,7 +67,11 @@ RETRY_STATUSES: Final = frozenset({429, 500, 502, 503, 504})
 # Failures before a request leaves this computer: nothing reached Microsoft.
 NOT_SENT: Final = (httpx2.ConnectError, httpx2.ConnectTimeout, httpx2.PoolTimeout)
 PAGE_SIZE: Final = 100
-MAX_PAGES: Final = 5  # 500 events in one window is more than any week holds
+MAX_PAGES: Final = 5  # 500 events is more than any week holds
+# A longer window than a week, with its day either side (`times.py`) and the hour the clocks can
+# add, is a month on the screen: up to 1,000 events (PLAN-V41 T2-1, TBC).
+WEEK_READ: Final = timedelta(days=9, hours=1)
+MAX_PAGES_LONG: Final = 10
 DEFAULT_ZONE: Final = "Australia/Melbourne"
 EVENT_FIELDS: Final = (
     "id,subject,start,end,location,showAs,isAllDay,isCancelled,isOnlineMeeting,"
@@ -546,7 +550,7 @@ class HttpMicrosoft:
             "$top": str(PAGE_SIZE),
         }
         found: list[Event] = []
-        for _ in range(MAX_PAGES):
+        for _ in range(MAX_PAGES if end - start <= WEEK_READ else MAX_PAGES_LONG):
             if url is None:
                 break
             data = await self._read(access, "GET", url, params=params)
@@ -559,6 +563,8 @@ class HttpMicrosoft:
             # Only Graph's own host ever gets the token.
             url = more if isinstance(more, str) and more.startswith(f"{GRAPH}/") else None
             params = None  # the next page's address carries its own
+        if url is not None:  # more than the pages hold: the days past the last one look free
+            log.warning("outlook_events_cut", extra={"events": len(found)})
         return sorted(found, key=lambda event: (event.start, event.id))
 
     async def schedule(self, access: str, email: str, start: datetime, end: datetime) -> Schedule:
