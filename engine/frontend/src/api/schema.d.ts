@@ -1348,6 +1348,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/deals/no-next-meeting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My deals with no next meeting
+         * @description My own open deals whose company has no meeting ahead, and that have no booking and no next activity in HubSpot: how many (`total`), and the first 5, the soonest close date first (a date that has passed comes after the ones to come, and no date comes last). A meeting counts when it hasn't started and isn't cancelled, whoever at Contour it is with, from our copy of HubSpot (`days_ahead` days) or booked in Contour HQ. So a deal leaves the list as soon as its meeting is booked. Each deal has one free time from my own Outlook calendar (`time`), none at a time that another one has. Outlook is read once at most, and not at all for an empty list. Without it the deals still come, and `times` says why there are no times: not_connected, reconnect, off, no_access or failed (it gets 10 seconds). With no deals that can be mine the list is empty, and `state` and `sentence` say why. No AI, and HubSpot is never asked. Behind the Deals tick (403 `feature_not_allowed`); a Viewer may read it, and gets no times.
+         */
+        get: operations["deals_with_no_next_meeting"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/deals/owners": {
         parameters: {
             query?: never;
@@ -1685,7 +1705,7 @@ export interface paths {
         };
         /**
          * Client meetings for any days
-         * @description Client meetings for 1 to 42 days from `start` (a day in my time zone; left out: this week's Monday), each with its one step, for Calendar's three looks. They come from our copy of HubSpot, from the bookings made in Contour HQ and from my own pre-reads typed by hand, and one meeting shows once. `who`: `mine` (the default: the ones I own, am on, booked or typed), `team` (my HubSpot team's) or `all`. A booking with no company shows only to whoever booked it. `step` is decided here and nowhere else, and it can change as time passes. `top` is the line at the top: always about me and now, whatever days or people were asked for. `follow_ups` and `done_this_week` are always about the last 7 days and this week. No email address, phone number or anyone else's join link is ever in it. No AI, and no wait for HubSpot: opening it asks HubSpot for changed meetings in the background (at most every 15 minutes), and `syncing` is true while that runs. 409 `meeting_forms_off`.
+         * @description Client meetings for 1 to 42 days from `start` (a day in my time zone; left out: this week's Monday), each with its one step, for Calendar's three looks. They come from our copy of HubSpot, from the bookings made in Contour HQ and from my own pre-reads typed by hand, and one meeting shows once. `who`: `mine` (the default: the ones I own, am on, booked or typed), `team` (my HubSpot team's) or `all`. A booking with no company shows only to whoever booked it. `step` is decided here and nowhere else, and it can change as time passes. `top` is the line at the top: always about me and now, whatever days or people were asked for. Its `deals_no_meeting` is for people with the Deals tick (null without it). `follow_ups` and `done_this_week` are always about the last 7 days and this week. No email address, phone number or anyone else's join link is ever in it. No AI, and no wait for HubSpot: opening it asks HubSpot for changed meetings in the background (at most every 15 minutes), and `syncing` is true while that runs. 409 `meeting_forms_off`.
          */
         get: operations["meeting_range_of"];
         put?: never;
@@ -14183,6 +14203,102 @@ export interface components {
             engagement: components["schemas"]["DealScore"];
         };
         /**
+         * DealTime
+         * @description A free time in my own calendar, for one deal.
+         */
+        DealTime: {
+            /**
+             * Ends At
+             * Format: date-time
+             * @description UTC
+             */
+            ends_at: string;
+            /**
+             * Label
+             * @description The start in my time zone, ready to show
+             * @example Thu 7 Jan, 10:00 am
+             */
+            label: string;
+            /**
+             * Starts At
+             * Format: date-time
+             * @description UTC. The booking form opens with it
+             */
+            starts_at: string;
+        };
+        /**
+         * DealTimes
+         * @description Where the free times come from, or why there are none.
+         */
+        DealTimes: {
+            /**
+             * Minutes
+             * @description How long each of them is: the Calendar setting
+             */
+            minutes: number;
+            /**
+             * Sentence
+             * @description Why a deal has no time, in plain words. null: each of them has one
+             */
+            sentence: string | null;
+            /**
+             * State
+             * @description connected: my Outlook calendar was read. not_connected or reconnect: show Connect Outlook in place of Book. off: Calendar isn't set up here. no_access: I may not book (no tick, or a Viewer), so show neither. failed: Outlook didn't answer in time, and Book still opens the form
+             * @enum {string}
+             */
+            state: "connected" | "not_connected" | "reconnect" | "off" | "no_access" | "failed";
+            /**
+             * Time Zone
+             * @description My own, from Outlook
+             * @example Australia/Melbourne
+             */
+            time_zone: string;
+        };
+        /**
+         * DealToMeet
+         * @description An open deal of mine with no next meeting. Never an email address or a phone number.
+         */
+        DealToMeet: {
+            /** Amount Aud */
+            amount_aud: string | null;
+            /**
+             * Close Date
+             * @description It can have passed
+             */
+            close_date: string | null;
+            /**
+             * Company Key
+             * @description Its company's HubSpot id, for the booking form
+             */
+            company_key: string;
+            /** Company Name */
+            company_name: string;
+            /**
+             * Contact Id
+             * @description Who to invite: the only person on the deal who works at its company. null: there is nobody, or more than one, so the form offers the company's people
+             */
+            contact_id: string | null;
+            /**
+             * Contact Name
+             * @description null also when HubSpot has no name for them
+             */
+            contact_name: string | null;
+            /**
+             * Deal Id
+             * @description HubSpot's deal id, for its page and the booking form
+             */
+            deal_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Stage
+             * @description The stage's label, like 'Qualified Deal'
+             */
+            stage: string | null;
+            /** @description Its own free time. null: `times.sentence` says why, and the form still opens */
+            time: components["schemas"]["DealTime"] | null;
+        };
+        /**
          * DecisionMaker
          * @description A person a public page names as one of the company's leaders. Name and job title only.
          */
@@ -19286,6 +19402,11 @@ export interface components {
          */
         MeetingTopLine: {
             /**
+             * Deals No Meeting
+             * @description The fifth fact: how many of my open deals have no next meeting, the `total` of GET /companies/deals/no-next-meeting. null: leave the fact out (I have no Deals tick, no deals can be mine, or HubSpot's meetings aren't read yet)
+             */
+            deals_no_meeting?: number | null;
+            /**
              * Follow Ups Waiting
              * @description My meetings of the last 7 days whose step is needs_follow_up
              */
@@ -19863,6 +19984,41 @@ export interface components {
              * @description Read each weekday morning while the newsletters' job is on
              */
             on: boolean;
+        };
+        /**
+         * NoNextMeeting
+         * @description My open deals with no next meeting.
+         */
+        NoNextMeeting: {
+            /**
+             * Days Ahead
+             * @description How far ahead our copy of HubSpot sees, for 'in the next 60 days'
+             * @example 60
+             */
+            days_ahead: number;
+            /**
+             * Items
+             * @description The first 5 of them, the soonest close date first
+             */
+            items: components["schemas"]["DealToMeet"][];
+            /**
+             * Sentence
+             * @description Why there is no list, in plain words
+             */
+            sentence: string | null;
+            /**
+             * State
+             * @description ready; or there is no list, and `sentence` says why: signed_out, not_linked (my account isn't linked to a HubSpot user yet), no_hubspot_user, or waiting (HubSpot's meetings aren't in our copy yet, so nobody can tell)
+             * @enum {string}
+             */
+            state: "ready" | "signed_out" | "not_linked" | "no_hubspot_user" | "waiting";
+            /** @description null: the list is empty, so Outlook wasn't read */
+            times: components["schemas"]["DealTimes"] | null;
+            /**
+             * Total
+             * @description How many of my open deals have no next meeting
+             */
+            total: number;
         };
         /** NoteFieldOption */
         NoteFieldOption: {
@@ -43944,6 +44100,125 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DealPage"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deals_with_no_next_meeting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoNextMeeting"];
                 };
             };
             /** @description The request can't be understood */
