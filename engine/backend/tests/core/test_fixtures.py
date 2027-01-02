@@ -28,7 +28,18 @@ from sse_starlette.sse import AppStatus, EventSourceResponse
 from apps.calendar.tables import Booking, Connection
 from apps.companies.accounts.models import AccountNews, AccountPick, AccountScan
 from apps.companies.deals.models import DealNotNow, DealReview
-from apps.companies.helper_models import CallPicks, WeeklyReport
+from apps.companies.helper_models import (
+    CallPicks,
+    CallRest,
+    CallTips,
+    DayPlan,
+    Promise,
+    PromiseRead,
+    TeamSummary,
+    ThankYou,
+    WeeklyReport,
+    WeekSummary,
+)
 from apps.companies.live_voice.models import VoiceSession
 from apps.companies.research.models import ResearchReport
 from apps.companies.tables import (
@@ -182,6 +193,44 @@ async def fill_strategy_meeting(db_session: AsyncSession, person_id: uuid.UUID) 
                 what="Put Northwind first next week.",
             ),
             sm.WrittenAhead(kind="question", subject=str(project.id), project_id=project.id),
+        ]
+    )
+
+
+async def fill_rep_helpers(db_session: AsyncSession, person_id: uuid.UUID) -> None:
+    """PLAN-V41 T1-5: one made-up row in each of the seven helpers' tables, and in Try again's."""
+    monday = date(2027, 1, 4)
+    read = PromiseRead(source="call", source_id="k1", company_key="1")
+    db_session.add(read)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            WeekSummary(user_id=person_id, week_start=monday),
+            Promise(
+                read_id=read.id,
+                position=0,
+                source="call",
+                source_id="k1",
+                company_key="1",
+                company_name="Northwind",
+                user_id=person_id,
+                words="Send the floor plans",
+                quote="I'll send the floor plans by Friday.",
+                said_at=datetime(2027, 1, 4, 1, tzinfo=UTC),
+            ),
+            ThankYou(
+                meeting_id="401",
+                user_id=person_id,
+                trigger="notes",
+                company_key="1",
+                company_name="Northwind",
+                title="Fit-out walk-through",
+                held_at=datetime(2027, 1, 4, 1, tzinfo=UTC),
+            ),
+            DayPlan(user_id=person_id, day=monday),
+            TeamSummary(week_start=monday),
+            CallTips(user_id=person_id),
+            CallRest(user_id=person_id, contact_id="c1", person_name="Jo Sample"),
         ]
     )
 
@@ -504,6 +553,7 @@ async def fill_every_table(factory: async_sessionmaker[AsyncSession]) -> None:
             )
         )
         await fill_strategy_meeting(db_session, person.id)
+        await fill_rep_helpers(db_session, person.id)
         await db_session.commit()
 
 

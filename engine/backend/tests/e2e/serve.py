@@ -165,6 +165,9 @@ WIPED_TABLES = (
     "strategy_meeting.projects",
     "strategy_meeting.meetings",
     "strategy_meeting.reminders",
+    # PLAN-V41 T1-5: the two of its tables with no link to a person. The rest go with core.users.
+    "companies.promise_reads",
+    "companies.weekly_summaries",
 )
 
 

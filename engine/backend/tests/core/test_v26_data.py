@@ -3,12 +3,14 @@
 import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
 import pytest
 
+from apps.calendar.tables import Booking
+from apps.companies.helper_models import CallTips, DayPlan
 from apps.companies.tables import CallNote
 from core.auth.models import User
 from core.data import edits
@@ -135,6 +137,66 @@ async def test_search_and_sort_cant_guess_a_detail_in_a_name_column(team: Team) 
     for order in ("asc", "desc"):
         rows = (await team.admin.get(path, params={"sort": "company_name", "order": order})).json()
         assert rows["items"][0]["values"]["company_name"] == "Aardvark"  # the others sort as empty
+
+
+async def test_call_tips_show_who_and_when_and_never_the_words(team: Team) -> None:
+    """PLAN-V41 choice 40: only the person reads their own tips, and an admin can't."""
+    async with team.world.factory() as db:
+        db.add(
+            CallTips(
+                user_id=team.admin_user.id,
+                status="ready",
+                tips=[{"text": "You asked about the lease", "times": 6, "call_ids": ["k1"]}],
+                best_calls=9,
+                finished_at=NOW,
+                written_at=NOW,
+            )
+        )
+        await db.commit()
+    tables = {table["table"]: table for table in (await team.admin.get(TABLES)).json()}
+    listed = tables["companies.call_tips"]
+    assert [column["key"] for column in listed["columns"]] == ["user_id", "written_at"]
+    answer = await team.admin.get(f"{TABLES}/companies.call_tips")
+    (row,) = answer.json()["items"]
+    assert row["values"]["user_id"] == str(team.admin_user.id)
+    assert set(row["values"]) == {"user_id", "written_at"}
+    for hidden in ("lease", "k1", "best"):
+        assert hidden not in answer.text
+
+
+async def test_the_new_helpers_words_are_read_on_their_own_pages_not_here(team: Team) -> None:
+    """PLAN-V41: a plan's tasks, and the link that joins someone's online meeting."""
+    async with team.world.factory() as db:
+        db.add_all(
+            [
+                DayPlan(
+                    user_id=team.admin_user.id,
+                    day=NOW.date(),
+                    items=[{"kind": "task", "words": "Call Jo about the lease"}],
+                ),
+                Booking(
+                    user_id=team.admin_user.id,
+                    source="calendar",
+                    send_key="key-1",
+                    title="Northwind and Contour",
+                    starts_at=NOW,
+                    ends_at=NOW + timedelta(hours=1),
+                    time_zone="Australia/Melbourne",
+                    place_kind="online",
+                    about="The two test fits",
+                    online_with="teams",
+                    join_url="https://teams.example.test/join/1",
+                ),
+            ]
+        )
+        await db.commit()
+    plans = await team.admin.get(f"{TABLES}/companies.day_plans")
+    assert plans.json()["total"] == 1
+    assert "lease" not in plans.text
+    bookings = await team.admin.get(f"{TABLES}/calendar.bookings")
+    (row,) = bookings.json()["items"]
+    assert (row["values"]["about"], row["values"]["online_with"]) == ("The two test fits", "teams")
+    assert "example.test/join" not in bookings.text
 
 
 async def test_fifty_to_a_page_and_sorted(team: Team) -> None:

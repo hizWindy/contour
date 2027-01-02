@@ -198,9 +198,9 @@ class AppSpec:
     # without importing the project. Calendar gives it, from its own tables: no Outlook request.
     own_bookings: "OwnBookings | None" = None
     # PLAN-V37 choice 10: what it forgets when a person is deleted (core/person_deleted.py), like
-    # Calendar's saved Outlook keys: an async function of the app, a session and the person's id,
-    # in the Delete's own transaction, that names what it changed. Never a write outside our
-    # database.
+    # Calendar's saved Outlook keys and Companies' day plans: an async function of the app, a
+    # session and the person's id, in the Delete's own transaction, that names what it changed.
+    # Never a write outside our database.
     person_deleted: "OnPersonDeleted | None" = None
     # PLAN-V38 T6-1: a company's current Research report (core/research_reports.py), so the
     # Strategy meeting writes its win plan from it without importing the project. Companies gives
