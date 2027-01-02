@@ -513,12 +513,13 @@ async def send_report(
     body: WeeklySendIn | None,
     *,
     app: FastAPI,
+    settings: Settings,
     now: datetime,
 ) -> WeeklyReportOut:
     """ "Send my report": sent once. A second click answers with the sent report. A report AI
     wrote in after the page was opened isn't sent: its person hasn't seen those words. `body` is
     None from a page that doesn't say what it showed. `app`: the team's summary is brought up to
-    date in its background when this report is late for it."""
+    date in its background when this report is late for it, while that helper is on."""
     row = await _mine(session, user, report_id, change=True)
     if row.status == "drafting":
         raise _refuse_change(row)
@@ -532,7 +533,7 @@ async def send_report(
         await session.commit()
         await session.refresh(row)
         if sent:
-            team_summary.report_sent(app, Week(row.week_start), now)
+            team_summary.report_sent(app, settings, Week(row.week_start), now)
     return report_out(row, now=now, may_draft=False)
 
 
