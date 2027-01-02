@@ -150,7 +150,9 @@ function messages(): string[] {
         ),
       ]
         .filter(Boolean)
-        .join(' | '),
+        .join(' | ')
+        // "10:00 am" has a space that never breaks.
+        .replaceAll('\u00a0', ' '),
     )
 }
 

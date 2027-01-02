@@ -2,6 +2,7 @@
  * What is inside a booking's message (PLAN-V41 T1-2, `message.tsx`): its words with the bar that
  * empties, and its one button with the seconds beside it.
  */
+import { TriangleAlert } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { CountdownBar } from '@/components/countdown'
 import { Button } from '@/components/ui/button'
@@ -53,6 +54,12 @@ export function OneAct({ label, onPress }: { label: string; onPress: () => void 
   )
 }
 
+/** One line under the title. `isClash`: what else is on then, with the sign it has on the card. */
+export interface MessageLine {
+  words: string
+  isClash: boolean
+}
+
 /** The lines under the title. `holdMs`: the bar empties over it, once. `heard`: said, not shown. */
 export function MessageWords({
   phase,
@@ -61,18 +68,25 @@ export function MessageWords({
   heard,
 }: {
   phase: Phase
-  lines: readonly string[]
+  lines: readonly MessageLine[]
   holdMs: number | null
   heard: string | null
 }) {
   return (
     <span data-slot="booking-message" data-phase={phase} className="flex flex-col gap-1">
       {heard === null ? null : <span className="sr-only">{heard}</span>}
-      {lines.map((line) => (
-        <span key={line} className="break-words">
-          {line}
-        </span>
-      ))}
+      {lines.map(({ words, isClash }) =>
+        isClash ? (
+          <span key={words} className="flex items-start gap-1.5 text-review-ink">
+            <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            <span className="min-w-0 break-words">{words}</span>
+          </span>
+        ) : (
+          <span key={words} className="break-words">
+            {words}
+          </span>
+        ),
+      )}
       {holdMs === null ? null : <CountdownBar ms={holdMs} className="mt-1" />}
     </span>
   )
