@@ -7,6 +7,8 @@
  * - **The address opens them** (`address.ts`): `?book=1` (or a day and a time, `book-time.ts`),
  *   `?booking=`, `?follow_up=`, `?meeting=`, `?summary=` and `?deals=`. One is open at a time.
  *   Closing one cleans the address, so a reload doesn't open it again, and the look and the days stay.
+ * - **Back closes a panel,** and one that is closed any other way leaves no step behind
+ *   (`open-steps.ts`). The booking card is no panel: it opens and closes in the page's own step.
  * - **The focus goes back** to what opened it: the event a Move or a Cancel was about, else what was
  *   focused on the page last, else the page's own button or heading (a pasted link opened it, so
  *   nothing on this page did).
@@ -40,6 +42,7 @@ import type { BookingStart } from './booking/start'
 import { isUnderway, offWords, waitsForOpen, type OnItsWay } from './booking/way'
 import { LogMeetingSheet, MeetingPanel, NoNextMeetingPanel, WeekSummaryPanel } from './late'
 import type { MeetingActions } from './meeting-actions'
+import { useOpenSteps } from './open-steps'
 import { summaryFrom } from './params'
 import { nowIn, wallTime } from './time'
 import { useAddress } from './use-address'
@@ -104,15 +107,11 @@ export function useOverlays({
   const summary = allowed ? summaryFrom(params) : null
   const deals = allowed && params.get(DEALS_TO_MEET.name) === DEALS_TO_MEET.value
 
-  const open = useCallback(
-    (what: { name: string; value: string } | null): void => {
-      change((current) => withOpen(current, what), QUIETLY)
-    },
-    [change],
-  )
-  const close = useCallback((): void => {
-    open(null)
-  }, [open])
+  const { close, closeThen, closed } = useOpenSteps()
+  /** Opens the booking card, in the page's own step. */
+  const openCard = (value: string): void => {
+    change((current) => withOpen(current, { name: BOOK_PARAM, value }), QUIETLY)
+  }
 
   // One start per opening, so the card keeps its key, fields and draft while the page redraws.
   const start = useMemo<BookingStart | null>(
@@ -176,19 +175,21 @@ export function useOverlays({
       followUpHref: (bookingId) => hrefTo(FOLLOW_UP_PARAM, bookingId),
       logMeeting: mayLog
         ? (item) => {
-            if (item.meeting_id === null) return
-            setLogging({
-              company_name: item.company_name ?? '',
-              meeting: { id: item.meeting_id, title: item.title, starts_at: item.starts_at },
+            const { meeting_id: id, title, starts_at, company_name } = item
+            if (id === null) return
+            // Its own panel gives way to this one.
+            closeThen(() => {
+              setLogging({
+                company_name: company_name ?? '',
+                meeting: { id, title, starts_at },
+              })
             })
-            // Its own panel gives way to the one that is about to open.
-            close()
           }
         : null,
       mayDraft,
       mayFollowUp: canWrite,
     }),
-    [params, zone, hrefTo, mayLog, mayDraft, canWrite, close],
+    [params, zone, hrefTo, mayLog, mayDraft, canWrite, closeThen],
   )
 
   const focusOnPage = useCallback(
@@ -214,7 +215,7 @@ export function useOverlays({
           returnFocus={focusOnEvent}
           onClose={() => {
             if (moving) setMoving(null)
-            else close()
+            else closed()
           }}
         />
       ) : null}
@@ -233,13 +234,15 @@ export function useOverlays({
           returnFocus={focusOnPage}
           onClose={close}
           onMove={(booked) => {
-            close()
-            openMove(booked.id, null)
+            closeThen(() => {
+              openMove(booked.id, null)
+            })
           }}
           onCancel={(booked) => {
-            close()
-            lastEvent.current = null
-            setCancelling({ bookingId: booked.id })
+            closeThen(() => {
+              lastEvent.current = null
+              setCancelling({ bookingId: booked.id })
+            })
           }}
           off={briefId === null ? null : offFor(briefId)}
         />
@@ -293,18 +296,24 @@ export function useOverlays({
     /** Opens the booking card, empty. */
     book: () => {
       lastEvent.current = null
-      open({ name: BOOK_PARAM, value: '1' })
+      openCard('1')
     },
     /** Opens it on a day, or on an empty time that was clicked (T2-10). */
     bookAt: ((at) => {
       lastEvent.current = null
       // The second press of a double click isn't one beside the card, which would close it.
       guardPresses()
-      open({ name: BOOK_PARAM, value: bookValue(at) })
+      openCard(bookValue(at))
     }) satisfies BookAt,
     /** Opens the Summary of this week, by its Monday. */
     sumUp: (week: string) => {
-      open({ name: SUMMARY_PARAM, value: week })
+      change(
+        (current) =>
+          current.get(SUMMARY_PARAM) === week
+            ? null
+            : withOpen(current, { name: SUMMARY_PARAM, value: week }),
+        { preventScrollReset: true },
+      )
     },
     /** For the page's own box: remembers what was focused on it last. */
     onFocus: (event: FocusEvent<HTMLElement>): void => {

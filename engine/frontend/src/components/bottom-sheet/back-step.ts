@@ -14,6 +14,9 @@
  * is then still the sheet's step, and closing the sheet takes it away as before. When the sheet is
  * left for another page, the entry under the step gets the address the sheet last had, so Back
  * from that page opens what was on screen, not what the sheet first opened on.
+ *
+ * A page whose panel has a step of its own under the sheet's goes back over that one too as the
+ * panel closes (Calendar, PLAN-V41 T2-11). `stepGoes()` tells it why the sheet's step went.
  */
 import { useCallback, useEffect, useRef } from 'react'
 
@@ -33,6 +36,18 @@ interface Step {
 }
 
 let made = 0
+
+/** Why a sheet's step is going, for as long as the sheet says so to its page. */
+let goes: 'back' | 'leave' | null = null
+
+/**
+ * Why a sheet's step is going, read by a page as it hears that its sheet closed. `back`: Back was
+ * pressed. `leave`: the sheet goes to another page next, so the page may leave its address as it
+ * is. Null: it was closed any other way.
+ */
+export function stepGoes(): 'back' | 'leave' | null {
+  return goes
+}
 
 function stateNow(): Record<string, unknown> {
   const state: unknown = window.history.state
@@ -101,9 +116,11 @@ function takeAway(step: Step): void {
     const last = addressNow()
     const done = (): void => {
       window.removeEventListener('popstate', done)
+      goes = null
       if (last !== step.at) window.history.replaceState(window.history.state, '', last)
       then()
     }
+    goes = 'leave'
     window.addEventListener('popstate', done)
   }
   window.history.back()
@@ -143,7 +160,9 @@ export function useBackStep(open: boolean, close: () => void): (then: () => void
     const onPop = (): void => {
       if (mine.gone || isOn(mine)) return
       mine.gone = true
+      goes = 'back'
       closeNow.current()
+      goes = null
     }
     window.addEventListener('popstate', onPop)
     return () => {

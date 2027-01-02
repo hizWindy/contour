@@ -23,8 +23,9 @@
  *    computer with nothing else to do;
  * 4. keys: N, T, D, W and M, then J, K and Enter in Table and on Board, and Escape back to where
  *    the focus was;
- * 5. panels: a meeting and the Summary open over each look. On a phone, Back closes the panel and
- *    stays on the page, and a closed panel doesn't come back. A held meeting has my thank-you email;
+ * 5. panels: a meeting and the Summary open over each look. Back closes the panel and stays on the
+ *    page, and a panel closed any other way leaves no step behind it, so it doesn't come back. A
+ *    held meeting has my thank-you email;
  * 6. links: a shared link and a reload open the same view, and an old `?week=` still works;
  * 7. without: no Outlook yet, no Meetings tick, a week with no meetings, and the words for each.
  *
@@ -628,6 +629,9 @@ async function panels() {
       await settled(page, look)
       const address = () => page.evaluate(() => window.location.pathname + window.location.search)
       const before = await address()
+      // The router's own count of the browser's history.
+      const place = () => page.evaluate(() => window.history.state?.idx)
+      const start = await place()
       const box = page.getByRole('dialog')
       const openers = {
         'a meeting': page.locator(MEETING_IN[size.touch ? 'phone' : 'laptop'][look]).first(),
@@ -639,7 +643,8 @@ async function panels() {
         await page.waitForTimeout(700)
         report(`${at}: ${name}`, await measure(page, '[role=dialog]', size.touch), page.problems)
         await shot(page, `panel-${at} ${name}`.toLowerCase().replace(/[^a-z0-9]+/g, '-'))
-        if (size.touch) {
+        // A meeting's own card on the calendar is no panel: it has no step in the history.
+        if (size.touch || look !== 'Calendar' || name !== 'a meeting') {
           await page.goBack()
           await box.waitFor({ state: 'detached' })
           check((await address()) === before, `${at}: Back closes ${name}, and stays on the page`)
@@ -660,7 +665,10 @@ async function panels() {
         }
         await box.waitFor({ state: 'detached' })
         await page.waitForTimeout(300)
-        check((await address()) === before, `${at}: closing ${name} leaves the address as it was`)
+        check(
+          (await address()) === before && (await place()) === start,
+          `${at}: closing ${name} leaves the address as it was, and no step behind it`,
+        )
       }
       await page.close()
     }

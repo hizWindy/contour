@@ -79,6 +79,11 @@ export function meetingFrom(params: URLSearchParams): MeetingKey | null {
   return readMeetingKey(params.get(MEETING_PARAM))
 }
 
+/** Whether the address has something open over the page. A meeting's day alone opens nothing. */
+export function hasOpen(params: URLSearchParams): boolean {
+  return OPEN_PARAMS.some((name) => name !== MEETING_DAY_PARAM && params.has(name))
+}
+
 /** The address's search with only this open over the page, or nothing. The rest is kept. */
 export function withOpen(
   params: URLSearchParams,
