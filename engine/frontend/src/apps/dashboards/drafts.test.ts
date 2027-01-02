@@ -4,7 +4,8 @@
  * and send. No AI read anything. Made-up names only.
  */
 import { describe, expect, it } from 'vitest'
-import { followUpDraft, nextWorkingDay, nudgeDraft, proposalDraft, reminderDraft } from './drafts'
+import { nextWorkingDay } from '@/lib/due-date'
+import { followUpDraft, nudgeDraft, proposalDraft, reminderDraft } from './drafts'
 import {
   CALL_ROW,
   DEAL_FOLLOW_UP_ROW,
