@@ -24,6 +24,7 @@
  * - **Only for the person who pressed.** A sign-out stops what hasn't gone, and takes the messages
  *   and the cards away. What was typed waits for that person to sign in again.
  * - **A page that closes** in the 5 seconds sends nothing. The next page offers it (`watchUnsent`).
+ *   So does one that leaves with a card that came back still open, like for Microsoft's sign-in.
  * - **Not confirmed has a way out** (T1-6): Check Calendar lets go of the booking and shows its week,
  *   read from Outlook again. Until then its meeting can be neither moved nor cancelled.
  * - **One meeting is booked once** (T1-6), whatever the card: two tabs, or a card that wasn't sent
@@ -66,6 +67,7 @@ import {
   endOffers,
   heldBy,
   keepUnsent,
+  leaveUnsent,
   markKept,
   onUnsentElsewhere,
   takenElsewhere,
@@ -843,10 +845,9 @@ function comeBack(run: Run, reason: string | null): void {
     open: true,
     returnFocus: focusAfter(run),
   }
-  // On the screen again, this browser needn't keep it. With nobody to draw it (the frame's part
-  // couldn't be downloaded), the next page offers it.
-  if (here !== null) dropUnsent(run.by, key)
-  else keep(run, Date.now())
+  // Kept until the card closes or is sent again: its "Connect Outlook calendar" leaves this page.
+  // With nobody to draw it (the frame's part couldn't be downloaded), the next page offers it.
+  keep(run, here === null ? Date.now() : Date.now() + SAID_HERE_MS, 'waiting')
   returned = [...returned, card]
   // The second press of a double press on Undo or Open would land beside the card, and close it.
   guardPresses()
@@ -864,9 +865,26 @@ export function openAgain(way: OnItsWay | null): boolean {
   return true
 }
 
-/** A card that came back was closed: it slides shut, then it is gone. */
+/** Whether a card with this key is back on the screen. */
+function isBack(key: string): boolean {
+  return returned.some((card) => card.open && card.start.sendKey === key)
+}
+
+/** Something was changed in a card that came back, so what this browser keeps of it changes too. */
+export function keepTyped(key: string, fields: BookingFields): void {
+  const card = returned.find((one) => one.open && one.start.sendKey === key)
+  const kept = card ? unsentOf(card.by).find((one) => one.key === key) : undefined
+  if (!card || !kept) return
+  const meeting = meetingOf(kept.start, fields)
+  keepUnsent(card.by, { ...kept, fields, meeting, name: nameOf(fields, null) ?? kept.name })
+}
+
+/** A card that came back was sent, or closed for good: it slides shut, then it is gone. */
 export function closeReturned(id: string): void {
+  const closing = returned.find((card) => card.id === id)
   returned = returned.map((card) => (card.id === id ? { ...card, open: false } : card))
+  const key = closing?.start.sendKey ?? null
+  if (key !== null && !runs.has(key) && !isBack(key)) dropUnsent(closing?.by ?? null, key)
   window.setTimeout(() => {
     returned = returned.filter((card) => card.id !== id)
     changed()
@@ -904,7 +922,15 @@ function onPageHide(): void {
     // It waits in this tab's message. With the tab gone, the next page may offer it at once, or
     // another card may book its meeting when only the server keeps it.
     else if (phase === 'unsure' && kept) dropUnsent(run.by, key)
-    else if (phase === 'fix' || phase === 'unsure') keep(run, Date.now())
+    else if (phase === 'fix' || phase === 'unsure') leaveUnsent(run.by, key)
+  }
+  leaveCards(() => true)
+}
+
+/** What was typed in these cards that came back waits for the next page. */
+function leaveCards(leaves: (card: ReturnedCard) => boolean): void {
+  for (const card of returned) {
+    if (card.open && card.start.sendKey && leaves(card)) leaveUnsent(card.by, card.start.sendKey)
   }
 }
 
@@ -923,6 +949,7 @@ function onSignIn(client: QueryClient): void {
     letGo(run)
   }
   if (returned.some((card) => card.by !== now)) {
+    leaveCards((card) => card.by !== now)
     returned = returned.filter((card) => card.by === now)
     changed()
     restIfDone()
@@ -1023,10 +1050,11 @@ export function watchUnsent(client: QueryClient): () => void {
     }
     if (document.visibilityState === 'hidden') return
     const now = Date.now()
-    const due = takeUnsent(by, (one) => !runs.has(one.key) && one.until + GRACE_MS <= now)
+    const isHere = (one: Unsent): boolean => runs.has(one.key) || isBack(one.key)
+    const due = takeUnsent(by, (one) => !isHere(one) && one.until + GRACE_MS <= now)
     for (const one of due) offer(client, by, one)
     const next = unsentOf(by)
-      .filter((one) => !runs.has(one.key))
+      .filter((one) => !isHere(one))
       .map((one) => one.until + GRACE_MS - now)
     if (next.length > 0) {
       timer = window.setTimeout(look, Math.min(Math.max(0, Math.min(...next)), SAID_HERE_MS))

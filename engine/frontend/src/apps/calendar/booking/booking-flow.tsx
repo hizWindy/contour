@@ -54,7 +54,7 @@ import { BookingCard } from './booking-card'
 import { canBook, isAnswerTo, type Checked } from './can-book'
 import { calendarLook, clashAsk, clashWords, connectProblem } from './clash'
 import { UNDO_GUARD_MS } from './hold-undo'
-import { sendOff, takenBy, type BookingOutcome } from './on-its-way'
+import { keepTyped, sendOff, takenBy, type BookingOutcome } from './on-its-way'
 import { noteBooking } from './note-bookings'
 import { guardPresses } from './press-guard'
 import {
@@ -219,6 +219,10 @@ export function BookingFlow({
       window.clearTimeout(timer)
     }
   }, [])
+  useEffect(() => {
+    // A card that came back stays kept as it is now: "Connect Outlook calendar" leaves the page.
+    keepTyped(sendKey, fields)
+  }, [sendKey, fields])
   useEffect(() => {
     // It is said at the top, and the button is at the foot of a card that scrolls.
     if (reason !== null) reasonBox.current?.scrollIntoView({ block: 'nearest' })

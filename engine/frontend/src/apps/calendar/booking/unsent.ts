@@ -3,7 +3,7 @@
  * 6): a tab closed in the 5 seconds sends nothing, and what was typed isn't lost.
  *
  * - **Kept from the press,** with its send key and the moment its 5 seconds end. Dropped once the
- *   server has it, or its card is back on the screen.
+ *   server has it, or once its card came back and was closed.
  * - **Every open tab reads the same list,** so each booking names the tab that has it, and a moment
  *   (`until`): another tab leaves it alone before then. So a booking that still counts down, or
  *   waits for the server, is never offered a second time.
@@ -46,7 +46,7 @@ export interface Unsent {
   meeting: Meeting
   /**
    * `going`: it is being booked, or may be. `waiting`: nothing was sent and nothing goes by itself,
-   * because its card waits for a person.
+   * because its card is back on the screen, or waits to be opened.
    */
   state: 'going' | 'waiting'
   /** When it was pressed (ms since 1970). */
@@ -168,7 +168,13 @@ export function markKept(
   put(by, { key, meeting, state: 'server', at, until, tab: THIS_TAB })
 }
 
-/** The server has it, or its card is back on the screen. */
+/** Its card's page is going: the next page may offer it at once. */
+export function leaveUnsent(by: string | null, key: string): void {
+  const one = unsentOf(by).find((its) => its.key === key && its.tab === THIS_TAB)
+  if (one) put(by, { ...one, until: Date.now() })
+}
+
+/** The server has it, or nobody wants it any more. */
 export function dropUnsent(by: string | null, key: string): void {
   const all = readAll(by)
   if (all.some((one) => one.key === key)) {

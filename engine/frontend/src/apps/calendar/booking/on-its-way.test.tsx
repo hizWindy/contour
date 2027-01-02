@@ -20,6 +20,7 @@ import { renderWithProviders, startManualClock } from '@/test/render'
 import { asLaptop } from '@/test/screen'
 import { refused, WEEK_PATH } from '../fake-server'
 import { NOW } from '../fixtures'
+import { connectingDone, outside } from '../use-connect'
 import { bookingServer, forgetBookings, type BookingServer } from './fake-server'
 import {
   BOOKING_ID,
@@ -31,6 +32,7 @@ import {
   NEW_BOOKING_ID,
   NORTHWIND_BOOKING,
   PAT,
+  reconnectFirst,
   SAM,
   THU_2,
   THU_3,
@@ -181,6 +183,7 @@ beforeEach(() => {
   startManualClock()
   vi.setSystemTime(new Date(NOW))
   asLaptop()
+  connectingDone()
   forgetBookings()
   server = bookingServer({ draft: (body) => draftFor(body), bookings: [NORTHWIND_BOOKING] })
 })
@@ -250,6 +253,9 @@ describe('the press', () => {
     await pass(HOLD_MS * 3)
     expect(server.booked()).toEqual([])
     expect(await shown()).toEqual([])
+    // What was typed is kept while its card is open, and for no longer (T1-6).
+    expect(unsentOf(ME)).toMatchObject([{ state: 'waiting' }])
+    await user.keyboard('{Escape}')
     expect(unsentOf(ME)).toEqual([])
   })
 
@@ -1096,6 +1102,104 @@ describe('a closed tab', () => {
   })
 })
 
+describe('a card that came back (T1-6)', () => {
+  /** Undo brought it back, and its title was changed in it. */
+  async function back(): Promise<ReturnType<typeof renderApp>> {
+    const app = await started()
+    await openCard(app.user)
+    await app.user.click(inCard('Book it'))
+    await pass(1000)
+    await app.user.click(button('Undo'))
+    await pass(500)
+    fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('Title'), {
+      target: { value: 'Test fit walk-through' },
+    })
+    await pass(500)
+    return app
+  }
+  const OFFER = ["Your booking with Northwind wasn't sent."]
+
+  it('is kept in this browser until it closes', async () => {
+    const { user } = await back()
+    expect(unsentOf(ME)).toMatchObject([
+      { state: 'waiting', sent: null, fields: { title: 'Test fit walk-through' } },
+    ])
+    // No message beside the open card, however long it is there.
+    await pass(2 * 60 * 60_000)
+    expect(await shown()).toEqual([])
+    await user.keyboard('{Escape}')
+    await pass(1000)
+    expect(theCard()).toBeNull()
+    expect(unsentOf(ME)).toEqual([])
+  })
+
+  it('or until it is sent again, under the same key', async () => {
+    const { user } = await back()
+    const [kept] = unsentOf(ME)
+    await user.click(inCard('Book it'))
+    expect(unsentOf(ME)).toMatchObject([{ key: kept?.key, state: 'going' }])
+    await pass(HOLD_MS)
+    await pass(1000)
+    expect(server.booked()).toMatchObject([{ send_key: kept?.key, title: 'Test fit walk-through' }])
+    expect(unsentOf(ME)).toEqual([])
+  })
+
+  it('"Connect Outlook calendar" in it loses nothing: it is offered again after Microsoft', async () => {
+    const left = vi.spyOn(outside, 'go').mockImplementation(() => undefined)
+    const app = await started()
+    await openCard(app.user)
+    fireEvent.change(within(screen.getByRole('dialog')).getByLabelText('Title'), {
+      target: { value: 'Test fit walk-through' },
+    })
+    await pass(500)
+    // Microsoft ends the saved sign-in, which only the send finds out.
+    server.set({
+      book: () =>
+        refused(409, 'outlook_reconnect', 'Outlook needs reconnecting', BOOKING_WORDS.connectAgain),
+      clash: () => reconnectFirst(),
+    })
+    await app.user.click(inCard('Book it'))
+    await pass(HOLD_MS)
+    await pass(1000)
+    expect(within(screen.getByRole('dialog')).getByRole('alert')).toHaveTextContent(
+      `Not booked yet. ${BOOKING_WORDS.connectAgain}`,
+    )
+    await app.user.click(inCard('Connect Outlook calendar'))
+    await pass(0)
+    expect(left).toHaveBeenCalledOnce()
+    await closeTab(app)
+    await pass(30_000)
+
+    server.set({ book: undefined, clash: undefined })
+    const { user } = await started()
+    expect(await shown()).toEqual(OFFER)
+    await user.click(button('Open'))
+    await pass(500)
+    expect(within(screen.getByRole('dialog')).getByLabelText('Title')).toHaveValue(
+      'Test fit walk-through',
+    )
+    await user.click(inCard('Book it'))
+    await pass(HOLD_MS)
+    expect(server.booked()).toMatchObject([
+      { title: 'Test fit walk-through' },
+      { title: 'Test fit walk-through' },
+    ])
+    left.mockRestore()
+  })
+
+  it('a tab that closes with it open: the next page offers it as it was left', async () => {
+    await closeTab(await back())
+    await pass(3000)
+    const { user } = await started()
+    expect(await shown()).toEqual(OFFER)
+    await user.click(button('Open'))
+    await pass(500)
+    expect(within(screen.getByRole('dialog')).getByLabelText('Title')).toHaveValue(
+      'Test fit walk-through',
+    )
+  })
+})
+
 describe('two open tabs', () => {
   /** A second tab of this browser: it shares the storage, and has its own copy of the code. */
   async function otherTab(): Promise<typeof Kept> {
@@ -1221,8 +1325,15 @@ describe('whose it is', () => {
     act(() => {
       queryClient.setQueryData(queryKeys.auth.me(), signedInAs('user-sam'))
     })
-    await pass(500)
+    await pass(5000)
     expect(theCard()).toBeNull()
+    expect(await shown()).toEqual([])
+    // It waits for them, and for nobody else.
+    act(() => {
+      queryClient.setQueryData(queryKeys.auth.me(), signedInAs(ME))
+    })
+    await pass(5000)
+    expect(await shown()).toEqual(["Your booking with Northwind wasn't sent."])
   })
 
   it('one that was on its way when they signed out is followed to its end, and never said to another', async () => {
