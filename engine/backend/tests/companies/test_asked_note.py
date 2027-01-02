@@ -53,6 +53,8 @@ def test_a_quote_is_in_the_note_word_for_word(quote: str, found: str) -> None:
         ("send the plan on Friday.", "Send the plan on Friday"),
         ("Send {company1} the plan", "Send Sample Logistics the plan"),
         ("Send the lease", None),  # about something else
+        ("Don't send the plan on Friday", None),  # the opposite
+        ("You'll send us the plan on Friday", None),  # somebody else does it
         ("Send the plan on Thursday", None),  # another day
         ("Send 3 plans", None),  # a number nobody wrote
         ("Send the plan at 9:00", None),

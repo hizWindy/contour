@@ -120,6 +120,20 @@ def test_what_we_said_we_wont_do_is_no_promise() -> None:
 
 
 @pytest.mark.parametrize(
+    ("note", "what"),
+    [
+        ("We can't start the works before March.", "Start the works before March"),
+        ("They asked us to look at the kitchen, I said not now.", "Look at the kitchen"),
+        ("Jo will send us the floor plan by Friday.", "Send the floor plan by Friday"),
+    ],
+)
+def test_words_that_say_no_or_that_they_will_are_no_promise(note: str, what: str) -> None:
+    """Whatever Claude calls them (T3-9). The ways to say it are in test_line_and_quote.py."""
+    found = checked(note, said(what, note.rstrip(".")))
+    assert (found.promises, found.refused) == ((), 1)
+
+
+@pytest.mark.parametrize(
     ("note", "quote", "by_when", "day"),
     [
         (NOTE, "I'll send the revised floor plan for level 2 by Friday", "by Friday", FRIDAY),
@@ -173,6 +187,8 @@ def test_the_day_a_notes_words_are_counted_from(
         ("Send the floor plan for level 3", "I'll send the revised floor plan for level 2"),
         ("Send the floor plan by Thursday", "I'll send the revised floor plan for level 2"),
         ("Send the contract", "I'll send the revised floor plan for level 2"),
+        ("Don't send the floor plan", "I'll send the revised floor plan for level 2"),
+        ("Jo will send us the floor plan", "I'll send the revised floor plan for level 2"),
         ("Send the plan to {person9}", "I'll send the revised floor plan for level 2"),
         ("", "I'll send the revised floor plan for level 2"),
     ],

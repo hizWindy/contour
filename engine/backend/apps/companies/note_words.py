@@ -84,7 +84,7 @@ _NOT: Final = re.compile(
 )
 # They don't here: "don't forget to", "no rush to", "no later than Friday". And what we "don't tell
 # them" is so, and only kept quiet (`quiet_words.py`).
-_NO_NOT: Final = re.compile(
+NO_NOT: Final = re.compile(
     r"\b(?:forget|wait|why|problem|worries|dramas?|rush|doubt|later|long|tell(?:ing)?|told"
     r"|mention(?:ed|ing)?|know(?!\s+(?:if|whether|how|wh\w+)\b))\b"
 )
@@ -99,7 +99,7 @@ def turned_around(text: str, start: int) -> bool:
     plan" says the opposite of the note."""
     before = text[max(0, start - _BEFORE) : start].casefold().replace(CURLY, "'")
     before = _PART_END.split(before)[-1]
-    return _NOT.search(before) is not None and _NO_NOT.search(before) is None
+    return _NOT.search(before) is not None and NO_NOT.search(before) is None
 
 
 def same_words(one: str, other: str) -> bool:

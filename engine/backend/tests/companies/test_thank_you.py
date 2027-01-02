@@ -296,6 +296,21 @@ def test_a_line_says_only_what_its_quote_does(text: str, quote: str, found: Line
     assert check_line(line(text, quote), asked(TO_AI)) == found
 
 
+@pytest.mark.parametrize(
+    ("said", "text"),
+    [
+        ("We can't start the works before March", "We can start the works before March"),
+        ("The landlord hasn't agreed to it", "The landlord has agreed to it"),
+        ("We'll send the floor plan by Friday", "You'll send us the floor plan by Friday"),
+        ("We'll send the floor plan by Friday", "We'll rebuild the whole floor by Friday"),
+    ],
+)
+def test_a_line_never_says_the_opposite_or_swaps_who_does_it(said: str, text: str) -> None:
+    """Nor something new with one word of the quote (T3-9). More in test_line_and_quote.py."""
+    assert check_line(line(text, said), asked(f"{said}.")) == "unlike"
+    assert isinstance(check_line(line(said, said), asked(f"{said}.")), Line)
+
+
 @pytest.mark.parametrize("note", STEERS)
 def test_words_that_say_what_to_write_are_in_no_line(note: str) -> None:
     """A line that says the same, as a fooled Claude would write it (T3-9)."""

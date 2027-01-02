@@ -11,8 +11,9 @@ notes, and both ask for the note's words behind each line. This is what they sha
 - **The quoted words** (`AskedNote.find`) must be in the note one after the other, two at least,
   never in a part that talks to the AI, and never cut out after a "not": "send the plan" isn't what
   "we won't send the plan" says.
-- **The line** (`AskedNote.checked`) is about the same thing as the quoted words, and holds no
-  number, day, time or label that they don't have.
+- **The line** (`AskedNote.checked`) says what the quoted words say, as far as code can see: it is
+  about the same thing, a "not" stays a "not", and who does it stays who does it
+  (`line_and_quote.py`). It holds no number, day, time or label that they don't have.
 """
 
 import json
@@ -22,6 +23,7 @@ from functools import cached_property
 from typing import Any, Final, Literal
 
 from apps.companies.facts import LABEL, no_labels, put_names_back, scrub
+from apps.companies.line_and_quote import says_the_same
 from apps.companies.named_companies import CompanyNames, name_forms
 from apps.companies.note_words import (
     Word,
@@ -29,7 +31,6 @@ from apps.companies.note_words import (
     day_marks,
     find_words,
     orders_in,
-    same_thing,
     turned_around,
     words_in,
 )
@@ -97,9 +98,9 @@ class AskedNote:
 
     def checked(self, line: str, quote: str) -> str | None:
         """Claude's own words about a quote (in the note's own words), ready to show. None: they
-        are about something else, or hold a number, a day, a time or a label that isn't in it."""
+        say something else, or hold a number, a day, a time or a label that isn't in it."""
         line = as_line(put_names_back(line, self.back) or "")
-        if not line or not same_thing(line, quote) or not day_marks(line) <= day_marks(quote):
+        if not line or not says_the_same(line, quote) or not day_marks(line) <= day_marks(quote):
             return None
         kept = check_lines([line], Facts.of(quote, names=self.names), most=1, line_max=len(line))
         return None if kept.dropped or not kept.lines else line

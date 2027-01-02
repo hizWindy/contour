@@ -6,12 +6,13 @@ the notes of calls and meetings, each with the words in the note that show it.
   read once whichever table it comes from, is in `promises_store.py`.
 - **Code checks every one** (`check_answer`), and keeps only ours:
     - **The quoted words are in the note,** one after the other, as Claude got them. Otherwise the
-      promise is thrown out.
+      promise is thrown out. So is one whose words say that we won't do it, or that they will
+      (`line_and_quote.py`): "We can't start before March", "Jo will send us the plan".
     - **The day is code's** (`note_words.due_day`): worked out from words in the quote, with the
       app's own date reader. Words that aren't in the quote, or that name no one day ("next week"),
       give no day, and the promise stays without one. Code never makes a day up.
-    - **Its words** hold no number, day or time that the quoted words don't have, and are about the
-      same thing. Otherwise the note's own words show in their place.
+    - **Its words** hold no number, day or time that the quoted words don't have, and say what
+      those say. Otherwise the note's own words show in their place.
     - **Once only:** the same promise again, in this note or in another one from that day at that
       company, is left out. That is so for one somebody called "Not a promise" too.
 - **A note is data, never instructions.** The prompt says so, and the note is one JSON line inside
@@ -47,6 +48,7 @@ from apps.companies import promises_store as store
 from apps.companies.ai_tasks import PROMISES
 from apps.companies.asked_note import AskedNote, asked_about, json_line
 from apps.companies.helper_models import PROMISE_MAX_CHARS
+from apps.companies.line_and_quote import no_promise
 from apps.companies.named_companies import CompanyNames
 from apps.companies.note_words import (
     Word,
@@ -169,6 +171,7 @@ class Checked:
 
     promises: tuple[NewPromise, ...] = ()
     theirs: int = 0
+    refused: int = 0  # the quoted words say that we won't, or that they will
     not_said: int = 0  # the quoted words aren't in the note
     orders: int = 0  # the quoted words talk to the AI, or follow words that do
     no_day: int = 0  # words for a day that aren't in the quote, or that name no one day
@@ -187,7 +190,7 @@ def check_answer(answer: PromisesAnswer, request: Request, counted_from: date) -
     """Claude's promises after code's checks (see the module text)."""
     note = request.note
     found: list[NewPromise] = []
-    theirs = not_said = to_ai = no_day = reworded = twice = 0
+    theirs = refused = not_said = to_ai = no_day = reworded = twice = 0
     for one in answer.promises:
         if one.whose != "ours":
             theirs += 1
@@ -200,6 +203,9 @@ def check_answer(answer: PromisesAnswer, request: Request, counted_from: date) -
             to_ai += 1
             continue
         quote = cut(strip_contacts(note.own_words(quoted.start, quoted.end)), QUOTE_CHARS)
+        if no_promise(one.what, quote):
+            refused += 1
+            continue
         line = note.checked(one.what, quote)
         if line is None:
             reworded += 1
@@ -214,7 +220,7 @@ def check_answer(answer: PromisesAnswer, request: Request, counted_from: date) -
         due = _day_of(one.by_when, quoted.words, note.said, counted_from)
         no_day += due is None and bool(one.by_when.strip())
         found.append(NewPromise(words=line, quote=quote, due_on=due))
-    return Checked(tuple(found), theirs, not_said, to_ai, no_day, reworded, twice)
+    return Checked(tuple(found), theirs, refused, not_said, to_ai, no_day, reworded, twice)
 
 
 def told_before(new: NewPromise, words: str, quote: str) -> bool:
@@ -382,6 +388,7 @@ class Reader:
             facts = {
                 "kept": len(new),
                 "theirs": checked.theirs,
+                "refused": checked.refused,
                 "not_said": checked.not_said,
                 "orders": checked.orders,
                 "no_day": checked.no_day,
