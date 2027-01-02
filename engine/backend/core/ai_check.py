@@ -126,7 +126,7 @@ OWN: Final = "own"  # the key of a task's own setup
 class SampleRequest:
     """One request as a task builds it."""
 
-    subject: str  # the company's name, for the person who grades: never printed nor logged
+    subject: str  # like the company's name, for the person who reads: never printed nor logged
     system: str
     prompt: str
 
@@ -321,7 +321,7 @@ async def free(
     samples = await build_samples(sessions, settings, checks, count)
     if not samples:
         return (
-            "No samples: the HubSpot copy has no open deals or companies yet. Copy HubSpot first "
+            "No samples: the HubSpot copy has nothing to take them from yet. Copy HubSpot first "
             "(engine hubspot-sync).",
             False,
         )
@@ -358,7 +358,7 @@ async def _free_own(
     setups = own_setups(settings, specs, checks)
     most = sum((most_cost([one], [setups[one.task]]) for one in samples), Decimal(0))
     lines = [
-        f"Built the samples from the HubSpot copy: {_counts(samples, checks)}.",
+        f"Built the samples: {_counts(samples, checks)}.",  # some helpers' are made up
         f"Saved in {folder} (git ignores it: the samples hold company names).",
         f"The paid part sends {_plural(len(samples), 'request')} ({_plural(len(checks), 'task')}, "
         f"each with its own setup, x up to {count} samples), at most US${most:.2f}. "
@@ -623,7 +623,7 @@ async def paid(
     samples = await build_samples(sessions, settings, checks, count)
     if not samples:
         return (
-            "No samples: the HubSpot copy has no open deals or companies yet. Nothing was sent.",
+            "No samples: the HubSpot copy has nothing to take them from yet. Nothing was sent.",
             False,
         )
     if own:

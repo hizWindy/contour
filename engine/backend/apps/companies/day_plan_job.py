@@ -397,6 +397,15 @@ async def _about(
     return facts, people
 
 
+def task_minutes(settings: Settings) -> dict[str, int]:
+    """How long each kind of task takes, as in Settings."""
+    return {
+        "call": settings.plan_call_minutes,
+        "email": settings.plan_email_minutes,
+        "todo": settings.plan_task_minutes,
+    }
+
+
 async def gather(
     app: FastAPI, person: Person, hours: Hours, settings: Settings, now: datetime
 ) -> Gathered:
@@ -421,11 +430,7 @@ async def gather(
         tasks=tuple(in_page_order(facts)),
         taken=tuple(all_taken([meeting_taken(item, settings) for item in meetings], busy)),
         travel=timedelta(minutes=settings.calendar_travel_minutes),
-        minutes={
-            "call": settings.plan_call_minutes,
-            "email": settings.plan_email_minutes,
-            "todo": settings.plan_task_minutes,
-        },
+        minutes=task_minutes(settings),
         people=tuple(people),
     )
     return Gathered(

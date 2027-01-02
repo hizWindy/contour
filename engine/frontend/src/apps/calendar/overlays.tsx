@@ -15,7 +15,6 @@
  */
 import { Suspense, useCallback, useMemo, useRef, useState, type FocusEvent } from 'react'
 import type { ReactNode, RefObject } from 'react'
-import { useSearchParams } from 'react-router'
 import type { MeetingRangeItem } from '@/api/hooks/meetings'
 import type { MeetingToLog } from '@/apps/companies/meetings/log-meeting'
 import { useCan, useCanWrite } from '@/auth/can'
@@ -42,6 +41,7 @@ import { LogMeetingSheet, MeetingPanel, WeekSummaryPanel } from './late'
 import type { MeetingActions } from './meeting-actions'
 import { summaryFrom } from './params'
 import { wallTime } from './time'
+import { useAddress } from './use-address'
 import { BOOK_PARAM, CALENDAR_PATH } from './words'
 
 const QUIETLY = { replace: true, preventScrollReset: true } as const
@@ -81,7 +81,7 @@ export function useOverlays({
   known: (key: string) => MeetingRangeItem | undefined
   focus: PageFocus
 }) {
-  const [params, setParams] = useSearchParams()
+  const [params, change] = useAddress()
   const onPhone = useMediaQuery(PHONE)
   const allowed = useCan('calendar.book')
   const canWrite = useCanWrite('calendar.book')
@@ -104,9 +104,9 @@ export function useOverlays({
 
   const open = useCallback(
     (what: { name: string; value: string } | null): void => {
-      setParams((current) => withOpen(current, what), QUIETLY)
+      change((current) => withOpen(current, what), QUIETLY)
     },
-    [setParams],
+    [change],
   )
   const close = useCallback((): void => {
     open(null)

@@ -4,7 +4,15 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { CalendarEvent } from '@/api/hooks/calendar'
-import { eventName, eventSummary, listWhen, markWords, pieceWords, whenWords } from './event-words'
+import {
+  eventName,
+  eventSummary,
+  listWhen,
+  markWords,
+  nextWhen,
+  pieceWords,
+  whenWords,
+} from './event-words'
 import { LOGISTICS_WEDNESDAY, NORTHWIND_TODAY } from './fixtures-meetings'
 import { marksOf, marksShown } from './marks'
 import { periodOf } from './view'
@@ -156,5 +164,25 @@ describe('when a meeting starts, in a list', () => {
     const week = periodOf('week', TODAY, TODAY)
     expect(listWhen('2026-12-07T23:00:00Z', week, 'Australia/Perth')).toBe('Tue 7:00 am')
     expect(listWhen('soon', week, MELBOURNE)).toBe('Not known')
+  })
+})
+
+describe('when my next meeting starts, from now', () => {
+  const TODAY = '2026-12-08'
+  it.each([
+    ['2026-12-08T03:00:00Z', 'today 2:00 pm'],
+    ['2026-12-08T22:30:00Z', 'tomorrow 9:30 am'],
+    ['2026-12-10T22:30:00Z', 'Fri 9:30 am'],
+    ['2026-12-13T22:30:00Z', 'Mon 9:30 am'],
+    // Another Tuesday: its date says which one.
+    ['2026-12-14T22:30:00Z', 'Tue 15 Dec, 9:30 am'],
+    ['2027-01-19T03:00:00Z', 'Tue 19 Jan, 2:00 pm'],
+  ])('%s: %s', (startsAt, words) => {
+    expect(nextWhen(startsAt, TODAY, MELBOURNE)).toBe(words)
+  })
+
+  it('is on the person’s own clock: late on Tuesday in Perth is Wednesday in Melbourne', () => {
+    expect(nextWhen('2026-12-08T14:00:00Z', TODAY, 'Australia/Perth')).toBe('today 10:00 pm')
+    expect(nextWhen('2026-12-08T14:00:00Z', TODAY, MELBOURNE)).toBe('tomorrow 1:00 am')
   })
 })

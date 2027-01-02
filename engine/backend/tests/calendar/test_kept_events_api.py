@@ -411,7 +411,8 @@ async def test_no_event_reaches_a_log_line(cal: Cal, caplog: pytest.LogCaptureFi
         cal.fake.fail("events", "timeout", "timeout", "timeout")
         assert (await browser.get(f"{API}/week", params={"start": NEXT_WEEK})).status_code == 503
         cal.fake.fail("create", "403")
-        body = a_booking(send_key="card-key-0002", title="Quiet booking")
+        times = {"starts_at": iso(THURSDAY), "ends_at": iso(THURSDAY + HOUR)}
+        body = a_booking(send_key="card-key-0002", title="Quiet booking", **times)
         assert (await browser.post(BOOKINGS, json=body)).status_code == 503
     lines = "\n".join(f"{record.getMessage()} {record.__dict__}" for record in caplog.records)
     assert "calendar_booked" in lines  # the log was read

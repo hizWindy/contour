@@ -1,6 +1,7 @@
-"""Companies' part of `engine ai-check` (PLAN-V31 choice 13, T1-6): sample requests for the deal
-review and call prep, built from the local HubSpot copy as the two tasks build them. Free: it only
-reads the database. The setups and the grading are in core/ai_check.py.
+"""Companies' part of `engine ai-check` (PLAN-V31 choice 13, T1-6): the tasks it tries, and the
+sample requests for the deal review and call prep, built from the local HubSpot copy as the two
+tasks build them. Free: it only reads the database. The setups and the grading are in
+core/ai_check.py.
 
 - **Deal review:** the open deals changed last in HubSpot, newest first, each with its facts pack
   and prompt as a review of it sends them. Research reports are in, as for a person with the
@@ -15,26 +16,49 @@ reads the database. The setups and the grading are in core/ai_check.py.
   prep (script)". The request with the web isn't sampled: its searches would differ from setup to
   setup, so the grades would compare the searches, not the setups (TBC whether it needs a test of
   its own).
+- **The seven AI helpers** (PLAN-V41 T3-9), for `engine ai-check --own`: 5 samples of each, sent
+  once, with the setup the helper has in Admin's AI tasks. `ai_check_helpers.py` makes the samples.
 
-Both follow `hubspot_names_to_claude_ok` as the tasks do: with it off, the prompts hide the names.
+All follow `hubspot_names_to_claude_ok` as the tasks do: with it off, the prompts hide the names.
 """
 
 from datetime import UTC, datetime
 
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from apps.companies import ai_check_helpers as helpers
 from apps.companies import store
-from apps.companies.ai_tasks import APP, DEAL_REVIEW, PREP_SCRIPT, PREP_WEB
+from apps.companies.ai_tasks import (
+    APP,
+    CALL_TIPS,
+    DAY_PLAN,
+    DEAL_REVIEW,
+    PREP_SCRIPT,
+    PREP_WEB,
+    PROMISES,
+    TEAM_SUMMARY,
+    THANK_YOU,
+    WEEK_SUMMARY,
+    WEEKLY_FILL,
+)
+from apps.companies.call_tips import CallTipsAnswer
+from apps.companies.day_plan import DayPlanAnswer
 from apps.companies.deals import review
 from apps.companies.deals import store as deal_store
 from apps.companies.deals.checks import MELBOURNE
 from apps.companies.facts import build_facts, report_rules
 from apps.companies.prep import SYSTEM as PREP_SYSTEM
 from apps.companies.prep import PrepAnswer, PrepContext, script_prompt
+from apps.companies.promises import PromisesAnswer
 from apps.companies.script_notes import notes_for_prompt
+from apps.companies.team_summary import SummaryAnswer
+from apps.companies.thank_you import ThankYouAnswer
 from apps.companies.tones import tone_for
-from core.ai_check import AICheck, SampleRequest
-from core.ai_tasks import ai_task_settings
+from apps.companies.week_summary import WeekSummaryAnswer
+from apps.companies.weekly_fill import FillAnswer
+from core.ai_check import AICheck, SampleMaker, SampleRequest
+from core.ai_tasks import AITask, ai_task_settings
 from core.config import Settings
 
 
@@ -93,6 +117,19 @@ async def prep_samples(
     return samples
 
 
+def _helper(task: AITask, form: type[BaseModel], samples: SampleMaker) -> AICheck:
+    """One of the AI helpers, which `--own` tries."""
+    return AICheck(
+        app=APP,
+        task=task.key,
+        name=task.name,
+        form=form,
+        max_continues=1,
+        samples=samples,
+        helper=True,
+    )
+
+
 AI_CHECKS: tuple[AICheck, ...] = (
     AICheck(
         app=APP,
@@ -110,4 +147,11 @@ AI_CHECKS: tuple[AICheck, ...] = (
         max_continues=1,
         samples=prep_samples,
     ),
+    _helper(WEEK_SUMMARY, WeekSummaryAnswer, helpers.week_summary_samples),
+    _helper(PROMISES, PromisesAnswer, helpers.promise_samples),
+    _helper(THANK_YOU, ThankYouAnswer, helpers.thank_you_samples),
+    _helper(DAY_PLAN, DayPlanAnswer, helpers.day_plan_samples),
+    _helper(WEEKLY_FILL, FillAnswer, helpers.weekly_fill_samples),
+    _helper(TEAM_SUMMARY, SummaryAnswer, helpers.team_summary_samples),
+    _helper(CALL_TIPS, CallTipsAnswer, helpers.call_tips_samples),
 )

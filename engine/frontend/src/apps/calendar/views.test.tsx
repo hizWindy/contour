@@ -142,6 +142,29 @@ describe('the view in the address', () => {
     expect(search()).toBe('?look=table&time=week')
   })
 
+  it('two quick presses both count, before the page has drawn the first', async () => {
+    const { search } = open()
+    await settled('week-grid')
+    act(() => {
+      fireEvent.click(screen.getByRole('radio', { name: 'Board' }))
+      fireEvent.keyDown(document.body, { key: 'd' })
+    })
+    await waitFor(() => {
+      expect(document.querySelector('[data-slot="board-view"]')).not.toBeNull()
+    })
+    expect(search()).toBe('?look=board&time=day')
+    expect(JSON.parse(window.localStorage.getItem('calendar.view') ?? '')).toEqual({
+      look: 'board',
+      time: 'day',
+    })
+    act(() => {
+      fireEvent.click(press('Next day'))
+      fireEvent.click(press('Next day'))
+    })
+    expect(await days('Thursday 10 December 2026')).toBeInTheDocument()
+    expect(search()).toBe('?look=board&time=day&day=2026-12-10')
+  })
+
   it('a look this person can’t have opens as Calendar', async () => {
     open('/calendar?look=table&time=week', { features: ['calendar.book'] })
     expect(await settled('week-grid')).toBeInTheDocument()

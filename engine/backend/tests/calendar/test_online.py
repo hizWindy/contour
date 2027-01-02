@@ -21,7 +21,7 @@ from apps.calendar.bookings import booking_out
 from apps.calendar.microsoft import MicrosoftRejected
 from apps.calendar.tables import Booking, Connection
 from tests.calendar.microsoft_fake import TEAMS_LINK
-from tests.calendar.test_booking import END, LATER, START, body, ready
+from tests.calendar.test_booking import END, LATER, START, body, days_on, ready
 from tests.calendar.world import Cal
 from tests.core.hubspot_fake import FakeHubSpot
 
@@ -123,7 +123,7 @@ async def test_a_link_that_comes_a_moment_later_is_read_once_more(cal: Cal) -> N
         assert row.join_url == f"{TEAMS_LINK}{event.id}"
         assert cal.fake.count(f"GET /v1.0/me/events/{event.id}") == 1
         # A move online gets its link the same way.
-        office = await booking.book(ctx, body(send_key="card-key-0002"))
+        office = await booking.book(ctx, body(send_key="card-key-0002", **days_on(1)))
         moved = await booking.move(ctx, office.id, to("online"))
         assert moved.join_url == f"{TEAMS_LINK}{office.outlook_event_id}"
         assert cal.fake.count(f"GET /v1.0/me/events/{office.outlook_event_id}") == 1
@@ -168,12 +168,12 @@ async def test_an_account_that_cannot_make_teams_meetings_still_books(cal: Cal) 
         assert event.place == "Microsoft Teams" and booking_out(row).link_missing is True
         assert cal.fake.count(f"GET /v1.0/me/events/{event.id}") == 0
         # Moved online, the same.
-        office = await booking.book(ctx, body(send_key="card-key-0002"))
+        office = await booking.book(ctx, body(send_key="card-key-0002", **days_on(1)))
         moved = await booking.move(ctx, office.id, to("online", online_with="teams"))
         assert (moved.status, moved.join_url) == ("moved", None)
         # Nobody knows yet (Outlook didn't say): it is asked, and gives none. Still booked.
         await teams_ok(ctx, None)
-        third = await booking.book(ctx, online(send_key="card-key-0003"))
+        third = await booking.book(ctx, online(send_key="card-key-0003", **days_on(3)))
         assert (third.status, third.join_url) == ("booked", None)
         assert cal.fake.count(f"GET /v1.0/me/events/{third.outlook_event_id}") == 1
 
@@ -253,7 +253,7 @@ async def test_a_meeting_outlook_takes_only_without_teams_still_goes(cal: Cal) -
         assert booking_out(row).link_missing is True and len(hubspot.meetings) == 1
         assert cal.fake.count(CREATE) == 2 and cal.fake.invites_sent == 1
         # A move online is the same. Cut off on the second send, it ends with one update.
-        office = await booking.book(ctx, body(send_key="a-key-of-its-own"))
+        office = await booking.book(ctx, body(send_key="a-key-of-its-own", **days_on(1)))
         moving = cal.fake.events[office.outlook_event_id or ""]
         cal.fake.fail("move", "403", "timeout_after")
         cal.fake.fail("get", "timeout", "timeout", "timeout")
@@ -368,9 +368,8 @@ async def test_what_it_is_about_holds_no_contact_details(cal: Cal) -> None:
         for text in (row.about or "", event.body):
             assert "Ask for Jo" in text and "0400" not in text and "@" not in text
         # Nothing but spaces is nothing, and then the switch means nothing.
-        empty = await booking.book(
-            ctx, body(send_key="card-key-0002", about=" \n ", about_in_invite=True)
-        )
+        spaces = {"about": " \n ", "about_in_invite": True}
+        empty = await booking.book(ctx, body(send_key="card-key-0002", **spaces, **days_on(1)))
         assert (empty.about, empty.about_in_invite) == (None, False)
 
 
@@ -596,5 +595,5 @@ async def test_the_pause_before_the_second_look_is_short(cal: Cal) -> None:
         await booking.book(quick, online())
         assert waited == []
         cal.fake.links = "never"
-        await booking.book(quick, online(send_key="card-key-0002"))
+        await booking.book(quick, online(send_key="card-key-0002", **days_on(1)))
         assert waited == [booking.LINK_WAIT_SECONDS] and booking.LINK_WAIT_SECONDS <= 1

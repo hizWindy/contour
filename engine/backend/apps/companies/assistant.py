@@ -90,6 +90,7 @@ RETRY_SECONDS: Final = 5  # a 503's Retry-After: the rep may try again at once
 
 OFF_TITLE = "The Assistant is off"
 NO_ANSWER_TITLE = "The Assistant didn't answer"
+LIMIT_TITLE = "Today's AI limit is reached"
 
 
 # On the demo site, which has no stand-in that reads a command (PLAN-V39 T3-2).
@@ -168,13 +169,24 @@ def claude_down() -> Problem:
 
 
 def daily_limit(*, is_booking: bool = False) -> Problem:
-    by_hand = "fill in the form by hand" if is_booking else "log the call by hand instead"
+    """Said to the booking form (PLAN-V41 T2-9), the next step is that form."""
+    headers = {"Retry-After": str(RETRY_SECONDS)}
+    if is_booking:
+        return Problem(
+            503,
+            LIMIT_TITLE,
+            "The Assistant can't read commands until tomorrow. Your words are kept: fill in the "
+            "form by hand instead.",
+            code="claude_unavailable",
+            headers=headers,
+        )
     return Problem(
         503,
-        "Today's AI limit is reached",
-        f"The Assistant can't read commands until tomorrow. Your words are kept: {by_hand}.",
+        LIMIT_TITLE,
+        "The Assistant can't read commands until tomorrow. Your words are kept: log the call by "
+        "hand instead.",
         code="claude_unavailable",
-        headers={"Retry-After": str(RETRY_SECONDS)},
+        headers=headers,
     )
 
 

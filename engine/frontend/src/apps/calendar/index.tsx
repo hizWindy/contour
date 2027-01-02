@@ -33,6 +33,11 @@
  * Times are the person's Outlook time zone's. When that isn't the browser's clock, the page says
  * which zone it is. A Viewer may look, but can't connect: connecting changes something.
  *
+ * **The line at the top** (T2-5, choice 17) is always about me and now, whatever days or people are
+ * on the screen: my next client meeting, how many I have this week, the pre-reads still missing and
+ * the follow-ups waiting (`at-a-glance.tsx`). Without the Meetings tick, or when our own read
+ * failed, the page's description is in its place.
+ *
  * **Booking** (PLAN-V35 T6-4, T6-7 and T6-8): "Book a meeting" is the page's one Navy button, for
  * someone connected who may change things (the key N). What opens over the page is in
  * `overlays.tsx`. Bookings to finish (Outlook never confirmed, or HubSpot's half is missing) sit
@@ -57,7 +62,6 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { useSearchParams } from 'react-router'
 import { outlookReadAgain } from '@/api/hooks/bookings'
 import { syncWeek, useOutlookConnection, type OutlookState } from '@/api/hooks/calendar'
 import { isMeetingFormsOff, useSyncMeetings, type MeetingRangeItem } from '@/api/hooks/meetings'
@@ -75,6 +79,8 @@ import { toastProblem } from '@/lib/problems'
 import { useMediaQuery } from '@/lib/use-media-query'
 import { useMinute } from '@/lib/use-minute'
 import { cn } from '@/lib/utils'
+import { AtAGlance, AtAGlancePending } from './at-a-glance'
+import { hasFacts } from './at-a-glance-facts'
 import { EventActionsContext } from './booking/event-actions'
 import { useOnItsWay } from './booking/on-its-way'
 import { withOnItsWay } from './booking/on-the-week'
@@ -101,6 +107,7 @@ import {
   wallTime,
   zoneWords,
 } from './time'
+import { AskedContext, useAddress, useAsked } from './use-address'
 import { useClientDays, useOutlookDays } from './use-days'
 import { useReturnWords } from './use-return-words'
 import { useSummaryAhead } from './use-summary'
@@ -146,6 +153,9 @@ const ONLY_CALENDAR: readonly Look[] = ['calendar']
  * the page doesn't scroll. `scripts/calendar-week.js` checks it at 1440 by 900 and 1280 by 800.
  */
 const ONE_SCREEN = 'lg:max-h-[max(26rem,calc(100dvh-13.5rem))]'
+/** The same under the line at the top: the header is one row taller then, or two in a small window. */
+const ONE_SCREEN_BELOW_LINE =
+  'lg:max-h-[max(26rem,calc(100dvh-16rem))] xl:max-h-[max(26rem,calc(100dvh-14.25rem))]'
 
 /** The Connect prompt, also for signing in again. A Viewer gets the words and no button. */
 function ConnectPrompt({ title, words }: { title: string; words: string }) {
@@ -234,7 +244,7 @@ function Calendar() {
   const look = meetingsOff ? 'calendar' : view.look
   // Whose client meetings Table and Board show. Mine are always asked for, and the others' only
   // when picked.
-  const [params, setParams] = useSearchParams()
+  const [params, change] = useAddress()
   const who = whoFrom(params)
   const theirs = useClientDays(period, wall.day, {
     who,
@@ -338,6 +348,15 @@ function Calendar() {
     })
   }, [hasLooks])
 
+  // The line at the top: my last answer has it, whatever its days were.
+  const facts = hasMeetings && !meetingsOff ? mine.latest : undefined
+  const glance =
+    facts && hasFacts(facts) ? (
+      <AtAGlance glance={facts} today={wall.day} zone={zone} />
+    ) : facts === undefined && withMeetings ? (
+      <AtAGlancePending />
+    ) : null
+
   // What this week's client meetings are about, got ready while the page is quiet.
   const showSummary = hasMeetings && !meetingsOff
   const weekNow = weekToSumUp(period, wall.day)
@@ -390,7 +409,7 @@ function Calendar() {
         who={who}
         team={(list.latest ?? mine.latest)?.team_state}
         onChange={(next) => {
-          setParams((current) => withWho(current, next), {
+          change((current) => withWho(current, next), {
             replace: true,
             preventScrollReset: true,
           })
@@ -426,7 +445,9 @@ function Calendar() {
     )
   } else if (look !== 'calendar') {
     body = (
-      <Suspense fallback={<LookPending />}>
+      // One of its own for each, so a look whose code isn't here yet shows that at once, and the one
+      // before it doesn't stay until it comes.
+      <Suspense key={look} fallback={<LookPending />}>
         {look === 'table' ? <TableLook {...clientList} /> : <BoardLook {...clientList} />}
       </Suspense>
     )
@@ -457,7 +478,8 @@ function Calendar() {
         <PageHeader
           title={CALENDAR}
           icon={CalendarDays}
-          description={PAGE_DESCRIPTION}
+          description={glance ? undefined : PAGE_DESCRIPTION}
+          below={glance}
           actions={
             showSummary || showBook || showConnect ? (
               <>
@@ -505,7 +527,10 @@ function Calendar() {
         ) : (
           <section
             aria-labelledby="calendar-days"
-            className={cn('flex flex-col gap-3', look === 'calendar' && ONE_SCREEN)}
+            className={cn(
+              'flex flex-col gap-3',
+              look === 'calendar' && (glance ? ONE_SCREEN_BELOW_LINE : ONE_SCREEN),
+            )}
             onFocus={over.onFocus}
           >
             <Views
@@ -560,9 +585,12 @@ function Calendar() {
 }
 
 export default function CalendarPage() {
+  const asked = useAsked()
   return (
     <FeatureGuard feature="calendar.book" page={CALENDAR}>
-      <Calendar />
+      <AskedContext value={asked}>
+        <Calendar />
+      </AskedContext>
     </FeatureGuard>
   )
 }

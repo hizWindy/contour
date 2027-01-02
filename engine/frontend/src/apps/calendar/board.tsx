@@ -20,7 +20,6 @@
  *   cards, never somebody else's.
  */
 import { useEffect, useId, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import type { MeetingRange, MeetingRangeItem } from '@/api/hooks/meetings'
 import type { MeetingWho } from '@/api/types'
@@ -52,6 +51,7 @@ import { listWhen } from './event-words'
 import { useFocusAfter } from './focus-after'
 import { KeysHint } from './keys-hint'
 import { useEventKeys } from './page-keys'
+import { useAddress } from './use-address'
 import type { Period } from './view'
 import {
   BOARD_LIST_LABEL,
@@ -222,7 +222,7 @@ export default function BoardLook({
 }: ClientListProps) {
   const ids = useId()
   const onPhone = useMediaQuery(PHONE)
-  const [params, setParams] = useSearchParams()
+  const [params, change] = useAddress()
   const picked = listFrom(params)
 
   const now: Shown | null =
@@ -286,7 +286,7 @@ export default function BoardLook({
               className="flex w-full *:flex-auto *:px-2"
               value={picked}
               onChange={(list) => {
-                setParams((current) => withList(current, list), {
+                change((current) => withList(current, list), {
                   replace: true,
                   preventScrollReset: true,
                 })

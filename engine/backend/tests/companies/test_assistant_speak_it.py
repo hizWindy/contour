@@ -404,7 +404,7 @@ async def test_on_the_days_limit_the_form_is_filled_in_by_hand(
         ]
     for answer in (form, assistant):
         assert (answer.status_code, answer.json()["code"]) == (503, "claude_unavailable")
-    assert form.json()["detail"].endswith("Your words are kept: fill in the form by hand.")
+    assert form.json()["detail"].endswith("Your words are kept: fill in the form by hand instead.")
     assert assistant.json()["detail"].endswith("Your words are kept: log the call by hand instead.")
 
 
