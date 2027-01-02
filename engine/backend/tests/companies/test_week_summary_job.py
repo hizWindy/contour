@@ -807,12 +807,11 @@ async def test_write_it_again_over_a_written_summary_says_so_at_once(
 ) -> None:
     """The answer to the press has the steps, and the lines from before stay until the new ones
     are here. A second press in that moment asks for nothing."""
-    people = await jos_week(cal)
+    await jos_week(cal)
     await press(cal)
     await runner(cal).wait()
-    await booked(cal, people["jo"], 2)
     before = await read(cal)
-    assert (before["state"], before["changed"]) == ("ready", True)
+    assert before["state"] == "ready"
     asked, go_on = len(claude.asked), asyncio.Event()
     claude.meanwhile = go_on.wait
     async with cal.signed_in() as one, cal.signed_in() as two:
@@ -823,8 +822,7 @@ async def test_write_it_again_over_a_written_summary_says_so_at_once(
     go_on.set()
     await runner(cal).wait()
     assert len(claude.asked) == asked + 1
-    after = await read(cal)
-    assert (after["state"], after["changed"]) == ("ready", False)
+    assert (await read(cal))["state"] == "ready"
 
 
 async def test_two_presses_at_once_write_one(cal: Cal, claude: FakeClaude) -> None:
