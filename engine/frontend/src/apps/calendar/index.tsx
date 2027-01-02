@@ -34,9 +34,9 @@
  * which zone it is. A Viewer may look, but can't connect: connecting changes something.
  *
  * **The line at the top** (T2-5, choice 17) is always about me and now, whatever days or people are
- * on the screen: my next client meeting, how many I have this week, the pre-reads still missing and
- * the follow-ups waiting (`at-a-glance.tsx`). Without the Meetings tick, or when our own read
- * failed, the page's description is in its place.
+ * on the screen: my next client meeting, how many I have this week, the pre-reads still missing, the
+ * follow-ups waiting, and my deals with no next meeting (`at-a-glance.tsx`). Without the Meetings
+ * tick, or when our own read failed, the page's description is in its place.
  *
  * **Booking** (PLAN-V35 T6-4, T6-7 and T6-8): "Book a meeting" is the page's one Navy button, for
  * someone connected who may change things (the key N). What opens over the page is in
@@ -65,6 +65,7 @@ import {
 import { outlookReadAgain } from '@/api/hooks/bookings'
 import { syncWeek, useOutlookConnection, type OutlookState } from '@/api/hooks/calendar'
 import { isMeetingFormsOff, useSyncMeetings, type MeetingRangeItem } from '@/api/hooks/meetings'
+import { useDealsAfterSync } from '@/api/hooks/no-next-meeting'
 import { useCan, useCanWrite, usePlatformAdminName, viewerReadOnlyWords } from '@/auth/can'
 import { FeatureGuard } from '@/auth/guard'
 import { EmptyState } from '@/components/empty-state'
@@ -352,10 +353,12 @@ function Calendar() {
   const facts = hasMeetings && !meetingsOff ? mine.latest : undefined
   const glance =
     facts && hasFacts(facts) ? (
-      <AtAGlance glance={facts} today={wall.day} zone={zone} />
+      <AtAGlance glance={facts} today={wall.day} zone={zone} onFocus={over.onFocus} />
     ) : facts === undefined && withMeetings ? (
       <AtAGlancePending />
     ) : null
+
+  useDealsAfterSync(mine.latest?.syncing === true)
 
   // What this week's client meetings are about, got ready while the page is quiet.
   const showSummary = hasMeetings && !meetingsOff

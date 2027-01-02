@@ -161,6 +161,11 @@ export function followUpsFact(waiting: number, short: boolean): string {
   if (short) return `${String(waiting)} to follow up`
   return `${String(waiting)} ${waiting === 1 ? 'follow-up' : 'follow-ups'} waiting`
 }
+/** The fifth, for people with the Deals tick (T2-10). It shows only while there are some. */
+export function dealsToMeetFact(count: number, short: boolean): string {
+  if (short) return `${String(count)} to book`
+  return `${String(count)} ${count === 1 ? 'deal' : 'deals'} with no next meeting`
+}
 
 // --- The Calendar look ---------------------------------------------------------------------------
 

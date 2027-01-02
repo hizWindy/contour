@@ -8,19 +8,24 @@
  * **A zero is good news only when it is known.** With a `sentence` the server couldn't look at all
  * of my meetings (HubSpot's aren't read yet, or my account has no HubSpot owner). Then a zero is
  * left out, and so is "nothing booked".
+ *
+ * **The fifth, my deals with no next meeting** (T2-10), is for people with the Deals tick. It opens
+ * its list over the page as it is. A zero of these is always left out: it is the same for someone
+ * whose deals all have a meeting and for someone with no deals.
  */
 import type { MeetingRange } from '@/api/hooks/meetings'
+import { DEALS_TO_MEET, withOpen } from './address'
 import { withList } from './board-lists'
 import { withView } from './params'
 import type { Look } from './view'
-import { followUpsFact, preReadsFact, thisWeekFact } from './view-words'
+import { dealsToMeetFact, followUpsFact, preReadsFact, thisWeekFact } from './view-words'
 import { CALENDAR_PATH } from './words'
 
 /** What the line reads of my meetings' answer. */
 export type Glance = Pick<MeetingRange, 'top' | 'sentence'>
 
 export interface Fact {
-  key: string
+  key: 'this_week' | 'pre_reads' | 'follow_ups' | 'deals'
   words: string
   to: string
 }
@@ -37,8 +42,15 @@ export function sureOf({ sentence }: Glance): boolean {
   return !sentence?.trim()
 }
 
-/** The facts after the next meeting, in order. `short`: a phone's fewer words. */
-export function factsOf(glance: Glance, short: boolean): Fact[] {
+/**
+ * The facts after the next meeting, in order. `short`: a phone's fewer words. `here`: the page's
+ * address, for the one that opens over it.
+ */
+export function factsOf(
+  glance: Glance,
+  short: boolean,
+  here: URLSearchParams = new URLSearchParams(),
+): Fact[] {
   const { top } = glance
   const sure = sureOf(glance)
   const facts: Fact[] = []
@@ -62,6 +74,14 @@ export function factsOf(glance: Glance, short: boolean): Fact[] {
       key: 'follow_ups',
       words: followUpsFact(top.follow_ups_waiting, short),
       to: hrefOf(withList(weekIn('board'), 'needs_follow_up')),
+    })
+  }
+  const deals = top.deals_no_meeting ?? 0
+  if (deals > 0) {
+    facts.push({
+      key: 'deals',
+      words: dealsToMeetFact(deals, short),
+      to: hrefOf(withOpen(here, DEALS_TO_MEET)),
     })
   }
   return facts

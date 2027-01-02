@@ -272,12 +272,16 @@ describe('without the line', () => {
     ).toBeInTheDocument()
   })
 
-  it('has its room while the first answer is on its way, and says nothing of it', async () => {
+  it.each([
+    ['the four', WITH_MEETINGS, 4],
+    ['the fifth too, with the Deals tick', [...WITH_MEETINGS, 'companies.deals'], 5],
+  ])('has room for %s while the first answer is on its way', async (_, features, room) => {
     let release: (() => void) | undefined
     const held = new Promise<void>((done) => {
       release = done
     })
     open('/calendar', {
+      features,
       routes: async ({ path }) => {
         if (path === RANGE_PATH) await held
         return undefined
@@ -286,8 +290,9 @@ describe('without the line', () => {
     await waitFor(() => {
       expect(document.querySelector('[data-slot="at-a-glance-pending"]')).not.toBeNull()
     })
-    const room = document.querySelector('[data-slot="at-a-glance-pending"]')
-    expect(room).toHaveAttribute('aria-hidden', 'true')
+    const waiting = document.querySelector('[data-slot="at-a-glance-pending"]')
+    expect(waiting).toHaveAttribute('aria-hidden', 'true')
+    expect(waiting?.querySelectorAll('li')).toHaveLength(room)
     expect(screen.queryByText(DESCRIPTION)).not.toBeInTheDocument()
     release?.()
     expect(await facts()).toEqual(ALL_FOUR)

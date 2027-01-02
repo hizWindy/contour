@@ -2,11 +2,11 @@
  * What opens over the Calendar tab (PLAN-V35 T6-4, T6-7 and T6-8; a meeting's panel since PLAN-V41
  * T2-2), each part loaded only when it is first opened: the booking card, "Cancel this meeting?",
  * the brief before a meeting, "How did it go?" after it, a client meeting's own panel, the week's
- * Summary (T2-7), and Log meeting.
+ * Summary (T2-7), my deals with no next meeting (T2-10), and Log meeting.
  *
  * - **The address opens them** (`address.ts`): `?book=1` (or a day and a time, `book-time.ts`),
- *   `?booking=`, `?follow_up=`, `?meeting=` and `?summary=`. One is open at a time. Closing one cleans
- *   the address, so a reload doesn't open it again, and the look and the days stay.
+ *   `?booking=`, `?follow_up=`, `?meeting=`, `?summary=` and `?deals=`. One is open at a time.
+ *   Closing one cleans the address, so a reload doesn't open it again, and the look and the days stay.
  * - **The focus goes back** to what opened it: the event a Move or a Cancel was about, else what was
  *   focused on the page last, else the page's own button or heading (a pasted link opened it, so
  *   nothing on this page did).
@@ -22,6 +22,7 @@ import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import {
   bookingIdFrom,
   BRIEF_PARAM,
+  DEALS_TO_MEET,
   FOLLOW_UP_PARAM,
   linkDay,
   MEETING_DAY_PARAM,
@@ -37,10 +38,10 @@ import { openAgain, wayOf } from './booking/on-its-way'
 import { guardPresses } from './booking/press-guard'
 import type { BookingStart } from './booking/start'
 import { isUnderway, offWords, waitsForOpen, type OnItsWay } from './booking/way'
-import { LogMeetingSheet, MeetingPanel, WeekSummaryPanel } from './late'
+import { LogMeetingSheet, MeetingPanel, NoNextMeetingPanel, WeekSummaryPanel } from './late'
 import type { MeetingActions } from './meeting-actions'
 import { summaryFrom } from './params'
-import { wallTime } from './time'
+import { nowIn, wallTime } from './time'
 import { useAddress } from './use-address'
 import { BOOK_PARAM, CALENDAR_PATH } from './words'
 
@@ -101,6 +102,7 @@ export function useOverlays({
   const followUpId = allowed ? bookingIdFrom(params, FOLLOW_UP_PARAM) : null
   const meeting = allowed ? meetingFrom(params) : null
   const summary = allowed ? summaryFrom(params) : null
+  const deals = allowed && params.get(DEALS_TO_MEET.name) === DEALS_TO_MEET.value
 
   const open = useCallback(
     (what: { name: string; value: string } | null): void => {
@@ -129,6 +131,7 @@ export function useOverlays({
     followUp: useOnce(followUpId !== null),
     meeting: useOnce(meeting !== null),
     summary: useOnce(summary !== null),
+    deals: useOnce(deals),
     log: useOnce(logging !== null),
   }
 
@@ -259,6 +262,14 @@ export function useOverlays({
           week={summary}
           zone={zone}
           returnFocus={() => summaryButton.current ?? focusOnPage()}
+          onClose={close}
+        />
+      ) : null}
+      {want.deals ? (
+        <NoNextMeetingPanel
+          open={deals}
+          today={nowIn(now, zone).day}
+          returnFocus={focusOnPage}
           onClose={close}
         />
       ) : null}
