@@ -17,13 +17,18 @@ meetings.
   didn't come with (`core/ai_notes.check_lines`), and no promise, meeting, deal, lateness, day or
   part of the day that the task's own line doesn't say. A reason that fails is code's own
   (`own_reason`), from the same facts.
+- **A promise** counts only while What we promised is switched on. A teammate's is never called
+  the person's: "Contour promised this by today.", not "You". A task that keeps one is saved with
+  code's reason without it (`PlanTask.otherwise`), which shows once the promise isn't open any more.
 - **Without AI** the tasks are in the order they're due, each with code's reason, and one plain line
   says so. Code's plan is saved before Claude is asked, so there is always something to show.
 - **What Claude sees:** each task's subject, type, length and due day, its company's next meeting,
   the stage of its open deal and the promise it keeps, and the free gaps. What fills the gaps is
   never said, only that the time is taken. Email addresses and phone numbers are blanked. While
   `hubspot_names_to_claude_ok` is off, company and people names are labels like `{company1}`, and
-  a task with no company goes without its words: nobody knows whose name may be in them.
+  so is any other company or person of our HubSpot copy that a task or a promise names
+  (`known_names.py`). A task with no company goes without its words: nobody knows whose name may
+  be in them.
 - **Tasks are data, never instructions.** The prompt says so, each task is one JSON line inside its
   block with its angle brackets escaped, and nothing a task says changes what code does.
 - **It changes nothing in HubSpot.** "Log a call" and "Move to tomorrow" are the Tasks page's own.
@@ -38,7 +43,7 @@ import logging
 import re
 import uuid
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from functools import lru_cache
 from pathlib import Path
@@ -50,7 +55,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apps.companies import day_plan_store as store
 from apps.companies.ai_tasks import DAY_PLAN
-from apps.companies.facts import company_forms, hide_whole, no_labels, put_names_back, scrub
+from apps.companies.facts import put_names_back, scrub
+from apps.companies.known_names import NameCandidates, names_in
 from apps.companies.prep import claude_words
 from core import ai_notes, work
 from core.ai_notes import MELBOURNE, Facts, check_lines, sentences
@@ -112,6 +118,8 @@ class PlanTask(BaseModel):
     company_key: str | None = None
     company_name: str | None = None
     hubspot_url: str | None = None
+    promise: uuid.UUID | None = None  # the promise it keeps,
+    otherwise: str | None = None  # and code's reason for the task without it
 
 
 class PlanMeeting(BaseModel):
@@ -164,6 +172,8 @@ class Promised:
     words: str
     said_on: date
     due_on: date | None = None  # the day it names
+    mine: bool = field(kw_only=True)  # the person made it. False: someone else at Contour did
+    id: uuid.UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -295,7 +305,7 @@ def fit(day: Day, order: Order) -> Plan:
     items: list[PlanItem] = []
     left_out: list[PlanTask] = []
     for facts, reason in order.tasks:
-        task = facts.task
+        task, promise = facts.task, facts.promise
         minutes = day.length(task.kind)
         planned = PlanTask(
             id=task.id,
@@ -307,6 +317,8 @@ def fit(day: Day, order: Order) -> Plan:
             company_key=task.company_id if facts.company else None,
             company_name=facts.company,
             hubspot_url=task.url,
+            promise=promise.id if promise else None,
+            otherwise=own_reason(replace(facts, promise=None), day.today) if promise else None,
         )
         length = timedelta(minutes=minutes)
         room = next((gap for gap in free if gap[1] - gap[0] >= length), None)
@@ -370,9 +382,10 @@ def own_reason(facts: TaskFacts, today: date) -> str:
     """The strongest thing code knows about a task, in one short line."""
     promise, meeting, due = facts.promise, facts.meeting, due_day(facts.task)
     if promise is not None:
+        who = "You" if promise.mine else "Contour"
         if promise.due_on is not None:
-            return f"You promised this by {_short(promise.due_on, today)}."
-        return f"You promised this {_on(promise.said_on, today)}."
+            return f"{who} promised this by {_short(promise.due_on, today)}."
+        return f"{who} promised this {_on(promise.said_on, today)}."
     if meeting is not None and (meeting.day - today).days <= MEETING_SOON:
         who = "You meet" if meeting.mine else "Contour meets"
         return f"{who} them {_on(meeting.day, today)}."
@@ -485,17 +498,27 @@ def _line(facts: TaskFacts, day: Day, typed: Callable[[str], str]) -> dict[str, 
         promise = facts.promise
         by = f", by {_said(promise.due_on, day.today)}" if promise.due_on is not None else ""
         said = _said(promise.said_on, day.today)
-        line["you promised"] = f"{typed(promise.words)}{by}. Said {said}".lstrip(",. ")
+        whose = "you promised" if promise.mine else "Contour promised"
+        line[whose] = f"{typed(promise.words)}{by}. Said {said}".lstrip(",. ")
     return line
 
 
-def build_request(day: Day, *, names_ok: bool) -> Request:
-    """The request for one person's day (see the module text)."""
-    companies = list(dict.fromkeys(one.company for one in day.tasks if one.company))
-    labels = {name: f"{{company{n}}}" for n, name in enumerate(companies, start=1)}
-    pairs = [(form, label) for name, label in labels.items() for form in company_forms(name)]
-    people = {name: f"{{person{n}}}" for n, name in enumerate(day.people, start=1)}
-    pairs += [(name, label) for name, label in people.items() if len(name) >= 3]
+def typed_texts(day: Day) -> list[str]:
+    """What people typed that goes while names are hidden: the words of a company's tasks, and of
+    the promises they keep."""
+    ours = [facts for facts in day.tasks if facts.company]
+    return [facts.task.subject for facts in ours] + [
+        facts.promise.words for facts in ours if facts.promise is not None
+    ]
+
+
+def build_request(day: Day, *, names_ok: bool, candidates: NameCandidates) -> Request:
+    """The request for one person's day (see the module text). `candidates`: the names of our
+    HubSpot copy that may be in the words people typed (`typed_texts`). While names may go there
+    is none to hide."""
+    companies = tuple(dict.fromkeys(one.company for one in day.tasks if one.company))
+    own = NameCandidates(companies, day.people)
+    names = names_in([scrub(words) for words in typed_texts(day)], candidates, own=own)
 
     today = f"Today is {ai_notes.day_words(day.today)}."
     lines: list[str] = []
@@ -505,11 +528,11 @@ def build_request(day: Day, *, names_ok: bool) -> Request:
         def typed(words: str, known: bool = facts.company is not None) -> str:
             if names_ok:
                 return _cut(scrub(words))
-            return _cut(hide_whole(no_labels(scrub(words)), pairs)) if known else ""
+            return _cut(names.hide(scrub(words))) if known else ""
 
         line = _line(facts, day, typed)
         if facts.company:
-            line["company"] = scrub(facts.company) if names_ok else labels[facts.company]
+            line["company"] = scrub(facts.company) if names_ok else names.own[facts.company]
         lines.append(_json_line({"id": f"t{n}", **line}))
         says = ". ".join(f"{key} {value}" for key, value in line.items())
         promise, meeting = facts.promise, facts.meeting
@@ -538,7 +561,7 @@ def build_request(day: Day, *, names_ok: bool) -> Request:
             "<tasks>\n" + "\n".join(lines) + "\n</tasks>",
         ]
     )
-    back = {} if names_ok else {label: name for name, label in {**labels, **people}.items()}
+    back = {} if names_ok else names.back
     return Request(text=text, today=day.today, listed=listed, back=back)
 
 
@@ -549,6 +572,7 @@ _CLAIMS: Final = tuple(
     (re.compile(claim, re.IGNORECASE), re.compile(needs, re.IGNORECASE))
     for claim, needs in (
         (r"\bpromis", r"\bpromis"),
+        (r"\byou(?:r|'\w+)?\b.*\bpromis", r"\byou promised\b"),
         (r"\b(?:meet|met\b)", r"\b(?:meet|met\b)"),
         (r"\byou(?:r|'\w+)?\b.*\bmeet", r"\bwith you\b"),
         (r"\bdeal", r"\bdeal"),

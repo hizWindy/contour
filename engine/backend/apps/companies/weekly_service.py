@@ -504,7 +504,7 @@ async def edit_report(
     answers, so_far = answers_of(row.answers), so_far_of(row)
     boxes = dict(so_far.boxes)
     for item in body.answers:
-        text = scrub(item.text.strip())
+        text = scrub(item.text.strip(), keep_links=True)
         boxes[item.key] = edited(
             answers[item.key], so_far.box(item.key), text, based_on=item.based_on
         )

@@ -20138,7 +20138,7 @@ export interface components {
             meetings: components["schemas"]["SummaryMeeting"][];
             /**
              * Notes
-             * @description Plain lines about this summary, ready to show: why AI didn't write it, or what is missing
+             * @description Plain lines about this summary, ready to show: why AI didn't write it, what is missing, or that a promise changed since
              */
             notes: string[];
             /**
@@ -20180,7 +20180,7 @@ export interface components {
             why_not: string | null;
             /**
              * Worth It
-             * @description There is a reason to press it, so offer it: meetings changed, AI hasn't written it, its last try went wrong, or its tasks are missing
+             * @description There is a reason to press it, so offer it: meetings or a promise changed, AI hasn't written it, its last try went wrong, or its tasks are missing
              */
             worth_it: boolean;
             /**
@@ -21416,7 +21416,7 @@ export interface components {
             minutes: number;
             /**
              * Reason
-             * @description Why it is here, like 'You promised an answer by today.'
+             * @description Why it is here, like 'You promised this by today.' Once that promise isn't open any more, it is code's next reason
              */
             reason: string;
             /**
@@ -31652,7 +31652,7 @@ export interface components {
             meeting: components["schemas"]["MeetingRangeItem"];
             /**
              * Suggestion
-             * @description AI's one suggestion. None once the meeting has started, and when there is none
+             * @description AI's one suggestion. None once the meeting has started, once the promise it rests on isn't open any more, and when there is none
              */
             suggestion: string | null;
             /**

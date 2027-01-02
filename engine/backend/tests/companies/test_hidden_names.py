@@ -19,6 +19,7 @@ from apps.companies.facts import company_forms, hide_whole, no_labels, put_names
 from apps.companies.first_calls import Candidate, FirstCallsAnswer, PickAnswer, Reason
 from apps.companies.first_calls import build_request as first_calls_request
 from apps.companies.first_calls import check_answer as check_first_calls
+from apps.companies.known_names import NO_NAMES
 from apps.companies.weekly_report import WeeklyAnswer, build_request, check_answer
 from apps.companies.weekly_week import Week, WeekNote, WeekNumbers
 from core.hidden_names import hide_each, names_found
@@ -131,6 +132,7 @@ def request_of(notes: list[WeekNote], *, names_ok: bool) -> Any:
         questions=[{"key": "wins", "text": "What were your wins this week?"}],
         notes=notes,
         names_ok=names_ok,
+        candidates=NO_NAMES,
     )
 
 

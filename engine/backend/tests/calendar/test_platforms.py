@@ -281,6 +281,9 @@ def test_what_it_is_about_is_kept_tidy_and_with_no_contact_details() -> None:
     kept = about_text("Call Jo on 0400 000 000 or jo@northwind.example about the test fit")
     assert kept is not None and "0400" not in kept and "@" not in kept
     assert "about the test fit" in kept
+    # A link to join stays: Webex isn't one of the platforms, so this is where its link goes.
+    webex = "Join: https://sample.webex.com/join/91234567890"
+    assert about_text(webex) == webex
     # What is left out is replaced by a word, which can make the text longer: it still fits.
     full = about_text(f"{'a@b.example ' * 200}".strip()[:ABOUT_MAX_CHARS])
     assert full is not None and len(full) <= ABOUT_MAX_CHARS
@@ -329,6 +332,7 @@ def test_the_card_says_when_a_link_is_left_behind() -> None:
 def test_the_card_says_when_contact_details_are_left_out() -> None:
     office = Where("their_office")
     assert codes(office, about="Ask Jo on 0400 000 000") == ["contact_left_out"]
+    assert codes(office, about="Join: https://sample.webex.com/join/91234567890") == []
     assert codes(office, about="The test fit for 120 people") == codes(office, about=None) == []
 
 

@@ -164,13 +164,18 @@ async def test_a_call_changes_its_person_outcome_and_note(team: Team) -> None:
     call_id = call.id
     await team.save(company("101", "Northwind"), person("c2", "101", "Sam Example"), call)
     saved = await team.edit(
-        NOTES, call_id, person="c2", outcome="No answer", note="Ring 0412 345 678 on Friday"
+        NOTES,
+        call_id,
+        person="c2",
+        outcome="No answer",
+        note="Ring 0412 345 678 on Friday. Join: https://zoom.us/j/1",
     )
     assert saved.status_code == 200, saved.text
     after = await only(team.world, CallNote)
     assert (after.contact_id, after.person_name) == ("c2", "Sam Example")
     assert after.card["call"]["outcome"] == "No answer"
-    assert "0412" not in after.text  # left out, as saving a note does
+    # Left out, as saving a note does. A link to join a meeting stays (PLAN-V41 T3-9).
+    assert after.text == "Ring [number left out] on Friday. Join: https://zoom.us/j/1"
 
 
 async def test_a_new_company_drops_the_old_ones_person_and_field_changes(team: Team) -> None:

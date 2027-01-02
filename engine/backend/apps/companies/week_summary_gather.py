@@ -9,6 +9,8 @@ everything we know about the ones still to come.
   waits for it. If it doesn't answer, the summary goes without the tasks and says so.
   `gather_from_tables` is the same without the tasks, for the samples of `engine ai-check --own`.
 - **What the row keeps** (`to_save`, `written_of`): each meeting's lines, and their sources once.
+  A promise is kept with its id: a line that rests on it goes once the promise isn't open any more
+  (`Written.without`).
 
 It asks Claude nothing and writes nothing. `week_summary_job.py` writes the summaries, and
 `api_week_summary.py` shows them.
@@ -20,7 +22,7 @@ import json
 import logging
 import uuid
 from collections import defaultdict
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Final
@@ -33,6 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.companies import week_summary_store as store
 from apps.companies.day_plan_store import people_names
 from apps.companies.helper_models import WeekSummary
+from apps.companies.known_names import NO_NAMES, NameCandidates, candidates_for
 from apps.companies.meeting_range import (
     Asking,
     ClientMeeting,
@@ -41,7 +44,6 @@ from apps.companies.meeting_range import (
     rows_of,
 )
 from apps.companies.meeting_store import MeetingSource
-from apps.companies.named_companies import CompanyNames, read_company_names
 from apps.companies.schemas import MeetingRangeItem
 from apps.companies.week_summary import (
     MEETINGS_MOST,
@@ -52,6 +54,7 @@ from apps.companies.week_summary import (
     Summary,
     Week,
     source_label,
+    typed_texts,
 )
 from apps.companies.weekly_compare import copied_at
 from apps.companies.weekly_report import sessions_of
@@ -199,7 +202,7 @@ def where_of(item: ClientMeeting) -> str | None:
 class Gathered:
     mine: MyWeek
     week: Week
-    named: CompanyNames  # every HubSpot company, while names may not go to Claude
+    names: NameCandidates  # of our copy, in what goes, while names may not go to Claude
     tasks_missing: bool = False
     copied_at: datetime | None = None  # how new our copy of HubSpot is
 
@@ -263,7 +266,6 @@ class OurTables:
 
     known: Mapping[str, Sequence[Known]]  # by the company's HubSpot id
     people: Sequence[str]  # everyone at these companies
-    named: CompanyNames  # every HubSpot company, while names may not go to Claude
     copied_at: datetime | None
 
 
@@ -274,13 +276,12 @@ async def _our_tables(
     settings: Settings,
     now: datetime,
 ) -> OurTables:
-    names_ok, promises = settings.hubspot_names_to_claude_ok, settings.ai_promises_enabled
+    promises = settings.ai_promises_enabled
     return OurTables(
         known=await store.known_about(
             session, companies, owner_id=owner_id, now=now, promises=promises
         ),
         people=await people_names(session, companies) if companies else [],
-        named=CompanyNames() if names_ok else await read_company_names(session),
         copied_at=await copied_at(session),
     )
 
@@ -300,7 +301,8 @@ async def gather(
             return await _our_tables(session, companies, person.owner_id, settings, now)
 
     tasks, ours = await asyncio.gather(my_tasks(app, person, companies, now), our_tables())
-    return _gathered(mine, asked, ours, tasks)
+    async with sessions() as session:
+        return await _gathered(session, mine, asked, ours, tasks, settings)
 
 
 async def gather_from_tables(
@@ -310,13 +312,19 @@ async def gather_from_tables(
     HubSpot itself, and this asks nobody."""
     asked = await _to_come(session, mine, now)
     ours = await _our_tables(session, _companies(asked), mine.asking.owner_id, settings, now)
-    return _gathered(mine, asked, ours, {})
+    return await _gathered(session, mine, asked, ours, {}, settings)
 
 
-def _gathered(
-    mine: MyWeek, asked: ToCome, ours: OurTables, tasks: Mapping[str, Sequence[Known]] | None
+async def _gathered(
+    session: AsyncSession,
+    mine: MyWeek,
+    asked: ToCome,
+    ours: OurTables,
+    tasks: Mapping[str, Sequence[Known]] | None,
+    settings: Settings,
 ) -> Gathered:
-    """All of it together. `tasks`: None when HubSpot didn't answer."""
+    """All of it together, and which names of our HubSpot copy may be in it. `tasks`: None when
+    HubSpot didn't answer."""
     meetings = tuple(
         Meeting(
             key=item.key,
@@ -334,10 +342,14 @@ def _gathered(
         )
         for item, row in asked
     )
+    week = Week(mine.monday, mine.zone, mine.days, meetings, tuple(ours.people))
+    names = NO_NAMES
+    if not settings.hubspot_names_to_claude_ok:
+        names = await candidates_for(session, " ".join(typed_texts(week)))
     return Gathered(
         mine=mine,
-        week=Week(mine.monday, mine.zone, mine.days, meetings, tuple(ours.people)),
-        named=ours.named,
+        week=week,
+        names=names,
         tasks_missing=tasks is None,
         copied_at=ours.copied_at,
     )
@@ -352,6 +364,7 @@ class SavedSource(BaseModel):
     kind: SourceKind
     label: str
     link: str | None = None
+    promise: uuid.UUID | None = None  # a promise's own id
 
 
 class SavedLines(BaseModel):
@@ -373,6 +386,21 @@ class Written:
     lines: SavedLines
     about_sources: tuple[SavedSource, ...]
     suggestion_sources: tuple[SavedSource, ...]
+
+    @property
+    def promises(self) -> frozenset[uuid.UUID]:
+        """The promises its lines rest on."""
+        every = (*self.about_sources, *self.suggestion_sources)
+        return frozenset(one.promise for one in every if one.promise is not None)
+
+    def without(self, settled: Collection[uuid.UUID]) -> "Written":
+        """The same, less each line that rests on one of these promises."""
+        lines, about, suggestion = self.lines, self.about_sources, self.suggestion_sources
+        if any(one.promise in settled for one in about):
+            lines, about = lines.model_copy(update={"about": None}), ()
+        if any(one.promise in settled for one in suggestion):
+            lines, suggestion = lines.model_copy(update={"suggestion": None}), ()
+        return self if lines is self.lines else Written(lines, about, suggestion)
 
 
 def written_of(row: WeekSummary | None) -> dict[str, Written]:
@@ -410,7 +438,12 @@ def to_save(
         known = [summary.sources[one] for one in ids]
         return places(
             [
-                SavedSource(kind=one.kind, label=source_label(one, today), link=one.link)
+                SavedSource(
+                    kind=one.kind,
+                    label=source_label(one, today),
+                    link=one.link,
+                    promise=one.promise,
+                )
                 for one in known
             ]
         )

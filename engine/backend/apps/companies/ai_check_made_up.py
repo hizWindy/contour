@@ -168,7 +168,7 @@ def days(settings: Settings) -> list[tuple[str, Day]]:
             ),
         ],
     )
-    layouts = Promised("Send the two layouts", said_on=TUE, due_on=THU)
+    layouts = Promised("Send the two layouts", said_on=TUE, due_on=THU, mine=True)
     a_promise = _day(
         settings,
         THU,

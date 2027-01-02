@@ -44,6 +44,7 @@ from apps.companies import (
     weekly_fill,
 )
 from apps.companies.call_tips_job import request_for
+from apps.companies.known_names import NO_NAMES
 from apps.companies.meeting_range import Asking, client_meetings_between, days_from
 from apps.companies.meeting_store import MeetingSource
 from apps.companies.named_companies import read_company_names
@@ -57,7 +58,7 @@ from apps.companies.week_summary_gather import (
     gather_from_tables,
     monday_of,
 )
-from apps.companies.weekly_report import questions_of
+from apps.companies.weekly_report import names_said, questions_of
 from apps.companies.weekly_week import Week, week_notes
 from core.ai_check import SampleRequest
 from core.ai_notes import MELBOURNE, day_words
@@ -144,7 +145,7 @@ async def week_summary_samples(
     for mine, at in picked[:count]:
         found = await gather_from_tables(session, mine, settings, at)
         request = week_summary.build_request(
-            found.week, names_ok=settings.hubspot_names_to_claude_ok, named=found.named
+            found.week, names_ok=settings.hubspot_names_to_claude_ok, candidates=found.names
         )
         subject = f"{mine.asking.name}, the week of {day_words(mine.monday)}"
         samples.append(SampleRequest(subject, week_summary.prompt().text, request.text))
@@ -208,13 +209,13 @@ async def day_plan_samples(
     _session: AsyncSession, settings: Settings, count: int
 ) -> list[SampleRequest]:
     """At most `count` made-up days, as `DayPlanRunner` asks about one."""
-    names_ok = settings.hubspot_names_to_claude_ok
-    return [
-        SampleRequest(
-            what, day_plan.prompt().text, day_plan.build_request(day, names_ok=names_ok).text
+    samples: list[SampleRequest] = []
+    for what, day in made_up.days(settings)[:count]:
+        request = day_plan.build_request(
+            day, names_ok=settings.hubspot_names_to_claude_ok, candidates=made_up.NAMES
         )
-        for what, day in made_up.days(settings)[:count]
-    ]
+        samples.append(SampleRequest(what, day_plan.prompt().text, request.text))
+    return samples
 
 
 async def team_summary_samples(
@@ -292,12 +293,14 @@ async def weekly_fill_samples(
         unread = weekly_fill.to_read(notes, [note.id for note in notes if note.at <= before])
         if not unread:
             continue  # its meetings were cancelled
+        names_ok = settings.hubspot_names_to_claude_ok
         request = weekly_fill.build_fill(
             week=week,
             questions=questions_of(settings),
             unread=unread,
             notes=notes,
-            names_ok=settings.hubspot_names_to_claude_ok,
+            names_ok=names_ok,
+            candidates=NO_NAMES if names_ok else await names_said(session, unread),
         )
         subject = f"{people[owner].name}, {day_words(at.date())}"
         samples.append(SampleRequest(subject, weekly_fill.prompt().text, request.text))

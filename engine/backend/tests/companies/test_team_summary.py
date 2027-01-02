@@ -540,7 +540,8 @@ async def test_the_names_are_found_in_our_copy_by_how_they_are_written(world: Wo
     )
     text = "Northwind rang. Northwind Group\nsigned. sample health didn't. 100% Sample_Labs will."
     async with world.factory() as db:
-        found = await candidates_for(db, f"{text} Sam Example and Sam too. Priya Ann Example.")
+        people = "Sam Example and Sam too. Priya Ann Example."
+        found = await candidates_for(db, f"{text} {people} Sample that.")
         none = await candidates_for(db, "")
     assert none == NameCandidates()
     # By its first word: "Sample" is in the words, and its whole name isn't

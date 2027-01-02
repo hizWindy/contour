@@ -7,6 +7,7 @@ Claude and HubSpot, and real rows.
 - **After a change** it is written again once the meetings have settled: five quick changes are one
   rewrite, 4 times a day at most.
 - **"Write it again"** 6 times a day at most, and two presses at once write one.
+- **A line goes with its promise** once that is done or was none, and "Write it again" is offered.
 - **When it can't be written,** the text from before stays, with one plain line.
 
 It is Wednesday 6 Jan 2027, 8:30 am in Melbourne. Every company and person here is made up.
@@ -24,10 +25,11 @@ from typing import Any
 
 import pytest
 from sqlalchemy import delete, func, select, update
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from apps.calendar.tables import Booking
 from apps.companies import promises_job
+from apps.companies.api_week_summary import PROMISE_CHANGED
 from apps.companies.app import APP, meetings_refreshed
 from apps.companies.helper_models import Promise, PromiseRead, WeekSummary
 from apps.companies.meeting_booked import meeting_booked
@@ -66,6 +68,7 @@ from core.hubspot.tasks import exact_ms
 from core.schedules.jobs import JobContext, JobSkipped
 from core.searches.models import SearchLog
 from tests.calendar.world import Cal, build_cal
+from tests.companies.test_known_names import JOINS, another_client, names_reads
 from tests.companies.test_meeting_range_api import (
     BOOK,
     DAY,
@@ -398,6 +401,44 @@ async def test_a_week_is_written_from_what_we_know_of_each_client(
     assert {(one.app, one.step) for one in logged} == {("companies", "week_summary")}
 
 
+async def test_no_name_of_our_copy_goes_and_it_is_read_once_for_all_the_notes(
+    cal: Cal, claude: FakeClaude, hubspot: FakeHubSpot, engine: AsyncEngine
+) -> None:
+    """T3-9's review: the call is with Sample Logistics, and the person it names went."""
+    await jos_week(cal)
+    await add(cal, *another_client(), a_call("c1", LOGISTICS, JOINS, NOW - DAY))
+    hubspot.add_task(
+        "601",
+        companies=(LOGISTICS,),
+        hs_task_subject="Ring Priya Example",
+        hs_task_status="NOT_STARTED",
+        hs_timestamp=exact_ms(NOW + DAY),
+        hubspot_owner_id=JO,
+    )
+    with names_reads(engine) as reads:
+        await write(cal)
+    assert len(reads) == 4  # Jo's week and Sam's: the companies once and the people once for each
+    jos = next(n for n in range(2) if len(claude.meetings(n)) == 3)
+    call, task = (one["words"] for one in claude.meetings(jos)[1]["known"])
+    person, company = call.removesuffix(" will join.").split(" from ")
+    assert task == f"Ring {person}"  # what HubSpot answers this moment is hidden too
+    for name in ("Priya", "Northwind", "Sample"):
+        assert name not in claude.asked[jos]["prompt"], name
+
+    line = MeetingLines(
+        id="m2",
+        about="A talk.",
+        about_sources=[],
+        suggestion=f"Ask {person} of {company} to join.",
+        suggestion_sources=[claude.meetings(jos)[1]["known"][0]["id"]],
+    )
+    claude.answers = [WeekSummaryAnswer(week="", meetings=[line])]
+    await press(cal)
+    await runner(cal).wait()
+    shown = by_title(await read(cal))["Lease talk"]
+    assert shown["suggestion"] == "Ask Priya Example of Northwind Traders to join."
+
+
 async def test_the_pages_read_never_asks_ai_or_hubspot(
     cal: Cal, claude: FakeClaude, hubspot: FakeHubSpot
 ) -> None:
@@ -493,6 +534,82 @@ async def test_when_hubspot_is_slow_it_goes_without_the_tasks_and_says_so(
     assert page["state"] == "ready"
     assert page["notes"] == ["HubSpot was slow, so your open tasks aren't in this summary."]
     assert (page["can_write"], page["worth_it"]) == (True, True)  # the next try may have them
+
+
+# --- When a promise isn't open any more ----------------------------------------------------------
+
+
+async def the_promise(cal: Cal, **now_is: Any) -> None:
+    """The one promise here, as a button on the pre-read or HubSpot's task leaves it."""
+    async with cal.factory() as db:
+        if "state" not in now_is:
+            await db.execute(update(Promise).values(**now_is))
+            await db.commit()
+            return
+        promise_id = await db.scalar(select(Promise.id))
+    async with cal.signed_in("jo") as browser:
+        answer = await browser.patch(f"/api/v1/companies/promises/{promise_id}", json=now_is)
+    assert answer.status_code == 200, answer.text
+
+
+@pytest.mark.parametrize("state", ["done", "not_a_promise"])
+async def test_a_suggestion_goes_with_its_promise_and_write_it_again_is_offered(
+    cal: Cal, claude: FakeClaude, state: str
+) -> None:
+    """T3-9's review: it stayed, with the promise as its source, and nothing was offered."""
+    await jos_week(cal)
+    await promised(cal, NORTHWIND, "send the revised floor plan")
+    await write(cal)
+    before = await read(cal)
+    fits = by_title(before)["Test fits"]
+    assert fits["suggestion"] == "Ask who signs off."
+    assert [one["kind"] for one in fits["suggestion_sources"]] == ["promise"]
+    assert (before["notes"], before["worth_it"]) == ([], False)
+
+    await the_promise(cal, state=state)
+    page = await read(cal)
+    fits = by_title(page)["Test fits"]
+    assert (fits["suggestion"], fits["suggestion_sources"]) == (None, [])
+    assert fits["known"] == "Last contact 4 Jan, a meeting."
+    assert fits["about"] == "A talk with Northwind."  # it rests on a call
+    assert (page["notes"], page["worth_it"]) == ([PROMISE_CHANGED], True)
+    assert page["changed"] is False  # no meeting did
+
+    await the_promise(cal, state="open")  # Undo
+    assert await read(cal) == before
+
+    await the_promise(cal, state=state)
+    claude.asked.clear()
+    await press(cal)
+    await runner(cal).wait()
+    page = await read(cal)
+    assert "floor plan" not in claude.asked[0]["prompt"]
+    assert (page["notes"], page["worth_it"]) == ([], False)
+    fits = by_title(page)["Test fits"]
+    assert [one["kind"] for one in fits["suggestion_sources"]] == ["deal"]
+
+
+async def test_what_a_meeting_is_about_goes_too_until_the_meeting_is_over(
+    cal: Cal, claude: FakeClaude
+) -> None:
+    """Here the promise is all we know, and its task was ticked off in HubSpot."""
+    await jos_week(cal)
+    await promised(cal, LABS, "send the price list", hubspot_task_id="601", task_link="made")
+    await write(cal)
+    written = by_title(await read(cal))["Hello"]
+    assert written["about"] == "A talk with Sample Labs."
+    assert written["suggestion"] == "Ask who signs off."
+    await the_promise(cal, task_state="done")
+    page = await read(cal)
+    hello = by_title(page)["Hello"]
+    assert (hello["about"], hello["about_sources"], hello["suggestion"]) == ("Hello", [], None)
+    assert page["notes"] == [PROMISE_CHANGED]
+
+    cal.world.clock.now = TODAY_10AM + 2 * DAY + 2 * HOUR  # the week's last meeting is over
+    page = await read(cal)
+    hello = by_title(page)["Hello"]
+    assert hello["about"] == written["about"]  # that is how it was
+    assert (page["notes"], page["worth_it"]) == ([], False)  # there is nothing to write again
 
 
 # --- After a change ------------------------------------------------------------------------------

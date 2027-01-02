@@ -192,8 +192,10 @@ type EstimateFn = Callable[[RunCreate], Awaitable[RunEstimate]]
 class Context:
     """One command: its words, what is on screen, who asks, the settings and the time."""
 
-    said: str  # the words, with emails and phone numbers blanked: what Claude got
-    typed: str  # the words as sent: only Contour addresses typed in full are read from them
+    said: str  # the words, with emails, phone numbers and join links blanked: what Claude got
+    # The words as sent. Read from them: Contour addresses typed in full, and a call's note,
+    # which keeps a link to join.
+    typed: str
     on_page: AssistantOnPage | None
     card: AssistantCardIn | None
     auth: AuthContext | None

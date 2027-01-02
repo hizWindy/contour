@@ -258,6 +258,23 @@ async def test_with_the_ai_on_a_note_is_sorted_in_the_background(
     assert [row.user_id for row in await all_rows(world, SearchLog)] == [mia]  # PLAN-V26 T3-1
 
 
+async def test_a_link_to_join_stays_in_the_saved_note_and_never_goes_to_claude(
+    world: World, settings: dict[str, Any], claude: FakeClaude, sorter: NoteSorter
+) -> None:
+    """PLAN-V41 T3-9: "Join" still works from the saved note. Its digits are no phone number."""
+    await a_company(world)
+    settings.update(call_notes_ai_enabled=True, anthropic_api_key=NOT_REAL_KEY)
+    link = "https://us02web.zoom.us/j/81234567890?pwd=abc"
+    async with signed_in_as(world, "mia", ["companies"]) as client:
+        saved = await log_call(client, text=f"We meet again on Friday. Join: {link}.")
+        await sorter.wait()
+        shown = (await client.get(f"{NOTES}/{saved['id']}")).json()
+    assert shown["text"] == f"We meet again on Friday. Join: {link}."
+    [asked] = claude.asked
+    assert "Join: [link left out]." in asked["prompt"]
+    assert "zoom" not in asked["prompt"] and "81234567890" not in asked["prompt"]
+
+
 async def test_a_note_with_just_an_outcome_is_saved_and_claude_gets_nothing(
     world: World, settings: dict[str, Any], claude: FakeClaude, sorter: NoteSorter
 ) -> None:

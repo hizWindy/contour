@@ -3,8 +3,10 @@ switches it on in Admin, Schedules.
 
 - **The daily fill** (`companies.weekly_report_fill`, each weekday at 17:00, PLAN-V41 T3-6): AI
   reads the notes of this week that it hasn't read yet, and adds lines to each report
-  (`weekly_fill.py`). The scheduler has no "weekdays", so it starts every day and the job itself
-  skips a weekend, as First calls does. While its helper is off or at its cap it starts nothing.
+  (`weekly_fill.py`). On a Monday it first reads what it hasn't read of last week, into the
+  reports that aren't sent. The scheduler has no "weekdays", so it starts every day and the job
+  itself skips a weekend, as First calls does. While its helper is off or at its cap it starts
+  nothing.
 - **Friday's draft** (`companies.weekly_report_draft`, Fridays at 12:00 Melbourne time): a report
   for everyone who gets one, one after the other. Each has code's numbers, and AI's draft of the
   three answers when the helper is on and inside its caps (`weekly_report.WeeklyRunner`). A
@@ -210,8 +212,8 @@ async def estimate_fill_job(context: JobContext) -> JobEstimate:
 def describe_fill_job(settings: dict[str, Any]) -> str:
     return (
         "Adds the day to each rep's weekly report: AI reads the call notes and meetings it "
-        "hasn't read yet, and adds a few lines to the three answers. It never changes words the "
-        "rep wrote."
+        "hasn't read yet, and adds a few lines to the three answers. On a Monday it first does the "
+        "same for last week's report, unless that was sent. It never changes words the rep wrote."
     )
 
 

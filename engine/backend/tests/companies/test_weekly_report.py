@@ -28,10 +28,12 @@ from typing import Any
 import httpx
 import pytest
 from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from apps.companies import weekly_store as store
 from apps.companies.helper_models import WeeklyReport
 from apps.companies.jobs import JOBS as OLD_JOBS
+from apps.companies.known_names import NO_NAMES
 from apps.companies.tables import MeetingForm
 from apps.companies.weekly_jobs import (
     DRAFT_JOB,
@@ -83,6 +85,7 @@ from core.searches.models import SearchLog
 from core.today_items import TodayAsk
 from tests.companies.helpers import add, deal
 from tests.companies.test_call_notes_history import a_note
+from tests.companies.test_known_names import JOINS, another_client, names_reads
 from tests.companies.test_meetings_api import melbourne
 from tests.core.auth_world import FAST, GOOD, World, sign_in
 
@@ -490,6 +493,29 @@ async def test_without_the_names_switch_no_name_email_or_phone_reaches_claude(
     }
 
 
+async def test_another_client_that_a_note_names_is_a_label_too(
+    world: World, claude: FakeClaude, engine: AsyncEngine
+) -> None:
+    """PLAN-V41 T3-9's review: the note is about Sample Logistics, and both other names went."""
+    jo = await rep(world, "jo")
+    await add(
+        world,
+        *another_client(),
+        a_note(jo.id, melbourne(3, 10), JOINS, person_name="Pat Sample"),
+        a_note(jo.id, melbourne(4, 10), "Priya Example rang."),
+    )
+    claude.answer = WeeklyAnswer(wins=["{person2} from {company2} will join."], help=[], focus=[])
+    with names_reads(engine) as reads:
+        await draft_all(world.app, ON, FRIDAY_NOON)
+    assert len(reads) == 2  # the companies once and the people once, whatever the number of notes
+    (asked,) = claude.asked
+    assert '"note": "{person2} from {company2} will join."' in asked["prompt"]
+    assert '"note": "{person2} rang."' in asked["prompt"]
+    assert "Priya" not in asked["prompt"] and "Northwind" not in asked["prompt"]
+    row = await report_of(world, jo)
+    assert row is not None and answers(row)["wins"] == JOINS  # the names are back
+
+
 async def test_with_the_names_switch_names_go_but_never_an_email_or_a_phone(
     world: World, claude: FakeClaude
 ) -> None:
@@ -563,6 +589,7 @@ def test_a_note_is_data_and_never_an_instruction() -> None:
         "numbers": WeekNumbers(calls=2),
         "questions": [{"key": "wins", "text": "What were your wins this week?"}],
         "names_ok": False,
+        "candidates": NO_NAMES,
     }
     request = build_request(notes=notes, **values)
     inside = request.text.split("<notes>\n", 1)[1]
@@ -646,11 +673,17 @@ async def test_draft_it_now_then_edit_and_send_once(
 
         edited = await client.patch(
             f"{API}/{report_id}",
-            json={"answers": [{"key": "help", "text": f"  Ring {PHONE_IN_NOTE} for pricing. "}]},
+            json={
+                "answers": [
+                    {"key": "help", "text": f"  Ring {PHONE_IN_NOTE} for pricing. "},
+                    {"key": "focus", "text": "Join: https://zoom.us/j/81234567890"},
+                ]
+            },
         )
         assert edited.status_code == 200, edited.text
         texts = {answer["key"]: answer["text"] for answer in edited.json()["answers"]}
         assert texts["help"] == "Ring [number left out] for pricing."  # no phone number is kept
+        assert texts["focus"] == "Join: https://zoom.us/j/81234567890"  # a link to join is
         assert texts["wins"] == "I booked a first meeting with Northwind."  # left out: unchanged
 
         sent = await client.post(f"{API}/{report_id}/send")

@@ -310,7 +310,7 @@ async def task_request(
     )
     if name is None:
         raise company_not_found()
-    subject = " ".join(scrub(body.subject).split())
+    subject = " ".join(scrub(body.subject, keep_links=True).split())
     if not subject:
         raise task_empty()
     today = now.astimezone(MELBOURNE).date()
@@ -352,7 +352,7 @@ async def task_request(
         tasks=[
             TaskIn(
                 subject=subject,
-                body=scrub(body.body).strip(),
+                body=scrub(body.body, keep_links=True).strip(),
                 due=body.due,
                 kind=body.kind,
                 priority=PRIORITY,

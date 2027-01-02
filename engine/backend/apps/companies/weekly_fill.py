@@ -11,10 +11,13 @@ Schedules is in `weekly_jobs.py`.
   late (a call logged in HubSpot itself reaches us the next morning) is read the next weekday, and
   so is the day the job missed. A note counts as read only once AI's answer about it is saved: when
   Claude fails, its notes wait for the next weekday. A meeting waits until it has notes.
+- **On a Monday, last week comes first.** Friday at 5:00 pm is a week's last fill. So what it
+  missed (Claude failed, or a call that reached us on Saturday) is read on Monday, into last week's
+  report, before anyone's new week. Only a report that is there and isn't sent, and only then.
 - **What Claude sees:** the week's dates, the three questions, and those notes, cleaned as for the
   week's draft (`weekly_report.note_lines`). The names of the whole week's notes are hidden in
-  them. It doesn't get the four numbers: a Monday's count is wrong by Friday. Nor what is in the
-  boxes: those may be the person's own words.
+  them, and so is any other name of our HubSpot copy. It doesn't get the four numbers: a Monday's
+  count is wrong by Friday. Nor what is in the boxes: those may be the person's own words.
 - **What it may write:** 2 lines a box at most, with the draft's own checks (`check_answer`). They
   are read days later, so a line that says "today" or "tomorrow" is thrown out.
 - **Where a line goes** is one rule (`weekly_boxes.add_lines`): under AI's own lines in a box
@@ -36,7 +39,7 @@ import logging
 import re
 import uuid
 from collections import Counter
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Awaitable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from functools import lru_cache
@@ -50,6 +53,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.companies import weekly_store as store
 from apps.companies.ai_tasks import WEEKLY_FILL
 from apps.companies.helper_ask import Prompt, ask_twice, read_prompt
+from apps.companies.known_names import NO_NAMES, NameCandidates
 from apps.companies.weekly_boxes import (
     AnswerKey,
     Written,
@@ -64,6 +68,7 @@ from apps.companies.weekly_report import (
     check_answer,
     claude_of,
     fail_if_stuck,
+    names_said,
     note_lines,
     questions_of,
     reporters,
@@ -95,6 +100,7 @@ LINES_MOST: Final = 2  # the most lines one fill adds to one answer
 # the week's older ones. It reads `MOST_CALLS` and `MOST_MEETINGS` of them at a time.
 WEEK_CALLS: Final = 200
 WEEK_MEETINGS: Final = 60
+MONDAY: Final = 0
 # Words that are wrong by the time the report is read.
 PASSING: Final = re.compile(
     r"\b(?:today|yesterday|tomorrow|tonight|last\s+night|this\s+(?:morning|afternoon|evening))\b",
@@ -138,9 +144,10 @@ def build_fill(
     unread: Sequence[WeekNote],
     notes: Sequence[WeekNote],
     names_ok: bool,
+    candidates: NameCandidates,
 ) -> Request:
     """The request for one person's day. `unread` go; `notes` are the whole week's, whose names
-    are hidden too."""
+    are hidden too. Long notes take a moment: run it in a thread."""
     next_monday = week.following().start
     return request_of(
         week_lines=[
@@ -148,7 +155,7 @@ def build_fill(
             f"Next week starts on {day_words(next_monday)}.",
         ],
         questions=questions,
-        notes=note_lines(unread, names_ok=names_ok, known=notes),
+        notes=note_lines(unread, names_ok=names_ok, candidates=candidates, known=notes),
         days=[week.start, week.end, next_monday],
     )
 
@@ -165,9 +172,10 @@ def check_fill(answer: FillAnswer, request: Request) -> dict[AnswerKey, list[str
 # --- One person's report -------------------------------------------------------------------------
 
 # `filled`: AI read new notes, whatever it had to say. `nothing`: no note it hasn't read.
-# `left`: sent, or being drafted now. `stopped`: the helper is off or at a limit. `failed`: Claude
-# didn't answer, or a fault of ours: the log says which.
+# `left`: sent, being drafted now, or not there. `stopped`: the helper is off or at a limit.
+# `failed`: Claude didn't answer, or a fault of ours: the log says which.
 Outcome = Literal["filled", "nothing", "left", "stopped", "failed"]
+type Result = tuple[Outcome, Written | None]  # what came of one report, and what AI wrote in it
 
 
 async def _save(
@@ -197,13 +205,11 @@ async def _save(
     return written
 
 
-async def fill_one(
-    app: FastAPI, settings: Settings, user: User, now: datetime
-) -> tuple[Outcome, Written | None]:
+async def fill_one(app: FastAPI, settings: Settings, user: User, now: datetime) -> Result:
     """One person's report for the week `now` is in: made when it isn't there, counted, and
-    filled from the notes AI hasn't read. Gives what came of it, and what it wrote."""
-    week, sessions = Week.of(now), sessions_of(app)
-    async with sessions() as session:
+    filled from the notes AI hasn't read."""
+    week = Week.of(now)
+    async with sessions_of(app)() as session:
         numbers = (await count_week(session, user, week, now)).as_json()
         made = await store.add_ready(
             session,
@@ -218,8 +224,24 @@ async def fill_one(
         if not made:
             await store.count_unsent(session, user.id, week.start, numbers, now)
         await session.commit()
+    return await _read_into(app, settings, user, week, now)
+
+
+async def fill_last_week(app: FastAPI, settings: Settings, user: User, now: datetime) -> Result:
+    """What AI hasn't read of last week, into that week's report. It makes none, and counts
+    nothing again."""
+    return await _read_into(app, settings, user, Week.of(now).previous(), now)
+
+
+async def _read_into(
+    app: FastAPI, settings: Settings, user: User, week: Week, now: datetime
+) -> Result:
+    """AI reads the week's notes it hasn't read, into its report. Not into one that isn't there,
+    was sent, or is being drafted now."""
+    sessions = sessions_of(app)
+    async with sessions() as session:
         row = await store.of_week(session, user.id, week.start)
-        if row is None:  # the person was deleted this second
+        if row is None:
             return "left", None
         await fail_if_stuck(session, row, now, running=weekly_runner(app).running)
         if row.status not in store.UNSENT:
@@ -234,13 +256,16 @@ async def fill_one(
         if not gate.ok:
             return "stopped", None
         report_id, questions = row.id, row.questions or questions_of(settings)
+        names_ok = settings.hubspot_names_to_claude_ok
+        candidates = NO_NAMES if names_ok else await names_said(session, unread)
     request = await asyncio.to_thread(  # long transcripts are cleaned off the event loop
         build_fill,
         week=week,
         questions=questions,
         unread=unread,
         notes=notes,
-        names_ok=settings.hubspot_names_to_claude_ok,
+        names_ok=names_ok,
+        candidates=candidates,
     )
     answer = await ask_twice(
         claude_of(app),
@@ -277,29 +302,15 @@ class Filled:
 
     people: int = 0
     outcomes: Counter[Outcome] = field(default_factory=Counter)  # one for each person
+    last_week: Counter[Outcome] = field(default_factory=Counter)  # the same, on a Monday only
     put: int = 0  # lines in the boxes
     waiting: int = 0  # lines beside them
 
-    def log_extra(self) -> dict[str, int]:
-        return {
-            "people": self.people,
-            "put": self.put,
-            "waiting": self.waiting,
-            **{str(outcome): count for outcome, count in self.outcomes.items()},
-        }
-
-
-async def fill_all(app: FastAPI, settings: Settings, now: datetime | None = None) -> Filled:
-    """One start of the job, to the end: each person's report, one after the other."""
-    now = now or datetime.now(UTC)
-    done = Filled()
-    async with sessions_of(app)() as session:
-        people = await reporters(session)
-    done.people = len(people)
-    for user in people:
+    async def count(self, outcomes: Counter[Outcome], filling: Awaitable[Result]) -> None:
+        """Fills one report to the end. One person's fault never stops the next."""
         written: Written | None = None
         try:
-            outcome, written = await fill_one(app, settings, user, now)
+            outcome, written = await filling
         except BudgetSpent:  # its notes wait for the next weekday
             outcome = "stopped"
         except ClaudeError as error:
@@ -308,9 +319,33 @@ async def fill_all(app: FastAPI, settings: Settings, now: datetime | None = None
         except Exception:
             log.exception("weekly_report_fill_failed")
             outcome = "failed"
-        done.outcomes[outcome] += 1
+        outcomes[outcome] += 1
         if written is not None:
-            done.put += written.put
-            done.waiting += written.waiting
+            self.put += written.put
+            self.waiting += written.waiting
+
+    def log_extra(self) -> dict[str, int]:
+        return {
+            "people": self.people,
+            "put": self.put,
+            "waiting": self.waiting,
+            **{str(outcome): count for outcome, count in self.outcomes.items()},
+            **{f"last_week_{outcome}": count for outcome, count in self.last_week.items()},
+        }
+
+
+async def fill_all(app: FastAPI, settings: Settings, now: datetime | None = None) -> Filled:
+    """One start of the job, to the end: each person's report, one after the other. Everyone's last
+    week goes first, because nothing reads it after this, and this week's notes can wait."""
+    now = now or datetime.now(UTC)
+    done = Filled()
+    async with sessions_of(app)() as session:
+        people = await reporters(session)
+    done.people = len(people)
+    if now.astimezone(MELBOURNE).weekday() == MONDAY:
+        for user in people:
+            await done.count(done.last_week, fill_last_week(app, settings, user, now))
+    for user in people:
+        await done.count(done.outcomes, fill_one(app, settings, user, now))
     log.info("weekly_report_fill_done", extra=done.log_extra())
     return done

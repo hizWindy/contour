@@ -111,13 +111,26 @@ async def open_stages(
 
 
 async def promises_of(session: AsyncSession, task_ids: Collection[str]) -> dict[str, Promise]:
-    """The open promise each of these HubSpot tasks keeps. With two for one task, the newest."""
+    """The open promise each of these HubSpot tasks keeps, whoever made it. With two for one task,
+    the newest."""
     found = await session.scalars(
         select(Promise)
         .where(Promise.hubspot_task_id.in_(sorted(task_ids)), Promise.state == "open")
         .order_by(Promise.said_at, Promise.id)
     )
     return {one.hubspot_task_id: one for one in found if one.hubspot_task_id}
+
+
+async def still_open(
+    session: AsyncSession, promises: Collection[uuid.UUID]
+) -> frozenset[uuid.UUID]:
+    """Which of these promises are still open. One that is gone isn't in it."""
+    if not promises:
+        return frozenset()
+    rows = await session.scalars(
+        select(Promise.id).where(Promise.id.in_(sorted(promises)), Promise.state == "open")
+    )
+    return frozenset(rows)
 
 
 async def people_names(session: AsyncSession, company_ids: Collection[str]) -> list[str]:

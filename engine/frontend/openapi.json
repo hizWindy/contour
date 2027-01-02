@@ -29028,7 +29028,7 @@
             "type": "array"
           },
           "notes": {
-            "description": "Plain lines about this summary, ready to show: why AI didn't write it, or what is missing",
+            "description": "Plain lines about this summary, ready to show: why AI didn't write it, what is missing, or that a promise changed since",
             "items": {
               "type": "string"
             },
@@ -29093,7 +29093,7 @@
             "title": "Why Not"
           },
           "worth_it": {
-            "description": "There is a reason to press it, so offer it: meetings changed, AI hasn't written it, its last try went wrong, or its tasks are missing",
+            "description": "There is a reason to press it, so offer it: meetings or a promise changed, AI hasn't written it, its last try went wrong, or its tasks are missing",
             "title": "Worth It",
             "type": "boolean"
           },
@@ -31853,7 +31853,7 @@
             "type": "integer"
           },
           "reason": {
-            "description": "Why it is here, like 'You promised an answer by today.'",
+            "description": "Why it is here, like 'You promised this by today.' Once that promise isn't open any more, it is code's next reason",
             "title": "Reason",
             "type": "string"
           },
@@ -53469,7 +53469,7 @@
                 "type": "null"
               }
             ],
-            "description": "AI's one suggestion. None once the meeting has started, and when there is none",
+            "description": "AI's one suggestion. None once the meeting has started, once the promise it rests on isn't open any more, and when there is none",
             "title": "Suggestion"
           },
           "suggestion_sources": {

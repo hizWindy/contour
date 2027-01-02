@@ -59,6 +59,7 @@ from core.hubspot.models import HubSpotCompany, HubSpotContact, HubSpotSync
 from core.lead_words import LEAD_TIER_WORDS as TIER_WORDS
 from core.scrub import EMAIL as EMAIL
 from core.scrub import EMAIL_GONE as EMAIL_GONE
+from core.scrub import LINK_GONE as LINK_GONE
 from core.scrub import PHONE as PHONE
 from core.scrub import PHONE_GONE as PHONE_GONE
 from core.scrub import SAID_EMAIL as SAID_EMAIL

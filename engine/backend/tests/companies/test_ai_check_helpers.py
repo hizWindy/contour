@@ -383,7 +383,7 @@ async def test_plan_my_day_asks_the_same_about_such_days(
                 world.factory,
                 lambda: cast(Claude, claude),
                 uuid.uuid4(),
-                build_request(day, names_ok=False),
+                build_request(day, names_ok=False, candidates=ai_check_made_up.NAMES),
                 settings,
                 Budget(cap_usd=Decimal(1), max_searches=0),
             )

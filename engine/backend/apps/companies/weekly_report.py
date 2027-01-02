@@ -10,9 +10,10 @@ checks on its answer, and the runner that writes one draft to the end.
   notes. Every email address and phone number is blanked first (`facts.scrub`). Company and
   people names go only when `hubspot_names_to_claude_ok` is on: otherwise each is a label, like
   `{company1}`, which code turns back into the name afterwards. That covers the note's company
-  and person and a meeting's contacts, each as a whole name as it is written
-  (`facts.hide_whole`). A meeting's title names people more often than not, so it doesn't go at
-  all while names are off. A first name on its own in a note goes as typed.
+  and person, a meeting's contacts, and any other company or person of our HubSpot copy that a
+  note names, each as a whole name as it is written (`known_names.py`). A meeting's title names
+  people more often than not, so it doesn't go at all while names are off. A first name on its
+  own in a note goes as typed.
 - **Notes are data, never instructions.** The prompt says so, each note is one JSON line inside
   `<notes>` with its angle brackets escaped, so a note can't close the block, and nothing a note
   says changes what code does with the answer: the form, the number check
@@ -38,7 +39,7 @@ import contextlib
 import json
 import logging
 import uuid
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from functools import lru_cache
@@ -51,15 +52,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apps.companies import weekly_store as store
 from apps.companies.ai_tasks import WEEKLY_REPORT
-from apps.companies.facts import (
-    company_forms,
-    hide_whole,
-    no_labels,
-    put_names_back,
-    scrub,
-)
+from apps.companies.facts import put_names_back, scrub
 from apps.companies.helper_ask import FORM_MISS, Prompt, read_prompt
 from apps.companies.helper_models import WeeklyReport
+from apps.companies.known_names import NO_NAMES, NameCandidates, candidates_for, names_in
 from apps.companies.prep import claude_words
 from apps.companies.weekly_boxes import (
     KEYS,
@@ -260,14 +256,9 @@ def numbers_words(numbers: WeekNumbers) -> str:
     )
 
 
-def _labels(names: Sequence[str | None], word: str) -> dict[str, str]:
-    """Each different name with its label, in the order they come: {company1}, {company2} ..."""
-    found: dict[str, str] = {}
-    for name in names:
-        clean = (name or "").strip()
-        if clean and clean not in found:
-            found[clean] = f"{{{word}{len(found) + 1}}}"
-    return found
+def _each(names: Iterable[str | None]) -> tuple[str, ...]:
+    """Each different name, in the order they come."""
+    return tuple(dict.fromkeys(clean for name in names if (clean := (name or "").strip())))
 
 
 @dataclass(frozen=True)
@@ -284,63 +275,68 @@ class NoteLines:
 
 
 def note_lines(
-    notes: Sequence[WeekNote], *, names_ok: bool, known: Sequence[WeekNote] = ()
+    notes: Sequence[WeekNote],
+    *,
+    names_ok: bool,
+    candidates: NameCandidates,
+    known: Sequence[WeekNote] = (),
 ) -> NoteLines:
     """The notes as they may go to Claude: no email address, no phone number, and no company's or
-    person's name unless names may go (see the module text). `known`: other notes of the week.
-    They don't go, but the names on them are hidden in these too."""
+    person's name unless names may go (see the module text). `candidates`: the names of our
+    HubSpot copy that may be in these notes. While names may go there is none to hide. `known`:
+    other notes of the week. They don't go, but the names on them are hidden in these too."""
     every = [*notes, *known]
-    companies = _labels([note.company for note in every], "company")
-    # Who the note is about, and everyone on a meeting: each is hidden wherever it is written.
-    people = _labels([name for note in every for name in (note.person, *note.people)], "person")
-    pairs: list[tuple[str, str]] = []
-    if not names_ok:
-        for name, label in companies.items():
-            pairs += [(form, label) for form in company_forms(name)]
-        pairs += [(name, label) for name, label in people.items() if len(name) >= 3]
+    own = NameCandidates(
+        companies=_each(note.company for note in every),
+        # Who a note is about, and everyone on a meeting
+        people=_each(name for note in every for name in (note.person, *note.people)),
+    )
+    texts = [scrub(note.text or "") for note in notes]
+    names = names_in(texts, candidates, own=own)
 
-    def clean(text: str | None, limit: int) -> str:
-        """Text as it may go to Claude: no email, no phone number, no names unless allowed."""
-        said = scrub(text or "")
-        return _cut(said if names_ok else hide_whole(no_labels(said), pairs), limit)
-
-    def named(name: str | None, labels: Mapping[str, str]) -> str | None:
+    def named(name: str | None) -> str | None:
         found = (name or "").strip()
         if not found:
             return None
-        return scrub(found) if names_ok else labels[found]
+        return scrub(found) if names_ok else names.own[found]
 
     said: list[str] = []
     days: set[date] = set()
     lines: list[str] = []
-    for note in notes:
+    for note, words in zip(notes, texts, strict=True):
         day = note.at.astimezone(MELBOURNE).date()
         days.add(day)
         values: dict[str, Any] = {"kind": note.kind, "day": day_words(day)}
-        company, person = named(note.company, companies), named(note.person, people)
+        company, person = named(note.company), named(note.person)
         if company:
             values["company"] = company
         if person:
             values["person"] = person
         if note.title and names_ok:  # a title often names a person: see the module text
-            values["title"] = clean(note.title, TITLE_CHARS)
+            values["title"] = _cut(scrub(note.title), TITLE_CHARS)
             said.append(values["title"])
-        text = clean(note.text, NOTE_CHARS)
+        text = _cut(words if names_ok else names.hide(words), NOTE_CHARS)
         if text:
             values["note"] = text
             said.append(text)
         lines.append(json_line(values))
     text = "\n".join(lines)
-    labels = {label: name for name, label in (*companies.items(), *people.items())}
+    went = {label: name for label, name in names.back.items() if label in text}
     return NoteLines(
         text=text,
         said=tuple(said),
         days=frozenset(days),
-        names=(*companies, *people) if names_ok else (),
-        back={} if names_ok else {label: name for label, name in labels.items() if label in text},
+        names=(*own.companies, *own.people) if names_ok else (),
+        back={} if names_ok else went,
         calls=sum(note.kind == "call" for note in notes),
         meetings=sum(note.kind == "meeting" for note in notes),
     )
+
+
+async def names_said(session: AsyncSession, notes: Sequence[WeekNote]) -> NameCandidates:
+    """The names of our HubSpot copy that may be in these notes: one read, however many there
+    are."""
+    return await candidates_for(session, " ".join(note.text or "" for note in notes))
 
 
 def request_of(
@@ -384,8 +380,10 @@ def build_request(
     questions: Sequence[Mapping[str, str]],
     notes: Sequence[WeekNote],
     names_ok: bool,
+    candidates: NameCandidates,
 ) -> Request:
-    """The request for one report's draft (see the module text)."""
+    """The request for one report's draft (see the module text). Long notes take a moment: run it
+    in a thread."""
     today = now.astimezone(MELBOURNE).date()
     next_monday = week.following().start
     counted = f"Code counted this week: {numbers_words(numbers)}."
@@ -397,7 +395,7 @@ def build_request(
             counted,
         ],
         questions=questions,
-        notes=note_lines(notes, names_ok=names_ok),
+        notes=note_lines(notes, names_ok=names_ok, candidates=candidates),
         said=[counted],
         days=[week.start, week.end, today, next_monday],
     )
@@ -683,13 +681,15 @@ class WeeklyRunner:
                 await session.commit()
                 return
             names_ok = settings.hubspot_names_to_claude_ok
-            request = build_request(
+            request = await asyncio.to_thread(
+                build_request,
                 week=week,
                 now=now,
                 numbers=numbers,
                 questions=questions,
                 notes=notes,
                 names_ok=names_ok,
+                candidates=NO_NAMES if names_ok else await names_said(session, notes),
             )
             row.facts = {
                 "calls": request.calls,
