@@ -18,9 +18,15 @@ here and answers its id, which Calendar keeps on the booking. Neither project im
 - **Told again** (`BookedMeeting.form_id`), when the meeting moved or its HubSpot meeting
   arrived later: the pre-read keeps the new time and place, and takes the HubSpot meeting as
   its own unless another pre-read has it. Nothing is drafted again.
-- **What it's about, and the platform** (PLAN-V41 T2-8) aren't told here: each draft reads them
-  from the booking itself (`meeting_form.booking_of`), so a pre-read drafted again, or started
-  later by someone else, has them too.
+- **The new day and place are said everywhere** (PLAN-V41 T2-11): When and Where are two of its
+  saved facts, and the page, the email and HubSpot's note show those. So a move says both again, by
+  code (`meeting_form.day_and_place`). The booking decides them, whoever drafted the pre-read.
+  What a person wrote, and the summaries, stay as they are: a summary AI wrote can still name the
+  old day, until it is drafted again. New words are a new version, so their email is a new one. A
+  pre-read that was sent stays sent, with who got it: a move emails nobody.
+- **What it's about** (PLAN-V41 T2-8) isn't told here: each draft reads it from the booking itself
+  (`meeting_form.booking_of`), so a pre-read drafted again, or started later by someone else, has
+  it too.
 - **Cost.** A new pre-read is one Claude request, under the pre-read's own cap and the daily
   limit, like one started from Meetings. Its maker is the person who booked.
 - **A failure never changes the booking.** What goes wrong here is answered as None, or raised
@@ -31,34 +37,22 @@ The title is kept with emails and phone numbers blanked, like every pre-read's.
 
 import logging
 import uuid
-from typing import Final
 
 from fastapi import FastAPI
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.companies import meeting_form, meeting_store
+from apps.companies.meeting_form import day_and_place, held_at, when_words, where_words
 from apps.companies.meeting_job import _runner, _source
 from apps.companies.schemas import MeetingFormStart
 from apps.companies.tables import MeetingForm
 from apps.companies.week_summary_job import meetings_changed
 from core.api.errors import Problem
 from core.booked_meetings import BookedMeeting
-from core.hubspot.meetings import MeetingWhere
 from core.prefs.service import effective_settings
 
 log = logging.getLogger(__name__)
-
-WHERE: Final[dict[str, MeetingWhere]] = {
-    "online": "online",
-    "their_office": "in_person",
-    "our_office": "in_person",
-}
-
-
-def where_of(place_kind: str) -> MeetingWhere:
-    """Calendar's place as a pre-read keeps it: online, in person, or unknown."""
-    return WHERE.get(place_kind, "unknown")
 
 
 async def _in_our_copy(app: FastAPI, session: AsyncSession, meeting_id: str | None) -> bool:
@@ -73,12 +67,18 @@ async def _in_our_copy(app: FastAPI, session: AsyncSession, meeting_id: str | No
 
 async def _told_again(session: AsyncSession, booked: BookedMeeting) -> uuid.UUID | None:
     """The meeting's pre-read, brought up to date with a moved or newly logged meeting."""
-    form = await session.get(MeetingForm, booked.form_id)
+    form = await session.get(
+        MeetingForm, booked.form_id, with_for_update=True, populate_existing=True
+    )
     if form is None:
         return None
-    form.starts_at = booked.starts_at
-    form.ends_at = booked.ends_at
-    form.where = where_of(booked.place_kind)
+    before = (form.starts_at, form.ends_at, form.where, form.facts)
+    where, words = held_at(booked.place_kind, booked.place, booked.online_with)
+    when = when_words(booked.starts_at, booked.ends_at)
+    form.starts_at, form.ends_at, form.where = booked.starts_at, booked.ends_at, where
+    form.facts = day_and_place(form.facts, when, where_words(where, words))
+    if (form.starts_at, form.ends_at, form.where, form.facts) != before and form.status != "sent":
+        form.version += 1
     meeting_id = booked.hubspot_meeting_id
     if meeting_id is not None and form.meeting_id is None:
         taken = await session.scalar(
@@ -110,7 +110,7 @@ async def meeting_booked(
             title=booked.title,
             starts_at=booked.starts_at,
             ends_at=booked.ends_at,
-            where=where_of(booked.place_kind),
+            where=held_at(booked.place_kind, booked.place, booked.online_with)[0],
         )
     try:
         form, new = await meeting_form.start_form_for(

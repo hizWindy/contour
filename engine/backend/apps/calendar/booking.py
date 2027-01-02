@@ -877,6 +877,7 @@ async def _pre_read(ctx: Context, row: Booking) -> None:
         hubspot_meeting_id=row.hubspot_meeting_id,
         form_id=row.meeting_form_id,
         what=store.CONFIRMED[row.status],
+        online_with=row.online_with,
     )
     form_id = await tell_projects(ctx.app, ctx.session, ctx.specs, booked)
     if form_id is not None and form_id != row.meeting_form_id:

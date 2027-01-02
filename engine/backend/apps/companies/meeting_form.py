@@ -15,10 +15,13 @@ Claude request, for a client meeting from HubSpot or one typed in ("New pre-read
   "Talks so far" rests on the logged calls, the past meetings' notes and, while Claude may read
   call notes (`call_notes_ai_enabled`, Levi's OK), the rep's own notes on the company.
 - **Booked in Calendar** (PLAN-V41 T2-8): each draft looks for the meeting's booking
-  (`booking_of`), for what it's about in the rep's own words, and for the platform of an online one
-  ("Zoom"). The words are kept on the form (`about`) and are one more fact for Claude, so a
-  redraft, the morning job and a pre-read started later all have them. They aren't one of the
-  facts the form lists. The booking's link to join is never read here.
+  (`booking_of`), for what it's about in the rep's own words, and for where it is when HubSpot
+  doesn't say ("Zoom", "In person, Our office"). The words are kept on the form (`about`) and are
+  one more fact for Claude, so a redraft, the morning job and a pre-read started later all have
+  them. They aren't one of the facts the form lists. No link in the booking is ever said here.
+- **A move in Calendar** (T2-11): When and Where are said again on the saved form by code
+  (`day_and_place`, called by `meeting_booked.py`), so the page, the email and HubSpot's note have
+  the new ones. While HubSpot still waits for the move, a redraft keeps the booking's (`as_booked`).
 - **Never by AI:** the ideal next step and who is going. The answer form has no place for them.
 - **The rep's edits stay.** A summary the rep changed is `by: person`, and a redraft leaves it.
 - **A failure** leaves the form `failed` with one plain sentence, and nothing is lost.
@@ -86,7 +89,7 @@ from core.claude.client import (
 )
 from core.company_leads import CompanyLeads
 from core.config import Settings
-from core.hubspot.meetings import Meeting
+from core.hubspot.meetings import LINK, Meeting, MeetingWhere, where_of
 from core.hubspot.models import HubSpotContact, HubSpotOwner
 from core.prefs.service import effective_settings
 from core.searches.service import log_reply
@@ -110,6 +113,8 @@ EM_DASH = chr(0x2014)  # the website shows no em dashes (DESIGN.md)
 EN_DASH = chr(0x2013)
 TITLE_CHARS = 300
 ABOUT_LABEL = "What the meeting is about, from its booking"
+WHEN: Final = "When"  # the two facts a move says again
+WHERE: Final = "Where"
 
 # --- The words (PLAN-V15 "Words for errors") ---------------------------------------------------
 
@@ -304,13 +309,51 @@ def where_words(where: str, location: str | None, *, place: bool = True) -> str 
 
 # A booking's platform, in words `where_words` reads.
 BOOKED_ON: Final = {"teams": "Microsoft Teams", "zoom": "Zoom", "meet": "Google Meet"}
+# An office with no address typed.
+OFFICES: Final = {"their_office": "Their office", "our_office": "Our office"}
 
 
-def _location(meeting: Meeting | None, booking: BookingRow | None) -> str | None:
-    """What says where the meeting is: HubSpot's own words, else the platform it was booked on."""
+def held_at(
+    place_kind: str, place: str | None, online_with: str | None
+) -> tuple[MeetingWhere, str | None]:
+    """How a booked meeting is held, and the words that say where, for `where_words`. They are
+    what our copy of HubSpot has for the same booking, so a pre-read says the same with HubSpot and
+    without it. The platform counts only while the meeting is online: one that moved to an office
+    keeps it, for when it goes back. A link in the place is left out, as it may be the one to
+    join."""
+    if place_kind == "online":
+        return "online", BOOKED_ON.get(online_with or "")
+    typed = " ".join(LINK.sub(" ", place or "").split())
+    said = typed or OFFICES.get(place_kind)
+    return ("in_person" if place_kind in OFFICES else where_of(None, said)), said
+
+
+def _held(
+    form: MeetingForm, meeting: Meeting | None, booking: BookingRow | None
+) -> tuple[str, str | None]:
+    """How the meeting is held, and what says where: HubSpot's own words, else its booking's."""
     if meeting is not None and (meeting.location or "").strip():
-        return meeting.location
-    return BOOKED_ON.get(booking.online_with or "") if booking is not None else None
+        return form.where, meeting.location
+    if booking is not None:
+        return held_at(booking.place_kind, booking.place, booking.online_with)
+    return form.where, None
+
+
+def as_booked(meeting: Meeting, booking: BookingRow | None) -> Meeting:
+    """HubSpot's meeting, at the booking's day and place while HubSpot doesn't have them yet: a move
+    that waits for HubSpot is newer than what HubSpot says. Once it has them, HubSpot's own win,
+    because someone may have changed the meeting there since."""
+    if booking is None or booking.hubspot_done or booking.hubspot_meeting_id != meeting.id:
+        return meeting
+    where, words = held_at(booking.place_kind, booking.place, booking.online_with)
+    return meeting.model_copy(
+        update={
+            "starts_at": booking.starts_at,
+            "ends_at": booking.ends_at,
+            "where": where,
+            "location": words,
+        }
+    )
 
 
 async def booking_of(
@@ -368,10 +411,10 @@ def form_facts(
     """What the pre-read shows before any AI, each with its source. A fact we don't have is
     left out, except when."""
     told = "HubSpot meeting" if meeting is not None else "Typed in"
-    facts = [FormFact(label="When", value=when_words(form.starts_at, form.ends_at), source=told)]
-    place = where_words(form.where, _location(meeting, booking))
+    facts = [FormFact(label=WHEN, value=when_words(form.starts_at, form.ends_at), source=told)]
+    place = where_words(*_held(form, meeting, booking))
     if place is not None:
-        facts.append(FormFact(label="Where", value=place, source=told))
+        facts.append(FormFact(label=WHERE, value=place, source=told))
     if attendees:
         who = "; ".join(attendee.words() for attendee in attendees)
         facts.append(FormFact(label="Who we meet", value=who, source="HubSpot contacts"))
@@ -399,6 +442,21 @@ def form_facts(
         )
         facts.append(FormFact(label="Deal stage", value=stage, source="HubSpot deal"))
     return facts
+
+
+def day_and_place(
+    facts: Sequence[dict[str, str]], when: str, where: str | None
+) -> list[dict[str, str]]:
+    """A pre-read's saved facts once its meeting moved: When and Where are said again, in their
+    usual place, and every other fact stays. A place nobody knows any more goes. With no facts yet,
+    there is nothing to say again: the draft writes them from the new time."""
+    day = next((fact for fact in facts if fact.get("label") == WHEN), None)
+    if day is None:
+        return list(facts)
+    said = [day | {"value": when}]
+    if where is not None:
+        said.append(day | {"label": WHERE, "value": where})
+    return said + [fact for fact in facts if fact.get("label") not in (WHEN, WHERE)]
 
 
 async def attendees_of(session: AsyncSession, meeting: Meeting | None) -> list[Attendee]:
@@ -445,7 +503,7 @@ def add_meeting(
     booking: BookingRow | None = None,
 ) -> None:
     """The meeting, what it's about when the booking said so, and who we meet, as facts with ids."""
-    where = where_words(form.where, _location(meeting, booking), place=False)
+    where = where_words(*_held(form, meeting, booking), place=False)
     title = _cut(form.title, TEXT_CHARS)
     held = f" ({where})" if where else ""
     text = f"The meeting: '{title}', on {when_words(form.starts_at, form.ends_at)}{held}."
@@ -698,7 +756,9 @@ class MeetingFormRunner:
 
     async def _run(self, form_id: uuid.UUID, hooks: Sequence[CompanyLeads]) -> None:
         async with self.sessions() as session:
-            form = await session.get(MeetingForm, form_id)
+            # Held until its facts are saved: a move that lands meanwhile then says its day and
+            # place over them (`meeting_booked.py`), and is never lost under the old ones.
+            form = await session.get(MeetingForm, form_id, with_for_update=True)
             if form is None or form.status != "drafting":
                 return
             settings = await self._settings(session)
@@ -706,8 +766,7 @@ class MeetingFormRunner:
             meeting = await self.meetings.get(session, form.meeting_id) if form.meeting_id else None
             if meeting is not None:  # HubSpot's may have moved since the form was made
                 form.title = _cut(scrub(meeting.title), TITLE_CHARS) or form.title
-                form.starts_at, form.ends_at = meeting.starts_at, meeting.ends_at
-                form.where = meeting.where
+                form.starts_at = meeting.starts_at  # its booking is looked for at this time too
             booking = (
                 await booking_of(session, form, self._bookings)
                 if self._bookings is not None
@@ -715,6 +774,10 @@ class MeetingFormRunner:
             )
             if booking is not None:
                 form.about = booking.about
+            if meeting is not None:
+                meeting = as_booked(meeting, booking)
+                form.starts_at, form.ends_at = meeting.starts_at, meeting.ends_at
+                form.where = meeting.where
             pack = await build_facts(session, form.company_key, None, hooks, now)
             if pack is None:
                 raise _Plain(COMPANY_GONE, code="company_gone")

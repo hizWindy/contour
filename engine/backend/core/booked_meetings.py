@@ -79,6 +79,9 @@ class BookedMeeting:
     form_id: uuid.UUID | None = None
     # PLAN-V41 T2-1: which of the three it was. A cancelled one comes with its last time.
     what: BookingWhat = "booked"
+    # teams, zoom or meet, for an online one that names it. One that moved to an office may still
+    # have the one it was on. Never its link.
+    online_with: str | None = None
 
 
 @dataclass(frozen=True)
