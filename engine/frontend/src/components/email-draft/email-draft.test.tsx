@@ -20,6 +20,16 @@ describe('an email draft (PLAN-V41 T3-4)', () => {
     expect(screen.getByText(NOTE)).toBeVisible()
   })
 
+  it('has the page’s own boxes in it, and where their save stands beside the line', () => {
+    renderWithProviders(
+      <EmailDraft note={NOTE} status={<p>Saved.</p>} copies="Hi Jo,">
+        <input aria-label="Subject" defaultValue="Thank you" />
+      </EmailDraft>,
+    )
+    expect(screen.getByRole('textbox', { name: 'Subject' })).toHaveValue('Thank you')
+    expect(screen.getByText('Saved.').parentElement).toHaveTextContent(`${NOTE}Saved.`)
+  })
+
   it('copies what the page gives it, as it stands', async () => {
     const user = userEvent.setup()
     renderWithProviders(

@@ -8,7 +8,8 @@
  *
  * - **The email itself** (`children`): `EmailWords` to read it, or the page's own boxes to change it.
  * - **`under`:** what belongs right under it, like the facts it came from.
- * - **`note`:** what to do with it, in the page's words.
+ * - **`note`:** what to do with it, in the page's words, and **`status`** at the end of that line:
+ *   where the save of a changed email stands.
  * - **`copies`:** what Copy copies. Never a person's address: they pick it in Outlook.
  * - **`onTask`:** opens the page's own task form. Left out, there is only Copy.
  */
@@ -21,18 +22,30 @@ export interface EmailDraftProps {
   children: ReactNode
   under?: ReactNode
   note: string
+  status?: ReactNode
   copies: string
   onTask?: () => void
   /** "Make it a task", for the focus to come back to as its form closes (WCAG 2.4.3). */
   taskRef?: Ref<HTMLButtonElement>
 }
 
-export function EmailDraft({ children, under, note, copies, onTask, taskRef }: EmailDraftProps) {
+export function EmailDraft({
+  children,
+  under,
+  note,
+  status,
+  copies,
+  onTask,
+  taskRef,
+}: EmailDraftProps) {
   return (
     <div data-slot="email-draft" className="flex flex-col gap-2">
       {children}
       {under}
-      <p className="text-caption text-muted-foreground">{note}</p>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <p className="text-caption text-muted-foreground">{note}</p>
+        {status}
+      </div>
       <div className="flex flex-wrap gap-2">
         <CopyButton text={copies} label="Copy the email" />
         {onTask ? (
