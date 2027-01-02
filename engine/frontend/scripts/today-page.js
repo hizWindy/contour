@@ -1023,6 +1023,8 @@ async function arrivesStill(browser, size, mobile, name, day, act = async () => 
     names.length === 5 && other.loading['next-up']?.[3] !== there['next-up']?.[3],
     `${at}: another person on the same computer gets the usual shape (${names.join(', ')})`,
   )
+  // Its answer too, so the held request doesn't go on to the dev server as the page closes.
+  await other.answered()
   await other.page.close()
   await context.close()
 }
