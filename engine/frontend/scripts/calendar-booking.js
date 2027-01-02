@@ -407,6 +407,7 @@ function answerWith(state) {
       return json(draftOf(state, body ?? {}))
     }
     if (path === '/calendar/bookings' && method === 'GET') {
+      if (state.drops === 'list') return route.abort('connectionreset')
       const items = [...state.bookings.values()]
       return json({ items, total: items.length, limit: 100, offset: 0 })
     }
@@ -1020,7 +1021,48 @@ async function toHome(page) {
   await page.waitForFunction(() => window.location.pathname === '/')
 }
 
+/** Booked for a week that isn't on the screen: "Show it" goes there, and Back leaves the page. */
+async function inAnotherWeek(browser) {
+  for (const [size, phone] of [
+    [LAPTOP, false],
+    [PHONE, true],
+  ]) {
+    const at = `booked for next week at ${String(size.width)}`
+    const page = await newPage(browser, size, { phone, state: newState() })
+    await page.goto(`${base}companies`)
+    await settled(page)
+    await page.evaluate(() => {
+      window.history.pushState(null, '', '/calendar')
+      window.dispatchEvent(new PopStateEvent('popstate', { state: null }))
+    })
+    await opener(page).waitFor(LONG)
+    await opener(page).click()
+    const card = await cardReady(page)
+    await card.getByLabel('Day', { exact: true }).fill('2026-12-16')
+    await bookIt(card).click()
+    const done = toastOf(page, BOOKED)
+    await done.waitFor(ENDED)
+    const show = done.getByRole('button', { name: 'Show it' })
+    await shot(page, `ends-${String(size.width)}-show-it`)
+    await show.click()
+    await page.getByText('Contour and Northwind').first().waitFor(LONG)
+    await done.waitFor({ state: 'hidden' })
+    check(
+      new URL(page.url()).search.includes('week=2026-12-14'),
+      `${at}: "Show it" shows the meeting's week, and the message goes`,
+    )
+    await page.goBack()
+    await page.waitForTimeout(500)
+    check(
+      new URL(page.url()).pathname === '/companies',
+      `${at}: one Back is the page before (${new URL(page.url()).pathname})`,
+    )
+    await closeAll(page)
+  }
+}
+
 async function theEnds(browser) {
+  await inAnotherWeek(browser)
   const at = 'how it ends'
 
   // --- Something to fix, on the same page: the card comes back ----------------------------------
@@ -1097,8 +1139,22 @@ async function theEnds(browser) {
   check(true, `${at}: "Open Calendar" goes there`)
   await closeAll(going)
 
-  // --- A lost answer ----------------------------------------------------------------------------------
-  const lostState = newState({ lose: 1 })
+  // --- A lost answer, found again by itself (T1-6) --------------------------------------------------
+  const foundState = newState({ lose: 1 })
+  const found = await newPage(browser, LAPTOP, { state: foundState })
+  await openCalendar(found)
+  await bookAt(found, null)
+  await toastOf(found, 'Not confirmed yet.').waitFor(ENDED)
+  const unknown = performance.now()
+  await toastOf(found, BOOKED).waitFor({ timeout: 20_000 })
+  check(
+    count(foundState, 'book') === 1 && (await found.locator('[data-sonner-toast]').count()) === 1,
+    `${at}: a lost answer becomes "Booked." by itself, ${((performance.now() - unknown) / 1000).toFixed(1)} s later, and nothing is sent again`,
+  )
+  await closeAll(found)
+
+  // --- A lost answer, and my own list can't be read either --------------------------------------------
+  const lostState = newState({ lose: 1, drops: 'list' })
   const lost = await newPage(browser, LAPTOP, { state: lostState })
   await openCalendar(lost)
   await bookAt(lost, null)
@@ -1112,7 +1168,7 @@ async function theEnds(browser) {
   )
   await shot(lost, 'ends-1440-unsure')
   await unsure.getByRole('button', { name: 'Try again' }).click()
-  await toastOf(lost, 'This meeting was already booked').waitFor(ENDED)
+  await toastOf(lost, 'This meeting with Northwind was already booked').waitFor(ENDED)
   const tries = sentOf(lostState, 'book')
   check(
     tries.length === 2 &&
@@ -1487,7 +1543,47 @@ async function whileOneCounts(browser) {
     await line.scrollIntoViewIfNeeded()
     await shot(page, `outlook-${String(size.width)}-own-clash`)
     await closeAll(page)
+    await bothCount(browser, size, phone)
   }
+}
+
+/** Two bookings count down at once: both messages show whole, and each has its own Undo. */
+async function bothCount(browser, size, phone) {
+  const at = `two that count at ${String(size.width)}`
+  const state = newState()
+  const page = await newPage(browser, size, { phone, state })
+  await openCalendar(page)
+  for (const time of ['11:00', '15:00']) {
+    state.takes.check = 0
+    await opener(page).click()
+    const card = await cardReady(page)
+    // The server is slow to check the new time, so the first can still be undone at the second.
+    state.takes.check = 9000
+    await card.getByLabel('Time').fill(time)
+    await bookIt(card).click()
+    await card.waitFor({ state: 'hidden' })
+    await page.waitForTimeout(GUARD_MS)
+  }
+  await page.waitForTimeout(500)
+  const undos = await undoOf(page).all()
+  const free = await Promise.all(undos.map(isFree))
+  const tops = await Promise.all(undos.map((one) => one.boundingBox()))
+  check(
+    undos.length === 2 && free.every(Boolean) && Math.abs(tops[0].y - tops[1].y) > 60,
+    `${at}: both messages show whole, each with its Undo`,
+  )
+  await shot(page, `outlook-${String(size.width)}-both`)
+  // The older one: it couldn't be reached before.
+  await undos[1].click()
+  const back = bookCard(page)
+  await back.waitFor(LONG)
+  // Its own message fades.
+  await page.waitForTimeout(600)
+  check(
+    (await back.getByLabel('Time').inputValue()) === '11:00' && (await undoOf(page).count()) === 1,
+    `${at}: Undo on the older one brings that card back, and the other goes on`,
+  )
+  await closeAll(page)
 }
 
 // --- Call prep ----------------------------------------------------------------------------------

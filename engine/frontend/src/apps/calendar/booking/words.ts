@@ -273,6 +273,8 @@ export const BOOKED = 'Meeting booked.'
 export const MOVED = 'Meeting moved.'
 export const CANCELLED = 'Meeting cancelled.'
 export const OPEN_CALENDAR = 'Open Calendar'
+/** The same on Calendar itself, when the meeting is on a day that isn't on the screen (T1-6). */
+export const SHOW_IT = 'Show it'
 export const OPEN_IN_OUTLOOK = 'Open in Outlook'
 export const OPEN_PRE_READ = 'Open the pre-read'
 

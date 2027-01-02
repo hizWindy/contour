@@ -22,7 +22,7 @@ import { sweepUnsent } from './unsent'
 export function ReturnedBookings() {
   const client = useQueryClient()
   const navigate = useNavigate()
-  const path = useLocation().pathname
+  const { pathname: path, search } = useLocation()
   const canBook = useCanWrite('calendar.book')
   const signIn = useMe().data
   const person = signIn?.state === 'signed_in' ? signIn.user.id : null
@@ -31,14 +31,15 @@ export function ReturnedBookings() {
   useLayoutEffect(() => {
     setHere({
       path,
-      navigate: (to) => {
-        void navigate(to)
+      search,
+      navigate: (to, options) => {
+        void navigate(to, options)
       },
     })
     return () => {
       setHere(null)
     }
-  }, [path, navigate])
+  }, [path, search, navigate])
   // Anyone's, also for a Viewer: whoever opens the page.
   useEffect(sweepUnsent, [])
   // Another person in the same tab has bookings of their own to look for.

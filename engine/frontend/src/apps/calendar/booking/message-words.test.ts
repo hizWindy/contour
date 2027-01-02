@@ -223,8 +223,21 @@ describe('messageOf', () => {
     expect(messageOf(booked, false).act).toBe('calendar')
   })
 
+  it('offers "Show it" on Calendar when its day isn’t on the screen, for 10 seconds', () => {
+    const booked = way({ phase: 'booked', booking: bookingOut() })
+    expect(messageOf(booked, true, false)).toMatchObject({
+      title: 'Booked. The invite is on its way.',
+      act: 'show',
+      stays: false,
+      lastsMs: 10_000,
+    })
+    // From another page it is the way to Calendar, whatever its day.
+    expect(messageOf(booked, false, false).act).toBe('calendar')
+    expect(messageOf(booked, true, true).lastsMs).toBeUndefined()
+  })
+
   it('names each button as the plan does', () => {
-    const acts = ['undo', 'again', 'look', 'finish', 'open', 'calendar'] as const
+    const acts = ['undo', 'again', 'look', 'finish', 'open', 'calendar', 'show'] as const
     expect(acts.map(labelOf)).toEqual([
       'Undo',
       'Try again',
@@ -232,6 +245,7 @@ describe('messageOf', () => {
       'Finish',
       'Open',
       'Open Calendar',
+      'Show it',
     ])
   })
 })

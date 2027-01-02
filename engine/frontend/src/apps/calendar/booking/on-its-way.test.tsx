@@ -886,6 +886,51 @@ async function closeTab(app: { unmount: () => void }): Promise<void> {
   await pass(0)
 }
 
+describe('a day that isn’t on the screen (T1-6)', () => {
+  async function bookedNextWeek(path: string): Promise<ReturnType<typeof renderApp>> {
+    const app = await started(path)
+    const card = await openCard(app.user)
+    fireEvent.change(within(card).getByLabelText('Day'), { target: { value: '2026-12-16' } })
+    await pass(500)
+    await app.user.click(inCard('Book it'))
+    await pass(HOLD_MS)
+    expect((await shown())[0]).toMatch(
+      /^Booked\. The invite is on its way\. \| Northwind, Wed 16 Dec/,
+    )
+    return app
+  }
+
+  it('has "Show it" on Calendar, which changes the days and takes the message away', async () => {
+    const app = await bookedNextWeek('/calendar?who=team')
+    await app.user.click(button('Show it'))
+    await pass(0)
+    expect(app.router.state.location).toMatchObject({
+      pathname: '/calendar',
+      search: '?who=team&week=2026-12-14',
+    })
+    // As with Calendar's own arrows, Back leaves the page.
+    expect(app.router.state.historyAction).toBe('REPLACE')
+    expect(await shown()).toEqual([])
+  })
+
+  it('has none when its day is on the screen', async () => {
+    await bookedNextWeek('/calendar?week=2026-12-14')
+    expect(acts('Show it')).toEqual([])
+    expect(acts('Open Calendar')).toEqual([])
+  })
+
+  it('is where "Open Calendar" goes from another page', async () => {
+    const app = await bookedNextWeek('/companies')
+    await app.user.click(button('Open Calendar'))
+    await pass(0)
+    expect(app.router.state.location).toMatchObject({
+      pathname: '/calendar',
+      search: '?week=2026-12-14',
+    })
+    expect(app.router.state.historyAction).toBe('PUSH')
+  })
+})
+
 describe('nobody knows how it ended (T1-6)', () => {
   const NO_ANSWER = "Contour didn't hear back. You can try again: nothing is booked twice."
   const NOT_KNOWN = `Not confirmed yet. | Northwind, ${WED_AT_10} | ${NO_ANSWER}`

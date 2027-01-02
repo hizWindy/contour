@@ -32,6 +32,7 @@ import {
   OPEN_CALENDAR,
   OPEN_IN_OUTLOOK,
   SENDING_IT,
+  SHOW_IT,
   TRY_AGAIN,
   UNDO,
   WAITS_IN_CALENDAR,
@@ -39,7 +40,7 @@ import {
 } from './words'
 
 /** What its button does. */
-export type Act = 'undo' | 'again' | 'look' | 'finish' | 'open' | 'calendar' | 'outlook'
+export type Act = 'undo' | 'again' | 'look' | 'finish' | 'open' | 'calendar' | 'show' | 'outlook'
 
 const ACT_WORDS: Readonly<Record<Act, string>> = {
   undo: UNDO,
@@ -48,6 +49,7 @@ const ACT_WORDS: Readonly<Record<Act, string>> = {
   finish: FINISH,
   open: OPEN,
   calendar: OPEN_CALENDAR,
+  show: SHOW_IT,
   outlook: OPEN_IN_OUTLOOK,
 }
 
@@ -118,8 +120,11 @@ function withoutLink(done: Message, { booking, moving, repeated }: OnItsWay): Me
   }
 }
 
-/** `onCalendar`: the page under it is Calendar already, so it needs no way there. */
-export function messageOf(way: OnItsWay, onCalendar: boolean): Message {
+/**
+ * `onCalendar`: the page under it is Calendar already, so it needs no way there. `isShown`: its day
+ * is on the screen there too. Else the meeting can't be seen, and "Show it" goes to its day.
+ */
+export function messageOf(way: OnItsWay, onCalendar: boolean, isShown = true): Message {
   const { moving } = way
   const going = {
     tone: 'plain',
@@ -188,8 +193,9 @@ export function messageOf(way: OnItsWay, onCalendar: boolean): Message {
         title: before ?? doneWords(moving, Boolean(booking?.contact)),
         // A clash that came late may have shown for only a moment: it stays to the end.
         lines: before === null ? lines(whoAndWhen(way), way.clash) : [],
-        act: onCalendar ? null : 'calendar',
+        act: !onCalendar ? 'calendar' : isShown ? null : 'show',
         stays: false,
+        ...(onCalendar && !isShown ? { lastsMs: TO_READ_MS } : {}),
         letsGo: true,
       }
       return booking?.link_missing ? withoutLink(done, way) : done

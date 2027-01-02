@@ -95,6 +95,7 @@ import {
   type OnItsWay,
   type Phase,
 } from './way'
+import { wayToBooking } from './way-to-day'
 import {
   ALREADY_BOOKED,
   BEING_BOOKED,
@@ -198,7 +199,9 @@ interface Run {
 /** The page on screen, as the frame's part says it. */
 export interface Here {
   path: string
-  navigate: (to: string) => void
+  /** What its address asks for: on Calendar, the days on the screen. */
+  search: string
+  navigate: (to: string, options?: { replace?: boolean }) => void
 }
 
 const runs = new Map<string, Run>()
@@ -318,13 +321,19 @@ function actsOf(run: Run): MessageActs {
     calendar: () => {
       leaveTheMessage()
       unsayWay(run.message)
-      here?.navigate(CALENDAR_PATH)
+      // On Calendar it only changes the days, and Back leaves the page, as with its own arrows.
+      here?.navigate(wayTo(run) ?? CALENDAR_PATH, { replace: onCalendar() })
     },
     // Swiped away. A booked one stays on the week until the week itself has it.
     gone: from(['unsure', 'finish', 'unsent'], () => {
       letGo(run)
     }),
   }
+}
+
+/** The address that shows its day on Calendar. Null: nobody knows it, or Calendar opens on it. */
+function wayTo({ way: { booking } }: Run): string | null {
+  return booking && wayToBooking(onCalendar() ? (here?.search ?? '') : '', booking, new Date())
 }
 
 /** Shows a booking as it is now: on the week, on its button and in its message. */
@@ -335,6 +344,7 @@ function show(run: Run, changes: Partial<OnItsWay>): void {
     acts: actsOf(run),
     holdMs: run.holdMs,
     onCalendar: onCalendar(),
+    isShown: wayTo(run) === null,
   })
 }
 
