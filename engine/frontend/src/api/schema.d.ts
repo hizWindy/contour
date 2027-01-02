@@ -2401,7 +2401,7 @@ export interface paths {
         };
         /**
          * Everyone's weekly reports, by week
-         * @description For the past weeks under BD pipeline (PLAN-V35): each week that has a weekly report, the newest first (this week too), paged by week with `limit` (1 to 26) and `offset`. Each week lists each person's name, code's four numbers (calls, first meetings, pre-reads sent, deals moved) and whether they sent it. A report's answers show only once it is sent; before that `answers` is empty. This week's reports may be there from the Monday on: one that isn't sent is 'Not due yet' until the week's `due_at`, and 'Not sent' from then on. Free: saved rows only, never Claude or HubSpot. 403 `feature_not_allowed` without the BD pipeline tick.
+         * @description For the past weeks under BD pipeline (PLAN-V35): each week that has a weekly report, the newest first (this week too), paged by week with `limit` (1 to 26) and `offset`. Each week lists each person's name, code's four numbers (calls, first meetings, pre-reads sent, deals moved) and whether they sent it. A report's answers show only once it is sent; before that `answers` is empty. This week's reports may be there from the Monday on: one that isn't sent is 'Not due yet' until the week's `due_at`, and 'Not sent' from then on. `summary` is AI's short summary of the week, written ahead from the sent reports only (PLAN-V41): the wins, where people need help and the focus, each line with the reports it comes from and whose they are. It is null while it is switched off. Free: saved rows only, never Claude or HubSpot. 403 `feature_not_allowed` without the BD pipeline tick.
          */
         get: operations["list_team_weekly_reports"];
         put?: never;
@@ -30871,6 +30871,70 @@ export interface components {
             /** Sent At */
             sent_at: string | null;
         };
+        /**
+         * TeamSummaryLineOut
+         * @description One line of the team's summary, and whose reports it comes from.
+         */
+        TeamSummaryLineOut: {
+            /**
+             * People
+             * @description The names of the people who wrote those reports, in the same order: show them beside the line
+             */
+            people: string[];
+            /**
+             * Reports
+             * @description The `id` of each of the week's `reports` that says it, one or more: open them from here
+             */
+            reports: string[];
+            /** Text */
+            text: string;
+        };
+        /**
+         * TeamSummaryOut
+         * @description What AI wrote about the team's week, from the reports people sent. Mark it as AI's.
+         */
+        TeamSummaryOut: {
+            /**
+             * Focus
+             * @description The focus for the week after this one, at most 5 lines: on the Monday it is written, that is 'This week's focus'
+             */
+            focus: components["schemas"]["TeamSummaryLineOut"][];
+            /**
+             * From Reports
+             * @description How many sent reports it read: the 7 in 'From 7 of 9 reports.'
+             */
+            from_reports: number;
+            /**
+             * Help
+             * @description Where people need help, at most 5 lines
+             */
+            help: components["schemas"]["TeamSummaryLineOut"][];
+            /**
+             * Note
+             * @description One plain line to show: why there is no summary (fewer than 2 reports are sent, or Claude failed), or why the newest reports aren't in it yet. None: nothing to say
+             */
+            note: string | null;
+            /**
+             * Of Reports
+             * @description How many people were due a report: the 9. It can be more than the week's `people`, because somebody may have no report
+             */
+            of_reports: number;
+            /**
+             * Wins
+             * @description The team's wins, at most 5 lines
+             */
+            wins: components["schemas"]["TeamSummaryLineOut"][];
+            /**
+             * Writing
+             * @description AI is writing it now. The lines are the ones from before, so they can stay on the page meanwhile
+             */
+            writing: boolean;
+            /**
+             * Written At
+             * @description When AI last wrote it. None: nothing is written yet, and `note` says why
+             */
+            written_at: string | null;
+        };
         /** TeamToneIn */
         TeamToneIn: {
             /**
@@ -30903,6 +30967,8 @@ export interface components {
              * @description How many of them sent it
              */
             sent: number;
+            /** @description The team's summary, written by AI on the Monday after the week. None: show nothing (it is switched off, or the week's summary hasn't been asked for yet) */
+            summary?: components["schemas"]["TeamSummaryOut"] | null;
             /**
              * Week End
              * Format: date

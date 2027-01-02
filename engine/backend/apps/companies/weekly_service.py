@@ -13,9 +13,11 @@ Today item. The draft itself is `weekly_report.py`; the rows are `weekly_store.p
   person's own save (`based_on`). And the page opens on last week's report while that one isn't
   sent (`opens_on`), because this week's is always there now.
 - **Everyone's weeks** (`team_weeks`): each week with each person's numbers and whether they
-  sent, and the team's total against the week before. Reporting reads it through core's hook and
-  shows it behind its BD pipeline tick (`apps/dashboards/weekly.py`). The answers go only once a
-  report is sent: a draft is its writer's own.
+  sent, the team's total against the week before, and the team's summary (PLAN-V41 T3-7,
+  `team_summary.py`). Reporting reads it through core's hook and shows it behind its BD pipeline
+  tick (`apps/dashboards/weekly.py`). The answers go only once a report is sent: a draft is its
+  writer's own. A report sent after the week is over may be late for the summary, so the send says
+  so (`team_summary.report_sent`), and doesn't wait for it.
 - **A week in numbers** (`week_numbers`, PLAN-V41 T3-2): code's four numbers for one of a
   person's weeks, also one with no report yet, and how three of them stand against the week before
   (`weekly_compare.py`).
@@ -34,10 +36,11 @@ from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Final, Literal, cast
 
+from fastapi import FastAPI
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.companies import weekly_compare
+from apps.companies import team_summary, weekly_compare
 from apps.companies import weekly_store as store
 from apps.companies.facts import scrub
 from apps.companies.helper_models import WeeklyReport
@@ -509,11 +512,13 @@ async def send_report(
     report_id: uuid.UUID,
     body: WeeklySendIn | None,
     *,
+    app: FastAPI,
     now: datetime,
 ) -> WeeklyReportOut:
     """ "Send my report": sent once. A second click answers with the sent report. A report AI
     wrote in after the page was opened isn't sent: its person hasn't seen those words. `body` is
-    None from a page that doesn't say what it showed."""
+    None from a page that doesn't say what it showed. `app`: the team's summary is brought up to
+    date in its background when this report is late for it."""
     row = await _mine(session, user, report_id, change=True)
     if row.status == "drafting":
         raise _refuse_change(row)
@@ -523,9 +528,11 @@ async def send_report(
             raise Problem(409, AI_ADDED_TITLE, AI_ADDED, code="weekly_report_ai_added")
         await recount(session, row, now)  # the numbers as they are when it goes
         await session.flush()
-        await store.mark_sent(session, row.id, now)
+        sent = await store.mark_sent(session, row.id, now)
         await session.commit()
         await session.refresh(row)
+        if sent:
+            team_summary.report_sent(app, Week(row.week_start), now)
     return report_out(row, now=now, may_draft=False)
 
 
@@ -569,8 +576,9 @@ async def team_weeks(
     session: AsyncSession, now: datetime, limit: int, offset: int
 ) -> WeeklyReportWeeks:
     """Each week with a report, the newest first (this week too), with each person's numbers and
-    whether they sent, and the team's total against the week before: Reporting's reader
-    (`core/dashboard_facts.py`, `weekly_reports`). A report's answers go only once it is sent."""
+    whether they sent, the team's total against the week before, and its summary: Reporting's
+    reader (`core/dashboard_facts.py`, `weekly_reports`). A report's answers go only once it is
+    sent."""
     weeks, total = await store.weeks_page(
         session, before=Week.of(now).following().start, limit=limit, offset=offset
     )
@@ -613,6 +621,7 @@ async def team_weeks(
             for week, one in compared.items()
         },
         due={week: due_at(Week(week)) for week in weeks},
+        summaries=await team_summary.summaries_of(session, weeks, now),
     )
 
 

@@ -35,6 +35,7 @@ from apps.companies.person_deleted import person_deleted
 from apps.companies.prep import PrepRunner
 from apps.companies.research.hook import RESEARCH_REPORTS
 from apps.companies.research.service import run_finished as fill_research_reports
+from apps.companies.team_summary import stop_late_reports
 from apps.companies.weekly_jobs import JOBS as WEEKLY_JOBS
 from apps.companies.weekly_jobs import stop_weekly_jobs
 from apps.companies.weekly_report import stop_weekly_reports
@@ -117,15 +118,19 @@ async def stop_deal_reviews(app: FastAPI) -> None:
 
 async def stop_ai_helpers(app: FastAPI) -> None:
     """Stops the AI helpers' work (PLAN-V35 Part 5): the weekly report's jobs start nothing more,
-    and a draft being written fails in plain words, with its spend kept on its row. The first
-    calls job stops too: the list it was on keeps code's three."""
+    a draft being written fails in plain words, with its spend kept on its row, and the team's
+    summary keeps the lines it had. The first calls job stops too: the list it was on keeps
+    code's three."""
     try:
         await stop_weekly_jobs(app)
     finally:
         try:
             await stop_weekly_reports(app)
         finally:
-            await stop_first_calls(app)
+            try:
+                await stop_late_reports(app)
+            finally:
+                await stop_first_calls(app)
 
 
 async def stop_background(app: FastAPI) -> None:
