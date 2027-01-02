@@ -279,7 +279,7 @@ export interface paths {
         put?: never;
         /**
          * Book a meeting
-         * @description Books a client meeting: my Outlook makes the event and sends the invite to the contact, HubSpot gets the meeting (while "Also log in HubSpot" is on), and the pre-read starts. `send_key` is made by the card, once: a key whose meeting is booked books nothing new and answers 200 with that booking, doing only what was missing. A key means one meeting. A send that never reached Outlook (409 `outlook_not_connected`, `outlook_reconnect` or `calendar_off`) keeps nothing, so the key can be sent again with other details. A send Outlook refused (`failed`) sent again as it was is tried again (it looks in the calendar first); with other details it is a new booking. A send Outlook never confirmed (`sending`) sent again with other details is 409 `booking_unfinished`: finish it, then move it. The answer's `status` is booked, or sending when Outlook didn't answer in time (finish it: there is never a second invite). `hubspot_state` says how HubSpot's half went: the booking stands either way. 404 `contact_not_found`, 409 `guest_no_email` (nothing is booked) or `in_past`, 422 `contact_not_at_company` when our copy of HubSpot links the contact to a different company (a contact with no company in our copy is taken). 409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses. Any of these four carries `booking_id` only when the booking is kept here: it waits in Calendar, and the same key or finish sends it again. Without one, nothing was kept.
+         * @description Books a client meeting: my Outlook makes the event and sends the invite to the contact, HubSpot gets the meeting (while "Also log in HubSpot" is on), and the pre-read starts. `send_key` is made by the card, once: a key whose meeting is booked books nothing new and answers 200 with that booking, doing only what was missing. A key means one meeting. A send that never reached Outlook (409 `outlook_not_connected`, `outlook_reconnect` or `calendar_off`) keeps nothing, so the key can be sent again with other details. A send Outlook refused (`failed`) sent again as it was is tried again (it looks in the calendar first); with other details it is a new booking. A send Outlook never confirmed (`sending`) sent again with other details is 409 `booking_unfinished`: finish it, then move it. The answer's `status` is booked, or sending when Outlook didn't answer in time (finish it: there is never a second invite). `hubspot_state` says how HubSpot's half went: the booking stands either way. 404 `contact_not_found`, 409 `guest_no_email` (nothing is booked) or `in_past`, 422 `contact_not_at_company` when our copy of HubSpot links the contact to a different company (a contact with no company in our copy is taken), 422 `link_missing` or `link_unreadable` when Zoom or Google Meet is named with no link, or with one that can't be read (nothing is booked). An online meeting on Teams gets its link from Outlook: when Outlook gives none, the meeting is booked and `link_missing` is true. The link is in my answers only: HubSpot and the team see the platform's name. "What it's about" (`about`) is in the invite and in HubSpot only with `about_in_invite`. 409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses. Any of these four carries `booking_id` only when the booking is kept here: it waits in Calendar, and the same key or finish sends it again. Without one, nothing was kept.
          */
         post: operations["book_a_meeting"];
         delete?: never;
@@ -299,7 +299,7 @@ export interface paths {
         put?: never;
         /**
          * Check a booking before it is sent
-         * @description The booking card, checked by code (no AI, and nothing is saved or sent): who, when, where, the title and the invite's text, and what still stops Book it (`problems`). Send what the card knows so far: ids, or words as they were said (`who`, `day`, `time`), which code reads in my own time zone against `said_at`. The guest comes from our copy of HubSpot, with their email for me to see: the browser never sends an email back. A name that fits nobody, or more than one person, gives up to 5 people to pick from. A day with no time is `time_missing`: code never picks one. With `booking_id` it is a move, which keeps what isn't sent. Outlook isn't asked, so the answer never waits for it: whether my calendar is connected (`state`) comes from our own record, and `clashes` is always empty. `POST /calendar/clash` says what the time clashes with; a clash never stops a booking.
+         * @description The booking card, checked by code (no AI, and nothing is saved or sent): who, when, where, the title and the invite's text, and what still stops Book it (`problems`). Send what the card knows so far: ids, or words as they were said (`who`, `day`, `time`), which code reads in my own time zone against `said_at`. The guest comes from our copy of HubSpot, with their email for me to see: the browser never sends an email back. A name that fits nobody, or more than one person, gives up to 5 people to pick from. A day with no time is `time_missing`: code never picks one. With `booking_id` it is a move, which keeps what isn't sent. Outlook isn't asked, so the answer never waits for it: whether my calendar is connected (`state`) comes from our own record, and `clashes` is always empty. `POST /calendar/clash` says what the time clashes with; a clash never stops a booking. An online meeting is on a platform (`online_with`), Teams when none is named. Zoom and Google Meet need their link pasted (`join_url`): without one, or with one that can't be read, it is a problem. `warnings` are quiet lines that stop nothing, like an Outlook account that can't make Teams meetings.
          */
         post: operations["draft_a_booking"];
         delete?: never;
@@ -337,7 +337,7 @@ export interface paths {
         };
         /**
          * The brief before a meeting
-         * @description The brief for a meeting I booked, built by code from saved data only (no AI, and no HubSpot request): who is coming, the last contact and what was said, the deal, the news since, and the pre-read to open. Emails and phone numbers are left out of every text. Today links here an hour before the meeting. Only for a meeting I booked myself: anyone else's answers 404.
+         * @description The brief for a meeting I booked, built by code from saved data only (no AI, and no HubSpot request): what it's about, who is coming, the last contact and what was said, the deal, the news since, and the pre-read to open. `booking` has the link to join an online meeting (`join_url`). Emails and phone numbers are left out of every text. Today links here an hour before the meeting. Only for a meeting I booked myself: anyone else's answers 404.
          */
         get: operations["brief_for_a_booking"];
         put?: never;
@@ -379,7 +379,7 @@ export interface paths {
         put?: never;
         /**
          * Finish a half-sent booking
-         * @description Does only what is missing for a booking whose `needs_finish` is true: Outlook's half when Outlook never answered (it looks in the calendar first, so there is never a second invite), a move or a cancel that was on its way, then HubSpot's half and the pre-read. Safe to press twice. Only for a meeting I booked myself: anyone else's answers 404. 409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses. Any of these four carries `booking_id` when the booking still waits in Calendar.
+         * @description Does only what is missing for a booking whose `needs_finish` is true: Outlook's half when Outlook never answered (it looks in the calendar first, so there is never a second invite), a move or a cancel that was on its way, then HubSpot's half and the pre-read. It ends as it was asked, on the same platform with the same link. Safe to press twice. Only for a meeting I booked myself: anyone else's answers 404. 409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses. Any of these four carries `booking_id` when the booking still waits in Calendar.
          */
         post: operations["finish_a_booking"];
         delete?: never;
@@ -459,7 +459,7 @@ export interface paths {
         put?: never;
         /**
          * Move a booking
-         * @description Moves the meeting to another time: Outlook first (it tells the guest), then HubSpot. `change_key` is made by the card, once: the same key again changes nothing. "How did it go?" is asked afresh after the new time. Only for a meeting I booked myself: anyone else's answers 404. 409 `booking_cancelled`, `booking_not_sent`, `in_past` or `outlook_event_gone`. 409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses. A change Outlook never confirmed is a 200 whose `needs_finish` is true. One it refuses isn't kept: the meeting stays as it was. Only a refused retry of a change Outlook never confirmed carries `booking_id`: that one still waits in Calendar.
+         * @description Moves the meeting to another time: Outlook first (it tells the guest), then HubSpot. `change_key` is made by the card, once: the same key again changes nothing. "How did it go?" is asked afresh after the new time. With no `place_kind` it stays where it is, with its platform and its link. A move to online names its platform (`online_with`), and the same time in another place is a move too. Outlook can't take a Teams link off, so a meeting that moves to an office keeps its old link there. Only for a meeting I booked myself: anyone else's answers 404. 409 `booking_cancelled`, `booking_not_sent`, `in_past` or `outlook_event_gone`, 422 `link_missing` or `link_unreadable`. 409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses. A change Outlook never confirmed is a 200 whose `needs_finish` is true. One it refuses isn't kept: the meeting stays as it was. Only a refused retry of a change Outlook never confirmed carries `booking_id`: that one still waits in Calendar.
          */
         post: operations["move_a_booking"];
         delete?: never;
@@ -537,7 +537,7 @@ export interface paths {
         };
         /**
          * My Outlook calendar
-         * @description Whether my own Outlook calendar is connected: `off` (Calendar isn't set up on this server, or sign-in is off), `not_connected`, `connected` or `reconnect` (Microsoft refused the saved sign-in). Never a token. 403 without the Book meetings tick.
+         * @description Whether my own Outlook calendar is connected: `off` (Calendar isn't set up on this server, or sign-in is off), `not_connected`, `connected` or `reconnect` (Microsoft refused the saved sign-in). `teams_ok` says whether the account can make Teams meetings, as Outlook last said. Never a token. 403 without the Book meetings tick.
          */
         get: operations["my_connection"];
         put?: never;
@@ -8879,6 +8879,7 @@ export interface components {
          *     HubSpot request.
          */
         BookingBriefOut: {
+            /** @description The meeting itself, with what it's about, its platform and its link to join */
             booking: components["schemas"]["BookingOut"];
             deal: components["schemas"]["BookingBriefDeal"] | null;
             last_contact: components["schemas"]["BookingBriefTalk"] | null;
@@ -9020,6 +9021,16 @@ export interface components {
          */
         BookingDraftIn: {
             /**
+             * About
+             * @description "What it's about", so the invite can be shown with it. A move never reads it: the draft gives the booking's own
+             */
+            about?: string | null;
+            /**
+             * About In Invite
+             * @description "Add it to the invite"
+             */
+            about_in_invite?: boolean;
+            /**
              * Booking Id
              * @description A move: my booking this draft changes. Its people, place and title are kept unless sent
              */
@@ -9037,15 +9048,26 @@ export interface components {
             /** Deal Id */
             deal_id?: string | null;
             /**
+             * Join Url
+             * @description The pasted link for zoom or meet: it starts with https://. Never read for teams. Send it with `online_with`
+             * @example https://zoom.us/j/81234567890
+             */
+            join_url?: string | null;
+            /**
              * Minutes
              * @description Left out: the Calendar setting
              */
             minutes?: number | null;
+            /**
+             * Online With
+             * @description The platform of an online meeting. With no `place_kind` it means online, and with any other kind it isn't read. teams: Outlook makes the link. zoom and meet (Google Meet): their link is pasted, in `join_url`. Left out, an online meeting gets teams, unless a `place` was typed: then it stays as typed
+             */
+            online_with?: ("teams" | "zoom" | "meet") | null;
             /** Place */
             place?: string | null;
             /**
              * Place Kind
-             * @description Left out: their office
+             * @description Left out: online when a platform is named (`online_with`), else their office. A move starts from where it is
              */
             place_kind?: ("their_office" | "our_office" | "online" | "other") | null;
             /**
@@ -9083,6 +9105,13 @@ export interface components {
          */
         BookingDraftOut: {
             /**
+             * About
+             * @description "What it's about" as it will be kept, with any email address or phone number left out. A move has the booking's own, and can't change it
+             */
+            about?: string | null;
+            /** About In Invite */
+            about_in_invite?: boolean;
+            /**
              * Clashes
              * @description Always empty: ask `POST /calendar/clash`. It stays so a page opened before this changed still works
              */
@@ -9103,9 +9132,14 @@ export interface components {
             in_past: boolean;
             /**
              * Invite Text
-             * @description The invite's text, as the guest will read it: the title, where, and one fixed line. Built by code: never notes
+             * @description The invite's text, as the guest will read it: the title, where (with the platform, and the pasted link), "What it's about" only with `about_in_invite`, and one fixed line. Built by code: never notes. Outlook adds a Teams link itself. A move doesn't send it: the guest keeps the text they have
              */
             invite_text: string;
+            /**
+             * Join Url
+             * @description The link this books with: the pasted one, tidied, or the one a move keeps. null for a new Teams meeting: Outlook makes its link when it is booked
+             */
+            join_url?: string | null;
             /**
              * Log To Hubspot
              * @description "Also log in HubSpot", as the setting has it
@@ -9113,6 +9147,11 @@ export interface components {
             log_to_hubspot: boolean;
             /** Minutes */
             minutes: number;
+            /**
+             * Online With
+             * @description The platform this books on, filled in with teams for an online meeting that names none. null for any other place, and for an online one whose place was typed. A move starts from the booking's own
+             */
+            online_with?: ("teams" | "zoom" | "meet") | null;
             /**
              * Outside Hours
              * @description The time is outside the working day
@@ -9147,12 +9186,22 @@ export interface components {
              */
             state: "off" | "not_connected" | "connected" | "reconnect";
             /**
+             * Teams Ok
+             * @description As on `GET /calendar/connection`: false when my Outlook account can't make Teams meetings, null when that isn't known yet
+             */
+            teams_ok?: boolean | null;
+            /**
              * Time Zone
              * @description My own, from Outlook, else Melbourne's
              */
             time_zone: string;
             /** Title */
             title: string;
+            /**
+             * Warnings
+             * @description What to know before Book it, each a quiet line. None of them stops it
+             */
+            warnings?: components["schemas"]["BookingDraftWarning"][];
             /**
              * When Label
              * @example Tue 8 Dec, 10:00 am
@@ -9163,13 +9212,30 @@ export interface components {
         BookingDraftProblem: {
             /**
              * Code
-             * @description calendar_off, outlook_not_connected, outlook_reconnect, booking_not_found, booking_cancelled, booking_not_sent, contact_not_found, contact_unclear, contact_not_at_company, guest_no_email, day_missing, day_unreadable, time_missing, time_unreadable or in_past
+             * @description calendar_off, outlook_not_connected, outlook_reconnect, booking_not_found, booking_cancelled, booking_not_sent, contact_not_found, contact_unclear, contact_not_at_company, guest_no_email, day_missing, day_unreadable, time_missing, time_unreadable, in_past, link_missing (zoom or meet with no link pasted) or link_unreadable (what was pasted isn't a whole https link, or is too long for an invite)
              * @example guest_no_email
              */
             code: string;
             /**
              * Words
              * @description What to do about it, in plain words
+             */
+            words: string;
+        };
+        /**
+         * BookingDraftWarning
+         * @description Something to know before Book it, for a quiet line. It never stops the booking.
+         */
+        BookingDraftWarning: {
+            /**
+             * Code
+             * @description teams_not_allowed: my account can't make Teams meetings. link_not_its_own: the pasted link isn't on Zoom's or Google Meet's own site. link_kept: the meeting moves, and its old link stays in Outlook or in the invite. contact_left_out: an email address or a phone number in "What it's about" is left out
+             * @enum {string}
+             */
+            code: "teams_not_allowed" | "link_not_its_own" | "link_kept" | "contact_left_out";
+            /**
+             * Words
+             * @description The line to show, in plain words
              */
             words: string;
         };
@@ -9292,6 +9358,16 @@ export interface components {
          *     There is no field for notes either, so the invite can't carry any.
          */
         BookingIn: {
+            /**
+             * About
+             * @description "What it's about". It stays inside Contour: the brief, the pre-read's draft and the week's summary. An email address or a phone number in it is left out
+             */
+            about?: string | null;
+            /**
+             * About In Invite
+             * @description "Add it to the invite": then it is in the invite's text, and in HubSpot's meeting. Off, or left out, the client never sees it
+             */
+            about_in_invite?: boolean;
             /** Company Id */
             company_id?: string | null;
             /** Contact Id */
@@ -9304,10 +9380,21 @@ export interface components {
              */
             ends_at: string;
             /**
+             * Join Url
+             * @description The pasted link for zoom or meet: it starts with https://. Never read for teams. Send it with `online_with`
+             * @example https://zoom.us/j/81234567890
+             */
+            join_url?: string | null;
+            /**
              * Log To Hubspot
              * @description "Also log in HubSpot". null: as the Calendar setting says
              */
             log_to_hubspot?: boolean | null;
+            /**
+             * Online With
+             * @description The platform of an online meeting. With no `place_kind` it means online, and with any other kind it isn't read. teams: Outlook makes the link. zoom and meet (Google Meet): their link is pasted, in `join_url`. Left out, an online meeting gets teams, unless a `place` was typed: then it stays as typed
+             */
+            online_with?: ("teams" | "zoom" | "meet") | null;
             /**
              * Place
              * @description The address, or a few words
@@ -9346,7 +9433,9 @@ export interface components {
         };
         /**
          * BookingMoveIn
-         * @description The new time for a booking, and the new place when it changes.
+         * @description The new time for a booking, and the new place when it changes: for an online one with its
+         *     platform, and its link for Zoom or Google Meet. A move never changes the invite's text, so it
+         *     has no "What it's about".
          */
         BookingMoveIn: {
             /** Change Key */
@@ -9356,11 +9445,22 @@ export interface components {
              * Format: date-time
              */
             ends_at: string;
+            /**
+             * Join Url
+             * @description The pasted link for zoom or meet: it starts with https://. Never read for teams. Send it with `online_with`
+             * @example https://zoom.us/j/81234567890
+             */
+            join_url?: string | null;
+            /**
+             * Online With
+             * @description The platform of an online meeting. With no `place_kind` it means online, and with any other kind it isn't read. teams: Outlook makes the link. zoom and meet (Google Meet): their link is pasted, in `join_url`. Left out, an online meeting gets teams, unless a `place` was typed: then it stays as typed
+             */
+            online_with?: ("teams" | "zoom" | "meet") | null;
             /** Place */
             place?: string | null;
             /**
              * Place Kind
-             * @description null: the place stays
+             * @description null: the place stays, with its platform and its link. A platform (`online_with`) with no `place_kind` means online
              */
             place_kind?: ("their_office" | "our_office" | "online" | "other") | null;
             /**
@@ -9375,6 +9475,16 @@ export interface components {
          * @description One meeting booked here, as it stands.
          */
         BookingOut: {
+            /**
+             * About
+             * @description "What it's about", in the person's own words, on one or more lines
+             */
+            about?: string | null;
+            /**
+             * About In Invite
+             * @description Those words are in the invite, so the client has them. false: only the team sees them
+             */
+            about_in_invite?: boolean;
             /** Cancelled At */
             cancelled_at: string | null;
             company: components["schemas"]["BookingCompany"] | null;
@@ -9420,6 +9530,17 @@ export interface components {
              */
             id: string;
             /**
+             * Join Url
+             * @description The link to join it, https only. Show Join while `place_kind` is online. Only the person who booked ever gets it
+             * @example https://teams.microsoft.com/l/meetup-join/19%3ameeting
+             */
+            join_url?: string | null;
+            /**
+             * Link Missing
+             * @description It is booked on Microsoft Teams, and Outlook gave no link. Say "Booked, but Outlook gave no Teams link." with Open in Outlook (`outlook_link`), where the person can add one
+             */
+            link_missing?: boolean;
+            /**
              * Meeting Form Id
              * @description Its pre-read, once one has started
              */
@@ -9430,13 +9551,18 @@ export interface components {
              */
             needs_finish: boolean;
             /**
+             * Online With
+             * @description An online meeting's platform: teams (Microsoft Teams), zoom or meet (Google Meet). null: it isn't online, or it named none. A meeting that moved from online to an office keeps its platform and its link, because Outlook can't take a link off: `place_kind` says where it is now
+             */
+            online_with?: ("teams" | "zoom" | "meet") | null;
+            /**
              * Outlook Link
              * @description The event's own page in Outlook on the web: an https address on one of Outlook's own hosts, else null
              */
             outlook_link: string | null;
             /**
              * Place
-             * @description The address, or a few words
+             * @description The address, or a few words, as typed. For an online meeting show the platform's name first (`online_with`): this is null, or the words typed beside it
              */
             place: string | null;
             /**
@@ -12585,6 +12711,12 @@ export interface components {
              * @enum {string}
              */
             state: "off" | "not_connected" | "connected" | "reconnect";
+            /**
+             * Teams Ok
+             * @description Whether this Outlook account can make Microsoft Teams meetings. false: it can't, so the booking card says so before the person picks Teams, and they can still book, with no link. null: not known yet, so say nothing. Outlook is asked when the person connects and once a day after that, in the background
+             * @example true
+             */
+            teams_ok?: boolean | null;
             /**
              * Time Zone
              * @description Their time zone, from Outlook, else Melbourne's

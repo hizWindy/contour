@@ -7,6 +7,7 @@ hold locked text only (`apps/calendar/lock.py`); this module never sees a token 
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import and_, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -134,9 +135,12 @@ async def save_connected(
     refresh_token: str,
     expires_at: datetime,
     time_zone: str,
+    teams_ok: bool | None,
+    teams_checked_at: datetime | None,
     now: datetime,
 ) -> None:
-    """The person is connected: who they are at Microsoft, the locked tokens, the time zone."""
+    """The person is connected: who they are at Microsoft, the locked tokens, the time zone, and
+    whether the account can make Teams meetings. An answer about another account goes."""
     await session.execute(
         update(Connection)
         .where(Connection.user_id == user_id)
@@ -148,6 +152,8 @@ async def save_connected(
             refresh_token=refresh_token,
             expires_at=expires_at,
             time_zone=time_zone[:64],
+            teams_ok=teams_ok,
+            teams_checked_at=teams_checked_at,
             last_error=None,
             last_error_at=None,
             connected_at=now,
@@ -216,6 +222,33 @@ async def note_error(session: AsyncSession, user_id: uuid.UUID, words: str, now:
         update(Connection)
         .where(Connection.user_id == user_id)
         .values(last_error=words, last_error_at=now)
+        .execution_options(synchronize_session=False)
+    )
+
+
+async def save_teams(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    account: str | None,
+    since: datetime | None,
+    *,
+    teams_ok: bool | None,
+    now: datetime,
+) -> None:
+    """Whether the account can make Teams meetings, as Outlook said just now. None: it didn't say,
+    so the last answer stays, and it is asked again a day from now. Only on the sign-in it was
+    asked for (`account`, connected `since`): someone who connected again has their own answer."""
+    values: dict[str, Any] = {"teams_checked_at": now}
+    if teams_ok is not None:
+        values["teams_ok"] = teams_ok
+    await session.execute(
+        update(Connection)
+        .where(
+            Connection.user_id == user_id,
+            Connection.microsoft_id == account,
+            Connection.connected_at == since,
+        )
+        .values(**values)
         .execution_options(synchronize_session=False)
     )
 

@@ -2946,6 +2946,8 @@ async def add_sample_calendar(
             expires_at=now + timedelta(days=30),
             time_zone="Australia/Melbourne",
             connected_at=now,
+            teams_ok=True,
+            teams_checked_at=now,
         )
     )
     session.add(
