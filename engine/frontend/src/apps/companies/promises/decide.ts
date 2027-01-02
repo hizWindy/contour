@@ -4,8 +4,8 @@
  * says "Done: Send the revised floor plan" with Undo.
  *
  * - **It leaves for everyone** with the Meetings tick, and Undo brings it back for everyone.
- * - **Undo** puts it back where it was, then opens it again on the server. Pressed before the
- *   server has answered, it follows the answer.
+ * - **Undo** puts it back where it was, with the focus on it, then opens it again on the server.
+ *   Pressed before the server has answered, it follows the answer.
  * - **The server says no:** it is back on the list, and a toast says why.
  * - **Nothing goes to HubSpot.** A promise whose task is still open there says so in the toast.
  *
@@ -28,6 +28,7 @@ import {
   type CompanyPromises,
 } from '@/api/hooks/promises'
 import { queryKeys } from '@/api/query'
+import { focusUndone } from '@/lib/message-focus'
 import { changeDetail } from '@/lib/problems'
 import { withoutPromise, withPromiseBack } from './rules'
 import { BACK_ON_LIST, decidedWords, NOT_BACK, NOT_SAVED, TASK_STAYS, UNDO } from './words'
@@ -99,6 +100,7 @@ export function decidePromise(
         undone = true
         putBack()
         toast(BACK_ON_LIST)
+        focusUndone(`[data-promise="${CSS.escape(promise.id)}"] [data-slot="promise-said"]`)
         // Before the server has answered, the undo waits for the answer (below).
         if (answered) undoOnServer()
       },

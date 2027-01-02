@@ -561,7 +561,7 @@ describe.each([
       )
     })
     const next = await card()
-    expect(within(next).getByRole('button', { name: 'Send' })).toBeInTheDocument()
+    expect(within(next).getByRole('button', { name: 'Add task' })).toBeInTheDocument()
     // The research goes on beside it, and its findings still arrive.
     send(
       source,

@@ -34,6 +34,7 @@ import {
 import { api, unwrap, type ApiProblem } from '../client'
 import { queryKeys, shouldRetry } from '../query'
 import type { Schemas } from '../types'
+import { refreshAiWorkSoon } from './ai-work'
 import { todayItemsChanged } from './assistant'
 import { calendarKeys, isOutlookDown } from './calendar'
 
@@ -388,8 +389,10 @@ export function useSendFollowUp(id: string) {
           body,
         }),
       ),
-    onSuccess: ({ booking }) => {
+    onSuccess: ({ booking, status }) => {
       keep(client, booking)
+      // Its thank-you email starts a moment after, with the panel open or closed.
+      if (status === 'done') refreshAiWorkSoon(client)
     },
     onSettled: () => {
       bookingsChanged(client)

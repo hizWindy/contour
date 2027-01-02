@@ -28,7 +28,7 @@ import { closeCard, openCard } from './store'
 
 const LISTENING = "Listening. Say 'send it', or press Enter."
 /** In touch mode, where the card hides its key hints (from T2-6's check; TBC). */
-const LISTENING_TOUCH = "Listening. Say 'send it', or tap Send."
+const LISTENING_TOUCH = "Listening. Say 'send it', or tap Add task."
 const TASK_WORDS = 'Add a task to send Sample Logistics the quote on Friday'
 const TASK_CARD = 'Add a task for you: send Sample Logistics the quote, due Fri 27 Nov.'
 const SENDING = 'Adding the task in HubSpot'
@@ -144,7 +144,7 @@ async function listening(mic: FakeMic) {
     expect(mic.tools.at(-1)?.started).toBe(true)
   })
   await waitFor(() => {
-    expect(within(card).getByRole('button', { name: 'Send' })).toHaveFocus()
+    expect(within(card).getByRole('button', { name: 'Add task' })).toHaveFocus()
   })
   return card
 }
@@ -424,7 +424,7 @@ describe('typing in a box holds it back; other clicks and keys don’t end it', 
     await user.keyboard('x')
     await notListening(mic, card)
     await user.keyboard('{Escape}')
-    expect(within(card).getByRole('button', { name: 'Send' })).toHaveFocus()
+    expect(within(card).getByRole('button', { name: 'Add task' })).toHaveFocus()
     await waitFor(() => {
       expect(strip(card)).toHaveTextContent(LISTENING)
     })
@@ -538,7 +538,7 @@ describe('what stops it', () => {
     vi.useFakeTimers(CLOCK)
     const { mic, user } = show()
     const card = await listening(mic)
-    await user.click(within(card).getByRole('button', { name: 'Send' }))
+    await user.click(within(card).getByRole('button', { name: 'Add task' }))
     expect(await screen.findByText(SENDING)).toBeInTheDocument()
     await micOff(mic)
     expect(mic.tools).toHaveLength(1)
@@ -777,7 +777,7 @@ describe('the strip, and Enter', () => {
     expect(strip(card)).toHaveTextContent(LISTENING)
   })
 
-  it('in touch mode, it names Send to tap instead of Enter, whose key hint the card hides', async () => {
+  it('in touch mode, it names the button to tap instead of Enter, whose key hint the card hides', async () => {
     vi.useFakeTimers(CLOCK)
     asPhone()
     const { mic } = show()
@@ -789,7 +789,7 @@ describe('the strip, and Enter', () => {
       expect(mic.tools.at(-1)?.started).toBe(true)
     })
     expect(card).toHaveAccessibleDescription(LISTENING_TOUCH)
-    expect(within(card).getByRole('button', { name: 'Send' })).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: 'Add task' })).toBeInTheDocument()
   })
 
   it('Enter does nothing for the first half second, then sends, while it listens', async () => {
@@ -797,7 +797,7 @@ describe('the strip, and Enter', () => {
     const { mic, user } = show({ times: { guard: 500 } })
     const card = await screen.findByRole('dialog', { name: TASK_CARD })
     await waitFor(() => {
-      expect(within(card).getByRole('button', { name: 'Send' })).toHaveFocus()
+      expect(within(card).getByRole('button', { name: 'Add task' })).toHaveFocus()
     })
     await user.keyboard('{Enter}')
     notSending(card)
@@ -814,7 +814,7 @@ describe('the strip, and Enter', () => {
     vi.useFakeTimers(CLOCK)
     const { mic } = show({ source: 'typed' })
     const card = await screen.findByRole('dialog', { name: TASK_CARD })
-    await within(card).findByRole('button', { name: 'Send' })
+    await within(card).findByRole('button', { name: 'Add task' })
     await wait(500)
     expect(strip(card)).toBeNull()
     expect(mic.tools).toHaveLength(0)

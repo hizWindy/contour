@@ -442,6 +442,8 @@ export const START_AGAIN = 'Start again'
 export const SORTED_BY_YOU = 'AI is off, so these are your own words. Add the rest by hand.'
 export const CHECK_THIS = 'Check this.'
 export const FOLLOW_UP_SENT = 'Follow-up sent to HubSpot.'
+/** Closed in the 5 seconds (PLAN-V41 T3-9). */
+export const NOT_SENT_KEPT = 'Not sent. What you wrote is kept.'
 export const FOLLOW_UP_CLOSED = 'Follow-up closed. The meeting is not in HubSpot.'
 export const FOLLOW_UP_DONE = 'This follow-up is done.'
 export const FOLLOW_UP_SKIPPED = 'This follow-up was closed without sending.'

@@ -339,7 +339,7 @@ describe('the card in a conversation (T2-3)', () => {
     await waitFor(() => {
       expect(strip(card)).toBeNull()
     })
-    expect(within(card).getByRole('button', { name: 'Send' })).toHaveFocus()
+    expect(within(card).getByRole('button', { name: 'Add task' })).toHaveFocus()
     expect(screen.getByRole('dialog', { name: TASK_CARD })).toBe(card)
     // The card's own listening takes over (PLAN-V33 choice 13): one mic, its own.
     await waitFor(() => {
@@ -461,7 +461,7 @@ describe('the card in a conversation (T2-3)', () => {
     expect(mic.tools).toHaveLength(0)
     // Esc leaves the box for Send, and V starts a conversation.
     await user.keyboard('{Escape}')
-    const send = within(card).getByRole('button', { name: 'Send' })
+    const send = within(card).getByRole('button', { name: 'Add task' })
     await waitFor(() => {
       expect(send).toHaveFocus()
     })
@@ -489,7 +489,7 @@ describe('the card in a conversation (T2-3)', () => {
     await say(mic, TASK_WORDS)
     const card = await screen.findByRole('dialog', { name: TASK_CARD })
     await waitFor(() => {
-      expect(within(card).getByRole('button', { name: 'Send' })).toHaveFocus()
+      expect(within(card).getByRole('button', { name: 'Add task' })).toHaveFocus()
     })
     await user.keyboard('{Escape}')
     expect(

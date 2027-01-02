@@ -3,8 +3,8 @@
  * the list and the tab's count goes down in the same click, the server is told at once, and a toast
  * says "Stopped trying Jo Sample." with Undo.
  *
- * - **Undo** puts them back where they were, then takes it back on the server. Pressed before the
- *   server has answered, the undo follows the answer.
+ * - **Undo** puts them back where they were, with the focus on their row, then takes it back on the
+ *   server. Pressed before the server has answered, the undo follows the answer.
  * - **Once the server has answered,** the list is asked for again: its order is the right one.
  * - **The server says no:** they are back on the list, and a toast says why.
  * - **They come back by themselves** when I ring them again and nobody answers (the server's rule).
@@ -25,7 +25,9 @@ import {
   type TryAgainPages,
 } from '@/api/hooks/try-again'
 import { queryKeys } from '@/api/query'
+import { focusUndone } from '@/lib/message-focus'
 import { changeDetail } from '@/lib/problems'
+import { tryAgainRow } from './try-again-focus'
 import { stopOf } from './try-again-rules'
 import { backWords, nameOf, notBackWords, notStoppedWords, stoppedWords } from './try-again-words'
 import { UNDO } from './words'
@@ -142,6 +144,7 @@ export function stopTrying(client: QueryClient, item: TryAgainItem): void {
         undone = true
         putBack()
         toast(backWords(name))
+        focusUndone(tryAgainRow(item.key))
         // Before the server has answered, the undo waits for the answer (below).
         if (stopId !== null) undoOnServer(stopId)
       },

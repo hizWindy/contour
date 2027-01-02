@@ -12,11 +12,14 @@
  *   where the save of a changed email stands.
  * - **`copies`:** what Copy copies. Never a person's address: they pick it in Outlook.
  * - **`onTask`:** opens the page's own task form. Left out, there is only Copy.
+ * - **`taskAdded`:** that its task is there, in the page's words, in place of "Make it a task"
+ *   (PLAN-V41 T2-11). The focus the button had goes to it.
  */
-import { ListTodo } from 'lucide-react'
-import type { ReactNode, Ref } from 'react'
+import { CircleCheck, ListTodo } from 'lucide-react'
+import { useRef, type ReactNode, type Ref } from 'react'
 import { CopyButton } from '@/components/copy-button'
 import { Button } from '@/components/ui/button'
+import { useHandOnFocus } from '@/lib/focus'
 
 export interface EmailDraftProps {
   children: ReactNode
@@ -27,6 +30,37 @@ export interface EmailDraftProps {
   onTask?: () => void
   /** "Make it a task", for the focus to come back to as its form closes (WCAG 2.4.3). */
   taskRef?: Ref<HTMLButtonElement>
+  /** "Task added, due Mon 4 Jan". Null or left out: it has no task yet. */
+  taskAdded?: string | null
+}
+
+/** "Make it a task". It goes once the task is there, and the focus it had stays in its place. */
+function TaskButton({
+  onTask,
+  taskRef,
+}: {
+  onTask: () => void
+  taskRef: Ref<HTMLButtonElement> | undefined
+}) {
+  const own = useRef<HTMLSpanElement>(null)
+  useHandOnFocus(own, (from) => {
+    from.parentElement?.focus({ preventScroll: true })
+  })
+  return (
+    <span ref={own} className="contents">
+      <Button
+        ref={taskRef}
+        type="button"
+        variant="outline"
+        size="sm"
+        className="touch:h-11"
+        onClick={onTask}
+      >
+        <ListTodo aria-hidden="true" />
+        Make it a task
+      </Button>
+    </span>
+  )
 }
 
 export function EmailDraft({
@@ -37,6 +71,7 @@ export function EmailDraft({
   copies,
   onTask,
   taskRef,
+  taskAdded = null,
 }: EmailDraftProps) {
   return (
     <div data-slot="email-draft" className="flex flex-col gap-2">
@@ -49,17 +84,19 @@ export function EmailDraft({
       <div className="flex flex-wrap gap-2">
         <CopyButton text={copies} label="Copy the email" />
         {onTask ? (
-          <Button
-            ref={taskRef}
-            type="button"
-            variant="outline"
-            size="sm"
-            className="touch:h-11"
-            onClick={onTask}
-          >
-            <ListTodo aria-hidden="true" />
-            Make it a task
-          </Button>
+          <div tabIndex={-1} className="rounded-sm outline-none">
+            {taskAdded ? (
+              <p
+                data-slot="task-added"
+                className="flex min-h-8 items-center gap-1.5 text-ui text-pass-ink touch:min-h-11"
+              >
+                <CircleCheck aria-hidden="true" className="size-4 shrink-0" />
+                {taskAdded}
+              </p>
+            ) : (
+              <TaskButton onTask={onTask} taskRef={taskRef} />
+            )}
+          </div>
         ) : null}
       </div>
     </div>

@@ -96,6 +96,7 @@ function serve(changes: Partial<Omit<Server, 'calls' | 'release'>> = {}): Server
     ...changes,
   }
   let stopped: { item: TryAgainItem; place: number } | null = null
+  let before = server.people
   const nothing = { total: 0, items: [] }
   const answers: Record<string, unknown> = {
     [`${API}/call-notes/options`]: OPTIONS,
@@ -139,8 +140,13 @@ function serve(changes: Partial<Omit<Server, 'calls' | 'release'>> = {}): Server
       if (call.method === 'GET') return Response.json(nothing)
       // A call just logged: the server leaves that person alone for a day.
       const body = call.body as { contact_id: string | null }
+      before = server.people
       server.people = server.people.filter((item) => item.contact_id !== body.contact_id)
       return Response.json({ id: 'n1', status: 'sorting' }, { status: 201 })
+    },
+    [`${API}/call-notes/n1`]: () => {
+      server.people = before
+      return new Response(null, { status: 204 })
     },
   }
   server.calls = mockApi(answers)
@@ -472,6 +478,8 @@ describe('Stop trying', () => {
       expect(asked(server, 'DELETE', `${STOPS}/${STOP_ID}`)).toHaveLength(1)
     })
     expect(rowsUnder('Good time now')).toEqual(['Jo Sample, Sample Logistics', 'Sample Labs'])
+    // Back on their row, never at the top of the page with the message's button.
+    expect(row('Jo Sample, Sample Logistics')).toHaveFocus()
   })
 
   it('names the company for a call that named nobody', async () => {
@@ -583,7 +591,7 @@ describe('the keys', () => {
     })
   })
 
-  it('once a call is logged the list is read again, and the focus goes on to the next person', async () => {
+  it('once a call is logged the focus goes on to the next person, and its Undo brings it back', async () => {
     const server = serve()
     const { user } = renderTab()
     await screen.findByRole('list', { name: 'Good time now' })
@@ -602,6 +610,16 @@ describe('the keys', () => {
     expect(screen.getByRole('tab', { name: 'Try again 3' })).toBeInTheDocument()
     await waitFor(() => {
       expect(row('Sample Labs')).toHaveFocus()
+    })
+
+    // Undo deletes the call, so the person is back once the list is read again: on to their row.
+    await user.click(await screen.findByRole('button', { name: 'Undo' }))
+    await waitFor(() => {
+      expect(rowsUnder('Good time now')).toEqual(['Jo Sample, Sample Logistics', 'Sample Labs'])
+    })
+    expect(asked(server, 'DELETE', `${API}/call-notes/n1`)).toHaveLength(1)
+    await waitFor(() => {
+      expect(row('Jo Sample, Sample Logistics')).toHaveFocus()
     })
   })
 })

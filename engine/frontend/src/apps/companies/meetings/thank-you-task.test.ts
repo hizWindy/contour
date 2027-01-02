@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { thankYouTask } from './thank-you-task'
 
 const EMAIL = { subject: 'Thank you for your time ', body: 'Hi Jo,\n\nThank you.\n' }
-const NORTHWIND = { company_key: '101', company_name: 'Northwind' }
+const NORTHWIND = { id: 't-1', company_key: '101', company_name: 'Northwind' }
 
 describe('a task from a thank-you email (PLAN-V41 T3-4)', () => {
   it('is an email to send today, about this company, with the email as it stands', () => {
@@ -17,6 +17,8 @@ describe('a task from a thank-you email (PLAN-V41 T3-4)', () => {
       due: '2026-11-18',
       forWhom: null,
       company: { found: { key: '101', name: 'Northwind' } },
+      // The email it is for, so that it says "Task added" (T2-11).
+      thankYouId: 't-1',
     })
     expect(draft.when).toBe(draft.whenStart)
   })
@@ -29,7 +31,7 @@ describe('a task from a thank-you email (PLAN-V41 T3-4)', () => {
   })
 
   it('asks for the company when the meeting has none in HubSpot', () => {
-    const none = { company_key: null, company_name: 'Sample Labs' }
+    const none = { id: 't-1', company_key: null, company_name: 'Sample Labs' }
     expect(thankYouTask(none, EMAIL, null).company).toMatchObject({
       found: null,
       heard: 'Sample Labs',

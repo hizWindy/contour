@@ -194,6 +194,8 @@ describe('Done and Not a promise', () => {
     })
     expect(await screen.findByText('Undone. The promise is back.')).toBeVisible()
     expect(server.promises[LOGISTICS.key]?.every((one) => one.state === 'open')).toBe(true)
+    // On it again, never at the top of the page with the message's button.
+    expect(button(/^From /, row('front desk'))).toHaveFocus()
   })
 
   it('an Undo of the last one brings the list back, still open', async () => {
@@ -206,6 +208,9 @@ describe('Done and Not a promise', () => {
     await user.click(await screen.findByRole('button', { name: 'Undo' }))
     expect(folds()).toEqual(['1 promise: Sample Logistics Pty Ltd'])
     expect(words()).toEqual(['Send the revised floor plan'])
+    await waitFor(() => {
+      expect(button(/^From /, row('revised floor'))).toHaveFocus()
+    })
   })
 
   it('"Not a promise" takes it off as well', async () => {

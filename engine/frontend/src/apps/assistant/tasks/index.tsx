@@ -601,12 +601,12 @@ function TasksContent() {
 
   const tickDone = (task: TaskRef, rowId: string): void => {
     moveOnFrom(rowId)
-    changes.done(task)
+    changes.done(task, rowId)
   }
 
   const reopen = (task: AssistantTaskItem, rowId: string): void => {
     moveOnFrom(rowId)
-    changes.openAgain(task)
+    changes.openAgain(task, rowId)
   }
 
   useListKeyboard({
@@ -799,7 +799,7 @@ function TasksContent() {
                 ? null
                 : (task, rowId) => {
                     moveOnFrom(rowId)
-                    changes.move(task, plan.move_to)
+                    changes.move(task, plan.move_to, rowId)
                   },
               log: logOn
                 ? (task, rowId) => {
@@ -880,6 +880,7 @@ function TasksContent() {
               }
             : null
         }
+        row={openRow}
         onChanged={(taskId) => {
           if (openRow && taskIdOfRow(openRow) === taskId) moveOnFrom(openRow, true)
         }}

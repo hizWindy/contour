@@ -15,7 +15,10 @@ import type { TodayTask } from '@/api/types'
 import { useTaskChanges } from '../tasks/use-changes'
 import { TASK_GONE } from './words'
 
-/** Done for a task: at once, with Undo. A task no longer on Today sends nothing. */
-export function useTaskDone(): (task: TodayTask) => void {
+/**
+ * Done for a task: at once, with Undo. A task no longer on Today sends nothing. `row`: the row it
+ * was pressed on, if any, for the focus after an Undo.
+ */
+export function useTaskDone(): (task: TodayTask, row?: string | null) => void {
   return useTaskChanges(TASK_GONE).done
 }

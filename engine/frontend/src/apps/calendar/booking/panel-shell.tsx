@@ -81,6 +81,13 @@ export function PanelShell({
         onInteractOutside={(event) => {
           event.preventDefault()
         }}
+        // Esc in a small box of its own ("Add a follow-up") shuts that box, and the panel stays, as
+        // on a phone (`PanelFrame`).
+        onEscapeKeyDown={(event) => {
+          if (event.target instanceof Element && event.target.closest('[data-holds-escape]')) {
+            event.preventDefault()
+          }
+        }}
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus()

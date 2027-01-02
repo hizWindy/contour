@@ -14,7 +14,8 @@
  *
  * After the send a toast says how it went. A send that didn't go keeps the draft, and its toast
  * opens the card again. A task that went is read again on Today and Tasks. One made from a promise
- * to a client (PLAN-V41 T3-3) tells the promise which task it is.
+ * to a client (PLAN-V41 T3-3) tells the promise which task it is, and one made from a thank-you
+ * email tells the email (T2-11).
  *
  * **A learned name** (PLAN-V23 T1-5): once a call or a task has gone, a company the rep found by
  * hand (the command found nothing) teaches the mic the words heard, for the whole team. Never on
@@ -43,6 +44,7 @@ import type {
 } from '@/api/types'
 import { keepTaskAdded } from '@/apps/companies/call-logs/tasks-added'
 import { needsCompanySendWords } from '@/apps/companies/call-logs/words'
+import { thankYouTaskAdded } from '@/apps/companies/meetings/thank-you-added'
 import { changeDetail } from '@/lib/problems'
 import { CALL_LOGS_PATH } from '../paths'
 import { emailBodyOf, learnedOf, taskBodyOf, type CardDraft, type CallDraft } from './draft'
@@ -273,6 +275,7 @@ export async function sendDraft(draft: CardDraft, tools: SendTools): Promise<Sen
           void tools.client.invalidateQueries({ queryKey: tasksKey() })
           if (draft.tryAgainRow) keepTaskAdded(draft.by, draft.tryAgainRow, body.due)
           if (draft.promiseId) void joinPromiseTask(tools.client, draft.promiseId, write.id)
+          if (draft.thankYouId) thankYouTaskAdded(draft.thankYouId, body.due)
           toast.success(TASK_ADDED)
           return SENT_OUTCOME
         }

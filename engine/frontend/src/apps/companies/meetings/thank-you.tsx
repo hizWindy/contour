@@ -9,6 +9,8 @@
  * - **While it is written,** the app's own AI part, with its two steps. It is asked for again every 2
  *   seconds. When new notes are going in, the email from before stays under it, and can be changed.
  * - **The subject and the email are open boxes** that save by themselves (`thank-you-boxes.tsx`).
+ * - **Once its task is in HubSpot,** "Task added" with its day is in place of "Make it a task"
+ *   (`thank-you-added.ts`, T2-11).
  * - **When it couldn't be written,** the part says why, with Try again when the server allows it.
  * - **A Viewer** reads it and can copy it: nothing to type in, and no task.
  * - **Nothing at all,** not even the heading, when there is no draft, when the helper is off, and for
@@ -32,10 +34,11 @@ import { useCan, useCanWrite } from '@/auth/can'
 import { AiMadeMark, AiWorking, aiTask } from '@/components/ai-working'
 import { EmailDraft, EmailWords } from '@/components/email-draft'
 import { Button } from '@/components/ui/button'
+import { useHandOnFocus } from '@/lib/focus'
 import { toastProblem } from '@/lib/problems'
 import { cn } from '@/lib/utils'
-import { useHandOnFocus } from '../promises/hand-on'
 import { SaveNote } from './pre-read/save-note'
+import { useThankYouTaskDay } from './thank-you-added'
 import { EmailBoxes } from './thank-you-boxes'
 import { useThankYouBoxes, type WrittenThankYou } from './thank-you-save'
 import { thankYouTask } from './thank-you-task'
@@ -44,6 +47,7 @@ import {
   IT_IS_HERE,
   LOAD_FAILED,
   NEWER_NOTES,
+  taskAddedWords,
   THANK_YOU,
   THE_CLIENT,
   toWords,
@@ -111,6 +115,7 @@ function EmailToChange({ draft }: { draft: WrittenThankYou }) {
   const signIn = useMe().data
   const saveId = useId()
   const boxes = useThankYouBoxes(draft)
+  const taskDay = useThankYouTaskDay(draft.id)
   return (
     <>
       <Head draft={draft} edited={boxes.edited} />
@@ -141,6 +146,7 @@ function EmailToChange({ draft }: { draft: WrittenThankYou }) {
           const by = signIn?.state === 'signed_in' ? signIn.user.id : null
           openCard({ kind: 'draft', draft: thankYouTask(draft, boxes.text, by) })
         }}
+        taskAdded={taskDay ? taskAddedWords(taskDay) : null}
       >
         <EmailBoxes boxes={boxes} saveId={saveId} />
       </EmailDraft>

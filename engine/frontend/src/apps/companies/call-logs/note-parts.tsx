@@ -32,6 +32,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { dueDateText, readDueDate } from '@/lib/due-date'
 import { cn } from '@/lib/utils'
+import type { FollowUpDraft } from '../call-notes/draft'
 import { checkFollowUp } from '../call-notes/follow-up'
 import {
   ADD_FOLLOW_UP,
@@ -691,16 +692,45 @@ function TaskRow({
   )
 }
 
-/** "Add a follow-up": what to do and when, then Add. It reads the date as Log call does. */
-function AddFollowUp({ today, onAdd }: { today: string; onAdd: (task: CallNoteTask) => void }) {
-  const [draft, setDraft] = useState<{ subject: string; when: string } | null>(null)
+/** A new follow-up, held by the card: null while its box is shut. */
+export interface AddingFollowUp {
+  value: FollowUpDraft | null
+  onChange: (next: FollowUpDraft | null) => void
+}
+
+/**
+ * "Add a follow-up": what to do and when, then Add. It reads the date as Log call does. Its words
+ * are its own, unless the card holds them (`held`), as one does that may close on them.
+ */
+function AddFollowUp({
+  today,
+  onAdd,
+  held,
+}: {
+  today: string
+  onAdd: (task: CallNoteTask) => void
+  held?: AddingFollowUp | undefined
+}) {
+  const [own, setOwn] = useState<FollowUpDraft | null>(null)
+  const draft = held ? held.value : own
+  const setDraft = held ? held.onChange : setOwn
   const [problem, setProblem] = useState<{ field: 'what' | 'when'; words: string } | null>(null)
   const whatId = useId()
   const whenId = useId()
   const noteId = useId()
+  const opener = useRef<HTMLButtonElement>(null)
+  const open = draft !== null
+  const wasOpen = useRef(open)
+  // The box shuts with the focus in it: it goes to the button that opens it.
+  useLayoutEffect(() => {
+    const shut = wasOpen.current && !open
+    wasOpen.current = open
+    if (shut && document.activeElement === document.body) opener.current?.focus()
+  }, [open])
   if (draft === null) {
     return (
       <Button
+        ref={opener}
         type="button"
         variant="ghost"
         size="sm"
@@ -738,6 +768,8 @@ function AddFollowUp({ today, onAdd }: { today: string; onAdd: (task: CallNoteTa
   return (
     <div
       className="flex flex-col gap-2 rounded-md border p-3"
+      // Esc shuts this box, and not the panel it is in.
+      data-holds-escape=""
       onKeyDown={(event) => {
         // Enter in a field adds it; on a button, Enter is that button's own.
         if (plainEnter(event) && event.target instanceof HTMLInputElement) {
@@ -834,9 +866,19 @@ interface TaskListProps {
    * someone with no HubSpot user (PLAN-V23 T3-4).
    */
   forBox?: ((task: CallNoteTask) => ReactNode) | undefined
+  /** "Add a follow-up" with its words, for a card that may close on them. Left out: its own. */
+  adding?: AddingFollowUp | undefined
 }
 
-export function TaskList({ tasks, editing, today, onSave, onCancel, forBox }: TaskListProps) {
+export function TaskList({
+  tasks,
+  editing,
+  today,
+  onSave,
+  onCancel,
+  forBox,
+  adding,
+}: TaskListProps) {
   const titleId = useId()
   if (tasks.length === 0 && !editing) return null
   return (
@@ -871,6 +913,7 @@ export function TaskList({ tasks, editing, today, onSave, onCancel, forBox }: Ta
       {editing ? (
         <AddFollowUp
           today={today}
+          held={adding}
           onAdd={(task) => {
             onSave([...tasks, task])
           }}

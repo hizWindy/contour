@@ -230,7 +230,7 @@ describe('the company, when a name goes wrong (T1-6)', () => {
     await user.click(within(found).getByRole('button', { name: 'Add to HubSpot' }))
     expect(await within(found).findByText(OFF)).toBeInTheDocument()
     expect(within(found).getByRole('textbox', { name: 'Find a company' })).toBeInTheDocument()
-    expect(within(found).queryByRole('button', { name: /^Add/ })).toBeNull()
+    expect(within(found).queryByRole('button', { name: /^Add(?! task$)/ })).toBeNull()
     expect(of(API.companies)).toHaveLength(0)
   })
 
@@ -243,7 +243,7 @@ describe('the company, when a name goes wrong (T1-6)', () => {
     const found = await card()
     await user.click(within(found).getByRole('button', { name: 'Add to HubSpot' }))
     expect(await within(found).findByText(there)).toBeInTheDocument()
-    expect(within(found).queryByRole('button', { name: /^Add/ })).toBeNull()
+    expect(within(found).queryByRole('button', { name: /^Add(?! task$)/ })).toBeNull()
     await user.click(within(found).getByRole('button', { name: 'Use Northwind Pty Ltd' }))
     expect(within(found).getByText('Northwind Pty Ltd')).toBeInTheDocument()
   })
@@ -398,7 +398,7 @@ describe('the name the card teaches the mic (T1-5)', () => {
     const { user, of } = show(nowhere())
     const found = await card()
     await pickByHand(found, user)
-    await user.click(within(found).getByRole('button', { name: 'Send' }))
+    await user.click(within(found).getByRole('button', { name: 'Add task' }))
     await user.click(await screen.findByRole('button', { name: 'Undo' }))
     const again = await card()
     await user.click(within(again).getByRole('button', { name: 'Cancel' }))
@@ -418,7 +418,7 @@ describe('the name the card teaches the mic (T1-5)', () => {
     })
     const found = await card()
     await pickByHand(found, user)
-    await user.click(within(found).getByRole('button', { name: 'Send' }))
+    await user.click(within(found).getByRole('button', { name: 'Add task' }))
     await wait(HOLD)
     expect(await screen.findByText('Not sent')).toBeInTheDocument()
     expect(of(API.learned)).toHaveLength(0)
@@ -438,7 +438,7 @@ describe('the name the card teaches the mic (T1-5)', () => {
     )
     const found = await card()
     await choices.user.click(within(found).getByRole('button', { name: /Sample Freight/ }))
-    await choices.user.click(within(found).getByRole('button', { name: 'Send' }))
+    await choices.user.click(within(found).getByRole('button', { name: 'Add task' }))
     await wait(HOLD)
     await waitFor(() => {
       expect(choices.of(API.tasks)).toHaveLength(1)
@@ -548,7 +548,7 @@ describe('V on the card (choice 6, T1-6)', () => {
     })
     const found = await card()
     await waitFor(() => {
-      expect(within(found).getByRole('button', { name: 'Send' })).toHaveFocus()
+      expect(within(found).getByRole('button', { name: 'Add task' })).toHaveFocus()
     })
     await user.keyboard('v')
     await waitFor(() => {

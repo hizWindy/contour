@@ -5,10 +5,16 @@
  * it is TBC until Al-khair's look.
  */
 import { NEEDS_COMPANY_TITLE } from '@/apps/companies/call-logs/words'
+import { ADD_TASK } from '../words'
 
 // --- The card -------------------------------------------------------------------------------------
 
 export const SEND = 'Send'
+/**
+ * The card's main button, by what it does. A task is added, never sent: a card made from an email
+ * has the email's words in it, and "Send" looked as if the client would get them (PLAN-V41 T2-11).
+ */
+export const MAIN_BUTTON = { log_call: SEND, task: ADD_TASK, email: SEND } as const
 export const CANCEL = 'Cancel'
 /**
  * A call card's Cancel (PLAN-V23 T4-2): the call stays in Call logs' To confirm, to be sent with
@@ -268,8 +274,10 @@ export const CHANGE_WAITS = 'That change will be made once the call is sorted.'
  * to say to the card.
  */
 export const SAY_SEND_IT = "Say 'send it' or press Enter"
-/** The same in touch mode, as the card's strip says it: Send is the button (TBC). */
-export const SAY_SEND_IT_TOUCH = "Say 'send it' or tap Send"
+/** The same in touch mode, as the card's strip says it: its main button is the one to tap (TBC). */
+export function saySendItTouch(button: string = SEND): string {
+  return `Say 'send it' or tap ${button}`
+}
 
 /**
  * The card's strip while it listens with its own mic (PLAN-V33 choice 13): no countdown, since it
@@ -278,9 +286,11 @@ export const SAY_SEND_IT_TOUCH = "Say 'send it' or tap Send"
 export const LISTENING_SEND_IT = "Listening. Say 'send it', or press Enter."
 /**
  * The same in touch mode (a phone, or a screen tapped with a finger), where the card hides its key
- * hints: Send is the button's own name (from PLAN-V33 T2-6's check; TBC).
+ * hints: its main button by its own name (from PLAN-V33 T2-6's check; TBC).
  */
-export const LISTENING_SEND_IT_TOUCH = "Listening. Say 'send it', or tap Send."
+export function listeningTouch(button: string = SEND): string {
+  return `Listening. Say 'send it', or tap ${button}.`
+}
 
 /**
  * "Send it" or "cancel" said in a conversation while the rep types in one of the card's boxes

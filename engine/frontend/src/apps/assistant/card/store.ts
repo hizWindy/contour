@@ -9,6 +9,7 @@
  */
 import { useSyncExternalStore } from 'react'
 import type { AssistantCommand, CommandSource } from '@/api/types'
+import { leaveMessage } from '@/lib/message-focus'
 import type { CardShown } from '../voice/bar-session'
 import { wantVoiceCode } from '../voice/store'
 import type { CardDraft } from './draft'
@@ -54,8 +55,13 @@ function subscribe(listener: () => void): () => void {
   }
 }
 
-/** Opens the card. A card already open gives way to the new one. */
+/**
+ * Opens the card. A card already open gives way to the new one. Opened from a message (Undo in the
+ * 5 seconds, or Open on a draft that was kept), the message lets go of the focus first, so the card
+ * that comes back keeps it (PLAN-V41 T3-9).
+ */
 export function openCard(opening: Opening): void {
+  leaveMessage()
   opened += 1
   current = { ...opening, id: opened }
   wantVoiceCode()

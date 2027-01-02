@@ -26,6 +26,7 @@ import {
 import { useEffect, useEffectEvent, useId, useState } from 'react'
 import { toast } from 'sonner'
 import type { ApiProblem } from '@/api/client'
+import { refreshAiWorkSoon } from '@/api/hooks/ai-work'
 import {
   bumpCounts,
   callNoteQueryOptions,
@@ -129,6 +130,11 @@ function LookCard({
     refetchInterval: (query) => (query.state.data?.status === 'sending' ? SENDING_POLL_MS : false),
   })
   const note = (watching ? watched.data : undefined) ?? listed
+  // As a batch does (`use-batch.ts`): what starts as it lands shows in the top bar.
+  const landed = watching && note.status !== 'sending'
+  useEffect(() => {
+    if (landed) refreshAiWorkSoon(client)
+  }, [client, landed])
 
   const show = (fresh: CallNoteOut): void => {
     client.setQueryData(queryKeys.companies.callNote(fresh.id), fresh)

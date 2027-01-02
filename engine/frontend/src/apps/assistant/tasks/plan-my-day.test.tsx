@@ -229,6 +229,10 @@ describe.each(WIDTHS)('Plan my day at %s', (width, setWidth) => {
     expect(
       await fit.findByRole('button', { name: 'Move to tomorrow: Update the lease dates' }),
     ).toBeVisible()
+    // Back on its row in the plan, never at the top of the page with the message's button (T3-9).
+    await waitFor(() => {
+      expect(planRow(plan, 'To-do: Update the lease dates')).toHaveFocus()
+    })
   })
 
   it('ticks a task done in the plan and in the list at once, and Undo puts both back', async () => {
@@ -246,6 +250,10 @@ describe.each(WIDTHS)('Plan my day at %s', (width, setWidth) => {
     expect(
       await plan.findByRole('button', { name: 'Done: Email the floor plan' }, { timeout: LAZY }),
     ).toBeVisible()
+    // The plan's own row, where Done was pressed, and not the same task's row in the list.
+    await waitFor(() => {
+      expect(planRow(plan, 'Email: Email the floor plan')).toHaveFocus()
+    })
   })
 
   it('opens the same task’s panel from its words, and Log call with its company', async () => {
@@ -352,12 +360,16 @@ describe.each(WIDTHS)('Plan my day at %s', (width, setWidth) => {
     expect(plan.getByText('Putting them in order')).toBeVisible()
     expect(names(plan)).toHaveLength(3)
     expect(plan.queryByRole('button', { name: 'Plan the rest of my day' })).toBeNull()
+    // The button went with the focus, so the plan's title has it now, and keeps it (T3-9).
+    const title = plan.getByRole('button', { name: /^Plan my day/ })
+    expect(title).toHaveFocus()
     const before = reads(PLAN).length
     now = dayPlan({ written_at: '2026-11-19T09:00:00+11:00', plans_left: 5 })
     expect(await plan.findByText('Written by AI at 9:00 am', {}, { timeout: LAZY })).toBeVisible()
     expect(reads(PLAN).length).toBeGreaterThan(before)
     expect(plan.getByText('Your plan is ready.')).toBeInTheDocument()
     expect(plan.getByRole('button', { name: 'Plan the rest of my day' })).toBeVisible()
+    expect(title).toHaveFocus()
   }, 15_000)
 
   it('a refused press says why, and the plan stays', async () => {
@@ -380,10 +392,12 @@ describe.each(WIDTHS)('Plan my day at %s', (width, setWidth) => {
       },
     })
     const plan = within(await findSection())
-    await user.click(plan.getByRole('button', { name: 'Plan the rest of my day' }))
+    const press = plan.getByRole('button', { name: 'Plan the rest of my day' })
+    await user.click(press)
     expect(await screen.findByText('No more plans today', {}, { timeout: LAZY })).toBeVisible()
     expect(presses).toBe(1)
     expect(names(plan)).toHaveLength(3)
+    expect(press).toHaveFocus()
   })
 
   it('with HubSpot not answering, shows the meetings and the free times, and tries again', async () => {
@@ -417,16 +431,39 @@ describe.each(WIDTHS)('Plan my day at %s', (width, setWidth) => {
     })
   })
 
-  it('with no plan yet, one line offers it', async () => {
-    const { user, posts } = openPage({
-      plan: noPlan({ state: 'none', can_plan: true, plans_left: 6 }),
+  it('with no plan yet, one line offers it, and the focus goes to the plan’s title', async () => {
+    let now = noPlan({ state: 'none', can_plan: true, plans_left: 6 })
+    let answer: () => void = () => undefined
+    let presses = 0
+    const { user } = openPage({
+      more: {
+        [PLAN]: async (call: Call) => {
+          if (call.method !== 'POST') return Response.json(now)
+          presses += 1
+          await new Promise<void>((done) => {
+            answer = done
+          })
+          now = dayPlan({ state: 'making', ai_written: false, can_plan: false, stage: 1 })
+          return Response.json(now, { status: 202 })
+        },
+      },
     })
     const plan = within(await findSection())
     expect(plan.getByText("Today isn't planned yet.")).toBeVisible()
-    await user.click(plan.getByRole('button', { name: 'Plan the rest of my day' }))
-    await waitFor(() => {
-      expect(posts(PLAN)).toHaveLength(1)
+    const offer = plan.getByRole('button', { name: 'Plan the rest of my day' })
+    await user.click(offer)
+    // On its way: marked off, with the focus still on it, and a second press sends nothing.
+    expect(offer).toHaveAttribute('aria-disabled', 'true')
+    expect(offer).toHaveFocus()
+    await user.click(offer)
+    act(() => {
+      answer()
     })
+    const title = await screen.findByRole('button', { name: /^Plan my day/ }, { timeout: LAZY })
+    await waitFor(() => {
+      expect(title).toHaveFocus()
+    })
+    expect(presses).toBe(1)
   })
 
   it('a Viewer reads it, with nothing to press but its fold', async () => {

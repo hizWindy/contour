@@ -24,6 +24,7 @@ import type { AssistantTaskItem } from '@/api/types'
 import { platformAdminAsker, usePlatformAdminName } from '@/auth/can'
 import { weekdayOf } from '@/lib/due-date'
 import { formatShortDate, melbourneDate } from '@/lib/format'
+import { focusUndone, leaveMessage } from '@/lib/message-focus'
 import { changeDetail } from '@/lib/problems'
 import {
   doneWords,
@@ -91,13 +92,20 @@ export type TaskRef = Pick<AssistantTaskItem, 'id' | 'subject'>
 /** A task to move: with its due time, as there is no Undo for a task that had none. */
 export type MovingTask = TaskRef & Pick<AssistantTaskItem, 'due_at'>
 
+/** Each takes the row it was made on (`data-row`), if any: an Undo puts the focus back on it. */
 export interface TaskChanges {
   /** Done, for a task that shows open. */
-  done: (task: TaskRef) => void
+  done: (task: TaskRef, row?: string | null) => void
   /** Open again, for a task in Done lately. */
-  openAgain: (task: TaskRef) => void
+  openAgain: (task: TaskRef, row?: string | null) => void
   /** Move it to `day` (YYYY-MM-DD, today or later), for an open task. */
-  move: (task: MovingTask, day: string) => void
+  move: (task: MovingTask, day: string, row?: string | null) => void
+}
+
+/** After an Undo: back to the row the change was made on, or to what had the focus before. */
+function backTo(row: string | null | undefined): void {
+  if (row) focusUndone(`[data-row="${CSS.escape(row)}"]`)
+  else leaveMessage()
 }
 
 /**
@@ -117,7 +125,7 @@ export function useTaskChanges(gone: string = TASK_GONE): TaskChanges {
     toast(gone)
   }
 
-  const done = (task: TaskRef): void => {
+  const done = (task: TaskRef, row?: string | null): void => {
     const change = markDone(client, task.id)
     if (!change.found) return
     const sent = tickTaskDone(task.id)
@@ -126,6 +134,7 @@ export function useTaskChanges(gone: string = TASK_GONE): TaskChanges {
       if (undone) return
       undone = true
       change.revert()
+      backTo(row)
       sent.then(
         () =>
           reopenTask(task.id).then(
@@ -160,7 +169,7 @@ export function useTaskChanges(gone: string = TASK_GONE): TaskChanges {
     )
   }
 
-  const openAgain = (task: TaskRef): void => {
+  const openAgain = (task: TaskRef, row?: string | null): void => {
     const change = markOpen(client, task, melbourneDate())
     if (!change.found) return
     const sent = reopenTask(task.id)
@@ -169,6 +178,7 @@ export function useTaskChanges(gone: string = TASK_GONE): TaskChanges {
       if (undone) return
       undone = true
       change.revert()
+      backTo(row)
       sent.then(
         () =>
           tickTaskDone(task.id).then(
@@ -203,7 +213,7 @@ export function useTaskChanges(gone: string = TASK_GONE): TaskChanges {
     )
   }
 
-  const move = (task: MovingTask, day: string): void => {
+  const move = (task: MovingTask, day: string, row?: string | null): void => {
     const change = markMoved(client, task.id, day, melbourneDate())
     if (!change.found) return
     const sent = moveTask(task.id, { day })
@@ -212,6 +222,7 @@ export function useTaskChanges(gone: string = TASK_GONE): TaskChanges {
       if (undone) return
       undone = true
       change.revert()
+      backTo(row)
       sent.then(
         (moved) => {
           // Nothing was sent, or it had no due date to put back.

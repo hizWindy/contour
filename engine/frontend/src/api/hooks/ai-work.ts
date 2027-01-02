@@ -14,7 +14,9 @@
  * - never while nothing runs;
  * - again after any write the server took: one place for every page, so no page has to say it
  *   started a task. Every write goes through the API client (`onWriteDone` in `../client`), a
- *   change in the query client's and a plain request's alike, like the Assistant's research.
+ *   change in the query client's and a plain request's alike, like the Assistant's research;
+ * - again as a send lands, and about 2 seconds later (`refreshAiWorkSoon`): a thank-you email
+ *   starts only once its meeting's notes are in HubSpot, after every write has been answered.
  *
  * The server sends each list only to someone who may see it, so nothing here filters it. The key
  * sits here and not in `query.ts`: only the sign uses it. `GET /ai/work` still answers for one
@@ -55,6 +57,32 @@ export function runningQueryOptions() {
 /** Asks again now, as after a write that worked. */
 export function refreshAiWork(client: QueryClient): void {
   void client.invalidateQueries({ queryKey: runningKey() })
+}
+
+/** By then, what a send starts as it lands has its row on the server. */
+export const STARTED_BY_MS = 2_000
+/** A batch that lands note by note asks at most this often. */
+export const LANDING_GAP_MS = 1_000
+
+/** The last ask for a landing, and the one to come: one pair for each query client. */
+const landings = new WeakMap<QueryClient, { asked: number; again: number }>()
+
+/**
+ * For a send that has just landed, and may start work of its own (PLAN-V41 T3-9): asks now, and
+ * once more about 2 seconds after the last landing. Leaving the page doesn't stop it. It says
+ * nothing by itself: with that work switched off, the answer holds nothing new.
+ */
+export function refreshAiWorkSoon(client: QueryClient): void {
+  const last = landings.get(client)
+  window.clearTimeout(last?.again)
+  const now = performance.now()
+  const askedLately = last !== undefined && now - last.asked < LANDING_GAP_MS
+  if (!askedLately) refreshAiWork(client)
+  const again = window.setTimeout(() => {
+    landings.set(client, { asked: performance.now(), again })
+    refreshAiWork(client)
+  }, STARTED_BY_MS)
+  landings.set(client, { asked: askedLately ? last.asked : now, again })
 }
 
 /** Whether anything at all runs: yours, a shared job, or (for the Platform admin) anyone's. */

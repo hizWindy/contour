@@ -59,10 +59,10 @@ const TASK_WORDS = 'Add a task to send Sample Logistics the quote on Friday'
 const TASK_CARD = 'Add a task for you: send Sample Logistics the quote, due Fri 27 Nov.'
 const SAY_SEND_IT = "Say 'send it' or press Enter"
 /** The pill's hint in touch mode, as the card's strip says it (PLAN-V33 T2-6's check; TBC). */
-const SAY_SEND_IT_TOUCH = "Say 'send it' or tap Send"
+const SAY_SEND_IT_TOUCH = "Say 'send it' or tap Add task"
 const LISTENING = "Listening. Say 'send it', or press Enter."
 /** The card's strip in touch mode, where it hides its key hints (PLAN-V33 T2-6's check; TBC). */
-const LISTENING_TOUCH = "Listening. Say 'send it', or tap Send."
+const LISTENING_TOUCH = "Listening. Say 'send it', or tap Add task."
 const QUIET_LINE = 'Stopped listening after 2 minutes of quiet.'
 const NOW_USING = 'Now using Headset Microphone (Jabra Evolve2 65).'
 
@@ -313,7 +313,7 @@ describe.each([
       })
       expect(isVoiceBarOpen()).toBe(false)
       expect(screen.getByRole('dialog', { name: TASK_CARD })).toBe(card)
-      expect(within(card).getByRole('button', { name: 'Send' })).toHaveFocus()
+      expect(within(card).getByRole('button', { name: 'Add task' })).toHaveFocus()
       // Nothing was said to the card after it opened: it ends quietly, with no "didn't hear".
       expect(screen.queryByText(/We didn't hear anything/)).toBeNull()
       // The card's own listening takes over (PLAN-V33 choice 13): one mic, the card's.
@@ -340,7 +340,7 @@ describe.each([
       await waitFor(() => {
         expect(pillOf()).toBeNull()
       })
-      expect(within(card).getByRole('button', { name: 'Send' })).toHaveFocus()
+      expect(within(card).getByRole('button', { name: 'Add task' })).toHaveFocus()
       await waitFor(() => {
         expect(card.querySelector('[data-slot=card-listen]')).toHaveTextContent(stripWords)
       })
@@ -381,7 +381,7 @@ describe.each([
       expect(mic.tools[1]?.stopped || mic.tools[1]?.aborted).toBe(true)
       expect(card.querySelector('[data-slot=card-listen]')).toBeNull()
       expect(mic.live()).toBe(1)
-      expect(within(card).getByRole('button', { name: 'Send' })).toHaveFocus()
+      expect(within(card).getByRole('button', { name: 'Add task' })).toHaveFocus()
     })
   })
 
@@ -534,7 +534,7 @@ describe.each([
         expect(said.times(QUIET_LINE)).toBe(1)
       })
       // The card is sent by hand: the bar comes back with the line, and says nothing of it.
-      await user.click(within(card).getByRole('button', { name: 'Send' }))
+      await user.click(within(card).getByRole('button', { name: 'Add task' }))
       const bar = await screen.findByRole('dialog', { name: BAR })
       expect(within(bar).getByText(QUIET_LINE)).toBeInTheDocument()
       await wait(100)
@@ -555,7 +555,7 @@ describe('the model on the device in the pill (PLAN-V24 T4-3)', () => {
       openCard({ kind: 'empty', action: 'task' })
     })
     const card = await screen.findByRole('dialog', { name: /task/i })
-    within(card).getByRole('button', { name: 'Send' }).focus()
+    within(card).getByRole('button', { name: 'Add task' }).focus()
     await view.user.keyboard('v')
     return { ...view, card }
   }

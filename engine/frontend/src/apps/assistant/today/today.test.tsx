@@ -840,6 +840,8 @@ describe('Done and Undo (PLAN-V22 choice 7)', () => {
       expect(posts(`${TASKS}/t1/reopen`)).toHaveLength(1)
     })
     expect(await screen.findByText('The task is open again in HubSpot.')).toBeInTheDocument()
+    // Back on its row, never at the top of the page with the message's button (PLAN-V41 T3-9).
+    expect(tasks.getByRole('article', { name })).toHaveFocus()
   })
 
   it.each<[string, number, string, string]>([

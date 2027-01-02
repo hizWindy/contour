@@ -703,6 +703,8 @@ describe('"How did it go?" after a meeting', () => {
     await waitFor(() => {
       expect(box.querySelector('[data-slot="follow-up-card"]')).not.toBeNull()
     })
+    // Send takes no press for its first moment.
+    await pass(UNDO_GUARD_MS)
     return { box, user, router }
   }
 
@@ -849,7 +851,30 @@ describe('"How did it go?" after a meeting', () => {
     expect(box.querySelector('[data-slot="sorted-by-you"]')).toHaveTextContent(
       'AI is off, so these are your own words. Add the rest by hand.',
     )
+    expect(box.querySelector('[data-slot="follow-up-unsure"]')).toBeNull()
     expect(within(box).getByLabelText('Notes')).toHaveValue(ANSWER)
+  })
+
+  it.each([
+    ['a laptop', asLaptop],
+    ['a phone', asPhone],
+  ])('says only that Claude couldn’t sort it, and never that AI is off, on %s', async (_, on) => {
+    on()
+    const why = "Claude couldn't sort this. Check the notes and add any follow-ups by hand."
+    server.set({
+      sort: followUpCard({
+        sorted_by: 'person',
+        unsure: why,
+        notes: ANSWER,
+        tasks: [],
+        next_step: null,
+      }),
+    })
+    const { box } = await sorted()
+    expect(box.querySelector('[data-slot="follow-up-unsure"]')?.textContent).toBe(why)
+    expect(within(box).queryByText(/AI is off/)).toBeNull()
+    expect(within(box).getByLabelText('Notes')).toHaveValue(ANSWER)
+    expect(within(box).getByRole('button', { name: 'Start again' })).toBeEnabled()
   })
 
   it('says what AI was unsure of, and what HubSpot did not take', async () => {
@@ -982,6 +1007,181 @@ describe('"How did it go?" after a meeting', () => {
     const box = await panel()
     expect(box).toHaveAttribute('data-slot', 'bottom-sheet')
     expect(await within(box).findByRole('button', { name: 'Sort it' })).toBeVisible()
+  })
+
+  describe('by the keyboard (PLAN-V41 T3-9)', () => {
+    const sendIn = (box: HTMLElement): HTMLElement =>
+      within(box).getByRole('button', { name: 'Send to HubSpot' })
+
+    /** A sort that waits for the test. */
+    function slowSort(): { done: () => Promise<void> } {
+      let release: (() => void) | undefined
+      server.set({
+        sort: () =>
+          new Promise((resolve) => {
+            release = () => {
+              resolve(followUpCard())
+            }
+          }),
+      })
+      return {
+        done: () =>
+          act(async () => {
+            release?.()
+            await vi.advanceTimersByTimeAsync(0)
+          }),
+      }
+    }
+
+    async function asked(): Promise<{
+      box: HTMLElement
+      answer: HTMLElement
+      user: ReturnType<typeof renderCalendar>['user']
+    }> {
+      const { user } = renderCalendar(`/calendar?follow_up=${PAST_BOOKING_ID}`)
+      const box = await panel()
+      const answer = await within(box).findByLabelText('What happened, in your own words')
+      await user.type(answer, ANSWER)
+      return { box, answer, user }
+    }
+
+    it.each([
+      ['Ctrl', '{Control>}{Enter}{/Control}'],
+      ['Cmd', '{Meta>}{Enter}{/Meta}'],
+    ])('sorts with %s+Enter in the box, then sends with Enter', async (_name, keys) => {
+      const { box, answer, user } = await asked()
+      await user.keyboard(keys)
+      await waitFor(() => {
+        expect(sendIn(box)).toHaveFocus()
+      })
+      expect(server.wrote('follow-up/sort').map((call) => call.body)).toEqual([
+        { text: ANSWER, source: 'typed' },
+      ])
+      expect(answer).not.toBeInTheDocument()
+
+      await pass(UNDO_GUARD_MS)
+      await user.keyboard('{Enter}')
+      await waitFor(() => {
+        expect(within(box).getByRole('button', { name: 'Undo' })).toHaveFocus()
+      })
+      await pass(5000)
+      await screen.findByText('Follow-up sent to HubSpot.')
+      expect(server.wrote('follow-up/send')).toHaveLength(1)
+    })
+
+    it('leaves a plain Enter in the box a new line, and says the keys on the button', async () => {
+      const { box, answer, user } = await asked()
+      await user.keyboard('{Enter}{Shift>}{Control>}{Enter}{/Control}{/Shift}')
+      expect(server.wrote('follow-up/sort')).toEqual([])
+      expect(answer).toHaveFocus()
+      const sort = within(box).getByRole('button', { name: 'Sort it' })
+      expect(sort).toHaveTextContent('Sort itCtrlEnter')
+      expect(sort).toHaveAttribute('aria-keyshortcuts', 'Control+Enter Meta+Enter')
+    })
+
+    it('keeps the focus in the panel while AI sorts, and a double press never sends', async () => {
+      const sort = slowSort()
+      const { box, user } = await asked()
+      await user.tab()
+      await user.tab()
+      expect(within(box).getByRole('button', { name: 'Sort it' })).toHaveFocus()
+      await user.keyboard('{Enter}')
+      await waitFor(() => {
+        expect(box.querySelector('[data-slot="follow-up-sorting"]')).not.toBeNull()
+      })
+      expect(box).toContainElement(document.activeElement as HTMLElement)
+      await sort.done()
+      await waitFor(() => {
+        expect(sendIn(box)).toHaveFocus()
+      })
+      // The second press of a double one, and a key still down since the first.
+      await user.keyboard('{Enter}')
+      expect(within(box).queryByRole('button', { name: 'Undo' })).toBeNull()
+      await pass(UNDO_GUARD_MS)
+      const held = new KeyboardEvent('keydown', {
+        key: 'Enter',
+        repeat: true,
+        bubbles: true,
+        cancelable: true,
+      })
+      act(() => {
+        sendIn(box).dispatchEvent(held)
+      })
+      expect(held.defaultPrevented).toBe(true)
+      await pass(6000)
+      expect(server.wrote('follow-up/send')).toEqual([])
+    })
+
+    it('leaves the focus with someone at work beside the panel', async () => {
+      const sort = slowSort()
+      const { box, user } = await asked()
+      await user.click(within(box).getByRole('button', { name: 'Sort it' }))
+      const beside = screen.getByRole('button', { name: 'Book a meeting' })
+      act(() => {
+        beside.focus()
+      })
+      await sort.done()
+      await waitFor(() => {
+        expect(sendIn(box)).toBeVisible()
+      })
+      expect(beside).toHaveFocus()
+    })
+
+    it('goes back to the box with "Start again", and to what was pressed when a sort failed', async () => {
+      const { box, user } = await sorted()
+      await user.click(within(box).getByRole('button', { name: 'Start again' }))
+      const question = (): HTMLElement =>
+        within(box).getByLabelText('What happened, in your own words')
+      expect(question()).toHaveFocus()
+
+      server.set({
+        sort: () => refused(503, 'ai_unavailable', 'AI is busy', 'Try again in a minute.'),
+      })
+      await user.keyboard('{Control>}{Enter}{/Control}')
+      await within(box).findByText("Your answer wasn't sorted. Nothing was sent.")
+      expect(question()).toHaveFocus()
+      await user.click(within(box).getByRole('button', { name: 'Sort it' }))
+      await waitFor(() => {
+        expect(server.wrote('follow-up/sort')).toHaveLength(3)
+      })
+      await waitFor(() => {
+        expect(within(box).getByRole('button', { name: 'Sort it' })).toHaveFocus()
+      })
+    })
+
+    it('has the focus on Send while it sends, and after HubSpot refused it', async () => {
+      let answer: (() => void) | undefined
+      server.set({
+        sendFollowUp: () =>
+          new Promise((resolve) => {
+            answer = () => {
+              resolve(refused(502, 'hubspot_down', 'HubSpot is down', 'Try again in a minute.'))
+            }
+          }),
+      })
+      const { box, user } = await sorted()
+      await user.keyboard('{Enter}')
+      await pass(5000)
+      const sending = await within(box).findByRole('button', { name: 'Sending to HubSpot.' })
+      expect(sending).toHaveFocus()
+      expect(sending).toHaveAttribute('aria-disabled', 'true')
+      await user.keyboard('{Enter}')
+      await act(async () => {
+        answer?.()
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      await within(box).findByRole('alert')
+      expect(sendIn(box)).toHaveFocus()
+      expect(server.wrote('follow-up/send')).toHaveLength(1)
+    })
+
+    it('has the focus on the card, not on the page, when Send is off', async () => {
+      server.set({ hubspot: 'none' })
+      const { box } = await sorted()
+      expect(sendIn(box)).toBeDisabled()
+      expect(box).toContainElement(document.activeElement as HTMLElement)
+      expect(document.activeElement).not.toBe(box)
+    })
   })
 
   const footOf = (box: HTMLElement): HTMLElement => {

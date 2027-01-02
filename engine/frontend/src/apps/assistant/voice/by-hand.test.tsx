@@ -369,7 +369,7 @@ describe('a button or a key for every voice step (T5-2)', () => {
     // The card: Enter goes to its choice, the arrows move, and Enter picks.
     const task = await screen.findByRole('dialog', { name: TASK_CARD })
     await wait(GUARD)
-    expect(within(task).getByRole('button', { name: 'Send' })).toHaveFocus()
+    expect(within(task).getByRole('button', { name: 'Add task' })).toHaveFocus()
     await user.keyboard('{Enter}')
     expect(within(task).getByRole('group', { name: 'Which Sample?' })).toBeInTheDocument()
     await user.keyboard('{ArrowDown}{Enter}')
@@ -379,7 +379,7 @@ describe('a button or a key for every voice step (T5-2)', () => {
     expect(within(task).getByText(OTHER_SAMPLE.name)).toBeInTheDocument()
 
     // V on the card listens, beside it; its Stop, reached by Tab, stops it.
-    within(task).getByRole('button', { name: 'Send' }).focus()
+    within(task).getByRole('button', { name: 'Add task' }).focus()
     await user.keyboard('v')
     const pill = await waitFor(() => {
       const shown = task.querySelector<HTMLElement>('[data-slot=listening-pill]')
@@ -506,7 +506,7 @@ describe('a button or a key for every voice step (T5-2)', () => {
     await waitFor(() => {
       expect(within(task).queryByRole('group', { name: 'Which Sample?' })).toBeNull()
     })
-    await user.click(within(task).getByRole('button', { name: 'Send' }))
+    await user.click(within(task).getByRole('button', { name: 'Add task' }))
     expect(await screen.findByText('Adding the task in HubSpot')).toBeInTheDocument()
     await wait(HOLD)
     await waitFor(() => {
