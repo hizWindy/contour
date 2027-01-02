@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, renderHook, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, renderHook, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { RunningOut, YourWorkItem } from '@/api/hooks/ai-work'
 import { queryKeys } from '@/api/query'
 import type {
   CompanyDetail,
@@ -18,6 +19,7 @@ import type {
 import { readDueDate } from '@/lib/due-date'
 import { formatDate, melbourneDate } from '@/lib/format'
 import { routes } from '@/router'
+import { AiWorkSign } from '@/shell/ai-work'
 import { prefetchPage } from '@/shell/prefetch'
 import { fakeIdle } from '@/test/fake-idle'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
@@ -204,7 +206,21 @@ interface Server {
   retryRefused: boolean
   /** The preview's totals as before Track 2's `37ba1e5`: no `meeting_notes`, each counted a call. */
   oldTotals: boolean
+  /** What the top bar's "Running" sign hears (GET /running). */
+  running: RunningOut
   sent: Sent[]
+}
+
+/** Your own tasks that run or have just ended, as the server lists them. */
+function runningNow(...yours: YourWorkItem[]): RunningOut {
+  return {
+    yours,
+    running: yours.filter((item) => item.status === 'running').length,
+    shared: [],
+    shared_running: 0,
+    everyone: null,
+    everyone_running: 0,
+  }
 }
 
 /** Track 2's words for a note naming a field off the list (T3-11). */
@@ -286,6 +302,7 @@ function mockServer(changes: Partial<Omit<Server, 'sent' | 'release'>> = {}): Se
     skip: {},
     retryRefused: false,
     oldTotals: false,
+    running: runningNow(),
     sent: [],
     ...changes,
   }
@@ -324,6 +341,7 @@ function mockServer(changes: Partial<Omit<Server, 'sent' | 'release'>> = {}): Se
       return server.options ? json(server.options) : problem(404, 'Not found', 'Not here.')
     }
     if (path === `${NOTES}/summary`) return json(server.summary)
+    if (path === '/api/v1/running') return json(server.running)
     // Nobody to ring again here: that tab has its own tests (try-again.test.tsx).
     if (path === `${API}/try-again`) return json(tryAgain([]))
     if (path === NOTES && method === 'GET') {
@@ -1469,6 +1487,117 @@ describe('the batch while it lands', () => {
     )
     expect(result.current).not.toBe(landed)
   })
+})
+
+describe('the thank-you email that a meeting’s notes start as they land (PLAN-V41 T3-9)', () => {
+  const EMAIL: YourWorkItem = {
+    kind: 'thank_you',
+    id: '0d5c1f6e-1111-4aaa-8bbb-000000000009',
+    subject: 'Sample Logistics Pty Ltd',
+    stage: null,
+    steps: null,
+    status: 'running',
+    started_at: '2026-11-15T04:00:00Z',
+    finished_at: null,
+    error: null,
+    link: '/assistant/meetings?when=past&q=Sample+Logistics+Pty+Ltd',
+    can_stop: false,
+  }
+  const meeting = (id: string, changes: Partial<CallNoteOut>): CallNoteOut =>
+    note(id, { source: 'transcript', ...changes })
+
+  const pass = async (ms: number): Promise<void> => {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms)
+    })
+  }
+
+  beforeEach(() => {
+    // `performance` stays real: motion reads it, and goes on with it in the tests after these.
+    vi.useFakeTimers({
+      shouldAdvanceTime: true,
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
+    })
+    window.sessionStorage.clear()
+  })
+
+  // The frames left over run out on this clock. One that is still waiting when it stops would hold
+  // back every frame of the tests after these, and no card would leave.
+  afterEach(async () => {
+    cleanup()
+    await vi.advanceTimersByTimeAsync(1000)
+  })
+
+  /** The page with the top bar's sign, as the app draws them. */
+  function renderWithSign(route: string) {
+    return renderWithProviders(
+      <>
+        <AiWorkSign />
+        <CallLogsPage />
+      </>,
+      { route },
+    )
+  }
+
+  /** The email's row comes after the page heard that the note landed, and then it is written. */
+  async function emailComes(server: Server): Promise<void> {
+    await pass(200)
+    expect(screen.queryByRole('button', { name: /^Running/ })).toBeNull()
+    server.running = runningNow(EMAIL)
+    await pass(2000)
+    expect(await screen.findByRole('button', { name: 'Running: 1' })).toBeVisible()
+    server.running = runningNow({ ...EMAIL, status: 'ready', finished_at: EMAIL.started_at })
+    await pass(5000)
+    expect(await screen.findByText('Thank-you email ready: Sample Logistics Pty Ltd')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Open' })).toBeVisible()
+  }
+
+  it('shows in the top bar after Send, and says when it is ready, with no other press', async () => {
+    const server = mockServer({ notes: [meeting('m1', {})] })
+    const { user } = renderWithSign('/assistant/call-logs')
+    await toConfirmList()
+    await user.click(screen.getByRole('button', { name: 'Send 1 to HubSpot' }))
+    const dialog = await screen.findByRole('alertdialog')
+    await within(dialog).findByText('1 meeting note, 0 tasks, 0 field changes')
+    await user.click(within(dialog).getByRole('button', { name: 'Send to HubSpot' }))
+    await within(await toConfirmList()).findByText('Logged')
+    await emailComes(server)
+  }, 20_000)
+
+  it('shows after Try again in "Needs a look" too', async () => {
+    const server = mockServer({
+      notes: [
+        meeting('m1', {
+          status: 'failed',
+          steps: [{ step: 'note', status: 'failed', words: "HubSpot didn't answer." }],
+        }),
+      ],
+    })
+    const { user } = renderWithSign('/assistant/call-logs?tab=needs-look')
+    const failed = await screen.findByRole('article', { name: 'Sample Logistics Pty Ltd' })
+    await user.click(within(failed).getByRole('button', { name: 'Try again' }))
+    await within(failed).findByText('Logged')
+    await emailComes(server)
+  }, 20_000)
+
+  it('says nothing when no email comes: a call, or the helper switched off', async () => {
+    const server = mockServer({ notes: [note('n1')] })
+    const { user } = renderWithSign('/assistant/call-logs')
+    await toConfirmList()
+    await user.click(screen.getByRole('button', { name: 'Send 1 to HubSpot' }))
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Send to HubSpot',
+      }),
+    )
+    await screen.findByText('1 logged in HubSpot.', {}, { timeout: 5000 })
+    const asked = (): number => sent(server, 'GET', '/api/v1/running').length
+    await pass(3000)
+    const before = asked()
+    await pass(30_000)
+    expect(asked()).toBe(before)
+    expect(screen.queryByRole('button', { name: /^Running/ })).toBeNull()
+  }, 20_000)
 })
 
 describe('a call that needs its company, in a batch (PLAN-V24)', () => {

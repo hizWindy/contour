@@ -13,6 +13,9 @@
  * The bar counts the notes that have landed or come back. When every one has, and the landed ones
  * have left, a toast says what happened and the pages of notes are read afresh.
  *
+ * A meeting's notes may start its thank-you email as they land, so the top bar's "Running" sign is
+ * told of each landing (`refreshAiWorkSoon`, PLAN-V41 T3-9).
+ *
  * It expects the server to mark every note it takes `sending` before the confirm answers (asked of
  * Track 2), so a note seen as "to confirm" after that is one the server didn't send.
  *
@@ -24,6 +27,7 @@ import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { isMissing } from '@/api/client'
+import { refreshAiWorkSoon } from '@/api/hooks/ai-work'
 import {
   bumpCounts,
   callNoteQueryOptions,
@@ -164,6 +168,7 @@ export function useBatch(): Batch {
     for (const entry of landedKey.split(',')) {
       const [id = '', landing] = entry.split('|')
       if (holds.current.has(id)) continue
+      refreshAiWorkSoon(client)
       const logged = landing === 'logged'
       holds.current.set(
         id,
