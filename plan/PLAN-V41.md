@@ -14,9 +14,9 @@ This plan makes the pages people open every day faster and clearer, then adds a 
 
 **TBC** means to be confirmed.
 
-- **Status:** Stage A (Parts 1 to 3) is built, on 2 Jan 2027, in one cloud session, and pushed on `plan-v41`. News has its clickable mockup (T4-1), on `plan-v41-news`, and waits for Al-khair's picks. Nothing is merged: `merge v41` waits for Al-khair's word.
+- **Status:** Stage A (Parts 1 to 3) is built, on 2 Jan 2027, in one cloud session. It was joined into `master` and pushed on 3 Jan, on Al-khair's word (a push to `master` deploys both sites). The laptop's checks (M1) and the deploy check (M2) are still open. News has its clickable mockup (T4-1), on `plan-v41-news`, and waits for Al-khair's picks.
 - **Built by:** one Claude Code session, one stage at a time. Best in a cloud session (claude.ai/code), as PLAN-V31 to PLAN-V38 and PLAN-V40 were, with the laptop for the merge, the paid checks and the deploy. It can also be built at the laptop, in the one folder. **Signed off by:** Al-khair, for the code and every screen.
-- **Last updated:** 2 Jan 2027, at the end of Stage A's build.
+- **Last updated:** 3 Jan 2027, at Stage A's merge.
 - **Progress:** Stage A: before the build 1 of 2, Parts 1 to 3 26 of 26, M1 to M4 0 of 4. Stage B: Parts 4 to 7 1 of 24, M5 to M8 0 of 4.
 - **Sources:**
   - Al-khair's list of 1 Jan 2027. Its first screenshot shows a real company and staff, so the file stays off GitHub. Its asks are copied below.
@@ -969,6 +969,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
 ### Going live with Stage A
 
 - [ ] **M1. Merge** (`merge v41`, at the laptop).
+  - **Joined into `master` and pushed on 3 Jan 2027, from the cloud, on Al-khair's word.** The checks below are still open, for the laptop.
   - In `Documents\contour`, on `plan-v41`: `uv sync`, `npm ci`, then the checks a cloud session can't run: the full backend tests with the memory model (in parts, because the laptop is short of memory) and `npm run build`.
   - The migration on the laptop's own `leadfinder_v41`: up, down and up again.
   - **Free checks on real data** (read only, numbers only): how many people Try again lists, how many deals have no next meeting, and how long the new reads take.
@@ -1577,3 +1578,6 @@ The build doesn't wait for these. Each step uses the answer that's there when it
     - An older fault, left alone: in Ops on a phone, if you close a job with its close button and then press Back, the job opens again. The fix is small, and it's written as a suggested task in the app.
     - All new words are first drafts, and the three platforms' colours are from memory (**TBC**).
   - **Known only after the first real booking (M3):** when the Teams link comes, the words for the place, its limit of 255 letters, an account without Teams, and how Outlook marks a repeat.
+- 3 Jan 2027, the same cloud session: **Stage A is in `master`.** Al-khair asked for the merge, so he can see the changes on the sites. It was a fast-forward, and that push deploys the live site and the demo site.
+  - **Checked before the push:** the server starts the way the live image has it, without `tests/` and `demo/`, with its 332 addresses and the 14 new ones. The 6:00 am HubSpot copy (Melbourne) was more than two hours away.
+  - **Still open:** M1's checks at the laptop, M2's check of both sites, and M3. Every AI helper is off until someone switches it on.
