@@ -66,7 +66,7 @@ export function BookedActions({
   return (
     <div data-slot="booked-actions" className={cn('flex flex-wrap gap-2', className)}>
       <Button asChild variant="outline" size="sm">
-        <Link to={actions.briefHref(bookingId)} onClick={onPress}>
+        <Link to={actions.briefHref(bookingId)} preventScrollReset onClick={onPress}>
           {BRIEF}
           {heard}
         </Link>
@@ -110,7 +110,7 @@ function OpenMeeting({ item, onPress }: { item: MeetingRangeItem; onPress?: () =
   if (!actions) return null
   return (
     <Button asChild variant="outline" size="sm">
-      <Link to={actions.hrefOf(item)} onClick={onPress}>
+      <Link to={actions.hrefOf(item)} preventScrollReset onClick={onPress}>
         {OPEN}
         <span className="sr-only">: {item.title}</span>
       </Link>

@@ -88,6 +88,8 @@ function StepButton({
             ? preReadHref(item.pre_read?.id ?? '')
             : actions.followUpHref(item.booking_id ?? '')
         }
+        // "How did it go?" opens over this page, which stays where it was.
+        preventScrollReset={!opensPreRead}
         onClick={onPress}
       >
         {opensPreRead ? OPEN_PRE_READ : HOW_DID_IT_GO}
