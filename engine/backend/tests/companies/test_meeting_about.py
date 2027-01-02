@@ -183,6 +183,12 @@ async def test_a_redraft_and_a_colleagues_pre_read_have_it_too(
     [
         ({"place_kind": "online", "place": "by phone"}, "by phone", "Online, by phone"),
         ({"place_kind": "online", "place": "Webex"}, "Webex", "Online, Webex"),
+        ({"place_kind": "online", "place": "WhatsApp"}, "WhatsApp", "Online, WhatsApp"),
+        (
+            {"place_kind": "online", "place": "Jo's video room"},
+            "Jo's video room",
+            "Online, Jo's video room",
+        ),
         ({"place_kind": "online", "join_url": OTHER_LINK}, "Online", "Online"),
         ({"place_kind": "other", "place": f"Webex: {OTHER_LINK}"}, "Webex", "Online, Webex"),
     ],

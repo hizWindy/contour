@@ -341,14 +341,16 @@ def _held(
 ) -> tuple[str, str | None]:
     """How the meeting is held, and what says where: HubSpot's own words while they say it, else
     its booking's. For a call on another service, or by phone, HubSpot's place is a word like
-    "Online" or "Webex", which doesn't say how it is held. The booking does."""
+    "Online" or "Webex", which doesn't say how it is held. The booking does, and for any words that
+    Contour itself wrote there ("Jo's video room"), which alone read as a place to go to."""
     location = meeting.location if meeting is not None else None
     if booking is None:
         return form.where, location
-    unnamed = booking.place_kind == "other" or (
-        booking.place_kind == "online" and booking.online_with is None
-    )
-    if not (location or "").strip() or (unnamed and form.where == "unknown"):
+    said = (location or "").strip()
+    online = booking.place_kind == "online" and booking.online_with is None
+    ours = online and said == (place_without_links(booking.place) or ONLINE)
+    unnamed = online or booking.place_kind == "other"
+    if not said or ours or (unnamed and form.where == "unknown"):
         return held_at(booking.place_kind, booking.place, booking.online_with)
     return form.where, location
 

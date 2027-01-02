@@ -117,6 +117,8 @@ async def reads(factory: Factory) -> list[HubSpotMeetingRead]:
         (None, f"Call {JO_PHONE}", None, "unknown"),
         ("CUSTOM", f"Call Jo on {JO_PHONE}", None, "unknown"),
         (None, "https://webex.com/meet/jo.sample", None, "unknown"),
+        (None, "WhatsApp", None, "unknown"),
+        ("CUSTOM", "Skype call", None, "unknown"),
         (None, "TBC", None, "unknown"),
         (None, "Online", None, "unknown"),
         ("CUSTOM", "by phone", None, "unknown"),
