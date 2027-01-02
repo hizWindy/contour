@@ -305,6 +305,18 @@ describe('how the server’s answer ends it', () => {
       join_url: ZOOM_LINK,
     },
   }
+  const WEBEX_LINK = 'https://webex.sample.example/meet/jo'
+  const moveToWebex: BookingSend = {
+    kind: 'move',
+    id: BOOKING_ID,
+    body: { ...move.body, place_kind: 'other', place: WEBEX_LINK },
+  }
+  const ON_WEBEX = {
+    place_kind: 'online' as const,
+    place: null,
+    online_with: null,
+    join_url: WEBEX_LINK,
+  }
   const moved = { ...NORTHWIND_BOOKING, status: 'moved' as const, starts_at: THU_2, ends_at: THU_3 }
   const online = { ...moved, place_kind: 'online' as const, place: null }
 
@@ -371,6 +383,26 @@ describe('how the server’s answer ends it', () => {
       moveToZoom,
       { ...online, online_with: 'zoom', join_url: ZOOM_LINK },
       'booked',
+    ],
+    // A link typed as "Other" comes back as an online meeting with that link (T2-11).
+    ['moved to a call on another service', moveToWebex, { ...online, ...ON_WEBEX }, 'booked'],
+    [
+      'moved to another service, and with the old link',
+      moveToWebex,
+      { ...online, ...ON_WEBEX, join_url: ZOOM_LINK },
+      'unsure',
+    ],
+    [
+      'moved to another service, and not at that time',
+      moveToWebex,
+      { ...NORTHWIND_BOOKING, ...ON_WEBEX },
+      'unsure',
+    ],
+    [
+      'moved to an address, and still online with no link',
+      { ...move, body: { ...move.body, place_kind: 'other', place: null } },
+      { ...online, ...ON_WEBEX, join_url: null },
+      'unsure',
     ],
     // A Teams link is Outlook's to make, so a move to Teams that has none has still landed.
     [

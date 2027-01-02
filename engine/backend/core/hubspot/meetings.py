@@ -245,6 +245,7 @@ NOT_A_PLACE = frozenset(
     {
         "a",
         "at",
+        "by",
         "call",
         "conference",
         "dial",
@@ -258,6 +259,7 @@ NOT_A_PLACE = frozenset(
         "none",
         "on",
         "online",
+        "over",
         "ph",
         "phone",
         "tba",
@@ -265,6 +267,7 @@ NOT_A_PLACE = frozenset(
         "tbd",
         "tel",
         "telephone",
+        "the",
         "unknown",
         "via",
         "video",
@@ -272,6 +275,12 @@ NOT_A_PLACE = frozenset(
         "webex",
     }
 )
+
+
+def place_without_links(text: str | None) -> str:
+    """A place's words with no link in them, like "Webex" from "Webex: https://…". A link may be the
+    one to join, which is only for the person who booked."""
+    return " ".join(LINK.sub(" ", text or "").split()).strip(" ,:;(<-")
 
 
 def _phone_like(match: re.Match[str]) -> str:

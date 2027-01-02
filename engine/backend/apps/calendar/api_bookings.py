@@ -313,7 +313,7 @@ async def one_booking(booking_id: BookingId, session: SessionDep, auth: MaybeAut
         "meeting that moves to an office keeps its old link there. "
         + MINE
         + " 409 `booking_cancelled`, `booking_not_sent`, `in_past` or `outlook_event_gone`, 422 "
-        "`link_missing` or `link_unreadable`. " + OUTLOOK_ERRORS + CHANGE_REFUSED
+        "`link_missing`, `link_unreadable` or `link_too_long`. " + OUTLOOK_ERRORS + CHANGE_REFUSED
     ),
     dependencies=WRITE,
 )

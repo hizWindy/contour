@@ -17,7 +17,7 @@ from typing import Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from apps.calendar.booking import BookIn, CancelIn, MoveIn, OnlineIn, PlaceKind, Source
-from apps.calendar.platforms import OnlineWith, WarningCode
+from apps.calendar.platforms import PLACE_SENT, OnlineWith, WarningCode
 from apps.calendar.schemas import Clash, ConnectionState
 from apps.calendar.tables import ABOUT_MAX_CHARS
 from core.api.models import OutModel, SafeText, no_default_in_types, optional_in_types
@@ -94,7 +94,8 @@ class BookingOut(OutModel):
         None,
         description=(
             "An online meeting's platform: teams (Microsoft Teams), zoom or meet (Google Meet). "
-            "null: it isn't online, or it named none. A meeting that moved from online to an "
+            "null: it isn't online, or it named none, like a call on another service, which has "
+            "only its link (`join_url`). A meeting that moved from online to an "
             "office keeps its platform and its link, because Outlook can't take a link off: "
             "`place_kind` says where it is now"
         ),
@@ -233,7 +234,7 @@ class BookingDraftIn(OnlineIn):
         description="Left out: online when a platform is named (`online_with`), else their office. "
         "A move starts from where it is",
     )
-    place: SafeText | None = Field(None, max_length=500)
+    place: SafeText | None = Field(None, max_length=500, description=PLACE_SENT)
     title: SafeText | None = Field(None, max_length=300, description="Left out: code writes one")
     about: SafeText | None = Field(
         None,
@@ -276,8 +277,9 @@ class BookingDraftProblem(OutModel):
             "booking_cancelled, booking_not_sent, contact_not_found, contact_unclear, "
             "contact_not_at_company, guest_no_email, "
             "day_missing, day_unreadable, time_missing, time_unreadable, in_past, "
-            "link_missing (zoom or meet with no link pasted) or link_unreadable (what was pasted "
-            "isn't a whole https link, or is too long for an invite)"
+            "link_missing (zoom or meet with no link pasted), link_unreadable (what was pasted "
+            "isn't a whole https link, or is too long for an invite) or link_too_long (a move to a "
+            "call on another service, whose link the move can't carry)"
         ),
         examples=["guest_no_email"],
     )
@@ -343,7 +345,10 @@ class BookingDraftOut(OutModel):
     minutes: int
     when_label: str | None = Field(examples=["Tue 8 Dec, 10:00 am"])
     place_kind: PlaceKind
-    place: str | None
+    place: str | None = Field(
+        description="Where it will be, to send back as it is. A call on another service is `other` "
+        "with its link, as it was typed"
+    )
     online_with: OnlineWith | None = Field(
         None,
         description="The platform this books on, filled in with teams for an online meeting that "

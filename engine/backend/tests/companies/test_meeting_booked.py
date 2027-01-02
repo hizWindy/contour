@@ -163,12 +163,17 @@ def test_companies_registers_the_hook() -> None:
             "Our yard, map: https://maps.sample.example/7",
             None,
             "in_person",
-            "In person, Our yard, map:",
+            "In person, Our yard, map",
         ),
-        ("other", "https://whereby.sample.example/northwind", None, "unknown", None),
+        # Online on none of the three: a call on another service, or by phone (T2-11).
+        ("online", None, None, "online", "Online"),
+        ("online", "Webex", None, "online", "Online, Webex"),
+        ("online", "by phone", None, "online", "Online, by phone"),
+        ("other", "Webex: https://webex.sample.example/jo", None, "online", "Online, Webex"),
+        ("other", "by phone", None, "unknown", None),
     ],
 )
-def test_a_booking_says_where_it_is_as_hubspots_copy_of_it_would(
+def test_a_booking_says_where_it_is_with_no_link(
     kind: str, place: str | None, online_with: str | None, held: str, said: str | None
 ) -> None:
     where, words = held_at(kind, place, online_with)

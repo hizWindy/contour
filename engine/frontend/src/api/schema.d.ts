@@ -459,7 +459,7 @@ export interface paths {
         put?: never;
         /**
          * Move a booking
-         * @description Moves the meeting to another time: Outlook first (it tells the guest), then HubSpot. `change_key` is made by the card, once: the same key again changes nothing. "How did it go?" is asked afresh after the new time. With no `place_kind` it stays where it is, with its platform and its link. A move to online names its platform (`online_with`), and the same time in another place is a move too. Outlook can't take a Teams link off, so a meeting that moves to an office keeps its old link there. Only for a meeting I booked myself: anyone else's answers 404. 409 `booking_cancelled`, `booking_not_sent`, `in_past` or `outlook_event_gone`, 422 `link_missing` or `link_unreadable`. 409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses. A change Outlook never confirmed is a 200 whose `needs_finish` is true. One it refuses isn't kept: the meeting stays as it was. Only a refused retry of a change Outlook never confirmed carries `booking_id`: that one still waits in Calendar.
+         * @description Moves the meeting to another time: Outlook first (it tells the guest), then HubSpot. `change_key` is made by the card, once: the same key again changes nothing. "How did it go?" is asked afresh after the new time. With no `place_kind` it stays where it is, with its platform and its link. A move to online names its platform (`online_with`), and the same time in another place is a move too. Outlook can't take a Teams link off, so a meeting that moves to an office keeps its old link there. Only for a meeting I booked myself: anyone else's answers 404. 409 `booking_cancelled`, `booking_not_sent`, `in_past` or `outlook_event_gone`, 422 `link_missing`, `link_unreadable` or `link_too_long`. 409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses. A change Outlook never confirmed is a 200 whose `needs_finish` is true. One it refuses isn't kept: the meeting stays as it was. Only a refused retry of a change Outlook never confirmed carries `booking_id`: that one still waits in Calendar.
          */
         post: operations["move_a_booking"];
         delete?: never;
@@ -9247,7 +9247,10 @@ export interface components {
              * @description The platform of an online meeting. With no `place_kind` it means online, and with any other kind it isn't read. teams: Outlook makes the link. zoom and meet (Google Meet): their link is pasted, in `join_url`. Left out, an online meeting gets teams, unless a `place` was typed: then it stays as typed
              */
             online_with?: ("teams" | "zoom" | "meet") | null;
-            /** Place */
+            /**
+             * Place
+             * @description The address, or a few words. With `other`, one https link and nothing else is a call on another service, like Webex: the meeting is online, with that link to join
+             */
             place?: string | null;
             /**
              * Place Kind
@@ -9341,7 +9344,10 @@ export interface components {
              * @description The time is outside the working day
              */
             outside_hours: boolean;
-            /** Place */
+            /**
+             * Place
+             * @description Where it will be, to send back as it is. A call on another service is `other` with its link, as it was typed
+             */
             place: string | null;
             /**
              * Place Kind
@@ -9396,7 +9402,7 @@ export interface components {
         BookingDraftProblem: {
             /**
              * Code
-             * @description calendar_off, outlook_not_connected, outlook_reconnect, booking_not_found, booking_cancelled, booking_not_sent, contact_not_found, contact_unclear, contact_not_at_company, guest_no_email, day_missing, day_unreadable, time_missing, time_unreadable, in_past, link_missing (zoom or meet with no link pasted) or link_unreadable (what was pasted isn't a whole https link, or is too long for an invite)
+             * @description calendar_off, outlook_not_connected, outlook_reconnect, booking_not_found, booking_cancelled, booking_not_sent, contact_not_found, contact_unclear, contact_not_at_company, guest_no_email, day_missing, day_unreadable, time_missing, time_unreadable, in_past, link_missing (zoom or meet with no link pasted), link_unreadable (what was pasted isn't a whole https link, or is too long for an invite) or link_too_long (a move to a call on another service, whose link the move can't carry)
              * @example guest_no_email
              */
             code: string;
@@ -9581,7 +9587,7 @@ export interface components {
             online_with?: ("teams" | "zoom" | "meet") | null;
             /**
              * Place
-             * @description The address, or a few words
+             * @description The address, or a few words. With `other`, one https link and nothing else is a call on another service, like Webex: the meeting is online, with that link to join
              */
             place?: string | null;
             /**
@@ -9640,7 +9646,10 @@ export interface components {
              * @description The platform of an online meeting. With no `place_kind` it means online, and with any other kind it isn't read. teams: Outlook makes the link. zoom and meet (Google Meet): their link is pasted, in `join_url`. Left out, an online meeting gets teams, unless a `place` was typed: then it stays as typed
              */
             online_with?: ("teams" | "zoom" | "meet") | null;
-            /** Place */
+            /**
+             * Place
+             * @description The address, or a few words. With `other`, one https link and nothing else is a call on another service, like Webex: the meeting is online, with that link to join
+             */
             place?: string | null;
             /**
              * Place Kind
@@ -9736,7 +9745,7 @@ export interface components {
             needs_finish: boolean;
             /**
              * Online With
-             * @description An online meeting's platform: teams (Microsoft Teams), zoom or meet (Google Meet). null: it isn't online, or it named none. A meeting that moved from online to an office keeps its platform and its link, because Outlook can't take a link off: `place_kind` says where it is now
+             * @description An online meeting's platform: teams (Microsoft Teams), zoom or meet (Google Meet). null: it isn't online, or it named none, like a call on another service, which has only its link (`join_url`). A meeting that moved from online to an office keeps its platform and its link, because Outlook can't take a link off: `place_kind` says where it is now
              */
             online_with?: ("teams" | "zoom" | "meet") | null;
             /**

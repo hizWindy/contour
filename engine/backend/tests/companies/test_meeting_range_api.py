@@ -44,6 +44,7 @@ TODAY_10AM = datetime(2027, 1, 5, 23, 0, tzinfo=UTC)
 NORTHWIND, LOGISTICS, LABS = "101", "102", "103"
 JO, SAM, PRIYA = "901", "902", "903"  # their HubSpot owners
 LINK = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_sample"
+OTHER_LINK = "https://webex.sample.example/meet/jo"  # a service that isn't one of the three
 EMAIL = re.compile(r"[\w.+'-]+@[\w-]+(?:\.[\w-]+)+")
 LONG_NUMBER = re.compile(r"\d[\d\s().-]{6,}\d")
 NOT_A_NUMBER = re.compile(
@@ -890,26 +891,33 @@ async def test_the_join_link_is_on_my_own_online_booking_only(cal: Cal) -> None:
     people = await a_copy(cal)
     jo = people["jo"]
     online: dict[str, Any] = {"place_kind": "online", "online_with": "zoom", "join_url": LINK}
+    other: dict[str, Any] = {"place_kind": "online", "place": None, "join_url": OTHER_LINK}
     await add(
         cal,
         booking(jo, TODAY_10AM, title="Mine", **online),
         booking(jo, TODAY_10AM, title="Mine, no link", place_kind="online", online_with="teams"),
+        # A call on another service names no platform (T2-11).
+        booking(jo, TODAY_10AM, title="Mine, Webex", **other),
         booking(jo, TODAY_10AM, title="Mine, cancelled", status="cancelled", **online),
         # Moved to their office, and it keeps its link (choice 24).
         booking(jo, TODAY_10AM, title="Mine, at their office", online_with="teams", join_url=LINK),
         booking(people["sam"], TODAY_10AM, title="Sam's", **online),
+        booking(people["sam"], TODAY_10AM, title="Sam's, Webex", **other),
         booking(None, TODAY_10AM, title="Someone who left", **online),
         meeting("1", TODAY_10AM, title="HubSpot's", where="online", location=LINK),
     )
     rows = by_title(await ask(cal, who="all"))
-    assert {title for title, row in rows.items() if row["join_url"]} == {"Mine"}
-    assert rows["Mine"]["join_url"] == LINK
+    links = {title: row["join_url"] for title, row in rows.items() if row["join_url"]}
+    assert links == {"Mine": LINK, "Mine, Webex": OTHER_LINK}
+    assert rows["Sam's, Webex"]["where"] == "online" and rows["Sam's, Webex"]["place"] is None
     assert {title: row["platform"] for title, row in rows.items()} == {
         "Mine": "zoom",
         "Mine, no link": "teams",
+        "Mine, Webex": None,
         "Mine, cancelled": "zoom",
         "Mine, at their office": None,
         "Sam's": "zoom",
+        "Sam's, Webex": None,
         "Someone who left": "zoom",
         "HubSpot's": "teams",
     }

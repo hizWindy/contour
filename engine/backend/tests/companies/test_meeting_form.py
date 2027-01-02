@@ -655,6 +655,7 @@ def test_where_is_said_in_the_websites_words(
 def test_claude_hears_where_without_the_address() -> None:
     assert where_words("in_person", "Level 3, 120 Sample St, Perth", place=False) == "In person"
     assert where_words("online", "https://zoom.us/j/81234567890", place=False) == "Zoom"
+    assert where_words("online", "Online, by phone", place=False) == "Online"
 
 
 # --- A typed meeting ------------------------------------------------------------------------------

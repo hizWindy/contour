@@ -25,6 +25,7 @@ from apps.companies.tables import MeetingForm
 from core.auth.models import User
 from core.booked_meetings import BookedMeeting, BookingRow, BookingsAsk, bookings_on
 from core.config import Settings
+from core.hubspot.meetings import where_of
 from tests.companies.helpers import signed_in_as
 from tests.companies.test_meeting_form import (
     WALK_THROUGH,
@@ -46,6 +47,7 @@ __all__ = ["meetings", "settings"]  # the two fixtures this file takes as they a
 
 ABOUT = "The test fit Jo Sample asked for.\nThey want two options for Perth."
 LINK = "https://zoom.us/j/81234567890"
+OTHER_LINK = "https://webex.sample.example/meet/jo"  # a service that isn't one of the three
 TYPED = melbourne(6, 14)  # a meeting HubSpot doesn't have
 
 
@@ -173,6 +175,47 @@ async def test_a_redraft_and_a_colleagues_pre_read_have_it_too(
     # HubSpot's own words still say where it is.
     where = [fact["value"] for fact in ready["facts"] if fact["label"] == "Where"]
     assert where == ["In person, Level 3, 120 Sample St, Perth"]
+
+
+@pytest.mark.parametrize("in_hubspot", [True, False])
+@pytest.mark.parametrize(
+    ("booked", "hubspots", "reads"),
+    [
+        ({"place_kind": "online", "place": "by phone"}, "by phone", "Online, by phone"),
+        ({"place_kind": "online", "place": "Webex"}, "Webex", "Online, Webex"),
+        ({"place_kind": "online", "join_url": OTHER_LINK}, "Online", "Online"),
+        ({"place_kind": "other", "place": f"Webex: {OTHER_LINK}"}, "Webex", "Online, Webex"),
+    ],
+)
+async def test_an_online_meeting_on_none_of_the_three_platforms_says_online(
+    world: World,
+    settings: dict[str, Any],
+    drafts: Drafts,
+    meetings: Meetings,
+    booked: dict[str, Any],
+    hubspots: str,
+    reads: str,
+    in_hubspot: bool,
+) -> None:
+    """T2-11: the same with HubSpot and without it. Never "Teams", and never "In person, by phone".
+    `hubspots`: what HubSpot has as its place. The link is only the booker's."""
+    await a_client(world)
+    its_place = {"location": hubspots, "where": where_of("CUSTOM", hubspots)}
+    meetings.meetings = [WALK_THROUGH.model_copy(update=its_place)]
+    row = {"online_with": None, "join_url": None} | booked
+    asked = typed_in()
+    if in_hubspot:
+        row |= {"hubspot_meeting_id": WALK_THROUGH.id, "hubspot_state": "done"}
+        asked = {"meeting_id": WALK_THROUGH.id}
+    async with signed_in_as(world, "mia", ["companies"]) as client:
+        await book(world, "mia", WALK_THROUGH.starts_at if in_hubspot else TYPED, **row)
+        form = await started(client, **asked)
+        await drafts.runner.wait()
+        ready = await form_of(client, form)
+    assert [fact["value"] for fact in ready["facts"] if fact["label"] == "Where"] == [reads]
+    [request] = drafts.claude.asked
+    assert "(Online)" in request["prompt"]  # never the words beside it
+    assert OTHER_LINK not in str(ready) and OTHER_LINK not in request["prompt"]
 
 
 def day_and_place_of(form: dict[str, Any]) -> list[tuple[str, str]]:

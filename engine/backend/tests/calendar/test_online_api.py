@@ -36,6 +36,7 @@ pytestmark = pytest.mark.integration
 
 ZOOM = "https://us02web.zoom.us/j/81234567890?pwd=made-up"
 MEET = "https://meet.google.com/abc-defg-hij"
+WEBEX = "https://webex.sample.example/meet/jo"  # a service that isn't one of the three
 ABOUT = "The test fit for level 3.\nThey want to see two options."
 # What a booking's answer and the card's draft say that they didn't before this step.
 NEW_IN_A_BOOKING = {"online_with", "join_url", "link_missing", "about", "about_in_invite"}
@@ -202,6 +203,53 @@ async def test_the_card_for_a_move_starts_from_the_booking(cal: Cal) -> None:
         assert (now["online_with"], now["join_url"], now["about"]) == ("zoom", ZOOM, ABOUT)
 
 
+async def test_the_card_has_a_call_on_another_service_as_it_was_typed(cal: Cal) -> None:
+    """T2-11: "Other" with its link, for a new meeting and for a move. The page sends back what the
+    card says, so that is how it is read again."""
+    await cal.person()
+    await seed(cal)
+    typed = {"place_kind": "other", "place": WEBEX}
+    parts = ("place_kind", "place", "online_with", "join_url")
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+        card = await drafted(browser, **typed)
+        assert card["ready"] is True, card["problems"]
+        assert [card[part] for part in parts] == ["other", WEBEX, None, None]
+        assert f"Online: {WEBEX}" in card["invite_text"]
+        made = await booked(browser, **typed)
+        assert [made[part] for part in parts] == ["online", None, None, WEBEX]
+
+        async def move_card(**body: Any) -> dict[str, Any]:
+            answer = await browser.post(DRAFT, json={"booking_id": made["id"], **body})
+            assert answer.status_code == 200, answer.text
+            shown: dict[str, Any] = answer.json()
+            assert shown["ready"] is True, shown["problems"]
+            return shown
+
+        for shown in (await move_card(day="12 november"), await move_card(**typed)):
+            assert [shown[part] for part in parts] == ["other", WEBEX, None, None]
+            assert shown["warnings"] == []
+        # Only the words in its box change, as the page asks it: a place of their own, not online.
+        cafe = await move_card(place="The cafe at 2 Sample Lane")
+        assert (cafe["place_kind"], cafe["place"]) == ("other", "The cafe at 2 Sample Lane")
+        # A link that a move can't carry stops it, on the card and after it. Nothing changes.
+        long = {"place_kind": "other", "place": f"{WEBEX}?token={'1' * 300}"}
+        answer = await browser.post(DRAFT, json={"booking_id": made["id"], **long})
+        assert codes(answer.json()["problems"]) == ["link_too_long"]
+        times = {"starts_at": iso(THURSDAY), "ends_at": iso(THURSDAY + timedelta(hours=1))}
+        refused = await browser.post(
+            f"{BOOKINGS}/{made['id']}/move", json={"change_key": "move-key-0001", **times, **long}
+        )
+        assert (refused.status_code, refused.json()["code"]) == (422, "link_too_long")
+        assert "https://" not in refused.text
+        # Online is picked instead: Teams, and the card says what stays behind.
+        teams = await move_card(place_kind="online")
+        assert [teams[part] for part in parts] == ["online", None, "teams", None]
+        assert [one["words"] for one in teams["warnings"]] == [
+            "The invite's text still has the old meeting link."
+        ]
+
+
 # --- A page opened before the deploy --------------------------------------------------------------
 
 
@@ -363,6 +411,7 @@ async def test_the_week_names_the_platform_and_never_shows_a_pasted_link(cal: Ca
                 {"online_with": "zoom", "join_url": ZOOM},
                 {"online_with": "meet", "join_url": MEET, "place": "Code 1234"},
                 {"online_with": "teams"},
+                {"place_kind": "other", "place": WEBEX},
             )
         ):
             start = START + timedelta(hours=2 * number + 2)
@@ -380,6 +429,7 @@ async def test_the_week_names_the_platform_and_never_shows_a_pasted_link(cal: Ca
         "Zoom",
         "Google Meet, Code 1234",
         "Microsoft Teams",
+        "Online",
     ]
 
 

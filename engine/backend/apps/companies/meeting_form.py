@@ -16,7 +16,8 @@ Claude request, for a client meeting from HubSpot or one typed in ("New pre-read
   call notes (`call_notes_ai_enabled`, Levi's OK), the rep's own notes on the company.
 - **Booked in Calendar** (PLAN-V41 T2-8): each draft looks for the meeting's booking
   (`booking_of`), for what it's about in the rep's own words, and for where it is when HubSpot
-  doesn't say ("Zoom", "In person, Our office"). The words are kept on the form (`about`) and are
+  doesn't say ("Zoom", "In person, Our office", or "Online, by phone" for an online one that is on
+  none of the three platforms, T2-11). The words are kept on the form (`about`) and are
   one more fact for Claude, so a redraft, the morning job and a pre-read started later all have
   them. They aren't one of the facts the form lists. No link in the booking is ever said here.
 - **A move in Calendar** (T2-11): When and Where are said again on the saved form by code
@@ -89,7 +90,7 @@ from core.claude.client import (
 )
 from core.company_leads import CompanyLeads
 from core.config import Settings
-from core.hubspot.meetings import LINK, Meeting, MeetingWhere, where_of
+from core.hubspot.meetings import LINK, VIDEO, Meeting, MeetingWhere, place_without_links, where_of
 from core.hubspot.models import HubSpotContact, HubSpotOwner
 from core.prefs.service import effective_settings
 from core.searches.service import log_reply
@@ -293,22 +294,26 @@ GOOGLE_MEET: Final = re.compile(r"meet\.google\.com|\bgoogle meet\b", re.IGNOREC
 def where_words(where: str, location: str | None, *, place: bool = True) -> str | None:
     """Where the meeting is, in the website's words: "Teams" for a video call, or "Zoom" or
     "Google Meet" when its location names one; "In person", with the place when `place` is set
-    and HubSpot has it. None when we don't know, a phone call included."""
+    and HubSpot has it. A booking that is online and names no platform stays "Online", with its
+    words when `place` is set. None when we don't know, a phone call included."""
+    said = _cut(scrub(location), 200) if place and location and location.strip() else ""
     if where == "online":
         text = location or ""
         if ZOOM.search(text):
             return "Zoom"
         if GOOGLE_MEET.search(text):
             return "Google Meet"
+        if (text == ONLINE or text.startswith(f"{ONLINE}, ")) and not VIDEO.search(text):
+            return said or ONLINE
         return "Teams"
     if where == "in_person":
-        said = _cut(scrub(location), 200) if place and location and location.strip() else ""
         return f"In person, {said}" if said else "In person"
     return None
 
 
 # A booking's platform, in words `where_words` reads.
 BOOKED_ON: Final = {"teams": "Microsoft Teams", "zoom": "Zoom", "meet": "Google Meet"}
+ONLINE: Final = "Online"  # on none of them: a call on another service, or by phone
 # An office with no address typed.
 OFFICES: Final = {"their_office": "Their office", "our_office": "Our office"}
 
@@ -316,27 +321,36 @@ OFFICES: Final = {"their_office": "Their office", "our_office": "Our office"}
 def held_at(
     place_kind: str, place: str | None, online_with: str | None
 ) -> tuple[MeetingWhere, str | None]:
-    """How a booked meeting is held, and the words that say where, for `where_words`. They are
-    what our copy of HubSpot has for the same booking, so a pre-read says the same with HubSpot and
-    without it. The platform counts only while the meeting is online: one that moved to an office
-    keeps it, for when it goes back. A link in the place is left out, as it may be the one to
-    join."""
+    """How a booked meeting is held, and the words that say where, for `where_words`, the same with
+    HubSpot and without it. The platform counts only while the meeting is online: one that moved to
+    an office keeps it, for when it goes back. A link in the place is left out, as it may be the one
+    to join. Beside words that name no place, like "Webex", it makes the meeting an online one."""
+    typed = place_without_links(place)
+    online = ", ".join(part for part in (ONLINE, typed) if part)
     if place_kind == "online":
-        return "online", BOOKED_ON.get(online_with or "")
-    typed = " ".join(LINK.sub(" ", place or "").split())
+        return "online", BOOKED_ON.get(online_with or "", online)
     said = typed or OFFICES.get(place_kind)
-    return ("in_person" if place_kind in OFFICES else where_of(None, said)), said
+    where = "in_person" if place_kind in OFFICES else where_of(None, said)
+    if where == "unknown" and LINK.search(place or ""):
+        return "online", online
+    return where, said
 
 
 def _held(
     form: MeetingForm, meeting: Meeting | None, booking: BookingRow | None
 ) -> tuple[str, str | None]:
-    """How the meeting is held, and what says where: HubSpot's own words, else its booking's."""
-    if meeting is not None and (meeting.location or "").strip():
-        return form.where, meeting.location
-    if booking is not None:
+    """How the meeting is held, and what says where: HubSpot's own words while they say it, else
+    its booking's. For a call on another service, or by phone, HubSpot's place is a word like
+    "Online" or "Webex", which doesn't say how it is held. The booking does."""
+    location = meeting.location if meeting is not None else None
+    if booking is None:
+        return form.where, location
+    unnamed = booking.place_kind == "other" or (
+        booking.place_kind == "online" and booking.online_with is None
+    )
+    if not (location or "").strip() or (unnamed and form.where == "unknown"):
         return held_at(booking.place_kind, booking.place, booking.online_with)
-    return form.where, None
+    return form.where, location
 
 
 def as_booked(meeting: Meeting, booking: BookingRow | None) -> Meeting:
