@@ -707,7 +707,7 @@ export interface paths {
         put?: never;
         /**
          * Read a command
-         * @description Turns one thing a rep said or typed into one action for the review card: `pre_read`, `log_call`, `task`, `email`, `open` or `research`, or on an open card (`card`) `change`, `send` or `cancel`. `research` (PLAN-V27 T4-1, 'Research Northwind') comes with `research`: what we know and what happens next, settled from our copies with no Claude request (see GET /assistant/research); plainly 'research' and a name, or 'research' alone, needs no Claude request at all. `book_meeting`, `move_meeting` and `cancel_meeting` (PLAN-V35 T6-4, 'Meeting with Jo at Northwind, Tuesday 10') come with `booking`: the company and the guest as HubSpot ids, the day and the time read by code in my own time zone, the length and the place, named as POST /calendar/bookings/draft takes them, and for a move or a cancel which of my own upcoming bookings is meant (`found`, or `choices` when several fit or none does). They book, move and cancel nothing: the review card is the confirm, and it calls Calendar's own routes. Without the Book meetings tick, with Calendar off or Outlook not connected, `booking.state` says which and `read_back` says so in plain words. Anything else is `unknown`, and `read_back` lists what the Assistant can do. Words too unclear to make a command are `unclear` (PLAN-V23): `read_back` holds the words as heard and `unsure` the stop line; words too short to be a command (like 'um') are `unclear` with no Claude request. One small Claude request, on the call notes' model and within their cap for one note; a card's plain 'send it' or 'cancel' needs none. Claude gets only the words (emails and phone numbers blanked), today's date and an open card's box names. Code finds the company, the person, the meeting and the teammates in our HubSpot copy: each comes back as `heard`, then `found` (one match) or `choices` (two or more, best first). With no company named, the one on screen (`on_page`). A company is found in this order: the one on screen when the words are close to it, the team's learned names, our copy, then HubSpot's own search (one free request), which reads what it finds into our copy (`from_hubspot`). Found nowhere after HubSpot was searched: `can_add`, so the card may offer to add it. With no HubSpot connection it isn't searched, and `can_add` is false. It writes nothing to HubSpot, sends nothing and keeps no copy of the words; its cost goes to the search log. Behind the Call logs or the Meetings tick; a Viewer gets 403 `viewer_read_only`. 409 `assistant_off` while call notes or their AI sort are off, or Claude isn't set up. 422 `command_empty`, or `command_too_long` over 2,000 characters. 429 `too_many_commands` over 20 in a minute for one person, with `Retry-After`. 503 `claude_unavailable` when Claude takes over 15 seconds, is down, or today's limit is reached, with `Retry-After`.
+         * @description Turns one thing a rep said or typed into one action for the review card: `pre_read`, `log_call`, `task`, `email`, `open` or `research`, or on an open card (`card`) `change`, `send` or `cancel`. `research` (PLAN-V27 T4-1, 'Research Northwind') comes with `research`: what we know and what happens next, settled from our copies with no Claude request (see GET /assistant/research); plainly 'research' and a name, or 'research' alone, needs no Claude request at all. `book_meeting`, `move_meeting` and `cancel_meeting` (PLAN-V35 T6-4, 'Meeting with Jo at Northwind, Tuesday 10') come with `booking`: the company and the guest as HubSpot ids, the day and the time read by code in my own time zone, the length, the place and an online meeting's platform, named as POST /calendar/bookings/draft takes them, for a new meeting what it is about (`about`) and what was heard and fits no part (`unplaced`), and for a move or a cancel which of my own upcoming bookings is meant (`found`, or `choices` when several fit or none does). They book, move and cancel nothing: the review card is the confirm, and it calls Calendar's own routes. Without the Book meetings tick, with Calendar off or Outlook not connected, `booking.state` says which and `read_back` says so in plain words. With `is_booking` (PLAN-V41 T2-9, the booking form's 'Speak it') the words are one meeting to book, whatever they say, so the answer is only ever `book_meeting` or `unclear`: a part that wasn't said is null, `unsure` doesn't ask for it, and 'send it' sends nothing. Anything else is `unknown`, and `read_back` lists what the Assistant can do. Words too unclear to make a command are `unclear` (PLAN-V23): `read_back` holds the words as heard and `unsure` the stop line; words too short to be a command (like 'um') are `unclear` with no Claude request. One small Claude request, on the call notes' model and within their cap for one note; a card's plain 'send it' or 'cancel' needs none. Claude gets only the words (emails and phone numbers blanked), today's date and an open card's box names. Code finds the company, the person, the meeting and the teammates in our HubSpot copy: each comes back as `heard`, then `found` (one match) or `choices` (two or more, best first). With no company named, the one on screen (`on_page`). A company is found in this order: the one on screen when the words are close to it, the team's learned names, our copy, then HubSpot's own search (one free request), which reads what it finds into our copy (`from_hubspot`). Found nowhere after HubSpot was searched: `can_add`, so the card may offer to add it. With no HubSpot connection it isn't searched, and `can_add` is false. It writes nothing to HubSpot, sends nothing and keeps no copy of the words; its cost goes to the search log. Behind the Call logs or the Meetings tick; a Viewer gets 403 `viewer_read_only`. 409 `assistant_off` while call notes or their AI sort are off, or Claude isn't set up. 422 `command_empty`, or `command_too_long` over 2,000 characters. 429 `too_many_commands` over 20 in a minute for one person, with `Retry-After`. 503 `claude_unavailable` when Claude takes over 15 seconds, is down, or today's limit is reached, with `Retry-After`.
          */
         post: operations["read_assistant_command"];
         delete?: never;
@@ -7207,13 +7207,18 @@ export interface components {
          */
         AssistantBooking: {
             /**
+             * About
+             * @description For book_meeting: "What it's about", in the rep's own words, on one or more lines. Never an email address or a phone number. None: it wasn't said, or this is a move or a cancel, which don't change it
+             */
+            about?: string | null;
+            /**
              * Choices
              * @description For a move or a cancel with no `found`: my upcoming bookings to pick from, the soonest first, at most 5. With a company found, its own; when it has none (or no company was found), my other ones
              */
             choices: components["schemas"]["AssistantBookingHit"][];
             /**
              * Company Id
-             * @description The company's HubSpot id, once one company is found (the command's `company`). None: not found yet, or a lead that isn't in HubSpot
+             * @description The company's HubSpot id, once one company is found (the command's `company`). None: not found yet, or a lead that isn't in HubSpot. With `is_booking` also None when no company was said: the form keeps its own
              * @example 201
              */
             company_id: string | null;
@@ -7241,8 +7246,13 @@ export interface components {
              */
             minutes: number | null;
             /**
+             * Online With
+             * @description An online meeting's platform, when it was said: teams (Microsoft Teams), zoom or meet (Google Meet). `place_kind` is then online. None: none of the three was said, so Calendar picks Teams for an online meeting with no `place`
+             */
+            online_with?: ("teams" | "zoom" | "meet") | null;
+            /**
              * Place
-             * @description For `other`: the address or the place as said. None otherwise: the draft reads their office's address from our copy of HubSpot
+             * @description For `other`: the address or the place as said. For `online`: what it is held on when that is none of the three in `online_with`, as said, like Webex or by phone. None otherwise: the draft reads their office's address from our copy of HubSpot
              */
             place: string | null;
             /**
@@ -7278,6 +7288,11 @@ export interface components {
              * @example Australia/Perth
              */
             time_zone: string;
+            /**
+             * Unplaced
+             * @description For book_meeting: what was heard and fits no other part, like "Time: morning", on one or more lines. Add it under what "What it's about" holds, so nothing is lost. None: everything fitted
+             */
+            unplaced?: string | null;
             /**
              * Who
              * @description The person's name as heard, while there is no `contact_id`: the draft looks them up among the company's people
@@ -7491,6 +7506,11 @@ export interface components {
         AssistantCommandIn: {
             /** @description The open review card, if any. Then the only actions are change, send and cancel, and anything else comes back as unknown */
             card?: components["schemas"]["AssistantCardIn"] | null;
+            /**
+             * Is Booking
+             * @description True from the booking form's 'Speak it' (PLAN-V41 T2-9): the words are about one meeting to book, so the answer is `book_meeting`, whatever they say ('call Jo on Tuesday' is no call log), or `unclear`. A part that wasn't said is null, and `unsure` doesn't ask for it, because the form may hold it already. Nothing is sent: 'send it' fills in nothing. `card` isn't read then. Send the form's own company as `on_page`: it helps to find a person, and isn't in `booking` unless it was said. Left out: false
+             */
+            is_booking?: boolean;
             /** @description The conversation's last turn, if any (PLAN-V25 T5-1): 'same company', 'her' and 'and Jo too' use it. Left out when the conversation is new */
             last_turn?: components["schemas"]["AssistantLastTurn"] | null;
             /** @description What is on screen, if anything */

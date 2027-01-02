@@ -19,6 +19,9 @@ words. The route is in api_assistant.py.
 - **"Meeting with Jo at Northwind, Tuesday 10"** (PLAN-V35 T6-4) fills the booking card
   (assistant_bookings.py), and so do a move and a cancel. Nothing is booked here: the card is
   the confirm, and the website then calls Calendar's own routes.
+- **From the booking form's "Speak it"** (PLAN-V41 T2-9, `is_booking`) the words are one meeting
+  to book, whatever they say: "call Jo on Tuesday" is no call log. An open card isn't read then,
+  and "send it" sends nothing.
 - **Limits:** 2,000 characters a command; 20 commands a minute a person (kept in memory, so they
   start again when the backend restarts, TBC); and 15 seconds for Claude's answer (TBC: M2
   measures it). On an open card, a plain "send it" or "cancel" needs no request.
@@ -45,11 +48,8 @@ from apps.companies.assistant_form import (
     SYSTEM,
     CommandAnswer,
     blank_answer,
-    card_shortcut,
     command_prompt,
-    deal_shortcut,
-    research_shortcut,
-    unclear_shortcut,
+    shortcut,
 )
 from apps.companies.assistant_schemas import (
     COMMAND_MAX_CHARS,
@@ -74,9 +74,10 @@ log = logging.getLogger(__name__)
 
 APP = "companies"
 STEP = "assistant:command"
-# assistant-8 (PLAN-V35 T6-4): book, move and cancel a meeting, with a time, a length and a
-# place in the form. assistant-7: ask_numbers. assistant-6: open my tasks.
-PROMPT_VERSION = "assistant-8"
+# assistant-9 (PLAN-V41 T2-9): an online meeting's platform, what a meeting is about, and the
+# booking form's own words. assistant-8 (PLAN-V35 T6-4): book, move and cancel a meeting, with a
+# time, a length and a place in the form. assistant-7: ask_numbers. assistant-6: open my tasks.
+PROMPT_VERSION = "assistant-9"
 # A short sort into one of a few actions, so the lowest effort, quick and cheap: `effort_assistant`
 # (low), with `model_assistant` (blank: `model_notes`), its row in Admin's AI tasks (PLAN-V31
 # choice 11). M2 checks it gets at least 18 of 20 right; if not, medium is next (TBC).
@@ -267,22 +268,23 @@ async def read_command(
         raise too_many_commands(wait)
     said = scrub(text)  # no email address or phone number reaches Claude
     today = now.astimezone(MELBOURNE).date()
-    answer = (
-        card_shortcut(said, body.card)
-        or research_shortcut(said, body.card)
-        or deal_shortcut(said, body.card)
-        or unclear_shortcut(said)
-    )
+    card = None if body.is_booking else body.card
+    answer = shortcut(said, card, is_booking=body.is_booking)
     if answer is None:
         prompt = command_prompt(
-            said, source=body.source, today=today, card=body.card, last=body.last_turn
+            said,
+            source=body.source,
+            today=today,
+            card=card,
+            last=body.last_turn,
+            is_booking=body.is_booking,
         )
         answer = await ask(session, assistant, prompt, settings)
     context = Context(
         said=said,
         typed=text,
         on_page=body.on_page,
-        card=body.card,
+        card=card,
         auth=auth,
         settings=settings,
         meetings=meetings,
@@ -292,6 +294,7 @@ async def read_command(
         app=app,
         last=body.last_turn,
         estimate=estimate,
+        is_booking=body.is_booking,
     )
     command = await settle(session, answer, context)
     log.info(

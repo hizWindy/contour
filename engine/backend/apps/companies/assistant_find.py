@@ -207,6 +207,7 @@ class Context:
     )
     last: AssistantLastTurn | None = None  # the conversation's last turn (PLAN-V25 T5-1)
     estimate: EstimateFn | None = None  # what a research would cost (PLAN-V27 T4-1)
+    is_booking: bool = False  # said to the booking form: one meeting to book (PLAN-V41 T2-9)
 
 
 # --- The last turn (PLAN-V25 T5-1, choice 21) ----------------------------------------------------
