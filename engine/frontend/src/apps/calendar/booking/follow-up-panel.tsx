@@ -19,6 +19,9 @@
  * sent (the server's words, and Send again writes only what is missing), or a refusal in the
  * server's own sentence. A follow-up that is already done, closed or not yet due says so, with
  * nothing to press.
+ *
+ * When a thank-you email is coming (PLAN-V41 T3-4), the panel stays open after the send, and the
+ * email shows under it (`use-after-answer.ts`, `thank-you-after.tsx`).
  */
 import { CircleAlert, MessageSquareText, TriangleAlert } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
@@ -59,6 +62,8 @@ import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
 import { HoldUndo } from './hold-undo'
 import { PanelShell } from './panel-shell'
+import { ThankYouAfter } from './thank-you-after'
+import { useAfterAnswer } from './use-after-answer'
 import {
   ANSWER_HELP,
   ANSWER_LABEL,
@@ -429,10 +434,12 @@ function FollowUp({
   booking,
   holdMs,
   onClose,
+  onSent,
 }: {
   booking: Booking
   holdMs: number
   onClose: () => void
+  onSent: () => void
 }) {
   const answerId = useId()
   const helpId = useId()
@@ -500,7 +507,7 @@ function FollowUp({
         skipping={skip.isPending}
         onSent={(sent) => {
           toast.success(sent.status === 'nothing' ? FOLLOW_UP_CLOSED : FOLLOW_UP_SENT)
-          onClose()
+          onSent()
         }}
       />
     )
@@ -602,6 +609,7 @@ export default function FollowUpPanel({
   const booking = open ? read.data : undefined
   // Read once as the panel opens: a meeting that ends while it is open is the server's to refuse.
   const [now] = useState(() => Date.now())
+  const afterAnswer = useAfterAnswer(bookingId, onClose)
 
   let body = null
   if (!open) {
@@ -617,7 +625,13 @@ export default function FollowUpPanel({
       ) : Date.parse(booking.ends_at) > now ? (
         <Closed words={NOT_PAST_YET} />
       ) : (
-        <FollowUp key={booking.id} booking={booking} holdMs={holdMs} onClose={onClose} />
+        <FollowUp
+          key={booking.id}
+          booking={booking}
+          holdMs={holdMs}
+          onClose={onClose}
+          onSent={afterAnswer}
+        />
       )
   } else if (read.error && isMissing(read.error)) {
     body = <EmptyState title={NOT_MINE_TITLE} description={NOT_MINE_WORDS} headingLevel={3} />
@@ -648,6 +662,7 @@ export default function FollowUpPanel({
       returnFocus={returnFocus}
     >
       {body}
+      <ThankYouAfter booking={booking} />
     </PanelShell>
   )
 }
