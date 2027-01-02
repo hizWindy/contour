@@ -33,6 +33,7 @@ import {
   COMPANY,
   draftFor,
   draftOut,
+  freeTimesOut,
   JO,
   PAT,
   REVIEW_CLASH,
@@ -431,6 +432,52 @@ describe('the booking card on a laptop', () => {
       expect(within(dialog).getByLabelText('Day')).toHaveValue('2026-12-10')
     })
     expect(within(dialog).getByLabelText('Time')).toHaveValue('14:00')
+  })
+
+  it('offers the times of the day that was picked first, and asks again only for another day (T2-11)', async () => {
+    server.set({
+      freeTimes: (search) => {
+        const day = search.get('day')
+        return freeTimesOut(
+          day === null
+            ? {}
+            : {
+                slots: ['10:00 am', '2:00 pm'].map((time, index) => ({
+                  day,
+                  starts_at: `${day}T0${String(index)}:00:00Z`,
+                  ends_at: `${day}T0${String(index + 1)}:00:00Z`,
+                  label: `On ${day}, ${time}`,
+                })),
+              },
+        )
+      },
+    })
+    const asked = (): (string | null)[] =>
+      server.sent
+        .filter((call) => call.path === FREE_TIMES_PATH)
+        .map((call) => call.search.get('day'))
+    // A day two weeks ahead, pressed on the calendar.
+    renderCalendar('/calendar?book=2026-12-23')
+    const dialog = await screen.findByRole('dialog', { name: /^Book a meeting/ }, { timeout: LAZY })
+    const first = await within(dialog).findByRole('button', { name: 'On 2026-12-23, 10:00 am' })
+    expect(asked()).toEqual(['2026-12-23'])
+
+    // A free time that is pressed, and then a time of day by hand, move nothing on the card.
+    fireEvent.click(first)
+    await pass(1000)
+    fireEvent.change(within(dialog).getByLabelText('Time'), { target: { value: '15:30' } })
+    await pass(1000)
+    expect(asked()).toEqual(['2026-12-23'])
+    expect(first).toBeVisible()
+
+    // Another day by hand: one question, a moment after the last key.
+    const day = within(dialog).getByLabelText('Day')
+    fireEvent.change(day, { target: { value: '2027-01-01' } })
+    fireEvent.change(day, { target: { value: '2027-01-14' } })
+    expect(
+      await within(dialog).findByRole('button', { name: 'On 2027-01-14, 2:00 pm' }),
+    ).toBeVisible()
+    expect(asked()).toEqual(['2026-12-23', '2027-01-14'])
   })
 
   it('sends a morning time from the time box as the exact clock time, never as words', async () => {

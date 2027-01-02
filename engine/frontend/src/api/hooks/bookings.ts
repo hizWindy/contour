@@ -75,8 +75,8 @@ export const bookingKeys = {
   one: (id: string) => [...calendarKeys.all, 'booking', id] as const,
   brief: (id: string) => [...calendarKeys.all, 'booking', id, 'brief'] as const,
   allFreeTimes: () => [...calendarKeys.all, 'free-times'] as const,
-  freeTimes: (minutes: number | null, place: PlaceKind) =>
-    [...calendarKeys.all, 'free-times', minutes, place] as const,
+  freeTimes: (minutes: number | null, place: PlaceKind, day: string | null = null) =>
+    [...calendarKeys.all, 'free-times', minutes, place, day] as const,
   /** My deals with no next meeting, each with a free time (`./no-next-meeting`, PLAN-V41 T2-10). */
   noNextMeeting: () => [...calendarKeys.all, 'no-next-meeting'] as const,
 }
@@ -142,23 +142,31 @@ export function useClash(body: ClashIn | null) {
 /**
  * My free times: the best 3, for a meeting of this length at this kind of place. `minutes` null:
  * the length in Settings, which the answer names, so the same question with that length is answered
- * too (the booking card that call prep's times open).
+ * too (the booking card that call prep's times open). `day`: the day that was picked, whose times
+ * come first (PLAN-V41 T2-11). Null: the next 5 working days.
  */
 export function freeTimesQueryOptions(
   minutes: number | null = null,
   place: PlaceKind = 'their_office',
+  day: string | null = null,
 ) {
   return queryOptions({
-    queryKey: bookingKeys.freeTimes(minutes, place),
+    queryKey: bookingKeys.freeTimes(minutes, place, day),
     queryFn: async ({ signal, client }): Promise<FreeTimes> => {
       const times = unwrap(
         await api.GET('/calendar/free-times', {
-          params: { query: { ...(minutes === null ? {} : { minutes }), place_kind: place } },
+          params: {
+            query: {
+              ...(minutes === null ? {} : { minutes }),
+              place_kind: place,
+              ...(day === null ? {} : { day }),
+            },
+          },
           signal,
         }),
       )
       if (minutes === null) {
-        client.setQueryData(bookingKeys.freeTimes(times.minutes, place), times)
+        client.setQueryData(bookingKeys.freeTimes(times.minutes, place, day), times)
       }
       return times
     },
@@ -171,8 +179,9 @@ export function useFreeTimes(
   minutes: number | null = null,
   place: PlaceKind = 'their_office',
   enabled = true,
+  day: string | null = null,
 ) {
-  return useQuery({ ...freeTimesQueryOptions(minutes, place), enabled })
+  return useQuery({ ...freeTimesQueryOptions(minutes, place, day), enabled })
 }
 
 /** The meetings I booked here. Never anyone else's. */

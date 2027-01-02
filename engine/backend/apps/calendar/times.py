@@ -124,11 +124,13 @@ async def best(
     *,
     minutes: int | None = None,
     place_kind: str = "their_office",
+    day: date | None = None,
 ) -> FreeTimesOut:
-    """The best 3 free times over the next 5 working days. Raises a `MicrosoftError` when
-    Outlook can't be read."""
-    pick = free_times.best_slots
-    return await _free(session, settings, outlook, user_id, now, pick, minutes, place_kind)
+    """The best 3 free times over the next 5 working days, or from `day`, the one that was picked,
+    with that day's best two first (PLAN-V41 T2-11). Raises a `MicrosoftError` when Outlook can't
+    be read."""
+    pick = partial(free_times.best_slots, first=day)
+    return await _free(session, settings, outlook, user_id, now, pick, minutes, place_kind, day)
 
 
 async def one_each(
@@ -158,8 +160,10 @@ async def _free(
     pick: Callable[..., list[free_times.Slot]],
     minutes: int | None,
     place_kind: str,
+    day: date | None = None,
 ) -> FreeTimesOut:
-    """The free times that `pick` takes from one read of the next 5 working days."""
+    """The free times that `pick` takes from one read of the next 5 working days, or of the 5 from
+    `day`."""
     length = minutes or settings.calendar_meeting_minutes
     if outlook is None:
         return FreeTimesOut(
@@ -167,7 +171,7 @@ async def _free(
         )
     zone_name = await outlook.time_zone(session, user_id)
     zone = ZoneInfo(zone_name)
-    start, end = free_times.window(now, zone)
+    start, end = free_times.window(now, zone, first=day)
     try:
         events = await _events(session, settings, outlook, user_id, now, start, end)
     except (CalendarOff, NotConnected, NeedsReconnect) as error:

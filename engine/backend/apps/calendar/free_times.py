@@ -23,6 +23,9 @@ Microsoft, no AI. The rules:
 - **The best 3:** one slot on each of the first three days that have room: the free slot
   nearest 10:00 or 14:00 (mid-morning or mid-afternoon), the earlier one on a tie. A day with no
   room is skipped for the next.
+- **A day that was picked** (PLAN-V41 T2-11): that day's best two come first, like its morning's
+  and its afternoon's, then one on the next working day. With no room that day, or at a weekend,
+  it is the best 3 from there. A day that has passed counts as none.
 - **One each** (PLAN-V41 T2-10, choice 27), for several different meetings at once: the same
   slots, one on each of the 5 days first, then a second on each, and so on while there is room.
   Each one counts as taken for the next, with its travel time, so all of them can be booked.
@@ -38,6 +41,7 @@ from apps.calendar.microsoft import Event
 
 WORKING_DAYS: Final = 5
 BEST: Final = 3
+ON_THE_DAY: Final = 2  # of the best 3, how many are on the day that was picked
 NOTICE: Final = timedelta(minutes=60)  # the earliest start is this far from now
 STEP_MINUTES: Final = 30
 ANCHORS: Final = (10 * 60, 14 * 60)  # mid-morning and mid-afternoon, as minutes after midnight
@@ -144,9 +148,14 @@ def busy_blocks(
     return sorted(blocks, key=lambda block: (block.start, block.end))
 
 
-def working_days(now: datetime, zone: ZoneInfo, count: int = WORKING_DAYS) -> list[date]:
-    """The next `count` working days in the person's time zone, today first when it is one."""
+def working_days(
+    now: datetime, zone: ZoneInfo, count: int = WORKING_DAYS, *, first: date | None = None
+) -> list[date]:
+    """The next `count` working days in the person's time zone, today first when it is one. With
+    `first`, a day still ahead, they are counted from that day."""
     day = now.astimezone(zone).date()
+    if first is not None:
+        day = max(day, first)
     found: list[date] = []
     while len(found) < count:
         if day.weekday() < 5:
@@ -155,12 +164,17 @@ def working_days(now: datetime, zone: ZoneInfo, count: int = WORKING_DAYS) -> li
     return found
 
 
-def window(now: datetime, zone: ZoneInfo) -> tuple[datetime, datetime]:
-    """The stretch of the calendar free times read: from now to the end of the fifth working
-    day, in UTC."""
-    last = working_days(now, zone)[-1]
+def window(
+    now: datetime, zone: ZoneInfo, *, first: date | None = None
+) -> tuple[datetime, datetime]:
+    """The stretch of the calendar free times read: from now, or from the start of `first` when it
+    is ahead, to the end of the fifth working day, in UTC."""
+    last = working_days(now, zone, first=first)[-1]
+    start = now.astimezone(UTC)
+    if first is not None:
+        start = max(start, datetime.combine(first, time.min, tzinfo=zone).astimezone(UTC))
     end = datetime.combine(last + timedelta(days=1), time.min, tzinfo=zone)
-    return now.astimezone(UTC), end.astimezone(UTC)
+    return start, end.astimezone(UTC)
 
 
 def _at(day: date, minutes: int, zone: ZoneInfo) -> datetime:
@@ -238,28 +252,35 @@ def best_slots(
     minutes: int,
     travel_minutes: int,
     elsewhere: bool = False,
+    first: date | None = None,
 ) -> list[Slot]:
     """The best 3 free times: one on each of the first three working days with room, the slot
-    nearest mid-morning or mid-afternoon. Fewer when the week has less room; none when the
+    nearest mid-morning or mid-afternoon. With `first`, the day that was picked, the first two are
+    on that day when it has room for both. Fewer when the week has less room; none when the
     working day is shorter than the meeting."""
     earliest = now.astimezone(UTC) + NOTICE
+    taken = list(blocks)
     best: list[Slot] = []
-    for day in working_days(now, zone):
-        free = day_slots(
-            day,
-            blocks,
-            zone=zone,
-            hours=hours,
-            minutes=minutes,
-            travel_minutes=travel_minutes,
-            earliest=earliest,
-            elsewhere=elsewhere,
-        )
-        if free:
-            best.append(min(free, key=lambda slot: _rank(slot, zone)))
+    for day in working_days(now, zone, first=first):
+        for _ in range(ON_THE_DAY if day == first else 1):
+            free = day_slots(
+                day,
+                taken,
+                zone=zone,
+                hours=hours,
+                minutes=minutes,
+                travel_minutes=travel_minutes,
+                earliest=earliest,
+                elsewhere=elsewhere,
+            )
+            if not free:
+                break
+            slot = min(free, key=lambda one: _rank(one, zone))
+            best.append(slot)
+            taken.append(Block(slot.start, slot.end, elsewhere=elsewhere))
         if len(best) == BEST:
             break
-    return best
+    return sorted(best, key=lambda slot: slot.start)
 
 
 def one_each(

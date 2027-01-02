@@ -585,7 +585,7 @@ export interface paths {
         };
         /**
          * My best 3 free times
-         * @description The best 3 free times in my Outlook calendar over the next 5 working days, picked by code (no AI): within the working hours, never within the next hour, one on each of three different days, the slot nearest 10:00 or 14:00. A meeting somewhere else keeps the travel time free before and after it; with `place_kind` their_office or other, the new meeting needs that gap from every event. Tentative counts as busy; an all-day event blocks its day unless shown as free. Public holidays aren't known. `state` says why there are none: off, not_connected or reconnect. 503 `outlook_unavailable` when Outlook doesn't answer.
+         * @description The best 3 free times in my Outlook calendar over the next 5 working days, picked by code (no AI): within the working hours, never within the next hour, one on each of three different days, the slot nearest 10:00 or 14:00. A meeting somewhere else keeps the travel time free before and after it; with `place_kind` their_office or other, the new meeting needs that gap from every event. Tentative counts as busy; an all-day event blocks its day unless shown as free. Public holidays aren't known. With `day`, that day's best two come first, then one on the next working day. `state` says why there are none: off, not_connected or reconnect. 503 `outlook_unavailable` when Outlook doesn't answer.
          */
         get: operations["free_times_for_me"];
         put?: never;
@@ -39234,6 +39234,8 @@ export interface operations {
                 minutes?: number | null;
                 /** @description Where the new meeting would be */
                 place_kind?: "their_office" | "our_office" | "online" | "other";
+                /** @description The day that was picked for it, in my time zone. Left out, or passed already: the next 5 working days */
+                day?: string | null;
             };
             header?: never;
             path?: never;

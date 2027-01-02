@@ -65,6 +65,7 @@ def best(
     zone: ZoneInfo = MELBOURNE,
     elsewhere: bool = False,
     minutes: int = 60,
+    first: date | None = None,
 ) -> list[Slot]:
     return free_times.best_slots(
         free_times.busy_blocks(events, zone, OFFICE),
@@ -74,6 +75,7 @@ def best(
         minutes=minutes,
         travel_minutes=30,
         elsewhere=elsewhere,
+        first=first,
     )
 
 
@@ -126,6 +128,51 @@ def test_weekends_are_skipped() -> None:
     saturday = date(2026, 12, 12)
     days = free_times.working_days(at(saturday, "10:00"), MELBOURNE)
     assert days[0] == date(2026, 12, 14) and len(days) == 5 and days[-1] == date(2026, 12, 18)
+
+
+def test_a_day_that_was_picked_comes_first_with_its_morning_and_its_afternoon() -> None:
+    """PLAN-V41 T2-11: the form opened on a day two weeks ahead offered this week's times."""
+    now, wednesday = at(MONDAY, "08:00"), date(2026, 12, 23)
+    assert local(best([], now, first=wednesday)) == ["Wed 10:00", "Wed 14:00", "Thu 10:00"]
+    assert [slot.day for slot in best([], now, first=wednesday)] == [
+        wednesday,
+        wednesday,
+        date(2026, 12, 24),
+    ]
+    # The two never overlap, and they come in the order of the day.
+    morning = event(wednesday, "08:30", "10:30")
+    assert local(best([morning], now, first=wednesday)) == ["Wed 10:30", "Wed 14:00", "Thu 10:00"]
+    # Room for one that day: the rest are on the days after it.
+    full = event(wednesday, "08:30", "16:00")
+    assert local(best([full], now, first=wednesday)) == ["Wed 16:00", "Thu 10:00", "Fri 10:00"]
+    # No room at all: the best 3 from there.
+    assert local(best([all_day(wednesday)], now, first=wednesday)) == [
+        "Thu 10:00",
+        "Fri 10:00",
+        "Mon 10:00",
+    ]
+
+
+def test_a_picked_weekend_day_today_and_a_day_that_has_passed() -> None:
+    now = at(MONDAY, "08:00")
+    saturday = date(2026, 12, 19)
+    days = [slot.day for slot in best([], now, first=saturday)]
+    assert days == [date(2026, 12, 21), date(2026, 12, 22), date(2026, 12, 23)]
+    # Today has its own two, never within the next hour.
+    assert local(best([], now, first=MONDAY)) == ["Mon 10:00", "Mon 14:00", "Tue 10:00"]
+    late = at(MONDAY, "13:30")
+    assert local(best([], late, first=MONDAY)) == ["Mon 14:30", "Mon 15:30", "Tue 10:00"]
+    assert best([], now, first=date(2026, 12, 2)) == best([], now)
+
+
+def test_what_is_read_of_outlook_starts_on_the_day_that_was_picked() -> None:
+    now, wednesday = at(MONDAY, "09:00"), date(2026, 12, 23)
+    assert free_times.window(now, MELBOURNE, first=wednesday) == (
+        at(wednesday, "00:00"),
+        at(date(2026, 12, 30), "00:00"),
+    )
+    for first in (None, MONDAY, date(2026, 12, 2)):
+        assert free_times.window(now, MELBOURNE, first=first)[0] == now
 
 
 def test_travel_time_is_kept_before_and_after_a_meeting_somewhere_else() -> None:

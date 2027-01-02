@@ -273,7 +273,7 @@ Read on `master` at `12cfe1b2` on 2 Jan 2027.
 |---|---|---|
 | The booking card, its check, the 5-second hold and "Bookings to finish" | F `apps/calendar/booking/`, B `apps/calendar/draft.py` and `booking.py` | It closes at once. It gains what it's about, the platform and a mic. |
 | A clash check on its own (`POST /calendar/clash`) | B `apps/calendar/api_times.py` | The website starts to use it. Nothing on the website does today. |
-| Free times, by code | B `apps/calendar/times.py` and `free_times.py` | Used for "Deals with no next meeting". The rules don't change. |
+| Free times, by code | B `apps/calendar/times.py` and `free_times.py` | Used for "Deals with no next meeting". The rules don't change. A day that was picked has its own times first (T2-11). |
 | The brief, and "How did it go?" | B `apps/calendar/brief.py` and `follow_up.py` | Both are kept. The brief also shows what it's about, Join and the open promises. |
 | Booking by voice in the Assistant | B `apps/companies/assistant_bookings.py` | The same reading fills the form on Calendar. |
 | The week grid, J and K | F `apps/calendar/week.tsx` and `layout.ts` | Day and month. |
@@ -1452,7 +1452,7 @@ The build doesn't wait for these. Each step uses the answer that's there when it
   - **Its limits (TBC):** we have no list of competitors, so one that isn't a company in HubSpot isn't caught. Code knows the usual ways to say "keep it quiet", not all of them. So whoever sends the email reads it first.
   - About US$1 a month (**TBC**), with a limit of US$0.50 a day.
 - 2 Jan 2027, the same cloud session: **T2-10. Click a time, and deals with no next meeting** (`2332e98` to `9f3a437`, `d55d018`, `0927840`). Built, waiting for a look. What the plan left open, and what I chose:
-  - In Month, a click on a day's empty room opens the form on that day. Each day also has its own "Book", so a keyboard and a phone can do the same.
+  - In Month, a click on a day's empty room opens the form on that day. With the keyboard, D opens that day, which has its own "Book", and N opens an empty form. A "Book" on each of the 42 days would put 42 more stops between the events. On a phone, each day in the list has its "Book".
   - The list shows the first 5 deals and says how many there are. Close dates from today on come first, then passed ones, then deals with none (**TBC**).
   - A deal leaves the list when anyone at Contour has a meeting ahead with its company, or when HubSpot has a next activity for it. After a cancel, it can stay off until the next morning's copy of HubSpot.
   - **Its speed:** 34 ms in the middle and 51 ms at most, with 600 made-up deals. Outlook's own time comes on top.

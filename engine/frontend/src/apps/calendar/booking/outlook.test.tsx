@@ -9,7 +9,7 @@
 import { fireEvent, screen, within } from '@testing-library/react'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ClashCheck, ClashIn } from '@/api/hooks/bookings'
+import { bookingKeys, type ClashCheck, type ClashIn } from '@/api/hooks/bookings'
 import { calendarKeys } from '@/api/hooks/calendar'
 import { HOLD_MS } from '@/lib/hold'
 import { renderWithProviders, startManualClock } from '@/test/render'
@@ -519,7 +519,7 @@ describe('my free times', () => {
 
   it('that call prep has read already are on the card at once, with no second read', async () => {
     const { user, queryClient } = renderPage()
-    queryClient.setQueryData(['calendar', 'free-times', 60, 'their_office'], freeTimesOut())
+    queryClient.setQueryData(bookingKeys.freeTimes(60, 'their_office'), freeTimesOut())
     server.set({ draft: () => new Promise(() => undefined) })
     await user.click(screen.getByRole('button', { name: 'With Jo' }))
     expect(button('Thu 10 Dec, 2:00 pm')).toBeVisible()

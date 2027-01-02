@@ -12,6 +12,9 @@
  * - **Nothing waits for Outlook** (PLAN-V41 T1-3). Three reads, each on its own: the draft (our own
  *   tables, so at once), whether the time is free (`clash.ts`), and my free times, from the moment
  *   the card opens.
+ * - **My free times follow the day that was picked** (T2-11), on the calendar, in the day's box or by
+ *   voice: that day's come first. One that was pressed, or a new time of day, changes none of them,
+ *   so nothing moves under the pointer.
  * - **Why it came back** is said at the top until something is changed. So is why it can't be
  *   pressed: another card books its meeting, in another tab or in this one (`takenBy`, T1-6).
  * - **A clash never blocks.** The card says what else is on then, and the button stays on. One that
@@ -58,9 +61,10 @@ import { meetingRangesKey } from '@/api/hooks/meetings'
 import { ErrorState } from '@/components/error-state'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
+import { useDebounced } from '@/hooks/useDebounced'
 import { toastsAbove } from '@/lib/toasts-above'
 import { cn } from '@/lib/utils'
-import { safeZone } from '../time'
+import { readDay, safeZone } from '../time'
 import { BookingCard } from './booking-card'
 import { canBook, isAnswerTo, type Checked } from './can-book'
 import { calendarLook, clashAsk, clashWords, connectProblem, stillFree } from './clash'
@@ -218,14 +222,21 @@ export function BookingFlow({
     : calendarLook(body, last, { ask, answer: clash.data, failed: clash.isError }, own)
   const connect = connectProblem(clash.data)
 
-  const put = (changes: Partial<BookingFields>): void => {
-    setReason(null)
-    setFields((now) => ({ ...now, ...changes }))
-  }
   const known = useOutlookConnection(false).data
   const read = {
     startsAt: draft?.starts_at ?? null,
     zone: draft?.time_zone ?? known?.time_zone ?? null,
+  }
+  // The day that was picked, whose free times come first. Null: the next 5 working days.
+  const [pickedDay, setPickedDay] = useState(() => readDay(fields.day))
+  const freeFrom = useDebounced(pickedDay, SETTLE_MS)
+
+  const put = (changes: Partial<BookingFields>): void => {
+    setReason(null)
+    setFields((now) => ({ ...now, ...changes }))
+    // A new time of day comes with the day that the card shows. Only another one was picked.
+    const day = readDay(changes.day)
+    if (day !== null && day !== newWhen(null, null, fields, read).day) setPickedDay(day)
   }
   const speak = useSpeakIt({
     on: head !== undefined && !moving,
@@ -249,6 +260,7 @@ export function BookingFlow({
     fields.minutes ?? (moving ? (draft?.minutes ?? null) : null),
     fields.placeKind ?? draft?.place_kind ?? 'their_office',
     offersTimes,
+    freeFrom,
   )
   const slots = free.data && stillFree(free.data.slots, own)
   // Something of mine takes each of them. "No free times" would be untrue, so nothing is said.

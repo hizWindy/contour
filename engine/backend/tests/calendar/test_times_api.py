@@ -38,6 +38,28 @@ async def test_the_best_three_for_a_connected_person(cal: Cal) -> None:
     assert found["slots"][1]["day"] == "2026-11-06"
 
 
+async def test_a_day_that_was_picked_has_its_own_times_first(cal: Cal) -> None:
+    """PLAN-V41 T2-11: two weeks ahead, its own events are read, and its best two come first."""
+    await cal.person()
+    ahead = THURSDAY_10 + timedelta(days=14)
+    cal.fake.add_event("Team catch-up", ahead, ahead + timedelta(hours=1))
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+
+        async def labels(day: str) -> list[str]:
+            found = (await browser.get(f"{API}/free-times", params={"day": day})).json()
+            return [slot["label"] for slot in found["slots"]]
+
+        picked = await labels("2026-11-19")
+        passed = await labels("2026-11-02")
+        absurd = await browser.get(f"{API}/free-times", params={"day": "2100-01-02"})
+    # 10:00 is taken, and its travel time with it, so the morning's is 8:30.
+    assert picked == ["Thu 19 Nov, 8:30 am", "Thu 19 Nov, 2:00 pm", "Fri 20 Nov, 10:00 am"]
+    # A day that has passed counts as none, like one that is half typed.
+    assert passed == ["Thu 5 Nov, 10:00 am", "Fri 6 Nov, 10:00 am", "Mon 9 Nov, 10:00 am"]
+    assert absurd.status_code == 422
+
+
 async def test_a_person_in_perth_gets_their_own_zone_from_outlook(cal: Cal) -> None:
     await cal.person()
     cal.fake.zone_name = "W. Australia Standard Time"

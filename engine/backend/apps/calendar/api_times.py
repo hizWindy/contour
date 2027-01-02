@@ -1,7 +1,8 @@
 """Free times, the week view and the clash check: the routes, under /api/v1/calendar (PLAN-V35
 T6-3, choices 41 and 47).
 
-- `GET /free-times`: the best 3 free times over the next 5 working days, picked by code.
+- `GET /free-times`: the best 3 free times over the next 5 working days, picked by code. With
+  `day`, that day's come first (PLAN-V41 T2-11).
 - `GET /week`: the week's Outlook events (start, end, title, place, and whether each is a
   client meeting booked here), for the week view. `days` asks for a day or a month instead (1 to
   42, PLAN-V41 T2-1). Sync sends `fresh=true`.
@@ -48,7 +49,8 @@ PlaceKind = Literal["their_office", "our_office", "online", "other"]
         "three different days, the slot nearest 10:00 or 14:00. A meeting somewhere else keeps "
         "the travel time free before and after it; with `place_kind` their_office or other, the "
         "new meeting needs that gap from every event. Tentative counts as busy; an all-day "
-        "event blocks its day unless shown as free. Public holidays aren't known. `state` says "
+        "event blocks its day unless shown as free. Public holidays aren't known. With `day`, "
+        "that day's best two come first, then one on the next working day. `state` says "
         "why there are none: off, not_connected or reconnect. 503 `outlook_unavailable` when "
         "Outlook doesn't answer."
     ),
@@ -67,6 +69,17 @@ async def free_times_for_me(
     place_kind: Annotated[
         PlaceKind, Query(description="Where the new meeting would be")
     ] = "their_office",
+    day: Annotated[
+        date | None,
+        Query(
+            le=LAST_DAY,
+            description=(
+                "The day that was picked for it, in my time zone. Left out, or passed already: "
+                "the next 5 working days"
+            ),
+            examples=["2026-12-16"],
+        ),
+    ] = None,
 ) -> FreeTimesOut:
     length = minutes or settings.calendar_meeting_minutes
     if auth is None:
@@ -86,6 +99,7 @@ async def free_times_for_me(
             now,
             minutes=minutes,
             place_kind=place_kind,
+            day=day,
         )
     except MicrosoftError as error:
         raise outlook_problem(error) from None
