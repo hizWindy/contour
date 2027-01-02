@@ -28,6 +28,8 @@
  *   does what its one button does (`data-row-action`). It is the mouse's way in, as a deal's row
  *   is; the keyboard and a screen reader have the button itself. A row with no button looks and
  *   acts as before.
+ * - **Under it, what it can open** (PLAN-V41 T3-3, `row-more.tsx`): "2 promises". A click in there
+ *   is its own, never the row's.
  *
  * Each button's name ends with the meeting ("Draft it: Sample Logistics Pty Ltd, 10:00 am") for a
  * screen reader, which hears many such buttons in a list.
@@ -39,6 +41,7 @@ import type { MeetingItem, MeetingWho } from '@/api/types'
 import { BOOKED_HERE } from '@/apps/calendar/words'
 import { springs, useStill } from '@/components/motion'
 import { cn } from '@/lib/utils'
+import { ROW_MORE, RowMore } from './row-more'
 import { ROW_ACTION, RowAction, StatusLine } from './row-parts'
 import { rowStatus, type RowStatus } from './rows'
 import { useDraftIt } from './use-draft-it'
@@ -72,12 +75,15 @@ interface RowShellProps {
   children: ReactNode
 }
 
+/** What a click on the row leaves alone: its buttons, a link, and what it opened under itself. */
+const NOT_THE_ROW = `a, button, [data-slot="${ROW_MORE}"]`
+
 /**
  * A click on the row, but not on its button or a link: the row's one button does its work (Draft
  * it, Open, Check and send, Log meeting). Text being selected isn't a click.
  */
 function clickRow(event: MouseEvent<HTMLLIElement>): void {
-  if ((event.target as Element).closest('a, button')) return
+  if ((event.target as Element).closest(NOT_THE_ROW)) return
   if (window.getSelection()?.type === 'Range') return
   event.currentTarget.querySelector<HTMLElement>(`[${ROW_ACTION}]`)?.click()
 }
@@ -131,7 +137,7 @@ export function MeetingRow({
       data-status={status}
       onClick={clickRow}
       className={cn(
-        'flex flex-col gap-2 px-4 py-3 sm:grid sm:grid-cols-[10rem_minmax(0,1fr)_auto] sm:items-center sm:gap-4',
+        'flex flex-col gap-2 px-4 py-3 sm:grid sm:grid-cols-[10rem_minmax(0,1fr)_auto] sm:items-center sm:gap-x-4 sm:gap-y-1',
         CLICKABLE,
       )}
     >
@@ -209,6 +215,7 @@ export function MeetingRow({
           />
         </span>
       </div>
+      <RowMore item={item} />
     </RowShell>
   )
 }

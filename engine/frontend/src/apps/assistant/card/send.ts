@@ -13,7 +13,8 @@
  *   goes to HubSpot before that (choice 18): the send leaves it out and says why.
  *
  * After the send a toast says how it went. A send that didn't go keeps the draft, and its toast
- * opens the card again. A task that went is read again on Today and Tasks.
+ * opens the card again. A task that went is read again on Today and Tasks. One made from a promise
+ * to a client (PLAN-V41 T3-3) tells the promise which task it is.
  *
  * **A learned name** (PLAN-V23 T1-5): once a call or a task has gone, a company the rep found by
  * hand (the command found nothing) teaches the mic the words heard, for the whole team. Never on
@@ -27,6 +28,7 @@ import { api, toApiProblem, unwrap } from '@/api/client'
 import { tasksKey, todayKey } from '@/api/hooks/assistant'
 import { teachName } from '@/api/hooks/assistant-names'
 import { markCountsOld, refreshCallNoteLists } from '@/api/hooks/call-notes'
+import { joinPromiseTask } from '@/api/hooks/promises'
 import { queryKeys } from '@/api/query'
 import type {
   AssistantEmailIn,
@@ -268,6 +270,7 @@ export async function sendDraft(draft: CardDraft, tools: SendTools): Promise<Sen
           // lays a task added here over its kept copy, so a plain read shows it.
           void tools.client.invalidateQueries({ queryKey: todayKey() })
           void tools.client.invalidateQueries({ queryKey: tasksKey() })
+          if (draft.promiseId) void joinPromiseTask(tools.client, draft.promiseId, write.id)
           toast.success(TASK_ADDED)
           return SENT_OUTCOME
         }
