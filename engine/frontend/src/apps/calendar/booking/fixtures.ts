@@ -248,7 +248,7 @@ function inviteFor({ place_kind, place, online_with, join_url }: Where, about: s
       ? [AT[place_kind], place].filter(Boolean).join(': ')
       : online_with
         ? `Online, on ${NAMES[online_with]}${link}`
-        : ['Online', place].filter(Boolean).join(' ')
+        : ['Online', place].filter(Boolean).join(', ')
   const lines = ['Contour and Northwind', where, about ? `What it's about: ${about}` : null]
   return [...lines, INVITE_LINE].filter(Boolean).join('\n\n')
 }
