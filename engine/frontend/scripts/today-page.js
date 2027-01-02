@@ -41,8 +41,9 @@
  *    "Book a meeting", and Next up takes the width; tomorrow's meetings open under the line. On a
  *    phone the tiles keep their order;
  * 7. that the page doesn't jump as it loads (PLAN-V41 T1-4): on a second visit, on a laptop and on
- *    a phone, every tile and every button of the header is where its loading shape was. Another
- *    person signing in on the same computer gets the usual shape.
+ *    a phone, every tile and every button of the header is where its loading shape was, also when
+ *    Next up went on to another thing on the last visit. Another person signing in on the same
+ *    computer gets the usual shape.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1 (about 5 minutes).
  * With SHOTS, it also saves each width in light, and in dark. Nothing is sent anywhere: an API
@@ -983,8 +984,11 @@ async function visit(context, me, day) {
   }
 }
 
-/** On a second visit nothing moves as Today answers, and another person gets the usual shape. */
-async function arrivesStill(browser, size, mobile, name, day) {
+/**
+ * On a second visit nothing moves as Today answers, and another person gets the usual shape.
+ * `act`: what the person does on the first visit, before they leave.
+ */
+async function arrivesStill(browser, size, mobile, name, day, act = async () => undefined) {
   const sized = `${size.width.toString()}x${size.height.toString()}`
   const at = `at ${sized}, ${name}, loading`
   const context = await browser.newContext({
@@ -995,6 +999,7 @@ async function arrivesStill(browser, size, mobile, name, day) {
   })
   const first = await visit(context, BOOKS, day)
   await first.answered()
+  await act(first.page)
   await first.page.close()
 
   const second = await visit(context, BOOKS, day)
@@ -1365,6 +1370,20 @@ try {
   await fitsAt(browser, SMALL_LAPTOP)
   await tomorrowOpens(browser, LAPTOP, false)
   await arrivesStill(browser, LAPTOP, false, 'no meetings', dayWith([]))
+  await arrivesStill(
+    browser,
+    LAPTOP,
+    false,
+    'a step put off on the last visit',
+    { ...dayWith([]), tasks: [] },
+    async (page) => {
+      await page
+        .locator('[data-tile=next-up]')
+        .getByRole('button', { name: /^Not now/ })
+        .click()
+      await page.waitForTimeout(600)
+    },
+  )
   await arrivesStill(browser, SMALL_LAPTOP, false, 'a busy day', busyDay())
 
   // --- A tablet ------------------------------------------------------------------------------

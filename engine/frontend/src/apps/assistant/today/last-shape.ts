@@ -112,15 +112,15 @@ export function lastShapeOf(who: string | null, phone: boolean): LastShape | nul
   }
 }
 
-/** Keeps the tiles drawn in `page` as this person's last visit. */
-export function keepLastShape(
-  who: string | null,
-  page: Element,
-  shape: Pick<LastShape, 'phone' | 'day' | 'sync'>,
-): void {
-  if (who === null) return
+type Drawn = Pick<LastShape, 'phone' | 'day' | 'sync'>
+
+function tilesIn(page: Element): NodeListOf<HTMLElement> {
+  return page.querySelectorAll<HTMLElement>('[data-slot="today-tile"]')
+}
+
+function keep(who: string, page: Element, shape: Drawn): void {
   const tiles: Partial<Record<TileName, number>> = {}
-  for (const tile of page.querySelectorAll<HTMLElement>('[data-slot="today-tile"]')) {
+  for (const tile of tilesIn(page)) {
     tiles[tile.dataset.tile as TileName] = tile.getBoundingClientRect().height
   }
   const since = document.querySelector('[data-slot="since-yesterday"]')?.getBoundingClientRect()
@@ -136,5 +136,22 @@ export function keepLastShape(
     window.localStorage.setItem(KEY, kept)
   } catch {
     // Storage is blocked or full: the next visit gets the usual shape.
+  }
+}
+
+/**
+ * Keeps the tiles drawn in `page` as this person's last visit: now, and each time one of them
+ * changes its height, as when a task is ticked off or Next up goes on to the next thing. Returns
+ * what stops it.
+ */
+export function keepLastShape(who: string | null, page: Element, shape: Drawn): () => void {
+  if (who === null) return () => undefined
+  keep(who, page, shape)
+  const sizes = new ResizeObserver(() => {
+    keep(who, page, shape)
+  })
+  for (const tile of tilesIn(page)) sizes.observe(tile)
+  return () => {
+    sizes.disconnect()
   }
 }

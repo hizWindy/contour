@@ -152,6 +152,41 @@ describe('a visit keeps its layout', () => {
     })
   })
 
+  it('again when a tile changes its height, as when a task is ticked off, until the page is left', async () => {
+    asLaptop()
+    drawn(120)
+    const watchers = new Map<() => void, Set<Element>>()
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        seen = new Set<Element>()
+        constructor(changed: () => void) {
+          watchers.set(changed, this.seen)
+        }
+        observe(box: Element) {
+          this.seen.add(box)
+        }
+        unobserve(box: Element) {
+          this.seen.delete(box)
+        }
+        disconnect() {
+          this.seen.clear()
+        }
+      },
+    )
+    const view = openToday(bentoDay())
+    const tasks = await screen.findByRole('region', { name: 'Tasks' })
+    const watching = () => [...watchers].filter(([, seen]) => seen.has(tasks))
+    await waitFor(() => {
+      expect(watching()).toHaveLength(1)
+    })
+    drawn(55)
+    for (const [changed] of watching()) changed()
+    expect(lastShapeOf(JO_ID, false)?.tiles.tasks).toBe(55)
+    view.unmount()
+    expect(watching()).toEqual([])
+  })
+
   it('not while tomorrow’s meetings are unfolded: the next visit opens with them shut', async () => {
     asLaptop()
     drawn(120)

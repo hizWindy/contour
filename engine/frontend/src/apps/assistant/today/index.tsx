@@ -587,14 +587,14 @@ function TodayTiles({
   )
   const places = placesOf(dayShape, smallCount)
 
-  // The next visit's loading shape (PLAN-V41 T1-4): kept once the tiles are drawn, and again when
-  // Today's answer changes them. Not with tomorrow's meetings unfolded: a visit opens with them shut.
+  // The next visit's loading shape (PLAN-V41 T1-4): kept once the tiles are drawn, and as they
+  // change. Not with tomorrow's meetings unfolded: a visit opens with them shut.
   const visitor = visitorOf(useMe().data)
   const tilesRef = useRef<HTMLDivElement>(null)
   const synced = today.tasks_state !== 'none'
   useEffect(() => {
-    if (!tilesRef.current || tomorrowOpen) return
-    keepLastShape(visitor, tilesRef.current, { phone, day: dayShape, sync: synced })
+    if (!tilesRef.current || tomorrowOpen) return undefined
+    return keepLastShape(visitor, tilesRef.current, { phone, day: dayShape, sync: synced })
   }, [visitor, phone, dayShape, synced, tomorrowOpen, today, picks])
 
   // Next up's task, for Done (choice 22): never for a Viewer, who can't change HubSpot.
