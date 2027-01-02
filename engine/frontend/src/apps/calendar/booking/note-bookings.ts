@@ -5,7 +5,12 @@
  * shows "Booked" before that list arrives, and stands in while the list has no booking for the
  * note. Only the booking's id and its time in words are kept: no name, no email. The 200 newest
  * stay.
+ *
+ * Every card on the page and every open tab hears a new one at once (PLAN-V41 T1-2): "Book it" is
+ * gone from a second tab too, so its meeting isn't booked twice.
  */
+import { useSyncExternalStore } from 'react'
+
 const STORAGE_KEY = 'calendar.note-bookings'
 const MAX_KEPT = 200
 
@@ -18,10 +23,13 @@ export interface NoteBooking {
   at: number
 }
 
-type Kept = Record<string, NoteBooking>
+type Kept = Readonly<Record<string, NoteBooking>>
 
 // A browser that blocks storage keeps them while the page is open.
 const inMemory = new Map<string, NoteBooking>()
+const listeners = new Set<() => void>()
+/** What storage held when it was last read: the same words are the same answer, so nothing redraws. */
+let read: { raw: string | null; kept: Kept } | null = null
 
 function isBooking(value: unknown): value is NoteBooking {
   if (typeof value !== 'object' || value === null) return false
@@ -29,31 +37,63 @@ function isBooking(value: unknown): value is NoteBooking {
   return typeof id === 'string' && typeof when === 'string' && typeof at === 'number'
 }
 
-function readAll(): Kept {
-  const kept: Kept = Object.fromEntries(inMemory)
-  let parsed: unknown = null
+function parse(raw: string | null): Kept {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
-    parsed = raw ? JSON.parse(raw) : null
+    const parsed: unknown = raw === null ? null : JSON.parse(raw)
+    if (typeof parsed !== 'object' || parsed === null) return {}
+    return Object.fromEntries(
+      Object.entries(parsed).filter((entry): entry is [string, NoteBooking] => isBooking(entry[1])),
+    )
   } catch {
-    return kept
+    return {}
   }
-  if (typeof parsed !== 'object' || parsed === null) return kept
-  for (const [noteId, value] of Object.entries(parsed)) {
-    if (isBooking(value) && !(noteId in kept)) kept[noteId] = value
-  }
-  return kept
 }
 
-/** The booking made from this note in this browser, or null. */
+function stored(): Kept {
+  let raw: string | null
+  try {
+    raw = window.localStorage.getItem(STORAGE_KEY)
+  } catch {
+    return {}
+  }
+  if (read === null || read.raw !== raw) read = { raw, kept: parse(raw) }
+  return read.kept
+}
+
+/** The booking made from this note in this browser, or null. This page's own is the newest. */
 export function noteBooking(noteId: string): NoteBooking | null {
-  return readAll()[noteId] ?? null
+  const mine = inMemory.get(noteId)
+  const theirs = stored()[noteId]
+  if (mine && theirs) return theirs.at > mine.at ? theirs : mine
+  return mine ?? theirs ?? null
+}
+
+/** The same, for a card: it hears a booking made by another card, or in another tab. */
+export function useNoteBooking(noteId: string): NoteBooking | null {
+  return useSyncExternalStore(subscribe, () => noteBooking(noteId))
+}
+
+function subscribe(listener: () => void): () => void {
+  const onStorage = (event: StorageEvent): void => {
+    if (event.key === null || event.key === STORAGE_KEY) listener()
+  }
+  listeners.add(listener)
+  window.addEventListener('storage', onStorage)
+  return () => {
+    listeners.delete(listener)
+    window.removeEventListener('storage', onStorage)
+  }
 }
 
 export function rememberNoteBooking(noteId: string, booking: { id: string; when: string }): void {
-  const entry: NoteBooking = { ...booking, at: Date.now() }
-  inMemory.set(noteId, entry)
-  const newest = Object.entries({ ...readAll(), [noteId]: entry })
+  inMemory.set(noteId, { ...booking, at: Date.now() })
+  // Another tab may have booked one of this page's notes again since: the newest of each stays.
+  const all: Record<string, NoteBooking> = { ...stored() }
+  for (const id of inMemory.keys()) {
+    const newer = noteBooking(id)
+    if (newer) all[id] = newer
+  }
+  const newest = Object.entries(all)
     .sort(([, a], [, b]) => b.at - a.at)
     .slice(0, MAX_KEPT)
   try {
@@ -61,11 +101,13 @@ export function rememberNoteBooking(noteId: string, booking: { id: string; when:
   } catch {
     // Kept in memory, above.
   }
+  for (const listener of listeners) listener()
 }
 
 /** For tests: nothing remembered. */
 export function forgetNoteBookings(): void {
   inMemory.clear()
+  read = null
   try {
     window.localStorage.removeItem(STORAGE_KEY)
   } catch {
