@@ -8,7 +8,9 @@
  * - **Another company clears who was picked,** as they belong to the one before it. A company that
  *   was said and isn't found, or may be one of several, clears both: "Jo" is never looked up at the
  *   company that the form held until then.
- * - **Where is one part:** the place, its words and the platform change together.
+ * - **Where is one part:** the place, its words and the platform change together. The place that is
+ *   picked already, said with nothing more, changes nothing: an address that was typed stays, unless
+ *   another company is said with it.
  * - **Nothing is lost.** What was heard and has no box of its own goes under what "What it's about"
  *   holds. Nobody has read those words yet, so "Add it to the invite" goes off as they are added.
  * - **Nothing here sends.** These are changes to boxes. "Book it" is pressed by hand.
@@ -149,17 +151,20 @@ function whenHeard(booking: AssistantBooking, now: BookingFields, read: ReadWhen
   }
 }
 
-function whereHeard(booking: AssistantBooking, now: BookingFields): Part {
+function whereHeard(booking: AssistantBooking, now: BookingFields, moved: boolean): Part {
   const { place_kind: placeKind } = booking
   const place = words(booking.place)
   const onlineWith = booking.online_with ?? null
   if (placeKind === null) return NOTHING
-  // "Online", said of a meeting that is online: it stays on the platform it is on.
-  const stays = placeKind === 'online' && now.placeKind === 'online'
-  return {
-    changes: stays && place === null && onlineWith === null ? {} : { placeKind, place, onlineWith },
-    filled: ['where'],
+  // "Online", said of a meeting that is online, or "at their office" of one that is there. With no
+  // place picked it is at their office (`where.ts`). Another company's office (`moved`) isn't there.
+  const there = placeKind === (now.placeKind ?? 'their_office')
+  const stays = there && !(moved && placeKind === 'their_office')
+  const filled = ['where'] as const
+  if (stays && place === null && onlineWith === null) {
+    return { changes: now.placeKind === null ? { placeKind } : {}, filled }
   }
+  return { changes: { placeKind, place, onlineWith }, filled }
 }
 
 /** The platform that is picked and waits for the link to paste. */
@@ -184,7 +189,7 @@ export function hear(
   if (booking.state !== 'connected') return { why: words(answer.read_back) }
   const who = whoHeard(answer, booking, now)
   const when = whenHeard(booking, now, read)
-  const where = whereHeard(booking, now)
+  const where = whereHeard(booking, now, 'companyId' in who.changes)
   const said = words(booking.about)
   const rest = words(booking.unplaced)
   const { about, cut } = aboutWith(now.about, said, rest)
