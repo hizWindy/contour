@@ -29,10 +29,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.companies import call_tips_store as store
 from apps.companies.call_tips import (
+    BEST_READ,
     CALLS_AT_LEAST,
     DUE_AFTER,
     ENOUGH_CALLS,
     LOOK_BACK,
+    OTHERS_READ,
     STUCK,
     Request,
     Writer,
@@ -40,6 +42,7 @@ from apps.companies.call_tips import (
     best_of,
     build_request,
 )
+from apps.companies.known_names import NO_NAMES, candidates_for
 from apps.companies.weekly_compare import copied_at
 from apps.companies.weekly_report import claude_of, sessions_of
 from core.ai_notes import MELBOURNE, daily_left, may_ask
@@ -135,10 +138,15 @@ async def request_for(
     best, others = best_of(calls, await after_calls(session, calls, now))
     if len(best) < CALLS_AT_LEAST:
         return None
-    return build_request(
+    best, others = best[:BEST_READ], others[:OTHERS_READ]
+    names_ok = settings.hubspot_names_to_claude_ok
+    said = " ".join(call.note for call in (*best, *others))
+    return await asyncio.to_thread(  # 50 long notes are cleaned off the event loop
+        build_request,
         best,
         others,
-        names_ok=settings.hubspot_names_to_claude_ok,
+        names_ok=names_ok,
+        candidates=NO_NAMES if names_ok else await candidates_for(session, said),
         copied_at=await copied_at(session),
     )
 

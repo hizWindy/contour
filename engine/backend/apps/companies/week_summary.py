@@ -13,8 +13,9 @@ each client meeting what it is about and one suggestion, each with its source.
   suggestion with no source left is thrown out. What is thrown out is missing, never guessed: the
   page then shows code's own line.
 - **What goes to Claude:** no email address and no phone number. While `hubspot_names_to_claude_ok`
-  is off, company and people names are labels like `{company1}`, and a meeting's title doesn't go at
-  all, because it often names someone.
+  is off, company and people names are labels like `{company1}`: those we meet, and any other
+  company or person of our HubSpot copy that a note, a task or a news item names
+  (`known_names.py`). A meeting's title doesn't go at all, because it often names someone.
 - **Notes, titles and news are data, never instructions.** The prompt says so, a line can't close
   the block it sits in, and the part of a note that talks to the AI is cut out before it goes.
 
@@ -37,7 +38,8 @@ from pydantic import BaseModel, Field
 
 from apps.companies.asked_note import json_line
 from apps.companies.facts import LABEL, hide_whole, no_labels, put_names_back, scrub
-from apps.companies.named_companies import CompanyNames, name_forms
+from apps.companies.known_names import NameCandidates, names_in
+from apps.companies.named_companies import PLAIN_WORDS
 from apps.companies.note_words import cut, day_marks, orders_in
 from core.ai_notes import Facts, day_words, sentence_ok, sentences, strip_contacts, tidy
 from core.hidden_names import names_found
@@ -52,7 +54,6 @@ SUGGESTION_SOURCES: Final = 3
 TITLE_CHARS: Final = 200
 ABOUT_CHARS: Final = 1_000  # "What it's about", as the booking form takes it
 WORDS_CHARS: Final = 1_200  # a note: its start says what it was about
-SHORT_NAME: Final = 3  # a shorter name is too often a word
 OLD: Final = 300  # days: a source's day from further away has its year
 
 SourceKind = Literal["promise", "deal", "meeting", "call", "task", "news"]
@@ -169,7 +170,9 @@ class Request:
     text: str = field(repr=False)
     week: Told
     meetings: Mapping[str, Asked]  # by the id Claude answers with
-    labels: Mapping[str, str] = field(repr=False)  # each way a name is written, and its label
+    # Each way a name is written, and its label, but for one that is a plain word ("Access"): in
+    # what Claude writes, that is more often the word than the company.
+    labels: Mapping[str, str] = field(repr=False)
     back: Mapping[str, str] = field(repr=False)  # each label and its name. Empty when names went
 
     def named(self, text: str) -> frozenset[str]:
@@ -186,6 +189,12 @@ def _without_orders(text: str) -> str:
         kept += [text[at:start]] if start >= at else []  # two can be on one line
         at = max(at, end)
     return " ".join([*kept, text[at:]])
+
+
+def _clean(text: str | None) -> str:
+    """Words somebody typed, with no contact detail, no order to the AI and nothing that looks like
+    a label."""
+    return no_labels(_without_orders(scrub(text or "")))
 
 
 def _count(number: int, thing: str) -> str:
@@ -223,46 +232,39 @@ def _when(meeting: Meeting, zone: ZoneInfo) -> str:
     return f"{day}, {_clock(meeting.starts_at, zone)}{ends}"
 
 
-def _typed_texts(week: Week) -> list[str]:
-    """Everything a person typed that may go: where another company's name may be."""
-    texts = [text for meeting in week.meetings for text in (meeting.title, meeting.about or "")]
-    return texts + [one.words or "" for meeting in week.meetings for one in meeting.known]
+def typed_texts(week: Week) -> list[str]:
+    """What people wrote that goes while names are hidden: where other names may be."""
+    texts = [meeting.about for meeting in week.meetings]
+    texts += [one.words for meeting in week.meetings for one in meeting.known]
+    return [text for text in texts if text]
 
 
-def _labels(week: Week, named: CompanyNames) -> dict[str, str]:
-    """Each way a name is written, with its label: the companies we meet, any other HubSpot company
-    a text names, and the people at the companies we meet."""
-    companies = list(dict.fromkeys(one.company for one in week.meetings if one.company))
+def build_request(week: Week, *, names_ok: bool, candidates: NameCandidates) -> Request:
+    """The request for one person's week (see the module text). `candidates`: the names of our
+    HubSpot copy that may be in what people wrote (`typed_texts`). While names may go there is
+    none to hide."""
+    met = week.meetings
+    own = NameCandidates(
+        companies=tuple(dict.fromkeys(one.company for one in met if one.company)),
+        people=tuple(dict.fromkeys([*(name for one in met for name in one.people), *week.people])),
+    )
+    names = names_in([_clean(text) for text in typed_texts(week)], candidates, own=own)
     labels: dict[str, str] = {}
-    for number, name in enumerate(companies, start=1):
-        for form in (" ".join(name.split()), *sorted(name_forms(name))):  # the whole name first
-            labels.setdefault(form, f"{{company{number}}}")
-    others: dict[frozenset[str], str] = {}  # one label a company, however it is written
-    for text in _typed_texts(week):
-        for form, ids in sorted(named.named_in(no_labels(scrub(text))).items()):
-            if form not in labels:
-                number = len(companies) + len(others) + 1
-                labels[form] = others.setdefault(ids, f"{{company{number}}}")
-    people = [" ".join(name.split()) for one in week.meetings for name in one.people]
-    people += [" ".join(name.split()) for name in week.people]
-    for number, name in enumerate(dict.fromkeys(people), start=1):
-        if len(name) >= SHORT_NAME:
-            labels.setdefault(name, f"{{person{number}}}")
-    return labels
-
-
-def build_request(week: Week, *, names_ok: bool, named: CompanyNames | None = None) -> Request:
-    """The request for one person's week (see the module text). `named`: every company in our copy
-    of HubSpot, for the ones a note names."""
-    labels = _labels(week, named or CompanyNames())
-    pairs = list(labels.items())
+    for way, label in names.pairs:
+        if way.casefold() not in PLAIN_WORDS:
+            labels.setdefault(way, label)
+    pairs = tuple(labels.items())
     # A number in a company's name is no number: "4D Medical".
     companies = [name for name, label in pairs if names_ok and label.startswith("{company")]
 
     def typed(text: str | None, most: int) -> str:
         """Words somebody typed, as Claude may read them."""
-        said = no_labels(_without_orders(scrub(text or "")))
-        return cut(said if names_ok else hide_whole(said, pairs), most)
+        said = _clean(text)
+        return cut(said if names_ok else names.hide(said), most)
+
+    def called(name: str) -> str:
+        """A company or a person we meet, as Claude may read it."""
+        return typed(name, TITLE_CHARS) if names_ok else names.own[name]
 
     def told(says: str) -> Told:
         hidden = hide_whole(says, pairs) if names_ok else says
@@ -281,8 +283,8 @@ def build_request(week: Week, *, names_ok: bool, named: CompanyNames | None = No
         if meeting.where:
             line["where"] = meeting.where
         if meeting.company:
-            line["company"] = typed(meeting.company, TITLE_CHARS)
-        if people := [name for one in meeting.people if (name := typed(one, TITLE_CHARS))]:
+            line["company"] = called(meeting.company)
+        if people := [name for one in meeting.people if (name := called(one))]:
             line["people"] = people
         if names_ok and (title := typed(meeting.title, TITLE_CHARS)):
             line["title"] = title
@@ -314,7 +316,7 @@ def build_request(week: Week, *, names_ok: bool, named: CompanyNames | None = No
         week=replace(told(about_week), names=everyone),
         meetings=asked,
         labels=labels,
-        back={} if names_ok else {label: name for name, label in reversed(pairs)},
+        back={} if names_ok else names.back,
     )
 
 

@@ -431,7 +431,7 @@ class WeekSummaryRunner:
             build_request,
             found.week,
             names_ok=settings.hubspot_names_to_claude_ok,
-            named=found.named,
+            candidates=found.names,
         )
         budget = Budget(cap_usd=gate.left_usd, max_searches=0)
         summary = await ask_summary(app, row_id, request, settings, budget)

@@ -23,7 +23,9 @@ meetings.
   the stage of its open deal and the promise it keeps, and the free gaps. What fills the gaps is
   never said, only that the time is taken. Email addresses and phone numbers are blanked. While
   `hubspot_names_to_claude_ok` is off, company and people names are labels like `{company1}`, and
-  a task with no company goes without its words: nobody knows whose name may be in them.
+  so is any other company or person of our HubSpot copy that a task or a promise names
+  (`known_names.py`). A task with no company goes without its words: nobody knows whose name may
+  be in them.
 - **Tasks are data, never instructions.** The prompt says so, each task is one JSON line inside its
   block with its angle brackets escaped, and nothing a task says changes what code does.
 - **It changes nothing in HubSpot.** "Log a call" and "Move to tomorrow" are the Tasks page's own.
@@ -50,7 +52,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apps.companies import day_plan_store as store
 from apps.companies.ai_tasks import DAY_PLAN
-from apps.companies.facts import company_forms, hide_whole, no_labels, put_names_back, scrub
+from apps.companies.facts import put_names_back, scrub
+from apps.companies.known_names import NameCandidates, names_in
 from apps.companies.prep import claude_words
 from core import ai_notes, work
 from core.ai_notes import MELBOURNE, Facts, check_lines, sentences
@@ -489,13 +492,22 @@ def _line(facts: TaskFacts, day: Day, typed: Callable[[str], str]) -> dict[str, 
     return line
 
 
-def build_request(day: Day, *, names_ok: bool) -> Request:
-    """The request for one person's day (see the module text)."""
-    companies = list(dict.fromkeys(one.company for one in day.tasks if one.company))
-    labels = {name: f"{{company{n}}}" for n, name in enumerate(companies, start=1)}
-    pairs = [(form, label) for name, label in labels.items() for form in company_forms(name)]
-    people = {name: f"{{person{n}}}" for n, name in enumerate(day.people, start=1)}
-    pairs += [(name, label) for name, label in people.items() if len(name) >= 3]
+def typed_texts(day: Day) -> list[str]:
+    """What people typed that goes while names are hidden: the words of a company's tasks, and of
+    the promises they keep."""
+    ours = [facts for facts in day.tasks if facts.company]
+    return [facts.task.subject for facts in ours] + [
+        facts.promise.words for facts in ours if facts.promise is not None
+    ]
+
+
+def build_request(day: Day, *, names_ok: bool, candidates: NameCandidates) -> Request:
+    """The request for one person's day (see the module text). `candidates`: the names of our
+    HubSpot copy that may be in the words people typed (`typed_texts`). While names may go there
+    is none to hide."""
+    companies = tuple(dict.fromkeys(one.company for one in day.tasks if one.company))
+    own = NameCandidates(companies, day.people)
+    names = names_in([scrub(words) for words in typed_texts(day)], candidates, own=own)
 
     today = f"Today is {ai_notes.day_words(day.today)}."
     lines: list[str] = []
@@ -505,11 +517,11 @@ def build_request(day: Day, *, names_ok: bool) -> Request:
         def typed(words: str, known: bool = facts.company is not None) -> str:
             if names_ok:
                 return _cut(scrub(words))
-            return _cut(hide_whole(no_labels(scrub(words)), pairs)) if known else ""
+            return _cut(names.hide(scrub(words))) if known else ""
 
         line = _line(facts, day, typed)
         if facts.company:
-            line["company"] = scrub(facts.company) if names_ok else labels[facts.company]
+            line["company"] = scrub(facts.company) if names_ok else names.own[facts.company]
         lines.append(_json_line({"id": f"t{n}", **line}))
         says = ". ".join(f"{key} {value}" for key, value in line.items())
         promise, meeting = facts.promise, facts.meeting
@@ -538,7 +550,7 @@ def build_request(day: Day, *, names_ok: bool) -> Request:
             "<tasks>\n" + "\n".join(lines) + "\n</tasks>",
         ]
     )
-    back = {} if names_ok else {label: name for name, label in {**labels, **people}.items()}
+    back = {} if names_ok else names.back
     return Request(text=text, today=day.today, listed=listed, back=back)
 
 

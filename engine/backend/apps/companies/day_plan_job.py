@@ -63,8 +63,10 @@ from apps.companies.day_plan import (
     in_page_order,
     own_order,
     prompt,
+    typed_texts,
     working_day,
 )
+from apps.companies.known_names import NO_NAMES, candidates_for
 from apps.companies.meeting_range import (
     Asking,
     ClientMeeting,
@@ -566,12 +568,17 @@ class DayPlanRunner:
                 )
                 await session.commit()
                 return True
-        names_ok = settings.hubspot_names_to_claude_ok
+            names_ok = settings.hubspot_names_to_claude_ok
+            said = " ".join(typed_texts(found.day))
+            candidates = NO_NAMES if names_ok else await candidates_for(session, said)
+        request = await asyncio.to_thread(
+            build_request, found.day, names_ok=names_ok, candidates=candidates
+        )
         order = await ask_order(
             sessions,
             lambda: claude_of(self._app),
             plan_id,
-            build_request(found.day, names_ok=names_ok),
+            request,
             settings,
             Budget(cap_usd=gate.left_usd, max_searches=0),
         )

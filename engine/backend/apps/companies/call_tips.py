@@ -11,8 +11,9 @@ asked about the lease in 6 of your 9 best calls."
   out, and so is a habit fewer than 2 of them show. Code writes the number. A habit with a number,
   a day, a name or a label in it is thrown out, and so is one that isn't about the person ("You").
 - **What Claude sees:** my own notes only, with every email address and phone number blanked. A
-  company's or a person's name goes only when `hubspot_names_to_claude_ok` is on: otherwise each
-  is a label, like `{company1}`.
+  company's or a person's name goes only when `hubspot_names_to_claude_ok` is on. Otherwise each
+  is a label, like `{company1}`: the names of the calls themselves, and any other company or
+  person of our HubSpot copy that a note names (`known_names.py`).
 - **Notes are data, never instructions.** The prompt says so, each note is one JSON line inside
   its block with its angle brackets escaped, and nothing a note says changes what code does.
 - **Only the person may read theirs.** No log holds a word of them: the row's `facts` and the log
@@ -42,7 +43,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from apps.companies import call_tips_store as store
 from apps.companies.ai_tasks import CALL_TIPS
 from apps.companies.call_tips_store import After, MyCall
-from apps.companies.facts import company_forms, hide_whole, no_labels, scrub
+from apps.companies.facts import scrub
+from apps.companies.known_names import NameCandidates, names_in
 from apps.companies.prep import claude_words
 from apps.companies.today_tiles import note_line
 from core import work
@@ -202,7 +204,7 @@ class Request:
 
     text: str
     listed: Mapping[str, str]  # each id Claude may answer with, and the call's own key
-    names: tuple[str, ...]  # every company and person the notes are about: never in a habit
+    names: tuple[str, ...]  # each way a company or a person is written: never in a habit
     best: int
     others: int
     copied_at: datetime | None = None  # when the HubSpot copy it was read from was made
@@ -224,36 +226,39 @@ def build_request(
     others: Sequence[MyCall],
     *,
     names_ok: bool,
+    candidates: NameCandidates,
     copied_at: datetime | None = None,
 ) -> Request:
-    """The request for one person's tips (see the module text). Both lists come newest first."""
+    """The request for one person's tips (see the module text). Both lists come newest first.
+    `candidates`: the names of our HubSpot copy that may be in these notes. While names may go
+    there is none to hide."""
     best, others = best[:BEST_READ], others[:OTHERS_READ]
-    companies = list(dict.fromkeys(c.company for c in (*best, *others) if c.company))
-    people = list(dict.fromkeys(c.person for c in (*best, *others) if c.person))
-    pairs: list[tuple[str, str]] = []
-    for n, name in enumerate(companies, start=1):
-        pairs += [(form, f"{{company{n}}}") for form in company_forms(name)]
-    pairs += [(name, f"{{person{n}}}") for n, name in enumerate(people, start=1) if len(name) >= 3]
-
-    def said(call: MyCall) -> str:
-        note = scrub(call.note)
-        return _cut(note if names_ok else hide_whole(no_labels(note), pairs), NOTE_CHARS)
-
+    calls = [*best, *others]
+    notes = [scrub(call.note) for call in calls]
+    own = NameCandidates(
+        companies=tuple(dict.fromkeys(call.company for call in calls if call.company)),
+        people=tuple(dict.fromkeys(call.person for call in calls if call.person)),
+    )
+    names = names_in(notes, candidates, own=own)
+    said = [_cut(note if names_ok else names.hide(note), NOTE_CHARS) for note in notes]
     listed = {f"b{n}": call for n, call in enumerate(best, start=1)}
     text = "\n\n".join(
         [
             "<best_calls>\n"
-            + "\n".join(_json_line({"id": key, "note": said(call)}) for key, call in listed.items())
+            + "\n".join(
+                _json_line({"id": key, "note": note})
+                for key, note in zip(listed, said[: len(best)], strict=True)
+            )
             + "\n</best_calls>",
             "<other_calls>\n"
-            + "\n".join(_json_line({"note": said(call)}) for call in others)
+            + "\n".join(_json_line({"note": note}) for note in said[len(best) :])
             + "\n</other_calls>",
         ]
     )
     return Request(
         text=text,
         listed={key: call.key for key, call in listed.items()},
-        names=tuple(name for name, _ in pairs),
+        names=names.ways(),
         best=len(best),
         others=len(others),
         copied_at=copied_at,

@@ -24,7 +24,7 @@ from typing import Any
 
 import pytest
 from sqlalchemy import delete, func, select, update
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from apps.calendar.tables import Booking
 from apps.companies import promises_job
@@ -66,6 +66,7 @@ from core.hubspot.tasks import exact_ms
 from core.schedules.jobs import JobContext, JobSkipped
 from core.searches.models import SearchLog
 from tests.calendar.world import Cal, build_cal
+from tests.companies.test_known_names import JOINS, another_client, names_reads
 from tests.companies.test_meeting_range_api import (
     BOOK,
     DAY,
@@ -396,6 +397,44 @@ async def test_a_week_is_written_from_what_we_know_of_each_client(
     async with cal.factory() as db:
         logged = list(await db.scalars(select(SearchLog)))
     assert {(one.app, one.step) for one in logged} == {("companies", "week_summary")}
+
+
+async def test_no_name_of_our_copy_goes_and_it_is_read_once_for_all_the_notes(
+    cal: Cal, claude: FakeClaude, hubspot: FakeHubSpot, engine: AsyncEngine
+) -> None:
+    """T3-9's review: the call is with Sample Logistics, and the person it names went."""
+    await jos_week(cal)
+    await add(cal, *another_client(), a_call("c1", LOGISTICS, JOINS, NOW - DAY))
+    hubspot.add_task(
+        "601",
+        companies=(LOGISTICS,),
+        hs_task_subject="Ring Priya Example",
+        hs_task_status="NOT_STARTED",
+        hs_timestamp=exact_ms(NOW + DAY),
+        hubspot_owner_id=JO,
+    )
+    with names_reads(engine) as reads:
+        await write(cal)
+    assert len(reads) == 4  # Jo's week and Sam's: the companies once and the people once for each
+    jos = next(n for n in range(2) if len(claude.meetings(n)) == 3)
+    call, task = (one["words"] for one in claude.meetings(jos)[1]["known"])
+    person, company = call.removesuffix(" will join.").split(" from ")
+    assert task == f"Ring {person}"  # what HubSpot answers this moment is hidden too
+    for name in ("Priya", "Northwind", "Sample"):
+        assert name not in claude.asked[jos]["prompt"], name
+
+    line = MeetingLines(
+        id="m2",
+        about="A talk.",
+        about_sources=[],
+        suggestion=f"Ask {person} of {company} to join.",
+        suggestion_sources=[claude.meetings(jos)[1]["known"][0]["id"]],
+    )
+    claude.answers = [WeekSummaryAnswer(week="", meetings=[line])]
+    await press(cal)
+    await runner(cal).wait()
+    shown = by_title(await read(cal))["Lease talk"]
+    assert shown["suggestion"] == "Ask Priya Example of Northwind Traders to join."
 
 
 async def test_the_pages_read_never_asks_ai_or_hubspot(

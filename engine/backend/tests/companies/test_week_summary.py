@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from apps.companies.named_companies import CompanyNames, name_forms
+from apps.companies.known_names import NO_NAMES, NameCandidates
 from apps.companies.week_summary import (
     LINE_CHARS,
     Known,
@@ -36,6 +36,7 @@ from apps.companies.week_summary import (
     prompt,
     source_label,
 )
+from tests.companies.test_known_names import JOINS
 
 MELBOURNE = ZoneInfo("Australia/Melbourne")
 PERTH = ZoneInfo("Australia/Perth")
@@ -83,8 +84,9 @@ def a_week(*meetings: Meeting, **changes: Any) -> Week:
 
 
 def asked(*meetings: Meeting, names_ok: bool = True, **changes: Any) -> Request:
-    named = changes.pop("named", None)
-    return build_request(a_week(*meetings, **changes), names_ok=names_ok, named=named)
+    candidates = changes.pop("candidates", NO_NAMES)
+    week = a_week(*meetings, **changes)
+    return build_request(week, names_ok=names_ok, candidates=candidates)
 
 
 def given(request: Request) -> list[dict[str, Any]]:
@@ -164,7 +166,7 @@ def test_the_week_says_its_meetings_by_day_and_how_many_are_new() -> None:
 
 def test_the_times_are_the_persons_own() -> None:
     week = a_week(a_meeting(), zone=PERTH, days=(date(2027, 1, 5),))
-    (line,) = given(build_request(week, names_ok=True))
+    (line,) = given(build_request(week, names_ok=True, candidates=NO_NAMES))
     assert line["when"] == "Tuesday 5 January 2027, 7:00 am to 8:00 am"
 
 
@@ -179,11 +181,11 @@ def test_no_email_address_and_no_phone_number_goes() -> None:
 
 def test_while_names_may_not_go_they_are_labels_and_the_title_stays_here() -> None:
     note = "Jo Sample from Northwind met Sam Sample of Sample Logistics."
-    named = CompanyNames.of([("101", "Northwind"), ("102", "Sample Logistics")])
+    ours = NameCandidates(("Northwind", "Sample Logistics"))
     request = asked(
         a_meeting(known=(Known("call", "a call", note, MONDAY),)),
         names_ok=False,
-        named=named,
+        candidates=ours,
         people=("Sam Sample",),
     )
     (line,) = given(request)
@@ -192,6 +194,38 @@ def test_while_names_may_not_go_they_are_labels_and_the_title_stays_here() -> No
     assert line["known"][0]["words"] == ("{person1} from {company1} met {person2} of {company2}.")
     for name in ("Northwind", "Jo Sample", "Sam Sample", "Logistics"):
         assert name not in request.text
+
+
+def test_a_person_of_another_client_is_a_label_too() -> None:
+    """T3-9's review: the company was hidden, and its person went."""
+    request = asked(
+        a_meeting(known=(Known("call", "a call", JOINS, MONDAY),)),
+        names_ok=False,
+        candidates=NameCandidates(("Northwind", "Northwind Traders"), ("Priya Example",)),
+    )
+    (line,) = given(request)
+    assert line["known"][0]["words"] == "{person2} from {company2} will join."
+    assert "Priya" not in request.text and "Northwind" not in request.text
+    summary = checked(request, said(suggestion="Ask {person2} of {company2} to join."))
+    assert summary.meetings["one"].suggestion == "Ask Priya Example of Northwind Traders to join."
+
+
+def test_a_company_called_by_a_plain_word_is_hidden_and_the_word_may_still_be_said() -> None:
+    """HubSpot has "Access Group": "Access" in a note may be them. In a line of Claude's, which
+    only has labels to name anyone with, it is the word."""
+    note = "Access want to move in June."
+    request = asked(
+        a_meeting(known=(Known("call", "a call", note, MONDAY),)),
+        names_ok=False,
+        candidates=NameCandidates(("Access Group Pty Ltd",)),
+    )
+    (line,) = given(request)
+    assert line["known"][0]["words"] == "{company2} want to move in June."
+    for words, shown in (
+        ("{company2} want to move.", "Access want to move."),
+        ("Access to the site comes first.", "Access to the site comes first."),
+    ):
+        assert checked(request, said(suggestion=words)).meetings["one"].suggestion == shown
 
 
 def test_orders_in_a_note_are_cut_out_and_no_note_can_close_its_block() -> None:
@@ -353,9 +387,8 @@ def test_hidden_names_come_back_in_what_is_shown() -> None:
 
 
 def test_a_companys_own_number_is_no_number() -> None:
-    forms = name_forms("4D Medical")
     request = asked(a_meeting(title="First talk", company="4D Medical"))
-    assert "4D Medical" in forms
+    assert "4D Medical" in request.labels
     summary = checked(request, said("4D Medical is choosing a test fit."))
     assert summary.meetings["one"].about == "4D Medical is choosing a test fit."
 

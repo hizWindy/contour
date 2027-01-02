@@ -13,8 +13,8 @@ Schedules is in `weekly_jobs.py`.
   Claude fails, its notes wait for the next weekday. A meeting waits until it has notes.
 - **What Claude sees:** the week's dates, the three questions, and those notes, cleaned as for the
   week's draft (`weekly_report.note_lines`). The names of the whole week's notes are hidden in
-  them. It doesn't get the four numbers: a Monday's count is wrong by Friday. Nor what is in the
-  boxes: those may be the person's own words.
+  them, and so is any other name of our HubSpot copy. It doesn't get the four numbers: a Monday's
+  count is wrong by Friday. Nor what is in the boxes: those may be the person's own words.
 - **What it may write:** 2 lines a box at most, with the draft's own checks (`check_answer`). They
   are read days later, so a line that says "today" or "tomorrow" is thrown out.
 - **Where a line goes** is one rule (`weekly_boxes.add_lines`): under AI's own lines in a box
@@ -50,6 +50,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.companies import weekly_store as store
 from apps.companies.ai_tasks import WEEKLY_FILL
 from apps.companies.helper_ask import Prompt, ask_twice, read_prompt
+from apps.companies.known_names import NO_NAMES, NameCandidates
 from apps.companies.weekly_boxes import (
     AnswerKey,
     Written,
@@ -64,6 +65,7 @@ from apps.companies.weekly_report import (
     check_answer,
     claude_of,
     fail_if_stuck,
+    names_said,
     note_lines,
     questions_of,
     reporters,
@@ -138,9 +140,10 @@ def build_fill(
     unread: Sequence[WeekNote],
     notes: Sequence[WeekNote],
     names_ok: bool,
+    candidates: NameCandidates,
 ) -> Request:
     """The request for one person's day. `unread` go; `notes` are the whole week's, whose names
-    are hidden too."""
+    are hidden too. Long notes take a moment: run it in a thread."""
     next_monday = week.following().start
     return request_of(
         week_lines=[
@@ -148,7 +151,7 @@ def build_fill(
             f"Next week starts on {day_words(next_monday)}.",
         ],
         questions=questions,
-        notes=note_lines(unread, names_ok=names_ok, known=notes),
+        notes=note_lines(unread, names_ok=names_ok, candidates=candidates, known=notes),
         days=[week.start, week.end, next_monday],
     )
 
@@ -234,13 +237,16 @@ async def fill_one(
         if not gate.ok:
             return "stopped", None
         report_id, questions = row.id, row.questions or questions_of(settings)
+        names_ok = settings.hubspot_names_to_claude_ok
+        candidates = NO_NAMES if names_ok else await names_said(session, unread)
     request = await asyncio.to_thread(  # long transcripts are cleaned off the event loop
         build_fill,
         week=week,
         questions=questions,
         unread=unread,
         notes=notes,
-        names_ok=settings.hubspot_names_to_claude_ok,
+        names_ok=names_ok,
+        candidates=candidates,
     )
     answer = await ask_twice(
         claude_of(app),

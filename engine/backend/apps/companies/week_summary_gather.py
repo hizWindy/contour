@@ -33,6 +33,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.companies import week_summary_store as store
 from apps.companies.day_plan_store import people_names
 from apps.companies.helper_models import WeekSummary
+from apps.companies.known_names import NO_NAMES, NameCandidates, candidates_for
 from apps.companies.meeting_range import (
     Asking,
     ClientMeeting,
@@ -41,7 +42,6 @@ from apps.companies.meeting_range import (
     rows_of,
 )
 from apps.companies.meeting_store import MeetingSource
-from apps.companies.named_companies import CompanyNames, read_company_names
 from apps.companies.schemas import MeetingRangeItem
 from apps.companies.week_summary import (
     MEETINGS_MOST,
@@ -52,6 +52,7 @@ from apps.companies.week_summary import (
     Summary,
     Week,
     source_label,
+    typed_texts,
 )
 from apps.companies.weekly_compare import copied_at
 from apps.companies.weekly_report import sessions_of
@@ -199,7 +200,7 @@ def where_of(item: ClientMeeting) -> str | None:
 class Gathered:
     mine: MyWeek
     week: Week
-    named: CompanyNames  # every HubSpot company, while names may not go to Claude
+    names: NameCandidates  # of our copy, in what goes, while names may not go to Claude
     tasks_missing: bool = False
     copied_at: datetime | None = None  # how new our copy of HubSpot is
 
@@ -263,7 +264,6 @@ class OurTables:
 
     known: Mapping[str, Sequence[Known]]  # by the company's HubSpot id
     people: Sequence[str]  # everyone at these companies
-    named: CompanyNames  # every HubSpot company, while names may not go to Claude
     copied_at: datetime | None
 
 
@@ -274,13 +274,12 @@ async def _our_tables(
     settings: Settings,
     now: datetime,
 ) -> OurTables:
-    names_ok, promises = settings.hubspot_names_to_claude_ok, settings.ai_promises_enabled
+    promises = settings.ai_promises_enabled
     return OurTables(
         known=await store.known_about(
             session, companies, owner_id=owner_id, now=now, promises=promises
         ),
         people=await people_names(session, companies) if companies else [],
-        named=CompanyNames() if names_ok else await read_company_names(session),
         copied_at=await copied_at(session),
     )
 
@@ -300,7 +299,8 @@ async def gather(
             return await _our_tables(session, companies, person.owner_id, settings, now)
 
     tasks, ours = await asyncio.gather(my_tasks(app, person, companies, now), our_tables())
-    return _gathered(mine, asked, ours, tasks)
+    async with sessions() as session:
+        return await _gathered(session, mine, asked, ours, tasks, settings)
 
 
 async def gather_from_tables(
@@ -310,13 +310,19 @@ async def gather_from_tables(
     HubSpot itself, and this asks nobody."""
     asked = await _to_come(session, mine, now)
     ours = await _our_tables(session, _companies(asked), mine.asking.owner_id, settings, now)
-    return _gathered(mine, asked, ours, {})
+    return await _gathered(session, mine, asked, ours, {}, settings)
 
 
-def _gathered(
-    mine: MyWeek, asked: ToCome, ours: OurTables, tasks: Mapping[str, Sequence[Known]] | None
+async def _gathered(
+    session: AsyncSession,
+    mine: MyWeek,
+    asked: ToCome,
+    ours: OurTables,
+    tasks: Mapping[str, Sequence[Known]] | None,
+    settings: Settings,
 ) -> Gathered:
-    """All of it together. `tasks`: None when HubSpot didn't answer."""
+    """All of it together, and which names of our HubSpot copy may be in it. `tasks`: None when
+    HubSpot didn't answer."""
     meetings = tuple(
         Meeting(
             key=item.key,
@@ -334,10 +340,14 @@ def _gathered(
         )
         for item, row in asked
     )
+    week = Week(mine.monday, mine.zone, mine.days, meetings, tuple(ours.people))
+    names = NO_NAMES
+    if not settings.hubspot_names_to_claude_ok:
+        names = await candidates_for(session, " ".join(typed_texts(week)))
     return Gathered(
         mine=mine,
-        week=Week(mine.monday, mine.zone, mine.days, meetings, tuple(ours.people)),
-        named=ours.named,
+        week=week,
+        names=names,
         tasks_missing=tasks is None,
         copied_at=ours.copied_at,
     )

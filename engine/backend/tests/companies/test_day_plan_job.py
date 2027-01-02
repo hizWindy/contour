@@ -25,7 +25,7 @@ from typing import Any, cast
 
 import pytest
 from sqlalchemy import delete, func, select, update
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from apps.companies.api_day_plan import (
     CALENDAR_FAILED,
@@ -76,6 +76,7 @@ from core.own_bookings import FAILED_WORDS, BusyTime, BusyTimes, OwnBookings
 from core.schedules.jobs import JobContext, JobSkipped
 from core.searches.models import SearchLog
 from tests.companies.helpers import add, company, deal
+from tests.companies.test_known_names import JOINS, another_client, names_reads
 from tests.companies.test_meetings_api import melbourne
 from tests.companies.test_weekly_report import browser, rep
 from tests.core.auth_world import World
@@ -405,6 +406,28 @@ async def test_what_a_promise_and_a_deal_say_is_told_to_claude(
     assert '"task": "Ring {company' in late and '"deal stage": "Proposal Submitted"' in late
     assert '"you promised": "Send {person1} the second floor\'s price, by today' in late
     assert "Pat Sample" not in asked["prompt"]
+
+
+async def test_no_name_of_our_copy_goes_and_it_is_read_once_for_all_the_tasks(
+    world: World, claude: FakeClaude, hubspot: FakeHubSpot, desk: Desk, engine: AsyncEngine
+) -> None:
+    jo = await jo_has_a_day(world)
+    await add(world, *another_client())
+    a_task(hubspot, "606", at(9), hs_task_subject=JOINS)  # a task of Sample Logistics
+    claude.answer = order(("t3", "Ask {person1} of {company3} first."))
+    with names_reads(engine) as reads:
+        await plan_all(world.app, ON, MORNING)
+    assert len(reads) == 2  # the companies once and the people once, whatever the number of tasks
+    (asked,) = claude.asked
+    assert '"task": "{person1} from {company3} will join."' in asked["prompt"]
+    assert "Priya" not in asked["prompt"] and "Northwind" not in asked["prompt"]
+    row = await row_of(world, jo)
+    assert row is not None
+    (first, *_) = (item["task"] for item in row.items if item["kind"] == "task")
+    assert (first["id"], first["reason"]) == (
+        "606",
+        "Ask Priya Example of Northwind Traders first.",
+    )
 
 
 async def test_more_than_15_tasks_keeps_todays_and_says_how_many_are_left_out(

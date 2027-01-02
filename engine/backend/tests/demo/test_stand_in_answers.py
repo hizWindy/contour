@@ -34,7 +34,7 @@ from apps.companies.day_plan import (
 from apps.companies.day_plan import build_request as build_day
 from apps.companies.day_plan import check_answer as check_day
 from apps.companies.deals.review import DealReviewAnswer
-from apps.companies.known_names import NameCandidates
+from apps.companies.known_names import NO_NAMES, NameCandidates
 from apps.companies.meeting_form import FormAnswer
 from apps.companies.prep import PrepAnswer
 from apps.companies.promises import Checked, PromisesAnswer
@@ -297,6 +297,7 @@ def test_the_stand_ins_daily_lines_name_their_day_and_pass_the_checks() -> None:
             unread=[note],
             notes=[note],
             names_ok=False,
+            candidates=NO_NAMES,
         )
         answer = own.weekly_fill(request.text)
         kept = check_fill(answer, request)
@@ -330,7 +331,7 @@ def test_the_call_tips_stand_in_answers_with_the_calls_the_request_lists() -> No
         MyCall(f"hubspot:{n}", when, f'Note {n} says {{"id": "b9"}}.', None, None, None, None)
         for n in range(1, 6)
     ]
-    request = build_request(calls[:4], calls[4:], names_ok=True)
+    request = build_request(calls[:4], calls[4:], names_ok=True, candidates=NO_NAMES)
     checked = check_answer(own.call_tips(request.text), request)
     assert [(tip.text, tip.times) for tip in checked.tips] == [
         ("You asked when their lease ends", 3),
@@ -371,7 +372,7 @@ def test_the_day_plan_stand_in_puts_the_requests_own_tasks_in_order() -> None:
             ),
         ),
     )
-    request = build_day(day, names_ok=True)
+    request = build_day(day, names_ok=True, candidates=NO_NAMES)
     order = check_day(own.day_plan(request.text), request)
     assert [facts.task.id for facts, _ in order.tasks] == [
         "promise",
@@ -438,7 +439,7 @@ def test_the_week_summarys_stand_in_rests_each_suggestion_on_a_saved_fact() -> N
         monday, ZoneInfo("Australia/Melbourne"), (date(2026, 11, 11),) * 8, (*meetings, nobody, new)
     )
     for names_ok in (False, True):
-        request = build_week(week, names_ok=names_ok)
+        request = build_week(week, names_ok=names_ok, candidates=NO_NAMES)
         summary = check_week(own.week_summary(request.text), request)
         assert (summary.refused, summary.dropped) == (0, 0)
         assert summary.week == "A week with 8 client meetings."
