@@ -18,12 +18,14 @@ never a name, and never a word of anyone's tips.
 
 import asyncio
 import logging
+import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, time
 from decimal import Decimal
 from typing import Any, Final
 
 from fastapi import FastAPI
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.companies import call_tips_store as store
 from apps.companies.call_tips import (
@@ -122,23 +124,23 @@ class Written:
         }
 
 
-async def _request(app: FastAPI, user: User, settings: Settings, now: datetime) -> Request | None:
-    """What to ask for this person. None: too few calls, or too few best ones."""
-    async with sessions_of(app)() as session:
-        calls = await store.connected_calls(
-            session, user.id, user.hubspot_owner_id or "", now - LOOK_BACK, now
-        )
-        if len(calls) < ENOUGH_CALLS:
-            return None
-        best, others = best_of(calls, await after_calls(session, calls, now))
-        if len(best) < CALLS_AT_LEAST:
-            return None
-        return build_request(
-            best,
-            others,
-            names_ok=settings.hubspot_names_to_claude_ok,
-            copied_at=await copied_at(session),
-        )
+async def request_for(
+    session: AsyncSession, user_id: uuid.UUID, owner_id: str, settings: Settings, now: datetime
+) -> Request | None:
+    """What to ask for this person, by their HubSpot owner. None: too few calls, or too few best
+    ones. `engine ai-check --own` takes its samples with it too."""
+    calls = await store.connected_calls(session, user_id, owner_id, now - LOOK_BACK, now)
+    if len(calls) < ENOUGH_CALLS:
+        return None
+    best, others = best_of(calls, await after_calls(session, calls, now))
+    if len(best) < CALLS_AT_LEAST:
+        return None
+    return build_request(
+        best,
+        others,
+        names_ok=settings.hubspot_names_to_claude_ok,
+        copied_at=await copied_at(session),
+    )
 
 
 async def write_all(app: FastAPI, settings: Settings, now: datetime | None = None) -> Written:
@@ -156,7 +158,9 @@ async def write_all(app: FastAPI, settings: Settings, now: datetime | None = Non
                 # The people who are left get theirs the next time.
                 done.stopped = gate.code
                 break
-            request = await _request(app, user, settings, now)
+            async with sessions() as session:
+                owner = user.hubspot_owner_id or ""
+                request = await request_for(session, user.id, owner, settings, now)
             if request is None:
                 done.too_few += 1
                 continue

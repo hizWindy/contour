@@ -7,6 +7,7 @@ everything we know about the ones still to come.
 - **What we know** (`gather`): our own tables and copy of HubSpot (`week_summary_store.py`), and the
   person's open tasks, read live, side by side. HubSpot gets 10 seconds, and no database connection
   waits for it. If it doesn't answer, the summary goes without the tasks and says so.
+  `gather_from_tables` is the same without the tasks, for the samples of `engine ai-check --own`.
 - **What the row keeps** (`to_save`, `written_of`): each meeting's lines, and their sources once.
 
 It asks Claude nothing and writes nothing. `week_summary_job.py` writes the summaries, and
@@ -41,6 +42,7 @@ from apps.companies.meeting_range import (
 )
 from apps.companies.meeting_store import MeetingSource
 from apps.companies.named_companies import CompanyNames, read_company_names
+from apps.companies.schemas import MeetingRangeItem
 from apps.companies.week_summary import (
     MEETINGS_MOST,
     Known,
@@ -241,6 +243,48 @@ async def my_tasks(
     return found
 
 
+type ToCome = list[tuple[ClientMeeting, MeetingRangeItem]]  # a meeting, and what Calendar shows
+
+
+async def _to_come(session: AsyncSession, mine: MyWeek, now: datetime) -> ToCome:
+    """The meetings the summary is about: the next ones of the week."""
+    asked = mine.to_come(now)[:MEETINGS_MOST]
+    rows = await rows_of(session, asked, asking=mine.asking, call_notes=False, now=now)
+    return list(zip(asked, rows, strict=True))
+
+
+def _companies(asked: ToCome) -> list[str]:
+    return sorted({item.company_key for item, _ in asked if item.company_key})
+
+
+@dataclass(frozen=True)
+class OurTables:
+    """What our own tables and copy of HubSpot say about the companies they meet."""
+
+    known: Mapping[str, Sequence[Known]]  # by the company's HubSpot id
+    people: Sequence[str]  # everyone at these companies
+    named: CompanyNames  # every HubSpot company, while names may not go to Claude
+    copied_at: datetime | None
+
+
+async def _our_tables(
+    session: AsyncSession,
+    companies: Sequence[str],
+    owner_id: str | None,
+    settings: Settings,
+    now: datetime,
+) -> OurTables:
+    names_ok, promises = settings.hubspot_names_to_claude_ok, settings.ai_promises_enabled
+    return OurTables(
+        known=await store.known_about(
+            session, companies, owner_id=owner_id, now=now, promises=promises
+        ),
+        people=await people_names(session, companies) if companies else [],
+        named=CompanyNames() if names_ok else await read_company_names(session),
+        copied_at=await copied_at(session),
+    )
+
+
 async def gather(
     app: FastAPI, person: Person, monday: date, settings: Settings, now: datetime
 ) -> Gathered:
@@ -248,31 +292,31 @@ async def gather(
     sessions = sessions_of(app)
     async with sessions() as session:
         mine = await read_week(session, app, person, monday)
-        asked = mine.to_come(now)[:MEETINGS_MOST]
-        rows = await rows_of(session, asked, asking=mine.asking, call_notes=False, now=now)
-    companies = sorted({item.company_key for item in asked if item.company_key})
-    names_ok = settings.hubspot_names_to_claude_ok
+        asked = await _to_come(session, mine, now)
+    companies = _companies(asked)
 
-    async def from_tables() -> tuple[
-        dict[str, list[Known]], list[str], CompanyNames, datetime | None
-    ]:
+    async def our_tables() -> OurTables:
         async with sessions() as session:
-            return (
-                await store.known_about(
-                    session,
-                    companies,
-                    owner_id=person.owner_id,
-                    now=now,
-                    promises=settings.ai_promises_enabled,
-                ),
-                await people_names(session, companies) if companies else [],
-                CompanyNames() if names_ok else await read_company_names(session),
-                await copied_at(session),
-            )
+            return await _our_tables(session, companies, person.owner_id, settings, now)
 
-    tasks, (known, people, named, copied) = await asyncio.gather(
-        my_tasks(app, person, companies, now), from_tables()
-    )
+    tasks, ours = await asyncio.gather(my_tasks(app, person, companies, now), our_tables())
+    return _gathered(mine, asked, ours, tasks)
+
+
+async def gather_from_tables(
+    session: AsyncSession, mine: MyWeek, settings: Settings, now: datetime
+) -> Gathered:
+    """The same about a week that is read already, without the person's open tasks: those are in
+    HubSpot itself, and this asks nobody."""
+    asked = await _to_come(session, mine, now)
+    ours = await _our_tables(session, _companies(asked), mine.asking.owner_id, settings, now)
+    return _gathered(mine, asked, ours, {})
+
+
+def _gathered(
+    mine: MyWeek, asked: ToCome, ours: OurTables, tasks: Mapping[str, Sequence[Known]] | None
+) -> Gathered:
+    """All of it together. `tasks`: None when HubSpot didn't answer."""
     meetings = tuple(
         Meeting(
             key=item.key,
@@ -284,18 +328,18 @@ async def gather(
             people=tuple(row.people),
             about=about_of(item),
             known=(
-                *known.get(item.company_key or "", ()),
+                *ours.known.get(item.company_key or "", ()),
                 *(tasks or {}).get(item.company_key or "", ()),
             ),
         )
-        for item, row in zip(asked, rows, strict=True)
+        for item, row in asked
     )
     return Gathered(
         mine=mine,
-        week=Week(monday, mine.zone, mine.days, meetings, tuple(people)),
-        named=named,
+        week=Week(mine.monday, mine.zone, mine.days, meetings, tuple(ours.people)),
+        named=ours.named,
         tasks_missing=tasks is None,
-        copied_at=copied,
+        copied_at=ours.copied_at,
     )
 
 

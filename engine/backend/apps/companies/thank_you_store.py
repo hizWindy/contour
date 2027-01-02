@@ -60,7 +60,7 @@ class Held:
 # --- Which meeting -------------------------------------------------------------------------------
 
 
-async def _only_contact(
+async def only_contact(
     session: AsyncSession, contact_ids: Sequence[str]
 ) -> tuple[str | None, str | None]:
     """The client's one person on a meeting, (id, name). None: there are several, or none."""
@@ -86,7 +86,7 @@ async def logged(
         return None
     booked = await read_bookings(session, specs, BookingsAsk(meeting_ids=[met.hubspot_id]))
     booking = next(iter(booked), None)
-    contact_id, name = await _only_contact(session, met.contact_ids)
+    contact_id, name = await only_contact(session, met.contact_ids)
     if booking is not None and booking.contact_name:
         contact_id, name = booking.contact_id, booking.contact_name
     return Held(
