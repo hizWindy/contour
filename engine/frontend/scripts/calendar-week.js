@@ -5,6 +5,8 @@
  *
  *   node scripts/calendar-week.js                      # from engine/frontend
  *   SHOTS=/some/folder node scripts/calendar-week.js   # and a screenshot of each step there
+ *   DIST=/a/built/site node scripts/calendar-week.js   # the site as `vite build` made it, and how
+ *                                                      # long a switch takes
  *
  * It starts the website with Vite on a free port (no backend: every API call is answered here,
  * from the tests' week, `src/apps/calendar/fixtures.ts`), on the tests' day and time (Tuesday 8
@@ -32,8 +34,10 @@
  *    and Disconnect, which asks first and says when it is done;
  * 8. for someone with the Meetings tick (PLAN-V41 T2-2), at 1440 by 900 and 1280 by 800, in light
  *    and in dark: Day, Week and Month in the same box, each on one screen, with each client
- *    meeting's step in words and readable; a switch between Day and Week in 0.1 seconds at most,
- *    with nothing asked for; "+2 more" opens its day; and the same without Outlook, with its line.
+ *    meeting's step in words and readable; a switch between Day and Week asks for nothing, and takes
+ *    0.1 seconds at most (checked only with DIST: the site as Vite serves it here is slower, and it
+ *    needs a computer with nothing else to do); "+2 more" opens its day; and the same without
+ *    Outlook, with its line.
  *    Then the lists by day at 768, 390 and 360 wide: nothing sideways, and every button 44px.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. Nothing is sent
@@ -43,7 +47,7 @@
 import { mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
-import { createServer } from 'vite'
+import { createServer, preview } from 'vite'
 
 // Playwright is installed for the whole machine, not in this project: Node's own lookup finds it.
 const require = createRequire(import.meta.url)
@@ -51,6 +55,7 @@ const { chromium } = require('playwright')
 
 const ROOT = resolve(import.meta.dirname, '..')
 const SHOTS = process.env.SHOTS ?? null
+const BUILT = process.env.DIST ? resolve(process.env.DIST) : null
 const LAPTOP = { width: 1440, height: 900 }
 const SMALL_LAPTOP = { width: 1280, height: 800 }
 const PHONE = { width: 390, height: 844 }
@@ -75,15 +80,21 @@ function check(ok, words) {
   if (!ok) failures.push(words)
 }
 
-const server = await createServer({
+// The made-up answers are read from the source. With DIST this one serves no page.
+const where = { host: '127.0.0.1', port: 5335, strictPort: false }
+const source = await createServer({
   root: ROOT,
   logLevel: 'error',
-  server: { host: '127.0.0.1', port: 5335, strictPort: false },
+  ...(BUILT
+    ? { appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false } }
+    : { server: where }),
 })
-await server.listen()
-const base = server.resolvedUrls?.local[0] ?? 'http://127.0.0.1:5335/'
-const fx = await server.ssrLoadModule('/src/apps/calendar/fixtures.ts')
-const mx = await server.ssrLoadModule('/src/apps/calendar/fixtures-meetings.ts')
+const site = BUILT
+  ? await preview({ root: ROOT, logLevel: 'error', build: { outDir: BUILT }, preview: where })
+  : await source.listen()
+const base = site.resolvedUrls?.local[0] ?? 'http://127.0.0.1:5335/'
+const fx = await source.ssrLoadModule('/src/apps/calendar/fixtures.ts')
+const mx = await source.ssrLoadModule('/src/apps/calendar/fixtures-meetings.ts')
 
 /** The ticks of someone who has client meetings on Calendar too. */
 const WITH_MEETINGS = [
@@ -720,8 +731,8 @@ async function timesAt(browser, size, dark) {
   for (const name of ['Day', 'Week', 'Day', 'Week', 'Day']) times.push(await switchTime(page, name))
   const day = await boxOf(page, '[data-slot=week-grid]')
   check(
-    Math.max(...times) <= SWITCH_MS && state.calls === before,
-    `${at}: a switch between Day and Week takes ${times.map((ms) => Math.round(ms).toString()).join(', ')}ms, and asks for nothing`,
+    (BUILT === null || Math.max(...times) <= SWITCH_MS) && state.calls === before,
+    `${at}: a switch between Day and Week takes ${times.map((ms) => Math.round(ms).toString()).join(', ')}ms${BUILT === null ? ' (not checked without DIST)' : ''}, and asks for nothing`,
   )
   check(
     same(day, week) && (await oneScreen()),
@@ -1119,7 +1130,8 @@ try {
   await phoneHome.close()
 } finally {
   await browser.close()
-  await server.close()
+  if (BUILT) await site.close()
+  await source.close()
 }
 
 if (failures.length > 0) {
