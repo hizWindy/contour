@@ -101,9 +101,21 @@ describe('messageOf', () => {
       'booked by this key before',
       { phase: 'booked', booking: bookingOut(), repeated: true },
       {
-        title: `This meeting was already booked: ${WED_LABEL}. Nothing new was sent.`,
+        title: `This meeting with Northwind was already booked: ${WED_LABEL}. Nothing new was sent.`,
         lines: [],
       },
+    ],
+    [
+      'booked by this key before, with a guest and no company',
+      { phase: 'booked', booking: bookingOut({ company: null }), repeated: true },
+      {
+        title: `This meeting with Jo Sample was already booked: ${WED_LABEL}. Nothing new was sent.`,
+      },
+    ],
+    [
+      'booked by this key before, with nobody named',
+      { phase: 'booked', booking: bookingOut({ company: null, contact: null }), repeated: true },
+      { title: `This meeting was already booked: ${WED_LABEL}. Nothing new was sent.` },
     ],
     [
       'booked from another card: the server says which meeting stands, and there is no Try again',
@@ -111,7 +123,10 @@ describe('messageOf', () => {
       {
         tone: 'warning',
         title: 'Already booked.',
-        lines: ['You have a meeting with Jo Sample at that time already: then.'],
+        lines: [
+          'Sample Logistics',
+          'You have a meeting with Jo Sample at that time already: then.',
+        ],
         act: 'calendar',
         stays: false,
         lastsMs: 10_000,

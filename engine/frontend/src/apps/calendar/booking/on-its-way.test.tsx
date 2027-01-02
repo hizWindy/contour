@@ -21,7 +21,7 @@ import { asLaptop } from '@/test/screen'
 import { refused, WEEK_PATH } from '../fake-server'
 import { NOW } from '../fixtures'
 import { connectingDone, outside } from '../use-connect'
-import { bookingServer, forgetBookings, type BookingServer } from './fake-server'
+import { bookingServer, BOOKINGS_PATH, forgetBookings, type BookingServer } from './fake-server'
 import {
   BOOKING_ID,
   BOOKING_WORDS,
@@ -42,7 +42,7 @@ import {
 } from './fixtures'
 import { UNDO_GUARD_MS } from './hold-undo'
 import { InFrame, Opener } from './in-frame'
-import { forgetOnItsWay, LATE_CHECK_MS } from './on-its-way'
+import { ASK_AGAIN_MS, ASK_FOR_MS, forgetOnItsWay, LATE_CHECK_MS } from './on-its-way'
 import { pass } from './pass'
 import type { BookingStart } from './start'
 import type * as Kept from './unsent'
@@ -740,7 +740,7 @@ describe('how it ends', () => {
     await user.click(button('Try again'))
     await pass(0)
     expect(await shown()).toEqual([
-      `This meeting was already booked: ${WED_AT_10}. Nothing new was sent.`,
+      `This meeting with Northwind was already booked: ${WED_AT_10}. Nothing new was sent.`,
     ])
     const keys = server.booked().map((body) => body.send_key)
     expect(keys).toHaveLength(2)
@@ -903,6 +903,61 @@ describe('nobody knows how it ended (T1-6)', () => {
     expect(await shown()).toEqual([NOT_KNOWN])
     return app
   }
+
+  const asked = (): number =>
+    server.sent.filter((call) => call.method === 'GET' && call.path === BOOKINGS_PATH).length
+
+  it('says "Booked." by itself, once my own list has it', async () => {
+    server.set({ lost: ({ method, path }) => method === 'POST' && path === BOOKINGS_PATH })
+    const app = await started()
+    await openCard(app.user)
+    await app.user.click(inCard('Book it'))
+    await pass(HOLD_MS)
+    await pass(0)
+    expect(await shown()).toEqual([NOT_KNOWN])
+    await pass(ASK_AGAIN_MS - 100)
+    expect(await shown()).toEqual([NOT_KNOWN])
+    await pass(200)
+    expect(await shown()).toEqual([`Booked. The invite is on its way. | Northwind, ${WED_AT_10}`])
+    // It was only looked for: nothing was sent again, and no page asks about it any more.
+    expect(server.booked()).toHaveLength(1)
+    expect(unsentOf(ME)).toEqual([])
+  })
+
+  it('is looked for every 10 seconds for two minutes, then only a person goes on', async () => {
+    await dropped()
+    const before = asked()
+    await pass(ASK_FOR_MS + 1000)
+    expect(asked() - before).toBe(ASK_FOR_MS / ASK_AGAIN_MS)
+    await pass(ASK_FOR_MS)
+    expect(asked() - before).toBe(ASK_FOR_MS / ASK_AGAIN_MS)
+    expect(await shown()).toEqual([NOT_KNOWN])
+    expect(server.booked()).toHaveLength(1)
+  })
+
+  it('is looked for no more once Try again was pressed: that says how it ends', async () => {
+    const app = await dropped()
+    server.set({ book: undefined })
+    await app.user.click(button('Try again'))
+    await pass(0)
+    expect(await shown()).toEqual([`Booked. The invite is on its way. | Northwind, ${WED_AT_10}`])
+    const before = asked()
+    await pass(ASK_AGAIN_MS * 2)
+    expect(asked()).toBe(before)
+  })
+
+  it('says that you’re offline when the browser knows it, and what to do', async () => {
+    const app = await started()
+    await openCard(app.user)
+    await app.user.click(inCard('Book it'))
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    server.set({ book: () => Promise.reject(new TypeError('Failed to fetch')) })
+    await pass(HOLD_MS)
+    await pass(0)
+    expect(await shown()).toEqual([
+      `Not confirmed yet. | Northwind, ${WED_AT_10} | You're offline. Try again once you're back online: nothing is booked twice.`,
+    ])
+  })
 
   it('has two buttons: Try again, and Check Calendar, which lets it go', async () => {
     const app = await dropped()
@@ -1092,6 +1147,27 @@ describe('a closed tab', () => {
   })
 
   it('that closed while it was sent is asked about, under the same key', async () => {
+    server.set({ book: () => Promise.reject(new TypeError('Failed to fetch')) })
+    const app = await started()
+    await openCard(app.user)
+    await app.user.click(inCard('Book it'))
+    await pass(HOLD_MS)
+    await closeTab(app)
+    server.set({ book: undefined })
+    await pass(3000)
+    const next = await started()
+    expect(await shown()).toEqual([
+      `Not confirmed yet. | Northwind, ${WED_AT_10} | Contour didn't hear back. You can try again: nothing is booked twice.`,
+    ])
+    await next.user.click(button('Try again'))
+    await pass(0)
+    expect((await shown())[0]).toMatch(/^Booked\. The invite is on its way\./)
+    const keys = server.booked().map((body) => body.send_key)
+    expect(keys).toHaveLength(2)
+    expect(new Set(keys).size).toBe(1)
+  })
+
+  it('that closed while it was sent is "Booked." when my own list has it: nobody is asked', async () => {
     server.set({ lost: ({ path }) => path.endsWith('/bookings') })
     const app = await started()
     await openCard(app.user)
@@ -1100,14 +1176,11 @@ describe('a closed tab', () => {
     await closeTab(app)
     server.set({ lost: () => false })
     await pass(3000)
-    const next = await started()
-    expect(await shown()).toEqual([
-      `Not confirmed yet. | Northwind, ${WED_AT_10} | Contour didn't hear back. You can try again: nothing is booked twice.`,
-    ])
-    await next.user.click(button('Try again'))
-    await pass(0)
-    expect((await shown())[0]).toMatch(/^This meeting was already booked/)
+    await started()
+    expect(await shown()).toEqual([`Booked. The invite is on its way. | Northwind, ${WED_AT_10}`])
+    expect(server.booked()).toHaveLength(1)
     expect(server.bookings()).toHaveLength(2)
+    expect(unsentOf(ME)).toEqual([])
   })
 
   it('is offered by a tab once it is looked at, never in the background', async () => {

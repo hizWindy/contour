@@ -227,11 +227,15 @@ const COMPANY = companyFx.detail({
 
 // --- The fake backend ---------------------------------------------------------------------------
 
+/** A booking while it is being sent, on my list (`state.lists`). */
+const SENDING_ID = '0b0b0b0b-1111-2222-3333-000000000000'
+
 /**
  * `state` keeps what changes between requests (the bookings) and every write (`state.wrote`). A
  * check sets the rest: what the draft, the clash and the command answer, how long each answer takes
  * (`state.takes`, in ms), how many bookings' answers are lost on their way back (`state.lose`),
- * which write never arrives at all (`state.drops`), whether this account can make Teams meetings,
+ * which write never arrives at all (`state.drops`), whether my list has a booking from the moment it
+ * is sent (`state.lists`, as the real one), whether this account can make Teams meetings,
  * and what Outlook adds to a booking (`state.made`). `state.weeks` has what each read of the week
  * asked. `state.meetings` has the client meetings, for the checks that need them. As the real one,
  * it takes one guest at one time once, whatever the key.
@@ -247,6 +251,7 @@ function newState(changes = {}) {
     draft: null,
     clash: null,
     lose: 0,
+    lists: false,
     drops: null,
     weeks: [],
     teamsOk: true,
@@ -408,7 +413,14 @@ function answerWith(state) {
     if (path === '/calendar/bookings' && method === 'POST') {
       if (state.drops === 'book') return route.abort('connectionreset')
       state.wrote.push({ what: 'book', body, at: performance.now() })
+      if (state.lists) {
+        // As the real server: it is on my list, as being sent, before Outlook is asked.
+        const going = { title: body.title, starts_at: body.starts_at, ends_at: body.ends_at }
+        const row = bx.bookingOut({ id: SENDING_ID, ...going, status: 'sending', error: null })
+        state.bookings.set(SENDING_ID, { ...row, needs_finish: true })
+      }
       await wait(state.takes.book)
+      state.bookings.delete(SENDING_ID)
       const before = state.byKey.get(body.send_key)
       if (before) return json(state.bookings.get(before))
       const stands = [...state.byKey.values()]
@@ -1284,8 +1296,45 @@ async function callPrepInTwoTabs(browser) {
   await left.close()
 }
 
+/**
+ * The page is reloaded while its booking is being sent. No message follows it any more, so it is in
+ * "Bookings to finish" until Outlook has answered. Then it goes by itself, and the week has it.
+ */
+async function reloadedWhileSent(browser) {
+  const at = 'reloaded while it is sent'
+  const state = newState({ lists: true, takes: { book: 9000 } })
+  const page = await newPage(browser, LAPTOP, { state })
+  await openCalendar(page)
+  await opener(page).click()
+  const card = await cardReady(page)
+  await card.getByLabel('Title', { exact: true }).fill('Test fit walk-through')
+  await bookIt(card).click()
+  while (count(state, 'book') === 0) await page.waitForTimeout(100)
+  await page.waitForTimeout(500)
+  await page.reload()
+  await settled(page)
+  const list = page.locator('[data-slot=unfinished-bookings]')
+  await list.waitFor(LONG)
+  check(
+    (await said(list)).startsWith('1 booking to finish'),
+    `${at}: it is in "Bookings to finish", and no message says more than is known`,
+  )
+  await shot(page, 'tabs-1440-reloaded')
+  const before = performance.now()
+  await list.waitFor({ state: 'hidden', timeout: 30_000 })
+  const event = page.getByRole('button', { name: /^Test fit walk-through/ })
+  await event.waitFor(LONG)
+  check(
+    count(state, 'book') === 1,
+    `${at}: once Outlook has it, it goes by itself (${((performance.now() - before) / 1000).toFixed(1)} s later), the week has it, and it was sent once`,
+  )
+  await shot(page, 'tabs-1440-reloaded-booked')
+  await closeAll(page)
+}
+
 async function theTabs(browser) {
   await inTwoTabs(browser)
+  await reloadedWhileSent(browser)
   await callPrepInTwoTabs(browser)
 }
 

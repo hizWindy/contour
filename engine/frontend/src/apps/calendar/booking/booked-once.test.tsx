@@ -50,7 +50,7 @@ import type * as Kept from './unsent'
 import { unsentOf, type Unsent } from './unsent'
 
 const ME = SAMPLE_USER.id
-const ALREADY = `Already booked. | You have a meeting with Jo Sample at that time already: ${WED_LABEL}.`
+const ALREADY = `Already booked. | Northwind | You have a meeting with Jo Sample at that time already: ${WED_LABEL}.`
 /** Wednesday at 10 with Jo, as the call note has it too. */
 const WED_WITH_JO: Meeting = {
   booking: null,
@@ -537,7 +537,7 @@ describe('the server has the last word', () => {
     await bookIt(user)
     await ended()
     expect(await shown()).toEqual([
-      `Already booked. | This call note's meeting is booked for ${THU_LABEL}. Move it in Calendar.`,
+      `Already booked. | Northwind | This call note's meeting is booked for ${THU_LABEL}. Move it in Calendar.`,
     ])
   })
 })

@@ -26,13 +26,14 @@ import CalendarPage from '../index'
 import { connectingDone } from '../use-connect'
 import {
   bookingServer,
+  BOOKINGS_PATH,
   forgetBookings,
   type BookingServer,
   type BookingServerOptions,
 } from './fake-server'
 import { UNDO_GUARD_MS } from './hold-undo'
 import { InFrame } from './in-frame'
-import { forgetOnItsWay } from './on-its-way'
+import { ASK_AGAIN_MS, ASK_FOR_MS, forgetOnItsWay } from './on-its-way'
 import {
   BOOKING_ID,
   BOOKING_WORDS,
@@ -43,6 +44,7 @@ import {
   FORM_ID,
   FRI_1030,
   FRI_930,
+  NEW_BOOKING_ID,
   NO_TEAMS_LINK,
   NORTHWIND_BOOKING,
   ON_TEAMS,
@@ -430,6 +432,51 @@ describe('a booking that is half-done', () => {
     await waitFor(() => {
       expect(document.querySelector('[data-slot="unfinished-bookings"]')).toBeNull()
     })
+  })
+
+  it('goes by itself once Outlook has answered: one that was being sent as the page opened', async () => {
+    const wednesday = { id: NEW_BOOKING_ID, title: 'Northwind again' }
+    const server = bookingServer({
+      bookings: [bookingOut({ ...wednesday, status: 'sending', needs_finish: true, error: null })],
+    })
+    renderCalendar()
+    const list = (): HTMLElement | null =>
+      document.querySelector('[data-slot="unfinished-bookings"]')
+    await waitFor(() => {
+      expect(list()).toHaveTextContent('1 booking to finish')
+    })
+    const reads = (path: string): number =>
+      server.sent.filter((call) => call.method === 'GET' && call.path === path).length
+    const weeks = reads(WEEK_PATH)
+    server.add(bookingOut(wednesday))
+    await pass(ASK_AGAIN_MS + 100)
+    await waitFor(() => {
+      expect(list()).toBeNull()
+    })
+    // The week is read again, so it shows the meeting. Nothing was sent, and nothing is asked now.
+    await waitFor(() => {
+      expect(reads(WEEK_PATH)).toBe(weeks + 1)
+    })
+    const lists = reads(BOOKINGS_PATH)
+    await pass(ASK_AGAIN_MS * 2)
+    expect(reads(BOOKINGS_PATH)).toBe(lists)
+    expect(server.wrote('finish')).toEqual([])
+  })
+
+  it('is asked about for two minutes at most', async () => {
+    const server = bookingServer({
+      bookings: [bookingOut({ status: 'sending', needs_finish: true, error: null })],
+    })
+    renderCalendar()
+    await waitFor(() => {
+      expect(document.querySelector('[data-slot="unfinished-bookings"]')).not.toBeNull()
+    })
+    await pass(ASK_FOR_MS + ASK_AGAIN_MS)
+    const lists = (): number => server.sent.filter((call) => call.path === BOOKINGS_PATH).length
+    const before = lists()
+    expect(before).toBeLessThanOrEqual(ASK_FOR_MS / ASK_AGAIN_MS + 1)
+    await pass(ASK_AGAIN_MS * 3)
+    expect(lists()).toBe(before)
   })
 
   it('shows nothing over the week when every booking is whole', async () => {

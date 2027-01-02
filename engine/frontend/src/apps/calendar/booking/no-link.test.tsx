@@ -219,7 +219,7 @@ describe('its words', () => {
       { repeated: true },
       true,
       {
-        title: `This meeting was already booked: ${WED_LABEL}. Nothing new was sent.`,
+        title: `This meeting with Northwind was already booked: ${WED_LABEL}. Nothing new was sent.`,
         lines: ['Outlook gave no Teams link. You can add one in Outlook.'],
         act: 'outlook',
       },

@@ -41,6 +41,8 @@ import type { SignIn } from '@/api/hooks/auth'
 import {
   bookingDraftQueryOptions,
   bookingKeys,
+  bookingsChanged,
+  bookingsQueryOptions,
   clashQueryOptions,
   finishBooking,
   sendBooking,
@@ -52,6 +54,7 @@ import {
 import { queryKeys } from '@/api/query'
 import { HOLD_MS, runHold, type HoldTimer } from '@/lib/hold'
 import { isTyping } from '@/lib/is-typing'
+import { changeDetail } from '@/lib/problems'
 import { MAIN_ID } from '@/shell/in-frame'
 import { safeZone } from '../time'
 import { CALENDAR_PATH } from '../words'
@@ -77,6 +80,7 @@ import {
 } from './unsent'
 import {
   endingOf,
+  isDone,
   isUnderway,
   isWaiting,
   keptAfter,
@@ -104,6 +108,7 @@ import {
   NOT_BOOKED_YET,
   NOT_CONFIRMED_YET,
   NOT_MOVED_YET,
+  OFFLINE_WORDS,
   unfinishedWords,
   WAITS_IN_CALENDAR,
 } from './words'
@@ -114,6 +119,9 @@ export const LATE_CHECK_MS = 10_000
 const CHECK_AGAIN_MS = 2_000
 /** The server answers a booking within 2 minutes, or the website stops waiting (`api/client.ts`). */
 const ANSWER_MS = 130_000
+/** One that nobody knows the end of is looked for on my own list this often, for this long. */
+export const ASK_AGAIN_MS = 10_000
+export const ASK_FOR_MS = 120_000
 /** Another tab leaves one that waits in this tab's message alone for this long. */
 const SAID_HERE_MS = 60 * 60_000
 /** A closed tab's booking is offered this long after its moment, so a slow tab is never beaten. */
@@ -593,6 +601,7 @@ function post(run: Run): void {
     toFix(run, CHECK_LATE)
     return
   }
+  window.clearTimeout(run.timer)
   // Kept with what was sent: a tab that closes now can't say whether it was booked.
   keep(run, Date.now() + ANSWER_MS)
   show(run, { phase: 'sending', why: null })
@@ -620,8 +629,7 @@ function finish(run: Run): void {
     },
     (error: unknown) => {
       if (!isOn(run)) return
-      const problem = toApiProblem(error)
-      show(run, { phase: 'finish', why: problem.detail ?? NO_ANSWER_WORDS })
+      show(run, { phase: 'finish', why: changeDetail(toApiProblem(error)) ?? NO_ANSWER_WORDS })
     },
   )
 }
@@ -712,7 +720,7 @@ function refused(run: Run, problem: ApiProblem): void {
   unsure(run, {
     bookingId: problem.booking_id ?? run.way.bookingId,
     kept,
-    why: whyUnsure(problem) ?? NO_ANSWER_WORDS,
+    why: whyUnsure(problem) ?? (problem.code === 'offline' ? OFFLINE_WORDS : NO_ANSWER_WORDS),
   })
 }
 
@@ -727,6 +735,35 @@ function unsure(run: Run, changes: Partial<OnItsWay>): void {
     kind: 'trouble',
     words: [NOT_CONFIRMED_YET, why, kept ? WAITS_IN_CALENDAR : null].filter(Boolean).join(' '),
   })
+  askAgain(run)
+}
+
+/** Looks for it on my own list of bookings. False: it isn't there as booked, or nobody answers. */
+async function isFound(run: Run): Promise<boolean> {
+  const { client, send } = run
+  if (send === null) return false
+  const list = bookingsQueryOptions()
+  const mine = await client.fetchQuery({ ...list, staleTime: 0 }).catch(() => null)
+  const booking = mine?.items.find((one) => isDone(send, one))
+  // Let go meanwhile, or "Try again" was pressed: that one says how it ends.
+  if (booking === undefined || !isOn(run) || run.way.phase !== 'unsure') return false
+  bookingsChanged(client)
+  settle(run, send, booking, false)
+  return true
+}
+
+/**
+ * Its answer was lost, and the booking may not be (T1-6). So it is looked for a while, and the
+ * message says "Booked." by itself. Nothing is sent: only "Try again" does that.
+ */
+function askAgain(run: Run, left = ASK_FOR_MS / ASK_AGAIN_MS): void {
+  window.clearTimeout(run.timer)
+  if (left <= 0) return
+  run.timer = window.setTimeout(() => {
+    void isFound(run).then((found) => {
+      if (!found && isOn(run) && run.way.phase === 'unsure') askAgain(run, left - 1)
+    })
+  }, ASK_AGAIN_MS)
 }
 
 /**
@@ -1030,7 +1067,13 @@ function offer(client: QueryClient, by: string | null, one: Unsent): void {
   )
   if (one.sent) {
     keep(run, Date.now() + SAID_HERE_MS)
-    show(run, { why: NO_ANSWER_WORDS })
+    changed()
+    // It had two minutes to end, so my own list may know: nothing is said before that answer.
+    void isFound(run).then((found) => {
+      if (found || !isOn(run) || run.way.phase !== 'unsure') return
+      show(run, { why: NO_ANSWER_WORDS })
+      askAgain(run)
+    })
   } else {
     show(run, {})
   }

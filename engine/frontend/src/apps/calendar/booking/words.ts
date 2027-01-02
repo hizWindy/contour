@@ -243,6 +243,9 @@ export const NOT_CONFIRMED_YET = 'Not confirmed yet.'
 export const WAITS_IN_CALENDAR = 'It waits in Calendar.'
 export const NO_ANSWER_WORDS =
   "Contour didn't hear back. You can try again: nothing is booked twice."
+/** The same, when the browser itself says that it has no connection (T1-6). */
+export const OFFLINE_WORDS =
+  "You're offline. Try again once you're back online: nothing is booked twice."
 /** Beside Try again (T1-6): it lets go of the booking, and shows what Outlook has that week. */
 export const CHECK_CALENDAR = 'Check Calendar'
 
@@ -287,7 +290,9 @@ export function movedLine(booking: Booking): string {
 
 /** This key booked it before: nothing new was sent. */
 export function alreadyBooked(booking: Booking): string {
-  return `This meeting was already booked: ${booking.when_label}. Nothing new was sent.`
+  const who = booking.company?.name?.trim() || booking.contact?.name?.trim()
+  const meeting = who ? `This meeting with ${who}` : 'This meeting'
+  return `${meeting} was already booked: ${booking.when_label}. Nothing new was sent.`
 }
 
 export const SENDING_TITLE = "Outlook hasn't confirmed this meeting yet."

@@ -172,8 +172,8 @@ export function messageOf(way: OnItsWay, onCalendar: boolean): Message {
       return {
         ...notDone,
         title: ALREADY_BOOKED,
-        // The server's sentence names the meeting that stands, and its time.
-        lines: lines(way.why),
+        // The server's sentence says which meeting stands, and its time, but not always with whom.
+        lines: lines(way.name, way.why),
         act: onCalendar ? null : 'calendar',
         stays: false,
         lastsMs: TO_READ_MS,
