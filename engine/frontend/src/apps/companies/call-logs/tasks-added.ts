@@ -1,5 +1,5 @@
 /**
- * Who on Try again has a task by now (PLAN-V41 T3-9), so their row says "Task added for Tue 5 Jan"
+ * Who on Try again has a task by now (PLAN-V41 T3-9), so their row says "Task added, due Tue 5 Jan"
  * and nobody makes it twice by mistake. The card's send says it, once HubSpot has the task
  * (`assistant/card/send.ts`), wherever the person is by then.
  *

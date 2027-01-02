@@ -99,11 +99,11 @@ export function copiedUntilWords(at: string | null, today: string = melbourneDat
 }
 
 /**
- * On the row of someone with a task made from it in this visit: "Task added for Tue 5 Jan", the
+ * On the row of someone with a task made from it in this visit: "Task added, due Tue 5 Jan", the
  * day its card had (PLAN-V41 T3-9, TBC).
  */
 export function taskAddedWords(due: string, today: string = melbourneDate()): string {
-  return `Task added for ${weekdayShort(due)} ${formatShortDate(due, today)}`
+  return `Task added, due ${weekdayShort(due)} ${formatShortDate(due, today)}`
 }
 
 // --- Stop trying, at once, with Undo ---------------------------------------------------------

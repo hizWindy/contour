@@ -10,7 +10,7 @@
  *   for someone who may use it), Later (a call task, in the Assistant's card) and Stop trying (at
  *   once, with Undo: `stop-trying.ts`). After enough tries the row says "Try an email.", and its
  *   first button makes an email task instead. A Viewer sees no buttons.
- * - **Once its task is made,** the row says "Task added for Tue 5 Jan" beside my last call, for this
+ * - **Once its task is made,** the row says "Task added, due Tue 5 Jan" beside my last call, for this
  *   visit (`tasks-added.ts`). Later can still be pressed: a second task may be meant.
  * - **How new it is:** one quiet line says up to when HubSpot's own calls are in. A call logged
  *   here counts at once: the list is read again after each one (`refreshCallNoteLists`).

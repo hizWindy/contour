@@ -17,7 +17,7 @@
  * 3. by keyboard, at 1440 and on the 390px phone: J moves, Enter opens Log call with the person
  *    picked, Esc puts the focus back on the row; Stop trying takes the row off with the focus on
  *    the next one, and Undo brings it back where it was; Later opens the task card, filled in, and
- *    once Enter has sent it the row says "Task added for Wed 6 Jan", with the focus on that row;
+ *    once Enter has sent it the row says "Task added, due Wed 6 Jan", with the focus on that row;
  * 4. the other states: nobody, a weekend, an account that isn't linked, and a Viewer.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. Nothing is sent
@@ -422,7 +422,7 @@ try {
     const tall = await rowHeight(page, 'contact:501')
     await page.keyboard.press('Enter')
     // After the card's 5 seconds.
-    await page.getByText('Task added for Wed 6 Jan', { exact: true }).waitFor({ timeout: 30_000 })
+    await page.getByText('Task added, due Wed 6 Jan', { exact: true }).waitFor({ timeout: 30_000 })
     check(fake.state.tasks === 1, `${at}: Enter sends one task, and Jo's row says so`)
     if (size.name === '1440') {
       check((await rowHeight(page, 'contact:501')) === tall, `${at}: the row is as tall as before`)

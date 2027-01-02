@@ -397,10 +397,10 @@ describe('once a task is made from a row (PLAN-V41 T3-9)', () => {
     const { user, unmount } = open('601')
     const priya = await screen.findByRole('article', { name: 'Priya, Sample Logistics' })
     await user.click(within(priya).getByRole('button', { name: /^Later/ }))
-    expect(screen.queryByText(/^Task added for/)).toBeNull()
+    expect(screen.queryByText(/^Task added, due/)).toBeNull()
 
     const calls = await sendCard({ when: 'fri' })
-    expect(within(priya).getByText('Task added for Fri 8 Jan')).toBeInTheDocument()
+    expect(within(priya).getByText('Task added, due Fri 8 Jan')).toBeInTheDocument()
     expect(row(LABS)).not.toHaveTextContent('Task added')
     // HubSpot gets the task as before: which row it was made from is ours.
     expect(JSON.stringify(calls[0]?.body)).toContain('2027-01-08')
@@ -409,12 +409,12 @@ describe('once a task is made from a row (PLAN-V41 T3-9)', () => {
     // A second one may be meant. The row then says the newest day.
     await user.click(within(priya).getByRole('button', { name: /^Later/ }))
     await sendCard({ when: '12 jan' })
-    expect(within(priya).getByText('Task added for Tue 12 Jan')).toBeInTheDocument()
+    expect(within(priya).getByText('Task added, due Tue 12 Jan')).toBeInTheDocument()
 
     // Still there after a look at another page.
     unmount()
     open('601')
-    expect(await screen.findByText('Task added for Tue 12 Jan')).toBeInTheDocument()
+    expect(await screen.findByText('Task added, due Tue 12 Jan')).toBeInTheDocument()
   })
 
   it('Add email task says so too', async () => {
@@ -424,21 +424,21 @@ describe('once a task is made from a row (PLAN-V41 T3-9)', () => {
     })
     await user.click(await screen.findByRole('button', { name: /^Add email task/ }))
     await sendCard({})
-    expect(screen.getByText('Task added for Wed 6 Jan')).toBeInTheDocument()
+    expect(screen.getByText('Task added, due Wed 6 Jan')).toBeInTheDocument()
   })
 
   it('says nothing when HubSpot didn’t take it', async () => {
     const { user } = open('603')
     await user.click(await screen.findByRole('button', { name: /^Later, Priya/ }))
     await sendCard({}, 'failed')
-    expect(screen.queryByText(/^Task added for/)).toBeNull()
+    expect(screen.queryByText(/^Task added, due/)).toBeNull()
   })
 
   it('is for the person who made it: the next one to sign in here sees none of it', async () => {
     const { user, unmount } = open('604')
     await user.click(await screen.findByRole('button', { name: /^Later, Priya/ }))
     await sendCard({})
-    expect(screen.getByText('Task added for Wed 6 Jan')).toBeInTheDocument()
+    expect(screen.getByText('Task added, due Wed 6 Jan')).toBeInTheDocument()
     unmount()
 
     const other = signedIn()
@@ -449,7 +449,7 @@ describe('once a task is made from a row (PLAN-V41 T3-9)', () => {
       { ...other, user: { ...other.user, id: '99999999-2222-3333-4444-555555555555' } },
     )
     await screen.findByRole('article', { name: 'Priya, Sample Logistics' })
-    expect(screen.queryByText(/^Task added for/)).toBeNull()
+    expect(screen.queryByText(/^Task added, due/)).toBeNull()
   })
 })
 
