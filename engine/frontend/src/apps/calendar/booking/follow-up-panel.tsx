@@ -12,6 +12,10 @@
  *    with Undo (a double press sends once, `hold-undo.tsx`). Then HubSpot gets the outcome, the note and the tasks, once.
  * 4. **Or "Don't ask again"**, which closes the question with nothing sent.
  *
+ * **By the keyboard** (PLAN-V41 T3-9): Ctrl+Enter (Cmd+Enter on a Mac) in the box is "Sort it", as
+ * it saves in "Log meeting". The sorted card has the focus on Send, so Enter sends, as the button
+ * says. The focus stays in the panel from one step to the next, unless something else has it by then.
+ *
  * **Nothing that was written is lost** (PLAN-V41 T3-9): the panel can be closed at any step, and
  * opens again as it was left (`follow-up-kept.ts`). Closed in the 5 seconds, nothing is sent, and a
  * message says so, with Open (`open-again.ts`). When HubSpot refuses a send after the panel was
@@ -29,7 +33,15 @@
  * email shows under it (`use-after-answer.ts`, `thank-you-after.tsx`).
  */
 import { CircleAlert, MessageSquareText, TriangleAlert } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type RefObject,
+} from 'react'
 import { toast } from 'sonner'
 import { isMissing, toApiProblem } from '@/api/client'
 import {
@@ -54,11 +66,12 @@ import { Segmented } from '@/components/motion/segmented'
 import { Pending, SkeletonLines } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Kbd } from '@/components/ui/kbd'
+import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { melbourneDate } from '@/lib/format'
 import { HOLD_MS } from '@/lib/hold'
+import { isMac } from '@/lib/platform'
 import { changeDetail, toastProblem } from '@/lib/problems'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
@@ -70,7 +83,7 @@ import {
   type CardNow,
   type KeptAnswer,
 } from './follow-up-kept'
-import { HoldUndo } from './hold-undo'
+import { HoldUndo, UNDO_GUARD_MS } from './hold-undo'
 import { useOpenAgain } from './open-again'
 import { PanelShell } from './panel-shell'
 import { ThankYouAfter } from './thank-you-after'
@@ -118,6 +131,11 @@ const ANSWER_MAX = 4000
 const NEXT_STEP_MAX = 300
 const TOUCH_TEXT = 'touch:text-body max-sm:text-body'
 const CARD = '[data-slot="follow-up-card"]'
+/** A button whose change is on its way keeps the focus: dimmed, and never `disabled`. */
+const WAITS = 'aria-disabled:opacity-50'
+/** The panel's steps before the card, which goes by its own id. */
+const QUESTION = 'question'
+const SORTING = 'sorting'
 
 export interface FollowUpPanelProps {
   /** The booking that was asked about. Null: closed. */
@@ -149,6 +167,7 @@ function CardToCheck({
   card,
   kept,
   holdMs,
+  sendButton,
   onStartAgain,
   onSkip,
   skipping,
@@ -158,6 +177,8 @@ function CardToCheck({
   card: CardNow
   kept: KeptAnswer
   holdMs: number
+  /** Send, for the panel to put the focus on as the card comes. */
+  sendButton: RefObject<HTMLButtonElement | null>
   onStartAgain: () => void
   onSkip: () => void
   skipping: boolean
@@ -194,7 +215,6 @@ function CardToCheck({
     if (kept.isKept()) toast(NOT_SENT_KEPT, openAgain)
   })
   const undoButton = useRef<HTMLButtonElement>(null)
-  const sendButton = useRef<HTMLButtonElement>(null)
   const today = melbourneDate()
   const busy = hold.holding || send.isPending || skipping
   const onPhone = useMediaQuery(PHONE)
@@ -203,12 +223,24 @@ function CardToCheck({
   const noUserId = useId()
   const noUser = useNoHubSpotUser() && card.tasks.length > 0
 
+  // The card comes with the focus on Send, where the second press of a double "Sort it" would land.
+  // That one sends nothing: Send takes no press for its first moment, as Undo does.
+  const ready = useRef(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      ready.current = true
+    }, UNDO_GUARD_MS)
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [])
+
   const wasHolding = useRef(false)
   useEffect(() => {
     if (hold.holding) undoButton.current?.focus()
     else if (wasHolding.current) sendButton.current?.focus()
     wasHolding.current = hold.holding
-  }, [hold.holding])
+  }, [hold.holding, sendButton])
 
   // Said on the card, or in a message when the panel was closed before HubSpot answered.
   const notSent = (why: Partial<CardNow>, say: () => void): void => {
@@ -234,7 +266,7 @@ function CardToCheck({
     )
   }
   const confirm = (): void => {
-    if (busy || noUser) return
+    if (!ready.current || busy || noUser) return
     changeCard({ trouble: null, refused: null })
     hold.start(sendNow)
   }
@@ -256,38 +288,54 @@ function CardToCheck({
     confirm()
   }
 
+  // Who sorted it. When AI couldn't, the line above says so, and what to do: AI isn't off then.
+  let sortedBy = null
+  if (card.sortedBy === 'ai') {
+    sortedBy = <AiMadeMark edited={card.edited} className="min-w-0" />
+  } else if (!card.unsure) {
+    sortedBy = (
+      <p data-slot="sorted-by-you" className="min-w-0 text-muted-foreground">
+        {SORTED_BY_YOU}
+      </p>
+    )
+  }
+
   return (
     <div data-slot="follow-up-card" className="flex flex-col gap-5" onKeyDown={onKeyDown}>
       {card.unsure ? (
-        <p className="flex items-start gap-2 rounded-lg border border-review bg-review-soft p-3 text-review-ink">
+        <p
+          data-slot="follow-up-unsure"
+          className="flex items-start gap-2 rounded-lg border border-review bg-review-soft p-3 text-review-ink"
+        >
           <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
           <span className="min-w-0 break-words">
-            <span className="font-semibold">{CHECK_THIS}</span> {card.unsure}
+            {card.sortedBy === 'ai' ? (
+              <>
+                <span className="font-semibold">{CHECK_THIS}</span>{' '}
+              </>
+            ) : null}
+            {card.unsure}
           </span>
         </p>
       ) : null}
-      <div className="flex items-start justify-between gap-2">
-        {card.sortedBy === 'person' ? (
-          <p data-slot="sorted-by-you" className="min-w-0 text-muted-foreground">
-            {SORTED_BY_YOU}
-          </p>
-        ) : (
-          <AiMadeMark edited={card.edited} className="min-w-0" />
-        )}
-        {/* On a phone the foot holds two buttons in one row, so this one sits up here. */}
-        {onPhone ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={busy}
-            className="-mt-2 -mr-2 shrink-0 touch:h-11"
-            onClick={onStartAgain}
-          >
-            {START_AGAIN}
-          </Button>
-        ) : null}
-      </div>
+      {sortedBy || onPhone ? (
+        <div className="flex items-start justify-between gap-2">
+          {sortedBy}
+          {/* On a phone the foot holds two buttons in one row, so this one sits up here. */}
+          {onPhone ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              className="-mt-2 -mr-2 ml-auto shrink-0 touch:h-11"
+              onClick={onStartAgain}
+            >
+              {START_AGAIN}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
 
       <section aria-labelledby={wentId} className="flex flex-col gap-2">
         <h3 id={wentId} className="text-ui font-semibold text-foreground">
@@ -422,8 +470,9 @@ function CardToCheck({
               <Button
                 type="button"
                 variant="outline"
-                disabled={busy}
-                className="max-sm:shrink-0"
+                disabled={send.isPending}
+                aria-disabled={skipping || undefined}
+                className={cn('max-sm:shrink-0', WAITS)}
                 onClick={onSkip}
               >
                 {skipping ? SKIPPING : SKIP}
@@ -431,11 +480,16 @@ function CardToCheck({
               <Button
                 ref={sendButton}
                 type="button"
-                className="max-sm:min-w-0 max-sm:flex-1"
-                disabled={busy || noUser}
+                className={cn('max-sm:min-w-0 max-sm:flex-1', WAITS)}
+                disabled={skipping || noUser}
+                aria-disabled={send.isPending || undefined}
                 aria-busy={send.isPending || undefined}
                 aria-describedby={noUser ? noUserId : undefined}
                 aria-keyshortcuts="Enter"
+                // A key still down since "Sort it" isn't a press on Send.
+                onKeyDown={(event) => {
+                  if (event.repeat) event.preventDefault()
+                }}
                 onClick={confirm}
               >
                 {send.isPending ? SENDING_TO_HUBSPOT : SEND_TO_HUBSPOT}
@@ -467,7 +521,11 @@ function FollowUp({
 }) {
   const answerId = useId()
   const helpId = useId()
+  const steps = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
+  const sortButton = useRef<HTMLButtonElement>(null)
+  const sendButton = useRef<HTMLButtonElement>(null)
+  const [mac] = useState(isMac)
   const onPhone = useMediaQuery(PHONE)
   const canWrite = useCanWrite('calendar.book')
   // The mic is the call note box's own, so it follows call notes' voice tool. Without the Call
@@ -483,10 +541,26 @@ function FollowUp({
   const skip = useSkipFollowUp(booking.id)
   const name = booking.company?.name?.trim() ?? ''
 
-  // Typing starts at once: the box has the focus as the question opens.
-  useEffect(() => {
-    box.current?.focus()
-  }, [])
+  // The focus goes with the work: the box as the question comes, so typing starts at once, and Send
+  // as the card does. Between the two, the panel's own part has it: what had it goes with its step.
+  const step = card?.id ?? (sort.isPending ? SORTING : QUESTION)
+  const opened = useRef(false)
+  /** Back at the question, the focus goes to the box, or to "Sort it" when its press failed. */
+  const toBox = useRef(true)
+  useLayoutEffect(() => {
+    const opening = !opened.current
+    opened.current = true
+    const on = document.activeElement ?? document.body
+    // "Add a follow-up", kept open, takes it itself.
+    if (on !== steps.current && steps.current?.contains(on)) return
+    // Once the panel is open, only when nothing has it: the person may be at work beside the panel.
+    if (!opening && !on.contains(steps.current)) return
+    let to: HTMLElement | null = steps.current
+    if (step === QUESTION) to = toBox.current ? box.current : sortButton.current
+    // Send is off while the card has tasks that can't go.
+    else if (step !== SORTING && sendButton.current?.disabled === false) to = sendButton.current
+    to?.focus({ preventScroll: true })
+  }, [step])
 
   const skipIt = (): void => {
     if (skip.isPending) return
@@ -503,6 +577,7 @@ function FollowUp({
       return
     }
     if (sort.isPending) return
+    toBox.current = document.activeElement === box.current
     sort.mutateAsync({ text: words, source }).then(
       (sorted) => {
         // Closed while it was sorted, the card is there once it opens again. Changed since, the
@@ -513,41 +588,8 @@ function FollowUp({
     )
   }
 
-  if (card) {
-    return (
-      <CardToCheck
-        // A new sort is a new card: its own hold and its own send.
-        key={card.id}
-        booking={booking}
-        card={card}
-        kept={kept}
-        holdMs={holdMs}
-        onStartAgain={() => {
-          kept.change((now) => ({ ...now, card: null }))
-        }}
-        onSkip={skipIt}
-        skipping={skip.isPending}
-        onSent={(sent) => {
-          toast.success(sent.status === 'nothing' ? FOLLOW_UP_CLOSED : FOLLOW_UP_SENT)
-          onceAnswered(onSent)
-        }}
-      />
-    )
-  }
-
-  if (sort.isPending) {
-    return (
-      <div data-slot="follow-up-sorting" className="flex flex-col gap-3">
-        <AiWorking {...aiTask('meeting_follow_up', name)} state="working" />
-        <div aria-hidden="true">
-          <SkeletonLines count={3} />
-        </div>
-      </div>
-    )
-  }
-
-  return (
-    <div className="flex flex-col gap-4">
+  const question = (
+    <div key={QUESTION} className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={answerId}>{ANSWER_LABEL}</Label>
         <div className="relative">
@@ -566,6 +608,12 @@ function FollowUp({
               const typed = event.target.value
               kept.change((now) => ({ ...now, text: typed }))
               setMissing(false)
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return
+              if (event.altKey || event.shiftKey) return
+              event.preventDefault()
+              if (!event.repeat) sortIt()
             }}
           />
           {mic && canWrite ? (
@@ -601,17 +649,65 @@ function FollowUp({
           <Button
             type="button"
             variant="outline"
-            disabled={skip.isPending}
-            className="max-sm:shrink-0"
+            aria-disabled={skip.isPending || undefined}
+            className={cn('max-sm:shrink-0', WAITS)}
             onClick={skipIt}
           >
             {skip.isPending ? SKIPPING : SKIP}
           </Button>
-          <Button type="button" className="max-sm:min-w-0 max-sm:flex-1" onClick={sortIt}>
+          <Button
+            ref={sortButton}
+            type="button"
+            className="max-sm:min-w-0 max-sm:flex-1"
+            aria-keyshortcuts="Control+Enter Meta+Enter"
+            onClick={sortIt}
+          >
             {SORT_IT}
+            <KbdGroup aria-hidden="true" className="touch:hidden max-sm:hidden">
+              <Kbd>{mac ? 'Cmd' : 'Ctrl'}</Kbd>
+              <Kbd>Enter</Kbd>
+            </KbdGroup>
           </Button>
         </div>
       ) : null}
+    </div>
+  )
+  const sorting = (
+    <div key={SORTING} data-slot="follow-up-sorting" className="flex flex-col gap-3">
+      <AiWorking {...aiTask('meeting_follow_up', name)} state="working" />
+      <div aria-hidden="true">
+        <SkeletonLines count={3} />
+      </div>
+    </div>
+  )
+
+  return (
+    <div ref={steps} tabIndex={-1} className="outline-none">
+      {card ? (
+        <CardToCheck
+          // A new sort is a new card: its own hold and its own send.
+          key={card.id}
+          booking={booking}
+          card={card}
+          kept={kept}
+          holdMs={holdMs}
+          sendButton={sendButton}
+          onStartAgain={() => {
+            toBox.current = true
+            kept.change((now) => ({ ...now, card: null }))
+          }}
+          onSkip={skipIt}
+          skipping={skip.isPending}
+          onSent={(sent) => {
+            toast.success(sent.status === 'nothing' ? FOLLOW_UP_CLOSED : FOLLOW_UP_SENT)
+            onceAnswered(onSent)
+          }}
+        />
+      ) : sort.isPending ? (
+        sorting
+      ) : (
+        question
+      )}
     </div>
   )
 }

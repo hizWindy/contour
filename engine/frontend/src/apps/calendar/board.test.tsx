@@ -29,6 +29,7 @@ import {
   THU_3,
   THU_LABEL,
 } from './booking/fixtures'
+import { UNDO_GUARD_MS } from './booking/hold-undo'
 import { browserIn, RANGE_PATH, refused, sentTo, WITH_MEETINGS, type Sent } from './fake-server'
 import { MELBOURNE, NOW } from './fixtures'
 import {
@@ -403,7 +404,10 @@ describe('a card moves by itself', () => {
       'Went well.',
     )
     await user.click(within(box).getByRole('button', { name: 'Sort it' }))
-    await user.click(await within(box).findByRole('button', { name: /^Send to HubSpot/ }, LAZY))
+    const send = await within(box).findByRole('button', { name: /^Send to HubSpot/ }, LAZY)
+    // It takes no press for its first moment.
+    await pass(UNDO_GUARD_MS)
+    await user.click(send)
     await pass(5_000)
     expect(await screen.findByText('Follow-up sent to HubSpot.')).toBeVisible()
     await waitFor(() => {

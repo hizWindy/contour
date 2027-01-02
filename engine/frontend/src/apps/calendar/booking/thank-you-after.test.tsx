@@ -22,6 +22,7 @@ import { NOW } from '../fixtures'
 import { bookingServer, forgetBookings } from './fake-server'
 import { PAST_BOOKING, PAST_BOOKING_ID } from './fixtures'
 import FollowUpPanel from './follow-up-panel'
+import { UNDO_GUARD_MS } from './hold-undo'
 import { WAIT_MS } from './use-after-answer'
 
 const NONE = thankYou({ state: 'none', id: null, subject: null, body: null })
@@ -86,7 +87,10 @@ async function answerIt({ panel, user }: Pick<Opened, 'panel' | 'user'>): Promis
     'Went well, they want a proposal by Friday.',
   )
   await user.click(panel.getByRole('button', { name: 'Sort it' }))
-  await user.click(await panel.findByRole('button', { name: 'Send to HubSpot' }))
+  const send = await panel.findByRole('button', { name: 'Send to HubSpot' })
+  // It takes no press for its first moment.
+  await pass(UNDO_GUARD_MS)
+  await user.click(send)
   await pass(150)
   expect(await screen.findByText('Follow-up sent to HubSpot.')).toBeVisible()
 }

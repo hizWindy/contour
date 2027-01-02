@@ -19,6 +19,7 @@ import { NOW } from '../fixtures'
 import CalendarPage from '../index'
 import { bookingServer, forgetBookings, type BookingServer } from './fake-server'
 import { followUpCard, PAST_BOOKING, PAST_BOOKING_ID } from './fixtures'
+import { UNDO_GUARD_MS } from './hold-undo'
 import { InFrame } from './in-frame'
 
 const LAZY = 5000
@@ -113,6 +114,8 @@ async function sortIt(user: Opened['user'], words = ANSWER): Promise<HTMLElement
 }
 
 const send = async (user: Opened['user'], box: HTMLElement): Promise<void> => {
+  // Send takes no press for its first moment.
+  await pass(UNDO_GUARD_MS)
   await user.click(within(box).getByRole('button', { name: 'Send to HubSpot' }))
   expect(await within(box).findByRole('button', { name: 'Undo' })).toBeVisible()
 }
