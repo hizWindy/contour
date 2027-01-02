@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any, Final
 
-from sqlalchemy import ColumnElement, and_, func, or_, select
+from sqlalchemy import ColumnElement, and_, func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,6 +19,7 @@ from core.booked_meetings import BookingRow, BookingsAsk, BookingWhat
 
 # A booking that holds time in the calendar.
 LIVE = ("booked", "moved")
+TURNS_LOCK: Final = 7_244_811  # a Postgres advisory lock key, used with the person's id
 # A booking Outlook has confirmed, and how it stands in the core's words. One that is still on its
 # way, or that Outlook refused, isn't a meeting.
 CONFIRMED: Final[dict[str, BookingWhat]] = {
@@ -54,6 +55,49 @@ async def add(session: AsyncSession, **values: Any) -> Booking:
     if found is None:  # pragma: no cover - the row was just written
         raise LookupError("the booking wasn't saved")
     return found
+
+
+async def take_turns(session: AsyncSession, user_id: uuid.UUID) -> None:
+    """One of this person's bookings at a time, until the transaction ends (PLAN-V41 T1-6): two
+    cards that book one meeting at the same moment can't both find that nobody has. Hold it for
+    our own database only, never while Outlook or HubSpot is asked."""
+    lock = text("SELECT pg_advisory_xact_lock(CAST(:space AS integer), hashtext(:key))")
+    await session.execute(lock, {"space": TURNS_LOCK, "key": str(user_id)})
+
+
+async def same_meeting(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    now: datetime,
+    *,
+    send_key: str,
+    note_id: str | None,
+    contact_id: str | None,
+    starts_at: datetime,
+) -> list[Booking]:
+    """This person's other bookings of the same meeting, the first one first: from the same call
+    note while its meeting isn't over, or with the same guest at the same start. A cancelled one
+    isn't in it, and neither is `send_key`'s own."""
+    same: list[ColumnElement[bool]] = []
+    if note_id is not None:
+        from_note = and_(Booking.source == "call_note", Booking.source_ref == note_id)
+        same.append(and_(from_note, Booking.ends_at > now))
+    if contact_id is not None:
+        same.append(and_(Booking.hubspot_contact_id == contact_id, Booking.starts_at == starts_at))
+    if not same:
+        return []
+    rows = await session.scalars(
+        select(Booking)
+        .where(
+            Booking.user_id == user_id,
+            Booking.send_key != send_key,
+            Booking.status != "cancelled",
+            or_(*same),
+        )
+        .order_by(Booking.created_at, Booking.id)
+        .execution_options(populate_existing=True)
+    )
+    return list(rows)
 
 
 async def drop(session: AsyncSession, row: Booking) -> None:

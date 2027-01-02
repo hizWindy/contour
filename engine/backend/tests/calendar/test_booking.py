@@ -58,6 +58,11 @@ def body(**changes: Any) -> BookIn:
     return BookIn(**(values | changes))
 
 
+def days_on(days: int) -> dict[str, Any]:
+    """The same meeting this many days later: another meeting, for another card."""
+    return {"starts_at": START + timedelta(days=days), "ends_at": END + timedelta(days=days)}
+
+
 class Told:
     """A project's `meeting_booked` hook: it keeps what it was told and answers a pre-read."""
 
@@ -173,7 +178,7 @@ async def test_the_same_send_key_books_nothing_new(cal: Cal) -> None:
         assert again.id == first.id and again.title == "Sample Logistics and Contour"
         assert len(cal.fake.live_events()) == 1 and cal.fake.invites_sent == 1
         assert len(hubspot.meetings) == 1 and len(told.meetings) == 1
-        other = await booking.book(ctx, body(send_key="card-key-0002"))
+        other = await booking.book(ctx, body(send_key="card-key-0002", **days_on(1)))
         assert other.id != first.id and len(cal.fake.live_events()) == 2
 
 
@@ -242,13 +247,14 @@ async def test_hubspot_writing_off_waits_and_logging_can_be_switched_off(cal: Ca
         row = await booking.book(ctx, body())
         assert row.status == "booked" and row.hubspot_state == "waiting"
         assert not hubspot.meetings and len(told.meetings) == 1
-        off = await booking.book(ctx, body(send_key="card-key-0002", log_to_hubspot=False))
+        again = body(send_key="card-key-0002", log_to_hubspot=False, **days_on(1))
+        off = await booking.book(ctx, again)
         assert off.hubspot_state == "off" and off.error is None
         by_setting = replace(ctx, settings=cal.use(**MS_SETTINGS, calendar_log_to_hubspot=False))
-        quiet = await booking.book(by_setting, body(send_key="card-key-0003"))
+        quiet = await booking.book(by_setting, body(send_key="card-key-0003", **days_on(2)))
         assert quiet.hubspot_state == "off"
         none = replace(ctx, hubspot=None)
-        waiting = await booking.book(none, body(send_key="card-key-0004"))
+        waiting = await booking.book(none, body(send_key="card-key-0004", **days_on(3)))
         assert waiting.status == "booked" and waiting.hubspot_state == "waiting"
 
 

@@ -225,7 +225,13 @@ async def test_a_page_opened_before_the_deploy_can_still_book_and_move(cal: Cal)
         assert set(office) >= NEW_IN_A_BOOKING
         again = await browser.post(BOOKINGS, json=old)  # a second click
         assert again.status_code in (200, 201) and again.json()["id"] == office["id"]
-        online = await booked(browser, send_key="card-key-0002", place_kind="online", place=None)
+        next_day = {
+            "starts_at": iso(START + timedelta(days=1)),
+            "ends_at": iso(START + timedelta(days=1, hours=1)),
+        }
+        online = await booked(
+            browser, send_key="card-key-0002", place_kind="online", place=None, **next_day
+        )
         assert online["online_with"] == "teams" and online["join_url"]
         # Its move card sends the time alone, or the place the draft answered.
         for number, place in enumerate(({}, {"place_kind": "online", "place": None})):
@@ -336,7 +342,12 @@ async def test_the_brief_has_what_it_is_about_the_platform_and_the_link(cal: Cal
         )
         assert MEET not in found["line"]
         # Nothing written: the line goes on as before.
-        plain = await booked(browser, send_key="card-key-0002")
+        plain = await booked(
+            browser,
+            send_key="card-key-0002",
+            starts_at=iso(THURSDAY),
+            ends_at=iso(THURSDAY + timedelta(hours=1)),
+        )
         other = (await browser.get(f"{BOOKINGS}/{plain['id']}/brief")).json()
         assert other["booking"]["about"] is None and "About:" not in other["line"]
 

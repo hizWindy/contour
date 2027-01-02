@@ -82,7 +82,8 @@ log = logging.getLogger(__name__)
 # week's summary: 7_244_504 with hashtext(the person's id), one start a person. Core Signal
 # (PLAN-V30): 7_244_601, one check of the month's credit budget at a time. Finance (PLAN-V35,
 # apps/finance): 7_244_711 in the two-key form with hashtext(the person's id), one person's
-# claim sends at a time.
+# claim sends at a time. Calendar (PLAN-V41, apps/calendar): 7_244_811 in the same form, one
+# person's bookings at a time.
 SETTINGS_LOCK = 7_244_003
 
 # Shown as read-only rows. They change only in engine/.env, then a restart.

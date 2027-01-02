@@ -14,6 +14,11 @@ note's meeting card and the Calendar tab. A caller builds a `Context` and calls 
      and booked afresh, under a new id for Outlook;
    - a row still on its way (`sending`: it may be in Outlook) sent again with other details is
      refused (`booking_unfinished`), and never booked with the old details.
+
+   And a meeting is booked once, whatever the key (PLAN-V41 T1-6): two tabs, or a card that came
+   back after its tab was closed, each have their own. A booking from a call note whose meeting is
+   booked or on its way, or with the same guest at the same start, is refused
+   (`already_booked`). One Outlook refused makes room: its row goes.
 2. **Outlook** makes the event, with the contact as a guest, so the invite comes from the rep.
    The guest's email is read from our HubSpot copy here, at the send, and goes to Microsoft
    only: it is never saved on the booking, never logged and never sent to Claude. The event
@@ -67,6 +72,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final, Literal, Self
+from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -75,6 +81,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.calendar import booking_store as store
 from apps.calendar.connect import CalendarOff, NeedsReconnect, NotConnected, Outlook
+from apps.calendar.free_times import label
 from apps.calendar.microsoft import (
     Attempt,
     Event,
@@ -89,6 +96,7 @@ from apps.calendar.microsoft import (
     create_once,
     move_once,
     read_link,
+    zone_of,
 )
 from apps.calendar.platforms import (
     OnlineWith,
@@ -192,6 +200,20 @@ def still_on_its_way() -> BookingProblem:
         "Outlook hasn't confirmed this card's first booking yet, and the details have changed "
         "since. Finish it in Calendar, then move it.",
     )
+
+
+def already_booked(row: Booking, note_id: str | None) -> BookingProblem:
+    """This meeting is booked under another key, or being booked: `row`. A second invite would only
+    confuse the client."""
+    when = label(row.starts_at, ZoneInfo(zone_of(row.time_zone)))
+    if row.status not in store.LIVE:
+        words = f"The first booking, for {when}, isn't confirmed yet. Finish it in Calendar."
+    elif note_id is not None and row.source_ref == note_id:
+        words = f"This call note's meeting is booked for {when}. Move it in Calendar."
+    else:
+        who = row.contact_name or "this person"
+        words = f"You have a meeting with {who} at that time already: {when}."
+    return BookingProblem("already_booked", "Already booked", words)
 
 
 def in_the_past() -> BookingProblem:
@@ -505,6 +527,11 @@ async def book(ctx: Context, body: BookIn) -> Booking:
         else ctx.settings.calendar_log_to_hubspot
     )
     about = about_text(body.about)
+    time_zone = await ctx.outlook.time_zone(session, ctx.user_id)
+    company_name = await _company_name(session, company_id)
+    await _only_once(
+        ctx, body.send_key, body.source, body.source_ref, body.contact_id, body.starts_at
+    )
     new_id = uuid.uuid4()
     row = await store.add(
         session,
@@ -517,7 +544,7 @@ async def book(ctx: Context, body: BookIn) -> Booking:
         title=body.title.strip(),
         starts_at=body.starts_at.astimezone(UTC),
         ends_at=body.ends_at.astimezone(UTC),
-        time_zone=await ctx.outlook.time_zone(session, ctx.user_id),
+        time_zone=time_zone,
         place_kind=where.kind,
         place=where.place,
         online_with=where.online_with,
@@ -527,7 +554,7 @@ async def book(ctx: Context, body: BookIn) -> Booking:
         hubspot_company_id=company_id,
         hubspot_deal_id=body.deal_id,
         hubspot_contact_id=body.contact_id,
-        company_name=await _company_name(session, company_id),
+        company_name=company_name,
         contact_name=contact_name,
         hubspot_state="waiting" if logging_on and company_id else "off",
         created_at=ctx.now,
@@ -537,6 +564,36 @@ async def book(ctx: Context, body: BookIn) -> Booking:
     if row.id != new_id:  # another click with this key got there first: its row
         return await _again(ctx, row, body)
     return await _send(ctx, row, guest, fresh=True)
+
+
+async def _only_once(
+    ctx: Context,
+    send_key: str,
+    source: str,
+    source_ref: str | None,
+    contact_id: str | None,
+    starts_at: datetime,
+) -> None:
+    """Refuses a meeting this person has booked, or is booking, under another key. One that Outlook
+    refused makes room: no invite went from it. The caller commits next, which lets this person's
+    next booking in."""
+    note_id = source_ref if source == "call_note" else None
+    await store.take_turns(ctx.session, ctx.user_id)
+    others = await store.same_meeting(
+        ctx.session,
+        ctx.user_id,
+        ctx.now,
+        send_key=send_key,
+        note_id=note_id,
+        contact_id=contact_id,
+        starts_at=starts_at.astimezone(UTC),
+    )
+    stands = next((row for row in others if row.status != "failed"), None)
+    if stands is not None:
+        await ctx.session.commit()  # nothing was changed: the turn is over
+        raise already_booked(stands, note_id)
+    for refused in others:
+        await store.drop(ctx.session, refused)
 
 
 async def _again(ctx: Context, row: Booking, body: BookIn) -> Booking:
@@ -551,16 +608,29 @@ async def _again(ctx: Context, row: Booking, body: BookIn) -> Booking:
 
 async def send_again(ctx: Context, row: Booking) -> Booking:
     """Outlook's half once more, for a row that isn't known to be in Outlook (`sending` or
-    `failed`), exactly as it was saved. The guest's email is read again from our copy."""
+    `failed`), exactly as it was saved. The guest's email is read again from our copy. One that
+    Outlook refused is on its way from here, so no other card books the meeting meanwhile."""
     guest, _, _ = await _guest(ctx.session, row.hubspot_contact_id)
     await ctx.outlook.token(ctx.session, ctx.settings, ctx.user_id, ctx.now)  # connected?
-    return await _send(ctx, row, guest, fresh=False)
+    before = row.status
+    if before == "failed":
+        await _only_once(
+            ctx, row.send_key, row.source, row.source_ref, row.hubspot_contact_id, row.starts_at
+        )
+        if await store.get(ctx.session, row.id) is None:  # another card took its place meanwhile
+            await ctx.session.commit()
+            raise no_such_booking()
+        await _save(ctx, row, status="sending")
+    return await _send(ctx, row, guest, fresh=False, before=before)
 
 
-async def _send(ctx: Context, row: Booking, guest: Guest | None, *, fresh: bool) -> Booking:
+async def _send(
+    ctx: Context, row: Booking, guest: Guest | None, *, fresh: bool, before: str = "sending"
+) -> Booking:
     """Makes the event in Outlook, then what follows. `fresh`: the row was made by this call,
     so nothing can be in Outlook yet. Otherwise an earlier send may have landed: the calendar
-    is looked at first, and the event is posted only when it isn't there."""
+    is looked at first, and the event is posted only when it isn't there. `before`: how the row
+    stood, for a send that never starts."""
     session = ctx.session
     where = where_it_is(row)
     teams = await _asks_for_a_link(ctx, where)
@@ -588,7 +658,7 @@ async def _send(ctx: Context, row: Booking, guest: Guest | None, *, fresh: bool)
             await store.drop(session, row)
             await session.commit()
         else:
-            status = "sending" if attempt.unsure else row.status
+            status = "sending" if attempt.unsure else before
             await _save(ctx, row, status=status, error=_words(error))
         raise
     except MicrosoftError as error:
