@@ -16,6 +16,7 @@ import {
   utcDay,
   wallTime,
 } from './time'
+import { clientMeeting, STEP_WORDS } from './view-words'
 import { ALL_DAY, BOOKED_HERE, FREE, TENTATIVE, UNTIL } from './words'
 
 /** "Tuesday 8 December, 10:00 to 11:00 am", "All day, Friday 11 December", or null if unreadable. */
@@ -43,14 +44,26 @@ export function whenWords(event: CalendarEvent, zone: string): string | null {
   return `${shortDay(from.day)}, ${timeWords(from.minutes)} to ${shortDay(to.day)}, ${timeWords(to.minutes)}`
 }
 
-/** The marks an event carries, in words: "Booked here for Northwind", "Tentative", "Free". */
+/** What an event is called in its box: a client meeting by its company, any other by its title. */
+export function eventName(event: WeekEvent): string {
+  const company = event.client && !event.onItsWay ? event.company_name?.trim() : ''
+  return company ? company : event.title
+}
+
+/**
+ * The marks an event carries, in words: "Ready", "Booked here for Northwind", "Tentative",
+ * "Free". A client meeting that wasn't booked here says who it is with.
+ */
 export function markWords(event: WeekEvent): string[] {
   const marks: string[] = []
   if (event.onItsWay) {
     marks.push(event.onItsWay === 'moving' ? MOVING_MARK : BOOKING_MARK)
   } else if (event.booked_here) {
     marks.push(event.company_name ? `${BOOKED_HERE} for ${event.company_name}` : BOOKED_HERE)
+  } else if (event.client) {
+    marks.push(clientMeeting(event.company_name))
   }
+  if (event.client) marks.push(STEP_WORDS[event.client.step])
   if (event.tentative) marks.push(TENTATIVE)
   if (!event.busy) marks.push(FREE)
   return marks

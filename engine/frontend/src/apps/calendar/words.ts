@@ -122,10 +122,6 @@ export function underTitle(title: string, words: string | null | undefined): str
 
 // --- The week view ----------------------------------------------------------------------------
 
-export const PREVIOUS_WEEK = 'Previous week'
-export const NEXT_WEEK = 'Next week'
-export const THIS_WEEK = 'This week'
-export const CHANGE_WEEK = 'Change week'
 export const SYNC = 'Sync'
 export const SYNCING = 'Syncing'
 export const ALL_DAY = 'All day'

@@ -5,7 +5,19 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { CalendarEvent } from '@/api/hooks/calendar'
-import { dayLists, eventCount, layoutWeek, piecesOf, placeAllDay, placeDay } from './layout'
+import {
+  dayLists,
+  eventCount,
+  eventsOn,
+  layoutWeek,
+  MONTH_LINES,
+  monthLines,
+  piecesOf,
+  placeAllDay,
+  placeDay,
+} from './layout'
+import type { WeekEvent } from './marks'
+import { LOGISTICS_WEDNESDAY } from './fixtures-meetings'
 import { weekDays } from './time'
 
 const MELBOURNE = 'Australia/Melbourne'
@@ -264,5 +276,78 @@ describe('the whole week', () => {
     expect(friday?.day).toBe('2026-12-11')
     expect(friday?.allDay.map((bar) => bar.event.title)).toEqual(['Day off'])
     expect(friday?.timed).toEqual([])
+  })
+})
+
+describe("a day's lines in a month (PLAN-V41 choice 16)", () => {
+  const DAY = '2026-12-09'
+  const lines = (...events: WeekEvent[]) => {
+    const [day] = dayLists(layoutWeek(events, [DAY], MELBOURNE))
+    if (!day) throw new Error('No day')
+    const { lines: shown, more } = monthLines(day)
+    return {
+      shown: shown.map((line) => line.event.id),
+      starts: shown.map((line) => line.start),
+      more,
+    }
+  }
+  const at = (id: string, hour: number, changes: Partial<WeekEvent> = {}): WeekEvent => ({
+    ...event({ starts_at: melbourne(9, hour), ends_at: melbourne(9, hour + 1) }),
+    id,
+    ...changes,
+  })
+
+  it('shows up to three, in the order of the day, and no "more"', () => {
+    expect(lines()).toEqual({ shown: [], starts: [], more: 0 })
+    expect(lines(at('late', 15), at('early', 9), at('noon', 12))).toEqual({
+      shown: ['early', 'noon', 'late'],
+      starts: [540, 720, 900],
+      more: 0,
+    })
+  })
+
+  it('counts the rest: "+2 more"', () => {
+    const five = [9, 10, 11, 12, 13].map((hour) => at(String(hour), hour))
+    expect(MONTH_LINES).toBe(3)
+    expect(lines(...five)).toEqual({ shown: ['9', '10', '11'], starts: [540, 600, 660], more: 2 })
+  })
+
+  it('an all-day event comes first, with no time', () => {
+    const allDay = at('trade day', 0, {
+      all_day: true,
+      starts_at: '2026-12-09T00:00:00Z',
+      ends_at: '2026-12-10T00:00:00Z',
+    })
+    expect(lines(at('9', 9), allDay)).toEqual({
+      shown: ['trade day', '9'],
+      starts: [null, 540],
+      more: 0,
+    })
+  })
+
+  it('a client meeting is never behind "more" while another event has its line', () => {
+    const client = at('client', 16, { client: LOGISTICS_WEDNESDAY })
+    const booked = at('booked', 15, { booked_here: true })
+    const { shown, more } = lines(
+      ...[9, 10, 11].map((hour) => at(String(hour), hour)),
+      client,
+      booked,
+    )
+    expect(shown).toEqual(['9', 'booked', 'client'])
+    expect(more).toBe(2)
+  })
+})
+
+describe('every event on the days', () => {
+  it('is there once, however many days it is on', () => {
+    const trip = event({
+      all_day: true,
+      starts_at: '2026-12-08T00:00:00Z',
+      ends_at: '2026-12-11T00:00:00Z',
+    })
+    const late = event({ starts_at: melbourne(9, 22), ends_at: melbourne(10, 1) })
+    const layout = layoutWeek([trip, late], DAYS, MELBOURNE)
+    expect(eventsOn(layout).map(({ id }) => id)).toEqual([trip.id, late.id])
+    expect(eventCount(layout)).toBe(2)
   })
 })
