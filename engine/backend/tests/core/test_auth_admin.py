@@ -320,6 +320,10 @@ def conninfo(database_url: str) -> Iterator[str]:
             "companies.research_reports, companies.account_scans, companies.account_news, "
             "companies.account_picks, companies.deal_reviews, companies.deal_not_now, "
             "companies.weekly_reports, companies.call_picks, "  # PLAN-V35 T5-1
+            # PLAN-V41 T1-5: what the AI helpers wrote for a person, and who they stopped ringing
+            "companies.week_summaries, companies.promises, companies.promise_reads, "
+            "companies.thank_yous, companies.day_plans, companies.weekly_summaries, "
+            "companies.call_tips, companies.call_rests, "
             # The tables that point at a person (PLAN-V26), and the ones that point at those.
             "core.admin_edits, core.searches, lead_finder.rivals, lead_finder.leads, "
             "ops.csv_layouts, ops.job_changes, ops.variations, ops.jobs, "
