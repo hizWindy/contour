@@ -19,7 +19,8 @@
  *   Undo, bring the card back with everything typed, and nothing is sent. Move sends one move, with
  *   the focus back on the event. Cancel asks once, with the focus on "Keep it".
  * - **focus** (T2-11): Tab, and Shift+Tab, through the whole card and "How did it go?" at 1440, 1280
- *   and 390 wide: what has the focus is never under the row of buttons.
+ *   and 390 wide: what has the focus is never under the row of buttons. In Platform an arrow picks,
+ *   as it does in Where.
  * - **ends**: how a booking can end. Something to fix brings the card back with its reason. On
  *   another page the message says it, with "Open". A page change in the 5 seconds doesn't stop a
  *   booking. A lost answer says "Not confirmed yet.", and "Try again" books once. A move that
@@ -1096,7 +1097,20 @@ async function clearOfTheButtons(browser) {
     await openCalendar(page, 'calendar?book=1')
     const card = await cardReady(page)
     await card.getByRole('radio', { name: 'Online' }).click()
-    await card.getByRole('radio', { name: 'Zoom' }).click()
+    // By arrow: to Google Meet, and back to Zoom.
+    await card.getByRole('radio', { name: 'Microsoft Teams' }).focus()
+    for (const [key, name] of [
+      ['ArrowLeft', 'Google Meet'],
+      ['ArrowLeft', 'Zoom'],
+    ]) {
+      await page.keyboard.press(key)
+      const platform = card.getByRole('radio', { name })
+      check(
+        (await platform.getAttribute('aria-checked')) === 'true' &&
+          (await platform.evaluate((one) => one === document.activeElement)),
+        `${at}: an arrow picks ${name}, with the focus on it`,
+      )
+    }
     await card.getByLabel('Zoom link').fill(bx.ZOOM_LINK)
     await page.waitForTimeout(500)
     await card.locator('[data-slot=booking-flow]').focus()

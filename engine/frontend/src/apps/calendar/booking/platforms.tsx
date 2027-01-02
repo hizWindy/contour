@@ -84,6 +84,8 @@ export function PlatformCards({
   return (
     <OptionCards
       aria-label={PLATFORM}
+      // As in Where, right above it: what has the ring is what is booked (T2-11).
+      arrowsPick
       // Three in a row where the card is wide, one under another on a phone.
       className="sm:@min-[30rem]:grid-cols-3"
       options={PLATFORMS.map((platform) => ({

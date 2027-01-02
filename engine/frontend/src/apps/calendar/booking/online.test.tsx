@@ -183,6 +183,23 @@ describe('an online meeting', () => {
     expect(server.booked()[0]).toMatchObject({ place_kind: 'online', online_with: 'teams' })
   })
 
+  it('an arrow picks a platform, as it does in Where, and that one is booked', async () => {
+    const { user, card } = await openCard()
+    pick(card, 'Their office').focus()
+    await user.keyboard('{ArrowRight}{ArrowRight}')
+    expect(pick(card, 'Online')).toBeChecked()
+    await user.tab()
+    expect(pick(card, 'Microsoft Teams')).toHaveFocus()
+    await user.keyboard('{End}')
+    expect(pick(card, 'Google Meet')).toHaveFocus()
+    expect(pick(card, 'Google Meet')).toBeChecked()
+    await type(card.getByLabelText('Google Meet link'), MEET_LINK)
+    await pass(CHECKED_MS)
+    await user.click(bookIt(card))
+    await pass(HOLD_MS)
+    expect(server.booked()).toMatchObject([{ online_with: 'meet', join_url: MEET_LINK }])
+  })
+
   it('takes the link of a Zoom meeting, and sends it as it was pasted', async () => {
     const { user, card } = await openCard()
     const intoView = vi.spyOn(Element.prototype, 'scrollIntoView')
