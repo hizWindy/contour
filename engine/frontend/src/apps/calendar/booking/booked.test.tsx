@@ -40,6 +40,7 @@ import {
   THU_2,
   THU_3,
   THU_LABEL,
+  UNDER_WHEN,
 } from './fixtures'
 
 const LAZY = 5000
@@ -146,7 +147,7 @@ describe('Move and Cancel on a booked event', () => {
       { name: 'Move the meeting' },
       { timeout: LAZY },
     )
-    await within(dialog).findByText(THU_LABEL)
+    await within(dialog).findByText(THU_LABEL, UNDER_WHEN)
     expect(server.drafts()[0]).toEqual({ booking_id: BOOKING_ID })
     // A move keeps who is invited: the company and the person can't be changed here.
     expect(within(dialog).queryByRole('button', { name: 'Change the person' })).toBeNull()
@@ -317,7 +318,7 @@ describe('a booking that is half-done', () => {
       return found
     })
     expect(within(list).getByRole('heading', { name: '1 booking to finish' })).toBeVisible()
-    expect(within(list).getByText('Northwind, Wed 9 Dec, 10:00 am to 11:00 am')).toBeVisible()
+    expect(within(list).getByText('Northwind, Wed 9 Dec, 10:00 am')).toBeVisible()
     expect(within(list).getByText(BOOKING_WORDS.timedOut)).toBeVisible()
 
     await user.click(within(list).getByRole('button', { name: /^Finish/ }))
@@ -359,7 +360,7 @@ describe('the brief before a meeting', () => {
       'Jo Sample, Office Manager. Last call on 2 Dec. 1 open deal.',
     )
     // When and where, with how long until it starts.
-    expect(within(brief).getByText(/^Tue 8 Dec, 10:00 am to 11:00 am/)).toBeVisible()
+    expect(within(brief).getByText(/^Tue 8 Dec, 10:00 am/)).toBeVisible()
     expect(brief.querySelector('[data-slot="brief-starts"]')).toHaveTextContent('Starts in 1 hour')
     expect(within(brief).getByText('Their office: Level 3, 1 Sample Street')).toBeVisible()
 

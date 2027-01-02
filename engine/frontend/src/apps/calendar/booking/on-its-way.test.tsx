@@ -734,7 +734,7 @@ describe('how it ends', () => {
     })
     const user = await sent()
     expect(await shown()).toEqual([
-      `Booked in Outlook. HubSpot is still missing it. | Northwind, Wed 9 Dec, 10:00 am to 11:00 am | ${BOOKING_WORDS.hubspotMissing}`,
+      `Booked in Outlook. HubSpot is still missing it. | Northwind, Wed 9 Dec, 10:00 am | ${BOOKING_WORDS.hubspotMissing}`,
     ])
     await user.click(button('Finish'))
     await pass(0)
