@@ -20023,6 +20023,11 @@ export interface components {
              */
             why_not: string | null;
             /**
+             * Worth It
+             * @description There is a reason to press it, so offer it: meetings changed, AI hasn't written it, its last try went wrong, or its tasks are missing
+             */
+            worth_it: boolean;
+            /**
              * Writes Left
              * @description How often it can still be pressed today
              */

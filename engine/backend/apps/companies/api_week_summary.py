@@ -162,6 +162,10 @@ class MyWeekSummary(BaseModel):
         "ones. The ones that are over are here too"
     )
     can_write: bool = Field(description="'Write it again' would start one now")
+    worth_it: bool = Field(
+        description="There is a reason to press it, so offer it: meetings changed, AI hasn't "
+        "written it, its last try went wrong, or its tasks are missing"
+    )
     why_not: str | None = Field(
         description="Why it wouldn't, in plain words: like the 409's title and its line"
     )
@@ -329,6 +333,8 @@ async def _answer(
         notes=await _notes(session, mine, settings, auth, now),
         meetings=await _meetings(session, mine, settings, now),
         can_write=why is None and not mine.writing,
+        worth_it=bool(week.items)
+        and (mine.changed or row is None or not text or bool(row.error) or row.tasks_missing),
         why_not=f"{why[0]}. {why[1]}" if why is not None else None,
         writes_left=left,
         stage=row.stage if row is not None and mine.writing else 0,
@@ -350,6 +356,7 @@ def _signed_out(week_start: date | None, now: datetime) -> MyWeekSummary:
         notes=[],
         meetings=[],
         can_write=False,
+        worth_it=False,
         why_not=f"{NOT_FOR_YOU_TITLE}. {NOT_FOR_YOU}",
         writes_left=0,
         stage=0,

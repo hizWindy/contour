@@ -28802,6 +28802,11 @@
             "description": "Why it wouldn't, in plain words: like the 409's title and its line",
             "title": "Why Not"
           },
+          "worth_it": {
+            "description": "There is a reason to press it, so offer it: meetings changed, AI hasn't written it, its last try went wrong, or its tasks are missing",
+            "title": "Worth It",
+            "type": "boolean"
+          },
           "writes_left": {
             "description": "How often it can still be pressed today",
             "title": "Writes Left",
@@ -28833,6 +28838,7 @@
           "notes",
           "meetings",
           "can_write",
+          "worth_it",
           "why_not",
           "writes_left",
           "stage",

@@ -83,7 +83,7 @@ log = logging.getLogger(__name__)
 APP: Final = "companies"
 STEP: Final = "week_summary"  # in the request log, which the helper's day cap reads
 JOB: Final = "companies.week_summaries"
-PAGE_LINK: Final = "/calendar"  # where the summary opens
+PAGE_LINK: Final = "/calendar"  # where the summary opens (`summary_link`)
 STEPS: Final = 2  # reading the meetings, then writing
 FRIDAY: Final = 4
 TYPICAL_USD: Final = Decimal("0.03")  # one summary (TBC): the plan counts US$7 a month for 10
@@ -125,6 +125,11 @@ NOBODY: Final = (
 )
 STILL_RUNNING: Final = "This morning's summaries are still being written."
 NO_CHOICES: Final = "This job has no choices here. Its time is set above."
+
+
+def summary_link(week_start: date) -> str:
+    """The week's Summary, open on Calendar."""
+    return f"{PAGE_LINK}?summary={week_start.isoformat()}"
 
 
 async def _settings(app: FastAPI) -> Settings:

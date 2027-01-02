@@ -36,11 +36,15 @@
  * above the days until they are done. A booking on its way (PLAN-V41 T1-2) is on its day from the
  * moment the server's check has its time, marked "Booking…".
  *
- * **Room for what comes next:** the week's Summary goes in the header, before "Book a meeting"
- * (T2-7). A click on an empty time opens the booking form (T2-10, `week.tsx` and `month.tsx`).
+ * **Summary** (T2-7, choice 18) is in the header, before "Book a meeting", for someone with the
+ * Meetings tick: what this week's client meetings are about, written before anyone asks
+ * (`week-summary.tsx`). On another week it opens that one.
+ *
+ * **Room for what comes next:** a click on an empty time opens the booking form (T2-10, `week.tsx`
+ * and `month.tsx`).
  */
 import { useQueryClient } from '@tanstack/react-query'
-import { CalendarDays, CalendarPlus, Info, TriangleAlert } from 'lucide-react'
+import { AlignLeft, CalendarDays, CalendarPlus, Info, TriangleAlert } from 'lucide-react'
 import { useDeferredValue, useMemo, useRef, useState, type ReactNode } from 'react'
 import { outlookReadAgain } from '@/api/hooks/bookings'
 import { syncWeek, useOutlookConnection, type OutlookState } from '@/api/hooks/calendar'
@@ -80,8 +84,9 @@ import {
 } from './time'
 import { useClientDays, useOutlookDays } from './use-days'
 import { useReturnWords } from './use-return-words'
+import { useSummaryAhead } from './use-summary'
 import { useCalendarView } from './use-view'
-import { askedDays, GRID, type Look, type Span } from './view'
+import { askedDays, GRID, weekToSumUp, type Look, type Span } from './view'
 import {
   CONNECT_OUTLOOK,
   connectLine,
@@ -89,6 +94,7 @@ import {
   OFF_LINE,
   OUTLOOK_DOWN_LINE,
   reconnectLine,
+  SUMMARY,
   TRY_AGAIN,
   zoneLine,
 } from './view-words'
@@ -259,6 +265,7 @@ function Calendar() {
   }
 
   const bookButton = useRef<HTMLButtonElement>(null)
+  const summaryButton = useRef<HTMLButtonElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const findMeeting = (key: string): MeetingRangeItem | undefined => {
     const on = mine.latest
@@ -270,7 +277,7 @@ function Calendar() {
     now,
     ways,
     known: findMeeting,
-    focus: { bookButton, heading },
+    focus: { bookButton, summaryButton, heading },
   })
 
   const showBook = canWrite && without === null
@@ -308,6 +315,11 @@ function Calendar() {
   // The page's one Navy button, kept from the first paint so nothing moves when the days come.
   const showConnect =
     canWrite && !nothing && (without === 'not_connected' || without === 'reconnect')
+
+  // What this week's client meetings are about, got ready while the page is quiet.
+  const showSummary = hasMeetings && !meetingsOff
+  const weekNow = weekToSumUp(period, wall.day)
+  const warmSummary = useSummaryAhead(showSummary && !pending ? weekNow : null)
 
   // Outlook itself is asked again, and so is what else came from it: free times, and a clash. And
   // HubSpot's meetings, for someone who may ask for them.
@@ -379,23 +391,42 @@ function Calendar() {
           icon={CalendarDays}
           description={PAGE_DESCRIPTION}
           actions={
-            showBook ? (
-              <Button
-                ref={bookButton}
-                type="button"
-                aria-keyshortcuts="N"
-                onPointerEnter={warmBooking}
-                onFocus={warmBooking}
-                onClick={over.book}
-              >
-                <CalendarPlus aria-hidden="true" />
-                {BOOK_A_MEETING}
-                <Kbd aria-hidden="true" className="touch:hidden">
-                  N
-                </Kbd>
-              </Button>
-            ) : showConnect ? (
-              <ConnectButton label={CONNECT_OUTLOOK} />
+            showSummary || showBook || showConnect ? (
+              <>
+                {showSummary ? (
+                  <Button
+                    ref={summaryButton}
+                    type="button"
+                    variant="outline"
+                    onPointerEnter={warmSummary}
+                    onFocus={warmSummary}
+                    onClick={() => {
+                      over.sumUp(weekNow)
+                    }}
+                  >
+                    <AlignLeft aria-hidden="true" />
+                    {SUMMARY}
+                  </Button>
+                ) : null}
+                {showBook ? (
+                  <Button
+                    ref={bookButton}
+                    type="button"
+                    aria-keyshortcuts="N"
+                    onPointerEnter={warmBooking}
+                    onFocus={warmBooking}
+                    onClick={over.book}
+                  >
+                    <CalendarPlus aria-hidden="true" />
+                    {BOOK_A_MEETING}
+                    <Kbd aria-hidden="true" className="touch:hidden">
+                      N
+                    </Kbd>
+                  </Button>
+                ) : showConnect ? (
+                  <ConnectButton label={CONNECT_OUTLOOK} />
+                ) : null}
+              </>
             ) : undefined
           }
         />

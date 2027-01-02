@@ -375,6 +375,7 @@ async def test_a_week_is_written_from_what_we_know_of_each_client(
         False,
         [],
     )
+    assert page["worth_it"] is False  # nothing changed since: no reason to write it again
     assert page["week"] == "Your client meetings are here."
     shown = by_title(page)
     assert shown["Test fits"]["about"] == "A talk with Northwind."
@@ -411,6 +412,7 @@ async def test_the_pages_read_never_asks_ai_or_hubspot(
     page = await look()  # nothing is written yet
     assert page["week"] == "4 client meetings, on Mon, Wed, Thu and Fri."
     assert (page["ai_written"], page["written_at"], page["notes"]) == (False, None, [])
+    assert page["worth_it"] is True  # AI can write the first one
     found = by_title(page)
     assert (found["Test fits"]["about"], found["Lease talk"]["about"]) == (
         "Choosing between two test fits",
@@ -490,6 +492,7 @@ async def test_when_hubspot_is_slow_it_goes_without_the_tasks_and_says_so(
     page = await read(cal)
     assert page["state"] == "ready"
     assert page["notes"] == ["HubSpot was slow, so your open tasks aren't in this summary."]
+    assert (page["can_write"], page["worth_it"]) == (True, True)  # the next try may have them
 
 
 # --- After a change ------------------------------------------------------------------------------
@@ -573,7 +576,8 @@ async def test_it_is_written_again_4_times_a_day_at_most(cal: Cal, claude: FakeC
         await booked(cal, people["jo"], hours)
         await runner(cal).wait()
     assert len(claude.asked) == CHANGES_A_DAY
-    assert (await read(cal))["changed"] is True  # and the page says so
+    page = await read(cal)
+    assert (page["changed"], page["worth_it"]) == (True, True)  # and the page says so
     cal.world.clock.now = NOW + DAY
     await booked(cal, people["jo"], 30)
     await runner(cal).wait()
@@ -677,7 +681,7 @@ async def test_write_it_again_starts_one_and_the_page_reads_it(
     assert (mine["subject"], mine["status"], mine["link"]) == (
         "The week of 4 January",
         "ready",
-        "/calendar",
+        "/calendar?summary=2027-01-04",
     )
 
 
@@ -765,6 +769,7 @@ async def test_when_it_cannot_be_written_the_text_from_before_stays(
     page = await read(cal)
     assert (page["state"], page["week"]) == ("ready", "Your client meetings are here.")
     assert page["notes"] == [f"{why} This is the summary from before."]
+    assert page["worth_it"] is True  # another try may go better
     assert page["writes_left"] == WRITES_A_DAY - counts  # a try AI never answered is given back
 
 

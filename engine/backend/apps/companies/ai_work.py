@@ -530,7 +530,7 @@ async def day_plans(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
 async def week_summaries(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
     """The week's summaries the person asked for with "Write it again", being written now or ended
     since `ask.since` (PLAN-V41 T2-6). Never the morning job's, nor one written again after a
-    meeting changed. The subject is the week."""
+    meeting changed. The subject is the week, and the link opens its Summary."""
     if ask.user_id is None:
         return []  # sign-in is off: nobody has a summary
     running = _running(ask.app, "week_summary_runner")
@@ -556,7 +556,7 @@ async def week_summaries(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
     items: list[WorkItem | None] = []
     for row in rows.all():
         subject = f"The week of {row.week_start.day} {row.week_start:%B}"
-        link, steps = week_summary_job.PAGE_LINK, week_summary_job.STEPS
+        link, steps = week_summary_job.summary_link(row.week_start), week_summary_job.STEPS
         task = _Task("week_summary", row.id, subject, row.started_at, link, row.made_by)
         if row.status == "drafting":
             minutes = int(week_summary_job.STUCK.total_seconds() // 60)

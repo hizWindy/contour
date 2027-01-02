@@ -47,6 +47,16 @@ describe('the AI-made mark', () => {
     expect(mark()).toHaveTextContent(new RegExp(`^${WRITTEN_BY_AI}$`))
   })
 
+  it('says when, in the page’s own words, until the person changes what AI wrote', () => {
+    const line = 'Written by AI at 6:41 am from your calls, meetings and deals.'
+    const { rerender } = renderWithProviders(<AiMadeMark words={line} />)
+    expect(mark()).toHaveTextContent(line)
+    expect(mark()).toHaveAttribute('data-by', 'ai')
+    expect(mark()?.querySelector('svg')).toHaveClass('lucide-cpu')
+    rerender(<AiMadeMark words={line} edited />)
+    expect(mark()).toHaveTextContent(new RegExp(`^${EDITED_BY_YOU}$`))
+  })
+
   it('never says AI-powered, and has no sparkle', () => {
     renderWithProviders(<AiMadeMark />)
     expect(mark()?.textContent).not.toMatch(/powered/i)
