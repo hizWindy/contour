@@ -6,6 +6,7 @@
  * - **Free reads.** `GET /calendar/connection` reads our own table. `GET /calendar/week` asks
  *   Outlook for the week, so it is kept for a minute. The server keeps what it read for 30 seconds
  *   more, so only Sync (`syncWeek`, `fresh=true`) is sure to ask Outlook again (PLAN-V41 T1-3).
+ *   `days` asks for a day or a month instead (1 to 42, PLAN-V41 T2-1).
  * - **Not connected is an answer, not an error:** a 200 with `state` (off, not connected,
  *   reconnect) and plain words. Only Outlook not answering is an error (503
  *   `outlook_unavailable`). The server has already asked Outlook again by then, so that one is
@@ -30,6 +31,9 @@ export type OutlookState = OutlookConnection['state']
 export type CalendarWeek = Schemas['WeekOut']
 export type CalendarEvent = Schemas['WeekEvent']
 
+/** How many days the week view shows, and what the server gives when nothing is asked. */
+export const WEEK_DAYS = 7
+
 /** Every Calendar query starts with `calendar`, so one call refreshes them all. */
 export const calendarKeys = {
   all: ['calendar'] as const,
@@ -37,8 +41,14 @@ export const calendarKeys = {
   /** An Admin's read of one person's connection (People). */
   person: (userId: string) => ['calendar', 'connection', 'person', userId] as const,
   weeks: () => ['calendar', 'week'] as const,
-  /** `start`: the week's first day (YYYY-MM-DD), or null for this week. */
-  week: (start: string | null) => ['calendar', 'week', start ?? 'this'] as const,
+  /**
+   * `start`: the first day (YYYY-MM-DD), or null for this week. Another number of days than a
+   * week's is another list; a week keeps the key it had.
+   */
+  week: (start: string | null, days: number = WEEK_DAYS) =>
+    days === WEEK_DAYS
+      ? (['calendar', 'week', start ?? 'this'] as const)
+      : (['calendar', 'week', start ?? 'this', days] as const),
 }
 
 /** Outlook's own week changes outside Contour, and a read asks Microsoft: a minute is fresh. */
@@ -70,20 +80,29 @@ export function useOutlookConnection(enabled = true) {
   return useQuery({ ...connectionQueryOptions(), enabled })
 }
 
-/** The weeks that Sync is reading now: Outlook's own answer, not what the server kept. */
-const syncing = new Set<string | null>()
+/** One read of Outlook: its first day, and how many days. */
+function readKey(start: string | null, days: number): string {
+  return `${start ?? 'this'} ${String(days)}`
+}
 
-/** My week in Outlook: 7 days from `start`, or this week (Monday first) without one. */
-export function weekQueryOptions(start: string | null = null) {
+/** The reads that Sync is making now: Outlook's own answer, not what the server kept. */
+const syncing = new Set<string>()
+
+/**
+ * My own Outlook events: a week from `start`, or this week (Monday first) without one. With `days`
+ * (1 to 42), that many days from `start`: 1 for a day, and up to 42 for a month on the screen.
+ */
+export function weekQueryOptions(start: string | null = null, days: number = WEEK_DAYS) {
   return queryOptions({
-    queryKey: calendarKeys.week(start),
+    queryKey: calendarKeys.week(start, days),
     queryFn: async ({ signal }): Promise<CalendarWeek> =>
       unwrap(
         await api.GET('/calendar/week', {
           params: {
             query: {
               ...(start === null ? {} : { start }),
-              ...(syncing.has(start) ? { fresh: true } : {}),
+              ...(syncing.has(readKey(start, days)) ? { fresh: true } : {}),
+              ...(days === WEEK_DAYS ? {} : { days }),
             },
           },
           signal,
@@ -94,24 +113,33 @@ export function weekQueryOptions(start: string | null = null) {
   })
 }
 
-export function useCalendarWeek(start: string | null = null, enabled = true) {
-  return useQuery({ ...weekQueryOptions(start), enabled })
+export function useCalendarWeek(
+  start: string | null = null,
+  enabled = true,
+  days: number = WEEK_DAYS,
+) {
+  return useQuery({ ...weekQueryOptions(start, days), enabled })
 }
 
 /**
- * Sync: asks Outlook for the week again, whatever is kept of it. Throws what went wrong. The week
- * on the screen stays until the answer. It is one read of the week's own query, so what the page
- * asks for after it (a minute later, or after a booking) is a plain read again.
+ * Sync: asks Outlook for these days again, whatever is kept of them. Throws what went wrong. The
+ * days on the screen stay until the answer. It is one read of the same query, so what the page asks
+ * for after it (a minute later, or after a booking) is a plain read again.
  */
-export async function syncWeek(client: QueryClient, start: string | null): Promise<void> {
-  syncing.add(start)
+export async function syncWeek(
+  client: QueryClient,
+  start: string | null,
+  days: number = WEEK_DAYS,
+): Promise<void> {
+  const key = readKey(start, days)
+  syncing.add(key)
   try {
     await client.refetchQueries(
-      { queryKey: calendarKeys.week(start), exact: true },
+      { queryKey: calendarKeys.week(start, days), exact: true },
       { throwOnError: true },
     )
   } finally {
-    syncing.delete(start)
+    syncing.delete(key)
   }
 }
 
