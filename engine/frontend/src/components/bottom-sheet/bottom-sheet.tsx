@@ -69,11 +69,6 @@ function pageLinkOf(event: MouseEvent): HTMLAnchorElement | null {
   return link
 }
 
-/** Whether a tap or the focus landed in the toasts (Sonner's own mark), not on the page. */
-function inToast(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest('[data-sonner-toaster]') !== null
-}
-
 /**
  * A panel that comes up from the bottom of a phone (PLAN-V33 T5-3, choice 35), like the Menu,
  * "Needs you today" and "Find a company". It is the shared `Sheet`, from the bottom, with:
@@ -92,7 +87,8 @@ function inToast(target: EventTarget | null): boolean {
  *   page" puts it (`MAIN_ID`), so Tab starts from the new page's top, not from the button that
  *   opened the sheet, like the Menu at the foot of a phone page.
  * - **A toast stays usable over it** (PLAN-V35 T6-4): a press on a toast's Undo or link does what
- *   it says and leaves the sheet open (a toast takes presses over any sheet, `index.css`).
+ *   it says and leaves the sheet open (a toast takes presses over any sheet, `index.css`, and no
+ *   sheet closes for one, `lib/on-toast.ts`).
  * - **Motion:** it rises 40px and fades in over 250ms, and goes in 150ms, as every sheet does. With
  *   reduced motion it is simply there, with no slide (`data-still`).
  * - **Its size:** the phone's width, at most 85% of its height (the rest scrolls inside), with 10px
@@ -184,10 +180,6 @@ export function BottomSheet({
           target?.focus()
         }}
         onEscapeKeyDown={onEscapeKeyDown}
-        // A tap on a toast (its Undo) is for the toast: the sheet stays open under it.
-        onInteractOutside={(event) => {
-          if (inToast(event.target)) event.preventDefault()
-        }}
         onClickCapture={onClickCapture}
       >
         <div className="flex items-center justify-between gap-2 py-2 pr-2 pl-4">

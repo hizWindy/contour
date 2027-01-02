@@ -41,7 +41,9 @@
  *   wide, in light and dark: nothing scrolls sideways and nothing is cut off.
  * - **assistant**: the Assistant's meeting card, from a command typed into the voice bar (V, then
  *   "Type instead"): the same press, message and Undo. A move that named no single meeting lists
- *   the choices. A cancel has its own hold in the card. Outlook not connected has no Send.
+ *   the choices. A cancel has its own hold in the card. Outlook not connected has no Send. While
+ *   one booking counts, its message covers no part of the next card's "Book it" (at 390, 375 and
+ *   360 wide too), and a press on it, or on its Undo, leaves that card open.
  * - **speed** (1440 by 900): with a server that answers at once, one that takes 0.3 seconds to
  *   check and 2 seconds to book (both of 2 Jan 2027), and one where Outlook takes 2 seconds: from
  *   the press until the card starts to leave (0.05 at most) and is gone (0.25 at most), from
@@ -1860,6 +1862,40 @@ const OTHER_HIT = {
 }
 const BOOK_WORDS = 'Book a meeting with Jo Sample at Northwind on Wed 9 Dec at 10:00 am.'
 
+/** The next client's, asked for while the first one counts. */
+const NEXT_WORDS = 'Book a meeting with Sam Sample at Sample Labs on Thu 10 Dec at 2:00 pm.'
+const LABS = { id: '9003', name: 'Sample Labs' }
+
+/** Whether a press near either end of a button, and in its middle, lands on it. */
+function isFree(button) {
+  return button.evaluate((one) => {
+    const box = one.getBoundingClientRect()
+    return [0.06, 0.5, 0.94].every((share) => {
+      const hit = document.elementFromPoint(box.x + box.width * share, box.y + box.height / 2)
+      return hit !== null && one.contains(hit)
+    })
+  })
+}
+
+/** In the page, for `ms`: how far up the messages start, in every frame that has one. */
+function followMessages(page, ms) {
+  return page.evaluate((ms) => {
+    window.__places = new Promise((done) => {
+      const places = new Set()
+      const from = performance.now()
+      const look = () => {
+        const list = document.querySelector('[data-sonner-toaster]')
+        if (list?.querySelector('[data-sonner-toast]')) {
+          places.add(Math.round(window.innerHeight - list.getBoundingClientRect().bottom))
+        }
+        if (performance.now() - from > ms) done([...places])
+        else requestAnimationFrame(look)
+      }
+      requestAnimationFrame(look)
+    })
+  }, ms)
+}
+
 /** Types a command into the voice bar: V (or the top bar's button), "Type instead", Enter. */
 async function typeCommand(page, words, touch = false) {
   if (touch)
@@ -2097,6 +2133,100 @@ async function inTheAssistant(browser) {
   await phone.locator('[data-slot=bottom-sheet]').getByRole('button', { name: 'Close' }).tap()
   await again.waitFor({ state: 'hidden' })
   await closeAll(phone)
+}
+
+/** The next card, while the first booking's message is there (T1-6). */
+async function besideAMessage(browser) {
+  for (const [size, touch] of [
+    [PHONE, true],
+    [{ width: 375, height: 667 }, true],
+    [{ width: 360, height: 740 }, true],
+    [LAPTOP, false],
+  ]) {
+    const at = `the Assistant's next card at ${String(size.width)} by ${String(size.height)}`
+    const state = newState({
+      me: ME_WITH_ASSISTANT,
+      draft: (body) =>
+        bx.draftFor(body, body.company_id === LABS.id ? { company: LABS, contact: bx.SAM } : {}),
+    })
+    const page = await newPage(browser, size, { phone: touch, state, mic: true })
+    const press = (x, y) => (touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y))
+    await openCalendar(page)
+    await page.waitForTimeout(1000)
+    state.command = commandOut('book_meeting', BOOK_WORDS, {
+      company_id: bx.COMPANY.id,
+      contact_id: bx.JO.id,
+      day: '2026-12-09',
+      time: '10:00',
+      starts_at: bx.WED_10,
+      place_kind: 'their_office',
+    })
+    await typeCommand(page, 'Meeting with Jo at Northwind Wednesday 10', touch)
+    const first = await cardReady(page, BOOK_WORDS)
+    // The server is slow to check the new time, so Undo is still there as the next card opens.
+    state.takes.check = 10_000
+    await first.getByLabel('Time').fill('11:00')
+    await followMessages(page, 1200)
+    await bookIt(first).click()
+    await undoOf(page).waitFor()
+    await page.waitForTimeout(600)
+    const places = await page.evaluate(() => window.__places)
+    check(
+      places.length === 1,
+      `${at}: the first one's message comes up in one place as its card leaves (${places.join(', ')}px)`,
+    )
+    state.takes.check = 0
+    state.command = commandOut('book_meeting', NEXT_WORDS, {
+      company_id: LABS.id,
+      contact_id: bx.SAM.id,
+      day: '2026-12-10',
+      time: '14:00',
+      starts_at: bx.THU_2,
+      place_kind: 'their_office',
+    })
+    await typeCommand(page, 'Meeting with Sam at Sample Labs Thursday at 2', touch)
+    const next = await cardReady(page, NEXT_WORDS)
+    const message = toastOf(page, 'Booking Northwind')
+    check(
+      (await undoOf(page).isVisible()) && (await isFree(bookIt(next))),
+      `${at}: the message with its Undo covers no part of "Book it"`,
+    )
+    await shot(page, `assistant-next-${String(size.width)}`)
+    const words = await message.boundingBox()
+    await press(words.x + 48, words.y + words.height / 2)
+    await page.waitForTimeout(400)
+    check(
+      (await next.isVisible()) && (await undoOf(page).isVisible()),
+      `${at}: a press on the message's words leaves the card open`,
+    )
+    const undo = await undoOf(page).boundingBox()
+    await press(undo.x + undo.width / 2, undo.y + undo.height / 2)
+    // Calendar's own card. The one under it is named by what was understood.
+    const back = await cardReady(page, /^Book a meeting$/)
+    const under = page.locator('[data-slot=mic-sheet]')
+    check(
+      (await back.getByLabel('Time').inputValue()) === '11:00' &&
+        (await under.count()) === 1 &&
+        count(state, 'book') === 0,
+      `${at}: Undo brings the first card back over it, and nothing is sent`,
+    )
+    await shot(page, `assistant-next-${String(size.width)}-undone`)
+    await back.getByRole('button', { name: 'Close' }).click()
+    await back.waitFor({ state: 'hidden' })
+    await bookIt(await cardReady(page, NEXT_WORDS)).click()
+    await toastOf(page, BOOKED).waitFor(ENDED)
+    const sent = sentOf(state, 'book')
+    check(
+      sent.length === 1 && sent[0].body.contact_id === bx.SAM.id,
+      `${at}: it is still there after that, and is booked once`,
+    )
+    await closeAll(page)
+  }
+}
+
+async function theAssistant(browser) {
+  await inTheAssistant(browser)
+  await besideAMessage(browser)
 }
 
 // --- How fast it is -----------------------------------------------------------------------------
@@ -2359,7 +2489,7 @@ const PARTS = {
   still: standingStill,
   phone: byTouch,
   sizes: everySize,
-  assistant: inTheAssistant,
+  assistant: theAssistant,
   speed: howFast,
 }
 

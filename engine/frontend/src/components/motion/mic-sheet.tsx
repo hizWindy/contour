@@ -16,6 +16,8 @@
  *   the card's own parts. The card stays in the middle of the window, and the pill takes the room
  *   below it: the card never moves as the pill comes and goes, and only a card taller than the
  *   window gives up the pill's height. A click on the dimmed page around them still closes it.
+ * - **A message stays usable over it** (PLAN-V41 T1-6): a press on one never closes the card, and
+ *   none covers the card's buttons or the pill (`toastsAbove`, which each card puts on its foot).
  *
  * Only transform and opacity move. The card is a float, so it has the soft shadow.
  */
@@ -29,6 +31,8 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
+import { keepOpenOnToast } from '@/lib/on-toast'
+import { toastsAbove } from '@/lib/toasts-above'
 import { cn } from '@/lib/utils'
 import { EASE, INSTANT, springs } from './springs'
 import { useStill } from './use-still'
@@ -151,6 +155,7 @@ export function MicSheet({
                 aria-describedby={describedBy}
                 onOpenAutoFocus={onOpenAutoFocus}
                 onEscapeKeyDown={onEscapeKeyDown}
+                onInteractOutside={keepOpenOnToast}
                 style={layered ? LAYER_STYLE : undefined}
                 onCloseAutoFocus={(event) => {
                   onCloseAutoFocus?.(event)
@@ -171,6 +176,7 @@ export function MicSheet({
                   >
                     {card}
                     <div
+                      ref={toastsAbove}
                       data-slot="mic-sheet-aside"
                       className="row-start-3 flex w-full justify-center self-start"
                     >

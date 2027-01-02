@@ -24,6 +24,7 @@ import { ErrorState } from '@/components/error-state'
 import { MicSheet, MicSheetTitle } from '@/components/motion/mic-sheet'
 import { Pending, SkeletonLines } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
+import { toastsAbove } from '@/lib/toasts-above'
 
 /** The card's width, as the review card's. */
 const WIDTH = 'w-[min(32rem,calc(100vw-2rem))]'
@@ -89,7 +90,7 @@ export function NumbersCard({ command, open, onClose }: NumbersCardProps) {
           />
         ) : null}
       </div>
-      <div className="flex justify-end gap-2 border-t px-5 py-3">
+      <div ref={toastsAbove} className="flex justify-end gap-2 border-t px-5 py-3">
         <Button type="button" variant="outline" size="sm" className="touch:h-11" onClick={onClose}>
           {CLOSE}
         </Button>

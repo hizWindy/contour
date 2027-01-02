@@ -459,9 +459,10 @@ describe('toasts on a phone (choice 38)', () => {
         'var(--toast-bottom, 16px)',
       )
       expect(toaster.style.getPropertyValue('--offset-bottom')).toBe('var(--toast-bottom, 24px)')
-      // Under 640px, --toast-bottom is the bottom's room and the safe area.
+      // Under 640px, --toast-bottom is the bottom's room and the safe area, or the room of an open
+      // card's own buttons when those are higher up (PLAN-V41 T1-6).
       expect(css).toMatch(
-        /@media \(max-width: 639px\) \{\s*:root \{\s*--toast-bottom: calc\(var\(--bottom-bar, 0px\) \+ max\(1rem, env\(safe-area-inset-bottom\)\)\);/,
+        /@media \(max-width: 639px\) \{\s*:root \{\s*--toast-bottom: max\(\s*calc\(var\(--bottom-bar, 0px\) \+ max\(1rem, env\(safe-area-inset-bottom\)\)\),\s*var\(--toast-room, 0px\)\s*\);/,
       )
       // The room is the page's bar while it is pinned, and the Menu's once it goes.
       expect(bottomBarRoom()).not.toBe('')

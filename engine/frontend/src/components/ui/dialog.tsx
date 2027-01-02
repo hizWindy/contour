@@ -2,6 +2,7 @@ import * as React from "react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 import { XIcon } from "lucide-react"
 
+import { keepOpenOnToast } from "@/lib/on-toast"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 
@@ -46,10 +47,12 @@ function DialogOverlay({
   )
 }
 
+/* A press on a toast is never a press outside the dialog (PLAN-V41 T1-6). */
 function DialogContent({
   className,
   children,
   showCloseButton = true,
+  onInteractOutside,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
@@ -63,6 +66,10 @@ function DialogContent({
           "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 rounded-lg border bg-popover p-6 text-ui text-popover-foreground shadow-float duration-250 sm:max-w-md data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:duration-150 data-closed:fade-out-0",
           className
         )}
+        onInteractOutside={(event) => {
+          keepOpenOnToast(event)
+          onInteractOutside?.(event)
+        }}
         {...props}
       >
         {children}

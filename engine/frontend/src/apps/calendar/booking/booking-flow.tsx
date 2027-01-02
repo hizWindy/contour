@@ -49,6 +49,7 @@ import { useOutlookConnection } from '@/api/hooks/calendar'
 import { ErrorState } from '@/components/error-state'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
+import { toastsAbove } from '@/lib/toasts-above'
 import { safeZone, wallTime } from '../time'
 import { BookingCard } from './booking-card'
 import { canBook, isAnswerTo, type Checked } from './can-book'
@@ -361,6 +362,8 @@ export function BookingFlow({
         />
       )}
       <div
+        // No message covers "Book it": on a phone, or beside a wide card (T1-6).
+        ref={toastsAbove}
         data-slot="booking-actions"
         // It stays in view while the card scrolls under it, and covers the box's own padding below
         // and beside it, so nothing shows past it (the box says how much, in `--card-pad-*`). A box

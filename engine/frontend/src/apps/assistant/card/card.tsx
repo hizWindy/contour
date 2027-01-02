@@ -140,6 +140,7 @@ import { Button } from '@/components/ui/button'
 import { useDebounced } from '@/hooks/useDebounced'
 import { melbourneDate } from '@/lib/format'
 import { changeDetail, toastProblem } from '@/lib/problems'
+import { toastsAbove } from '@/lib/toasts-above'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { CALL_LOGS_PATH, MEETINGS_PATH, type NewPreReadState } from '../paths'
 import { BarSession, type BarProblem, type BarSnapshot, type CardTook } from '../voice/bar-session'
@@ -452,7 +453,7 @@ function PreReadCard({
         />
         {problem ? <PartProblem>{problem}</PartProblem> : null}
       </div>
-      <div className="flex justify-end gap-2 border-t px-5 py-3">
+      <div ref={toastsAbove} className="flex justify-end gap-2 border-t px-5 py-3">
         <Button type="button" variant="outline" size="sm" className="touch:h-11" onClick={onClose}>
           {CANCEL}
         </Button>
@@ -1815,7 +1816,10 @@ function DraftCard({
         </div>
         {/* Kept in view at the card's foot while its boxes scroll: a call's boxes make the card
             taller than a phone (PLAN-V23 T4-2). */}
-        <div className="sticky bottom-0 flex flex-col gap-3 border-t bg-popover px-5 py-3">
+        <div
+          ref={toastsAbove}
+          className="sticky bottom-0 flex flex-col gap-3 border-t bg-popover px-5 py-3"
+        >
           {voice ? (
             <VoiceStrip
               ref={changeLine}

@@ -14,14 +14,15 @@ import {
   shows a still clock, because nothing may loop. Its buttons (Undo, Open) are 32px with a mouse
   and 44px on a touch screen, like every other button (PLAN-V23 T4-5).
 
-  On a phone, toasts sit above the Menu at the bottom and any bar a page pins there, so they never
-  cover a button (PLAN-V33 choice 38): `--toast-bottom` (index.css) is set under 640px only, and
-  Sonner keeps its own 24px (16px in its phone layout, up to 600px) without it.
+  On a phone, toasts sit above the Menu at the bottom and any bar a page pins there, and above an
+  open card's own buttons ("Book it", `lib/toasts-above.ts`), so they never cover a button (PLAN-V33
+  choice 38, PLAN-V41 T1-6): `--toast-bottom` (index.css) is set under 640px only, and Sonner keeps
+  its own 24px (16px in its phone layout, up to 600px) without it.
 
   A toast can be tapped while a modal sheet or dialog is open: the modal turns taps off for the
   whole page (`pointer-events: none` on the body), so the toaster turns them back on for itself.
   Without it a tap on Undo lands on the sheet underneath. It is set in `style`, not as a class, so
-  nothing between the body and the toast can lose it.
+  nothing between the body and the toast can lose it. And no box closes for it (`lib/on-toast.ts`).
 */
 function subscribeToTheme(onChange: () => void) {
   const observer = new MutationObserver(onChange)

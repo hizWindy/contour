@@ -76,6 +76,7 @@ import { useDialogHold } from '@/apps/deals/use-hold'
 import { Countdown } from '@/components/countdown'
 import { MicSheet, MicSheetTitle } from '@/components/motion/mic-sheet'
 import { Button } from '@/components/ui/button'
+import { toastsAbove } from '@/lib/toasts-above'
 import { useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
 import type { BarSession, CardTook } from '../voice/bar-session'
@@ -275,6 +276,7 @@ function CancelPart({ hit, holdMs, onClose, ref, keepRef }: CancelPartProps) {
         {problem ? <PartProblem>{problem}</PartProblem> : null}
       </div>
       <div
+        ref={toastsAbove}
         className={cn(
           'flex flex-wrap items-center justify-end gap-2 border-t px-5 py-3 max-sm:items-stretch',
           hold.holding ? 'max-sm:flex-col' : 'max-sm:flex-col-reverse',
@@ -787,7 +789,10 @@ export default function MeetingCard({
         ) : null}
 
         {kind === 'stopped' || kind === 'none' || kind === 'choose' ? (
-          <div className="flex flex-wrap items-center justify-end gap-2 border-t px-5 py-3 max-sm:flex-col-reverse max-sm:items-stretch">
+          <div
+            ref={toastsAbove}
+            className="flex flex-wrap items-center justify-end gap-2 border-t px-5 py-3 max-sm:flex-col-reverse max-sm:items-stretch"
+          >
             <Button
               ref={closeButton}
               type="button"

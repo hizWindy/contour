@@ -13,7 +13,8 @@
  *   (an event's small card closes as Move is pressed).
  * - **Esc** closes it, and books nothing. An Esc held down since the one that undid a booking
  *   leaves the card that came back open.
- * - **A toast stays usable over it:** a press on a toast never closes the card.
+ * - **A toast stays usable over it:** a press on a toast never closes the card, which the dialog and
+ *   the sheet see to themselves (`lib/on-toast.ts`).
  * - **Its keys stay inside it.** The panel under it may have keys of its own (call prep's L).
  *
  * Its code loads late (`late.tsx`): the first visit, the week view and call prep don't carry it.
@@ -42,11 +43,6 @@ export interface BookingDialogProps {
   /** Where the focus goes as it closes, when what opened it can't have it. */
   returnFocus?: () => HTMLElement | null
   holdMs?: number
-}
-
-/** A press on a toast (its Undo, its link) is not a press outside the card. */
-function onToast(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest('[data-sonner-toaster]') !== null
 }
 
 function keepsHeldEsc(event: KeyboardEvent): void {
@@ -135,10 +131,6 @@ export default function BookingDialog({ start, onClose, returnFocus, holdMs }: B
           }
         }}
         onEscapeKeyDown={keepsHeldEsc}
-        onInteractOutside={(event) => {
-          // Radix's own event: the press itself is inside it.
-          if (onToast(event.detail.originalEvent.target)) event.preventDefault()
-        }}
       >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
