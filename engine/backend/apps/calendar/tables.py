@@ -6,13 +6,26 @@ calendar. It keeps who they are at Microsoft, their two tokens (locked with CALE
 plain words. Disconnect deletes the row, and the tokens with it. A sign-in on its way keeps its
 `state` here too, as a hash, with the browser it started in and the time it stops working, so it
 survives a restart between the click and the return. A token, a state or a code is never shown,
-logged or sent: Admin's Data tab lists none of those columns.
+logged or sent: Admin's Data tab lists none of those columns. `teams_ok` says whether this account
+can make Teams meetings (PLAN-V41 choice 23): asked when someone connects and once a day after
+that (`teams_checked_at`), so the booking form knows before they pick.
 
 `calendar.bookings` has one row for each meeting booked here: who booked it and from where, its
 ids in Outlook and in HubSpot, the company, deal and contact (HubSpot's ids, and two names to
 show), when it is (UTC, with the zone it was booked in), where, its title, how it stands, the
 pre-read's id and the follow-up's state. The guest's email is never kept: it is read from our
 HubSpot copy when the invite is sent. `send_key` makes a second click a no-op.
+
+PLAN-V41 T2-8 adds what the meeting is about and where it is online:
+
+- **`about`** is the person's own words, 1,000 characters at most. It stays inside Contour (the
+  brief, the pre-read's draft and the week's summary) unless `about_in_invite` is on. It starts off,
+  so a private note never reaches the client by accident.
+- **`online_with`** is the platform: `teams`, `zoom`, `meet`, or empty for any other place.
+  **`join_url`** is its link, `https` only: the one Outlook made for Teams, or the one pasted in
+  for the other two. Empty with `teams`: Outlook gave no link. A meeting moved to an office keeps
+  both, because Microsoft can't take a Teams link off a meeting. The link is shown only on the
+  person's own booking, and never logged or listed on Admin's Data tab.
 
 Other projects' rows are named by a plain id (the pre-read's `meeting_form_id`), never by a
 foreign key, so Calendar never needs their tables.
@@ -23,6 +36,7 @@ from datetime import datetime
 from typing import Any, Final
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -55,6 +69,9 @@ PLACE_KINDS: Final = ("their_office", "our_office", "online", "other")
 HUBSPOT_STATES: Final = ("off", "waiting", "done", "failed")
 # "How did it go?" (T6-8): not asked yet, asked on Today, answered, or skipped.
 FOLLOW_UP_STATES: Final = ("none", "asked", "done", "skipped")
+# The platform of an online meeting (PLAN-V41 choice 21): Microsoft Teams, Zoom or Google Meet.
+ONLINE_WITH: Final = ("teams", "zoom", "meet")
+ABOUT_MAX_CHARS: Final = 1_000  # "What it's about" (PLAN-V41 choice 20), as on a pre-read
 
 
 def _in_list(column: str, values: tuple[str, ...]) -> str:
@@ -67,6 +84,8 @@ class Connection(Base):
     __tablename__ = "connections"
     __table_args__ = (
         CheckConstraint(_in_list("status", CONNECTION_STATUSES), name="status"),
+        # An answer about Teams has the time it was given, so the next day asks again.
+        CheckConstraint("teams_ok IS NULL OR teams_checked_at IS NOT NULL", name="teams_ok"),
         # A sign-in on its way is found by its state's hash, and by nothing else.
         Index(
             "ux_connections_state_hash",
@@ -104,6 +123,10 @@ class Connection(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
     )
+    # Whether this account can make Teams meetings, and when Outlook was last asked (PLAN-V41
+    # choice 23). None: not known, because it wasn't asked yet or Outlook didn't say.
+    teams_ok: Mapped[bool | None] = mapped_column(Boolean)
+    teams_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Booking(Base):
@@ -117,6 +140,11 @@ class Booking(Base):
         CheckConstraint(_in_list("hubspot_state", HUBSPOT_STATES), name="hubspot_state"),
         CheckConstraint(_in_list("follow_up", FOLLOW_UP_STATES), name="follow_up"),
         CheckConstraint("ends_at > starts_at", name="ends_after_start"),
+        CheckConstraint(
+            f"online_with IS NULL OR {_in_list('online_with', ONLINE_WITH)}", name="online_with"
+        ),
+        CheckConstraint("join_url IS NULL OR left(join_url, 8) = 'https://'", name="join_url"),
+        CheckConstraint(f"char_length(about) <= {ABOUT_MAX_CHARS}", name="about"),
         # A second click with the same key finds the first booking and makes nothing.
         Index("ux_bookings_user_send_key", "user_id", "send_key", unique=True),
         Index("ix_bookings_user_starts_at", "user_id", "starts_at"),
@@ -172,15 +200,24 @@ class Booking(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
     )
+    # What it's about, and the online platform with its link (PLAN-V41 T2-8; the module text).
+    about: Mapped[str | None] = mapped_column(Text)
+    about_in_invite: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
+    online_with: Mapped[str | None] = mapped_column(String(16))  # ONLINE_WITH
+    join_url: Mapped[str | None] = mapped_column(Text)
 
 
 __all__ = [
+    "ABOUT_MAX_CHARS",
     "BOOKING_SOURCES",
     "BOOKING_STATUSES",
     "CALENDAR_SCHEMA",
     "CONNECTION_STATUSES",
     "FOLLOW_UP_STATES",
     "HUBSPOT_STATES",
+    "ONLINE_WITH",
     "PLACE_KINDS",
     "Booking",
     "Connection",

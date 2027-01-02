@@ -11,6 +11,7 @@ from sqlalchemy import Text, cast, func, literal, select
 
 from apps.companies import assistant, meeting_form, notes
 from apps.companies.accounts import news as account_news
+from apps.companies.ai_tasks import REP_TASKS
 from apps.companies.deals import review
 from apps.companies.tables import CallNote, MeetingForm, Prep
 from core.activity import ActivityPart, Rows
@@ -34,6 +35,8 @@ SPEND_KINDS: Final = {
     review.STEP: DEAL_REVIEWS,
     "weekly_report": WEEKLY_REPORTS,
     "first_calls": FIRST_CALLS,
+    # PLAN-V41 choice 29: the seven helpers of a rep's own week, each under its name in AI tasks
+    **{step: task.name for task in REP_TASKS for step in task.steps},
 }
 
 CALL_STATES: Final = {

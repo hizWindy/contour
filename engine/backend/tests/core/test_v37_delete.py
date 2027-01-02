@@ -6,6 +6,9 @@ stops, and their calls, claims and runs keep their name. Nobody deletes their ow
 Platform admin's, and only the Platform admin may delete or restore. Restore brings them back as
 they were, signed out, with their HubSpot user only when it's free. Add person with a deleted
 person's email or username gets a 409 that names them. Every name and address is made up.
+
+PLAN-V41 T1-5: what AI wrote for that person alone goes too (their day plans, call tips and week
+summaries). The rest stays, so Restore brings back the people they stopped ringing.
 """
 
 import uuid
@@ -19,6 +22,16 @@ import pytest
 from sqlalchemy import update
 
 from apps.calendar.tables import Connection
+from apps.companies.helper_models import (
+    CallRest,
+    CallTips,
+    DayPlan,
+    Promise,
+    PromiseRead,
+    ThankYou,
+    WeeklyReport,
+    WeekSummary,
+)
 from apps.companies.tables import CallNote
 from apps.finance import claim_store
 from apps.finance.tables import Category, Claim
@@ -273,6 +286,77 @@ async def test_their_calls_claims_and_runs_keep_their_name(team: Team) -> None:
         assert (await db.get(Run, kept[2])).started_by == team.jo.id  # type: ignore[union-attr]
         assert await users.names_of(db, [team.jo.id]) == {team.jo.id: "Jo Sample"}
         assert (team.jo.id, "Jo Sample") in await claim_store.claimants(db)
+
+
+async def rows_of(team: Team, *models: type[Any]) -> dict[str, list[uuid.UUID | None]]:
+    """Whose row each is, by table."""
+    return {
+        model.__tablename__: [row.user_id for row in await all_rows(team.world, model)]
+        for model in models
+    }
+
+
+async def test_what_ai_wrote_for_them_alone_goes_and_their_past_work_stays(team: Team) -> None:
+    now = datetime(2027, 1, 5, 1, tzinfo=UTC)
+    monday, jo, boss = date(2027, 1, 4), team.jo.id, team.boss.id
+    company = {"company_key": "101", "company_name": "Northwind"}
+    async with team.world.factory() as db:
+        read = PromiseRead(source="call", source_id="k1", company_key="101")
+        db.add(read)
+        await db.flush()
+        for person in (jo, boss):
+            db.add_all(
+                [
+                    DayPlan(user_id=person, day=monday),
+                    DayPlan(user_id=person, day=date(2027, 1, 5)),
+                    CallTips(user_id=person),
+                    WeekSummary(user_id=person, week_start=monday),
+                ]
+            )
+        db.add_all(
+            [
+                Promise(
+                    **company,
+                    read_id=read.id,
+                    position=0,
+                    source="call",
+                    source_id="k1",
+                    user_id=jo,
+                    words="Send the floor plans",
+                    quote="I'll send the floor plans by Friday.",
+                    said_at=now,
+                ),
+                ThankYou(
+                    **company,
+                    meeting_id="m1",
+                    user_id=jo,
+                    trigger="notes",
+                    title="A walk-through",
+                    held_at=now,
+                ),
+                WeeklyReport(user_id=jo, week_start=monday, status="ready"),
+                CallRest(**company, user_id=jo, contact_id="c1", person_name="Sam"),
+            ]
+        )
+        await db.commit()
+
+    assert (await team.delete()).status_code == 200
+
+    gone = await rows_of(team, DayPlan, CallTips, WeekSummary)
+    assert gone == {  # only the other person's are left
+        "day_plans": [boss, boss],
+        "call_tips": [boss],
+        "week_summaries": [boss],
+    }
+    (entry,) = await team.log("account_deleted")
+    assert entry.details["forgot"] == ["day_plans", "call_tips", "week_summaries"]
+    stays = (Promise, ThankYou, WeeklyReport, CallRest)
+    kept = {model.__tablename__: [jo] for model in stays}
+    assert await rows_of(team, *stays) == kept
+
+    # Restore brings back who they stopped ringing, as it was.
+    assert (await team.restore()).status_code == 200
+    assert await rows_of(team, *stays) == kept
 
 
 async def test_nobody_deletes_their_own_account_or_the_platform_admins(team: Team) -> None:

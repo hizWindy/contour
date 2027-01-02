@@ -8,9 +8,12 @@ Today item. The draft itself is `weekly_report.py`; the rows are `weekly_store.p
   row is marked sent in one statement. A second click answers with the sent report and changes
   nothing. A sent report can't be edited: Levi's email and Reporting show what was sent.
 - **Everyone's weeks** (`team_weeks`): each week with each person's numbers and whether they
-  sent. Reporting reads it through core's hook and shows it behind its BD pipeline tick
-  (`apps/dashboards/weekly.py`). The answers go only once a report is sent: a draft is its
-  writer's own.
+  sent, and the team's total against the week before. Reporting reads it through core's hook and
+  shows it behind its BD pipeline tick (`apps/dashboards/weekly.py`). The answers go only once a
+  report is sent: a draft is its writer's own.
+- **A week in numbers** (`week_numbers`, PLAN-V41 T3-2): code's four numbers for one of a
+  person's weeks, also one with no report yet, and how three of them stand against the week before
+  (`weekly_compare.py`).
 - **Today** (`weekly_today_items`, through the hook): from Friday 12:00 until it is sent, "Check
   and send your weekly report" in Next up, and Monday's reminder once that has gone. Last week's
   unsent report stays there while this week's isn't due yet. It reads the saved row only: no
@@ -22,12 +25,13 @@ Today item. The draft itself is `weekly_report.py`; the rows are `weekly_store.p
 
 import uuid
 from collections.abc import Mapping, Sequence
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any, Final, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from apps.companies import weekly_compare
 from apps.companies import weekly_store as store
 from apps.companies.facts import scrub
 from apps.companies.helper_models import WeeklyReport
@@ -48,12 +52,17 @@ from apps.companies.weekly_report import (
     start_draft,
     why_no_report,
 )
-from apps.companies.weekly_week import Week, WeekNumbers
+from apps.companies.weekly_week import Week, WeekNumbers, count_week
 from core.api.errors import Problem
 from core.api.models import NO_NUL_PATTERN, OutModel, optional_in_types
 from core.auth.models import User
 from core.config import Settings
-from core.dashboard_facts import WeeklyAnswer, WeeklyReportRecord, WeeklyReportWeeks
+from core.dashboard_facts import (
+    WeeklyAnswer,
+    WeeklyReportRecord,
+    WeeklyReportWeeks,
+    WeeklyTeamChange,
+)
 from core.today_items import TodayAsk, TodayItem
 
 PAGE_SIZE: Final = 10
@@ -72,6 +81,8 @@ NOT_FOR_YOU_TITLE: Final = "Weekly reports aren't set up for you"
 SIGN_IN_OFF: Final = "Sign in to see your weekly report."
 WRONG_WEEK_TITLE: Final = "That week can't be drafted"
 WRONG_WEEK: Final = "You can draft this week's report or last week's."
+NO_WEEK_TITLE: Final = "We can't count that week"
+NO_WEEK: Final = "Pick a week from the list: this week, or one of the weeks before it."
 
 
 # --- What the website gets -----------------------------------------------------------------------
@@ -84,6 +95,36 @@ class WeekNumbersOut(OutModel):
     first_meetings: int = Field(description="First meetings with new leads")
     pre_reads_sent: int = Field(description="Pre-reads this person sent")
     deals_moved: int = Field(description="Their active deals that entered a new stage")
+
+
+class WeekChangeOut(OutModel):
+    """How three of a week's numbers stand against the week before: 8 is 8 more, -3 is 3 fewer,
+    and 0 is the same. "Deals moved" has none: our copy of HubSpot keeps only a deal's newest
+    stage, so a deal that moved in both weeks would count only for the later one."""
+
+    calls: int = Field(description="This week's calls less the week before's")
+    first_meetings: int = Field(description="First meetings, this week less the week before")
+    pre_reads_sent: int = Field(description="Pre-reads sent, this week less the week before")
+    until: datetime | None = Field(
+        description="While the week runs: our last copy of HubSpot. This week is counted up to "
+        "this moment, and the week before up to the same weekday and time. None: two whole weeks"
+    )
+
+
+class WeekNumbersNowOut(OutModel):
+    """One of a person's weeks in numbers, counted when it is asked for."""
+
+    week_start: date = Field(description="The week's Monday (Melbourne time)")
+    week_end: date = Field(description="The week's Sunday")
+    numbers: WeekNumbersOut = Field(
+        description="Code's four numbers up to now, or of the whole week once it is over. A week "
+        "with a report shows the report's own numbers instead"
+    )
+    change: WeekChangeOut | None = Field(
+        description="Against the week before. None when there is nothing fair to compare: on a "
+        "Monday (our copy of HubSpot has no whole day of the week yet), before our first copy, "
+        "in the person's first week, and without a HubSpot user"
+    )
 
 
 class WeeklyAnswerOut(OutModel):
@@ -288,6 +329,34 @@ async def my_reports(
     )
 
 
+async def week_numbers(
+    session: AsyncSession, user: User | None, week_start: date, *, now: datetime
+) -> WeekNumbersNowOut:
+    """One of my weeks in numbers, and against the week before (PLAN-V41 T3-2): this week, or one
+    of the year before it. It reads our own tables only, and saves nothing."""
+    if user is None:
+        raise Problem(409, NOT_FOR_YOU_TITLE, SIGN_IN_OFF, code="weekly_report_not_for_you")
+    week, this = Week(week_start), Week.of(now)
+    if week_start.weekday() != 0 or not (
+        this.start - timedelta(weeks=PAGE_MAX) <= week_start <= this.start
+    ):
+        raise Problem(422, NO_WEEK_TITLE, NO_WEEK, code="weekly_report_week")
+    change = await weekly_compare.compare_week(session, user, week, now)
+    return WeekNumbersNowOut(
+        week_start=week.start,
+        week_end=week.end,
+        numbers=WeekNumbersOut(**(await count_week(session, user, week, now)).as_json()),
+        change=None
+        if change is None
+        else WeekChangeOut(
+            calls=change.change.calls,
+            first_meetings=change.change.first_meetings,
+            pre_reads_sent=change.change.pre_reads_sent,
+            until=change.until,
+        ),
+    )
+
+
 async def _mine(session: AsyncSession, user: User | None, report_id: uuid.UUID) -> WeeklyReport:
     row = await store.by_id(session, report_id)
     if row is None or user is None or row.user_id != user.id:
@@ -393,19 +462,21 @@ async def team_weeks(
     session: AsyncSession, now: datetime, limit: int, offset: int
 ) -> WeeklyReportWeeks:
     """Each week with a report, the newest first (this week too), with each person's numbers and
-    whether they sent: Reporting's reader (`core/dashboard_facts.py`, `weekly_reports`). A
-    report's answers go only once it is sent."""
+    whether they sent, and the team's total against the week before: Reporting's reader
+    (`core/dashboard_facts.py`, `weekly_reports`). A report's answers go only once it is sent."""
     weeks, total = await store.weeks_page(
         session, before=Week.of(now).following().start, limit=limit, offset=offset
     )
     reports = []
-    for row, name in await store.of_weeks(session, weeks):
+    people: dict[date, list[User]] = {}
+    for row, person in await store.of_weeks(session, weeks):
+        people.setdefault(row.week_start, []).append(person)
         numbers = WeekNumbers.of(row.numbers)
         sent = row.status == "sent"
         reports.append(
             WeeklyReportRecord(
                 id=str(row.id),
-                person=name,
+                person=person.name,
                 week_start=row.week_start,
                 sent_at=row.sent_at if sent else None,
                 calls=numbers.calls,
@@ -420,7 +491,21 @@ async def team_weeks(
                 else (),
             )
         )
-    return WeeklyReportWeeks(weeks=weeks, reports=reports, total=total)
+    compared = await weekly_compare.compare_team(session, people, now)
+    return WeeklyReportWeeks(
+        weeks=weeks,
+        reports=reports,
+        total=total,
+        changes={
+            week: WeeklyTeamChange(
+                calls=one.change.calls,
+                first_meetings=one.change.first_meetings,
+                pre_reads_sent=one.change.pre_reads_sent,
+                until=one.until,
+            )
+            for week, one in compared.items()
+        },
+    )
 
 
 # --- Today (through the hook) --------------------------------------------------------------------

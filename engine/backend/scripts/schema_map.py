@@ -54,14 +54,15 @@ PURPOSE = {
     "calendar.connections": (
         "One row per person who connected their Outlook calendar (PLAN-V35 Part 6): who they "
         "are at Microsoft, their tokens (locked text, never shown), when the access token runs "
-        "out, their time zone and the last error. Also a sign-in on its way: the hash of its "
-        "single-use state and of its browser's mark, for 10 minutes."
+        "out, their time zone, whether it can make Teams meetings (PLAN-V41) and the last error. "
+        "Also a sign-in on its way: the hash of its single-use state and of its browser's mark, "
+        "for 10 minutes."
     ),
     "calendar.bookings": (
         "One row per client meeting booked here (PLAN-V35 Part 6): who booked it, from where, "
         "Outlook's event, HubSpot's meeting and write, the company, deal and contact (ids and "
-        "names, never the guest's email), the times, the place, its status, the pre-read and "
-        "the follow-up's state."
+        "names, never the guest's email), the times, the place, what it is about and where an "
+        "online one is held (PLAN-V41), its status, the pre-read and the follow-up's state."
     ),
     "core.runs": "One row per research run: its kind, status, settings, caps and cost.",
     "core.run_events": "The ordered event log of a run, which is what the live run page shows.",
@@ -309,13 +310,54 @@ PURPOSE = {
     "companies.weekly_reports": (
         "One weekly report a person and week (PLAN-V35): code's numbers for the week, the three "
         "questions, AI's checked draft of the answers, the person's own answers, whether it is "
-        "drafting, ready, failed or sent, the cost, and when it was sent and nudged. Never an "
-        "email or a phone number."
+        "drafting, ready, failed or sent, the cost, and when it was sent and nudged. Since "
+        "PLAN-V41, what AI added to it each weekday too. Never an email or a phone number."
     ),
     "companies.call_picks": (
         "Each person's first calls for a day (PLAN-V35): code's candidates, the three picked "
         "with why now and a first line, whether AI or code wrote them, and the cost. One a "
         "person and day, written by the morning job, so Today only reads it."
+    ),
+    "companies.week_summaries": (
+        "Calendar's summary of one person's client meetings in a week (PLAN-V41), one a person "
+        "and week: a line for the week, each meeting's line and suggestion with their sources, "
+        "the meetings it was written from, when they last changed, how many times it was written "
+        "again that day, and the cost. It goes when the person is deleted."
+    ),
+    "companies.promise_reads": (
+        "The notes of calls and meetings AI has read for promises (PLAN-V41), one row a note by "
+        "HubSpot's own id, so none is read twice. How it ended, how many promises it gave and "
+        "the cost. Never a word of the note."
+    ),
+    "companies.promises": (
+        "One thing Contour said it would do for a client (PLAN-V41): its words and the words in "
+        "the note that show it, the company, whose it is, the day it names, open, done or not a "
+        "promise, and its HubSpot task with the state last seen."
+    ),
+    "companies.thank_yous": (
+        "The draft of a meeting's thank-you email (PLAN-V41), one a meeting: whose it is, the "
+        "person's name (never an address), Claude's checked lines, the subject and words as the "
+        "person left them, and the cost. Contour HQ never sends it."
+    ),
+    "companies.day_plans": (
+        "Plan my day (PLAN-V41), one a person and day: the day's tasks and meetings in order with "
+        "a reason each, the tasks that didn't fit, whether AI or code chose the order, how often "
+        "it was made again, and the cost. It goes when the person is deleted."
+    ),
+    "companies.weekly_summaries": (
+        "The team's week in three short parts (PLAN-V41), one a week: the wins, where people need "
+        "help and the focus, each line with the reports it comes from, which sent reports it "
+        "read and how many were due, and the cost."
+    ),
+    "companies.call_tips": (
+        "What one person's best calls share (PLAN-V41), one row a person: up to 3 tips with the "
+        "calls that show each, and when they were made. Only that person can read them. It goes "
+        "when the person is deleted."
+    ),
+    "companies.call_rests": (
+        "Someone a person stopped ringing, from Try again's Stop trying (PLAN-V41): the contact, "
+        "or only the company, and since when. Undo deletes the row. It stays when the person is "
+        "deleted, so Restore brings it back."
     ),
     "dashboards.notes": (
         "The AI notes on Reporting (PLAN-V35), written ahead by a job: one a module, kind and "
@@ -456,6 +498,31 @@ COLUMN_NOTES = {
     "core.hubspot_deals.field_changed_at": (
         "When HubSpot last changed the next step, overview, amount and close date. Times only."
     ),
+    "calendar.connections.teams_ok": "It can make Teams meetings. Empty: not known yet.",
+    "calendar.bookings.about_in_invite": "What it's about went in the Outlook invite too.",
+    "calendar.bookings.online_with": "teams, zoom or meet. Empty: not online, or not said.",
+    "calendar.bookings.join_url": "The link to join. Only the person who booked it is shown it.",
+    "companies.weekly_reports.so_far": (
+        "What AI added this week, by box, its own last words in each, and the notes it has read."
+    ),
+    "companies.week_summaries.fingerprint": "Of the meetings it was written from.",
+    "companies.week_summaries.changed_at": (
+        "When those meetings last changed. Empty once it is written again."
+    ),
+    "companies.week_summaries.rewrites_on": "The Melbourne day the two counts are for.",
+    "companies.promise_reads.source_id": (
+        "HubSpot's own id, or contour: and our id for a note that never reached HubSpot."
+    ),
+    "companies.promises.quote": "The words in the note that show it.",
+    "companies.promises.due_on": "The day it names, worked out by code. Empty: it names none.",
+    "companies.promises.task_link": "made (from it, or from its note) or matched (by its words).",
+    "companies.promises.task_state": "open, done or gone in HubSpot, as last asked.",
+    "companies.thank_yous.user_id": "Who sent the notes or answered How did it go. It's theirs.",
+    "companies.thank_yous.draft": "Claude's checked lines as they came. subject and body show.",
+    "companies.day_plans.items": "The day in order: tasks, meetings, busy times and gaps.",
+    "companies.day_plans.planned_from": "The moment it plans from.",
+    "companies.weekly_summaries.report_ids": "The sent reports it read. Another one came late.",
+    "companies.call_tips.best_calls": "How many of the person's calls count as best.",
     "finance.claims.amount_cents": "What was paid, GST included, in whole cents: A$84.50 is 8450.",
     "finance.claims.sent_at": "When it was last sent: the first time, or again after a fix.",
     "finance.claims.job_label": "The job's or company's name as it was when the claim was sent.",
@@ -535,6 +602,27 @@ SOFT_LINKS = (
     ("companies.account_news.hubspot_id", "core.hubspot_companies.hubspot_id", "the same reason"),
     ("companies.account_picks.hubspot_id", "core.hubspot_companies.hubspot_id", "the same reason"),
     ("companies.account_picks.owner_id", "core.hubspot_owners.owner_id", "the same reason"),
+    (
+        "companies.promises.owner_id",
+        "core.hubspot_owners.owner_id",
+        "a promise outlives its owner in HubSpot",
+    ),
+    (
+        "companies.thank_yous.booking_id",
+        "calendar.bookings.id",
+        "by design: Companies never depends on another project's tables",
+    ),
+    (
+        "companies.thank_yous.meeting_id",
+        "core.hubspot_meetings.hubspot_id",
+        "a meeting leaves our copy, and its draft stays",
+    ),
+    (
+        "companies.thank_yous.contact_id",
+        "core.hubspot_contacts.hubspot_id",
+        "our copy of contacts is replaced at each sync, and needs the contacts scope",
+    ),
+    ("companies.call_rests.contact_id", "core.hubspot_contacts.hubspot_id", "the same reason"),
     ("core.coresignal_calls.run_id", "core.runs.id", "a log row outlives its run"),
     (
         "core.company_growth.hubspot_company_id",

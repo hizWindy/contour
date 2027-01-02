@@ -132,6 +132,10 @@ function serverFor(start) {
       })
     }
     if (path === LIST) return json(state.list)
+    if (path === `${LIST}/numbers`) {
+      // Against the week before (PLAN-V41 T3-2).
+      return json(fx.weekNumbersNow({ week_start: url.searchParams.get('week_start') }))
+    }
     if (path === `${LIST}/draft` && method === 'POST') {
       state.drafts += 1
       state.reads = 0

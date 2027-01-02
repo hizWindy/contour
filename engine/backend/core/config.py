@@ -159,6 +159,18 @@ STRATEGY_AI_TASKS: Final[tuple[str, ...]] = (
     "strategy_head_start",
     "strategy_total",
 )
+# The seven AI helpers of a rep's own week (PLAN-V41 choice 29), by key: Calendar's summary of the
+# week, what we promised, the thank-you email, Plan my day, the weekly report that fills itself in,
+# the team's summary, and call tips. Each has the same six settings as the ten above.
+REP_AI_TASKS: Final[tuple[str, ...]] = (
+    "week_summary",
+    "promises",
+    "thank_you",
+    "day_plan",
+    "weekly_fill",
+    "team_summary",
+    "call_tips",
+)
 
 # The settings a person can change through the website (core.prefs). Each has a min and a
 # max (field_bounds), and the max is at or below its ceiling. Everything else is env-only.
@@ -249,6 +261,10 @@ EDITABLE_KEYS: Final[list[str]] = [
     "voice_tool",  # PLAN-V18
     # The Assistant's Today (PLAN-V22 T1-3)
     "today_quiet_days",
+    # Try again, in Call logs (PLAN-V41 choice 31): no AI
+    "try_again_days",
+    "try_again_most",
+    "try_again_gap_hours",
     # The mic's hint list (PLAN-V23 T1-1)
     "name_hints_max",
     # An FYI task for the company's owner when someone else's call reaches HubSpot (PLAN-V23 T2-2)
@@ -371,6 +387,18 @@ EDITABLE_KEYS: Final[list[str]] = [
     "effort_leads_worked",
     "think_first_leads_worked",
     "max_tokens_leads_worked",
+    # The seven of PLAN-V41 choice 29: each one's switch and its cap for one day, all off to
+    # start; how long Plan my day keeps for each kind of task (choice 37); then their rows in
+    # Admin's AI tasks.
+    *(f"ai_{task}{suffix}" for task in REP_AI_TASKS for suffix in ("_enabled", "_cap_usd")),
+    "plan_call_minutes",
+    "plan_email_minutes",
+    "plan_task_minutes",
+    *(
+        f"{prefix}_{task}"
+        for task in REP_AI_TASKS
+        for prefix in ("model", "effort", "think_first", "max_tokens")
+    ),
     # PLAN-V35 T6-8: Calendar's "How did it go?" has its own row in Admin's AI tasks
     "model_meeting_follow_up",
     "effort_meeting_follow_up",
@@ -431,6 +459,7 @@ CEILINGS: Final[dict[str, str]] = {
     "ai_what_changed_cap_usd": "hard_daily_cap_usd",
     "ai_ask_numbers_cap_usd": "hard_daily_cap_usd",
     "ai_leads_worked_cap_usd": "hard_daily_cap_usd",
+    **{f"ai_{task}_cap_usd": "hard_daily_cap_usd" for task in REP_AI_TASKS},  # PLAN-V41
     "ai_card_coding_cap_usd": "hard_daily_cap_usd",  # PLAN-V35 choice 23
     # The Strategy meeting's ten AI tasks (PLAN-V38 choice 43)
     **{f"ai_{task}_cap_usd": "hard_daily_cap_usd" for task in STRATEGY_AI_TASKS},
@@ -1063,6 +1092,12 @@ class Settings(BaseSettings):
     # Today lists an open deal of mine whose company nobody has talked to for this many days
     # (TBC with Levi, W3).
     today_quiet_days: int = Field(14, ge=1, le=365)
+    # Try again (PLAN-V41 choice 31, no AI): people whose last call got no answer in this many
+    # days, and the hours it waits between two tries. After this many tries in a row it suggests
+    # an email instead. All three are a first guess (TBC).
+    try_again_days: int = Field(14, ge=1, le=60)
+    try_again_most: int = Field(6, ge=1, le=20)
+    try_again_gap_hours: int = Field(24, ge=1, le=168)
     # The most names in the mic's hint list (PLAN-V23 choice 1): sent to the speech service as
     # hints, most likely first, and used to fix a misheard name. Deepgram advises 20 to 50 and
     # Microsoft takes 500 at most; a long list can make a service hear names nobody said (TBC
@@ -1128,6 +1163,59 @@ class Settings(BaseSettings):
     effort_leads_worked: ClaudeEffort = "low"
     think_first_leads_worked: StrictBool = True
     max_tokens_leads_worked: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+    # The seven helpers of a rep's own week (PLAN-V41 choice 29, `REP_AI_TASKS`). Each has a
+    # switch, off until Al-khair switches it on, and a cap for one Melbourne day, inside the daily
+    # limit. The caps are the plan's "What it costs": US$5 a day together, and about US$15 to
+    # US$25 a month for 10 people (estimates, TBC). 0 as a cap: the helper asks Claude nothing.
+    ai_week_summary_enabled: StrictBool = False
+    ai_week_summary_cap_usd: Decimal = Field(Decimal("1"), ge=Decimal("0"), le=Decimal("20"))
+    ai_promises_enabled: StrictBool = False
+    ai_promises_cap_usd: Decimal = Field(Decimal("1"), ge=Decimal("0"), le=Decimal("20"))
+    ai_thank_you_enabled: StrictBool = False
+    ai_thank_you_cap_usd: Decimal = Field(Decimal("0.50"), ge=Decimal("0"), le=Decimal("20"))
+    ai_day_plan_enabled: StrictBool = False
+    ai_day_plan_cap_usd: Decimal = Field(Decimal("1"), ge=Decimal("0"), le=Decimal("20"))
+    ai_weekly_fill_enabled: StrictBool = False
+    ai_weekly_fill_cap_usd: Decimal = Field(Decimal("0.50"), ge=Decimal("0"), le=Decimal("20"))
+    ai_team_summary_enabled: StrictBool = False
+    ai_team_summary_cap_usd: Decimal = Field(Decimal("0.50"), ge=Decimal("0"), le=Decimal("20"))
+    ai_call_tips_enabled: StrictBool = False
+    ai_call_tips_cap_usd: Decimal = Field(Decimal("0.50"), ge=Decimal("0"), le=Decimal("20"))
+    # How long Plan my day keeps for a call, for an email and for any other task (choice 37,
+    # TBC). Code uses them with the AI off too.
+    plan_call_minutes: int = Field(10, ge=5, le=120)
+    plan_email_minutes: int = Field(15, ge=5, le=120)
+    plan_task_minutes: int = Field(30, ge=5, le=240)
+    # Their rows in Admin's AI tasks. Blank model: model_notes. The summary and the tips weigh
+    # several facts against each other, so they start at medium effort, and the rest at low.
+    model_week_summary: ClaudeModel | None = "claude-sonnet-5-5"
+    effort_week_summary: ClaudeEffort = "medium"
+    think_first_week_summary: StrictBool = True
+    max_tokens_week_summary: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+    model_promises: ClaudeModel | None = "claude-sonnet-5-5"
+    effort_promises: ClaudeEffort = "low"
+    think_first_promises: StrictBool = True
+    max_tokens_promises: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+    model_thank_you: ClaudeModel | None = "claude-sonnet-5-5"
+    effort_thank_you: ClaudeEffort = "low"
+    think_first_thank_you: StrictBool = True
+    max_tokens_thank_you: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+    model_day_plan: ClaudeModel | None = "claude-sonnet-5-5"
+    effort_day_plan: ClaudeEffort = "low"
+    think_first_day_plan: StrictBool = True
+    max_tokens_day_plan: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+    model_weekly_fill: ClaudeModel | None = "claude-sonnet-5-5"
+    effort_weekly_fill: ClaudeEffort = "low"
+    think_first_weekly_fill: StrictBool = True
+    max_tokens_weekly_fill: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+    model_team_summary: ClaudeModel | None = "claude-sonnet-5-5"
+    effort_team_summary: ClaudeEffort = "low"
+    think_first_team_summary: StrictBool = True
+    max_tokens_team_summary: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+    model_call_tips: ClaudeModel | None = "claude-sonnet-5-5"
+    effort_call_tips: ClaudeEffort = "medium"
+    think_first_call_tips: StrictBool = True
+    max_tokens_call_tips: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
     # PLAN-V35 T6-8: sorting a rep's answer to "How did it go?" after a booked meeting. Its row
     # in Admin's AI tasks. Blank model: model_notes, as call notes. Its switch and its cap are
     # call notes' own (call_notes_ai_enabled, notes_cap_usd).
@@ -1505,6 +1593,9 @@ class Settings(BaseSettings):
         "think_first_what_changed",
         "think_first_ask_numbers",
         "think_first_leads_worked",
+        # PLAN-V41 choice 29: the seven helpers' switches and their AI task rows
+        *(f"ai_{task}_enabled" for task in REP_AI_TASKS),
+        *(f"think_first_{task}" for task in REP_AI_TASKS),
         "think_first_meeting_follow_up",
         "ai_card_coding_enabled",  # PLAN-V35 choice 23
         "think_first_card_coding",

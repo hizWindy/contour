@@ -746,13 +746,13 @@
             "title": "Finished At"
           },
           "id": {
-            "description": "Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's or the run's",
+            "description": "Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's, the run's, and so on",
             "format": "uuid",
             "title": "Id",
             "type": "string"
           },
           "kind": {
-            "description": "What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), or a Lead Finder run",
+            "description": "What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), a Lead Finder run, a weekly report's draft, a card statement's codes, the week's summary on Calendar, a thank-you email, or a day's plan",
             "enum": [
               "deal_review",
               "call_prep",
@@ -761,7 +761,10 @@
               "research",
               "lead_finder_run",
               "weekly_report",
-              "card_coding"
+              "card_coding",
+              "week_summary",
+              "thank_you",
+              "day_plan"
             ],
             "title": "Kind",
             "type": "string"
@@ -814,7 +817,7 @@
                 "type": "null"
               }
             ],
-            "description": "How many steps it has: 3, or 2 for call notes",
+            "description": "How many steps it has: 3, or 2 for the shorter kinds, like call notes",
             "examples": [
               3
             ],
@@ -41099,6 +41102,52 @@
         "title": "StepTotalOut",
         "type": "object"
       },
+      "StopTryingIn": {
+        "description": "Who to stop ringing, as the list names them: the contact, or the company when the row has\nno contact.",
+        "properties": {
+          "company_key": {
+            "anyOf": [
+              {
+                "pattern": "^(lead:)?[\\w-]{1,58}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Key"
+          },
+          "contact_id": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{1,32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Id"
+          }
+        },
+        "title": "StopTryingIn",
+        "type": "object"
+      },
+      "StoppedTrying": {
+        "properties": {
+          "id": {
+            "description": "For Undo: DELETE it, and they're on the list again",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "StoppedTrying",
+        "type": "object"
+      },
       "StrategyActionChangeItemOut": {
         "description": "One action of several: changed, or why not, in plain words.",
         "properties": {
@@ -52065,6 +52114,44 @@
         "title": "TeamAnswerOut",
         "type": "object"
       },
+      "TeamChangeOut": {
+        "description": "The team's total against the week before, of the people with a report that week: 8 is 8\nmore, -3 is 3 fewer, and 0 is the same. \"Deals moved\" can't be compared: our copy of HubSpot\nkeeps only a deal's newest stage.",
+        "properties": {
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "first_meetings": {
+            "title": "First Meetings",
+            "type": "integer"
+          },
+          "pre_reads_sent": {
+            "title": "Pre Reads Sent",
+            "type": "integer"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "While the week runs: our last copy of HubSpot. The week is counted up to this moment, and the week before up to the same weekday and time. None: two whole weeks",
+            "title": "Until"
+          }
+        },
+        "required": [
+          "calls",
+          "first_meetings",
+          "pre_reads_sent",
+          "until"
+        ],
+        "title": "TeamChangeOut",
+        "type": "object"
+      },
       "TeamEmail": {
         "description": "The team email as it goes (a preview), or as it went (a send).",
         "properties": {
@@ -52332,6 +52419,17 @@
       },
       "TeamWeekOut": {
         "properties": {
+          "change": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamChangeOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The team's total against the week before. None when there is nothing fair to compare: on a Monday, before our first copy of HubSpot, or when everybody is new"
+          },
           "people": {
             "description": "How many people have a report for the week",
             "title": "People",
@@ -52368,6 +52466,7 @@
           "week_end",
           "people",
           "sent",
+          "change",
           "reports"
         ],
         "title": "TeamWeekOut",
@@ -52756,13 +52855,13 @@
             "title": "Finished At"
           },
           "id": {
-            "description": "Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's or the run's",
+            "description": "Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's, the run's, and so on",
             "format": "uuid",
             "title": "Id",
             "type": "string"
           },
           "kind": {
-            "description": "What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), or a Lead Finder run",
+            "description": "What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), a Lead Finder run, a weekly report's draft, a card statement's codes, the week's summary on Calendar, a thank-you email, or a day's plan",
             "enum": [
               "deal_review",
               "call_prep",
@@ -52771,7 +52870,10 @@
               "research",
               "lead_finder_run",
               "weekly_report",
-              "card_coding"
+              "card_coding",
+              "week_summary",
+              "thank_you",
+              "day_plan"
             ],
             "title": "Kind",
             "type": "string"
@@ -52824,7 +52926,7 @@
                 "type": "null"
               }
             ],
-            "description": "How many steps it has: 3, or 2 for call notes",
+            "description": "How many steps it has: 3, or 2 for the shorter kinds, like call notes",
             "examples": [
               3
             ],
@@ -55017,6 +55119,295 @@
         "title": "Triggers",
         "type": "object"
       },
+      "TryAgain": {
+        "properties": {
+          "copied_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "HubSpot's own calls are in the list up to this moment (UTC). A call logged in Contour counts at once. null: HubSpot was never copied",
+            "title": "Copied Until"
+          },
+          "good_now": {
+            "description": "How many of them are good to ring right now: the first ones",
+            "title": "Good Now",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TryAgainItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "sentence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why there is no list, in plain words",
+            "title": "Sentence"
+          },
+          "state": {
+            "description": "`ready`; or there is no list: nobody is signed in, my account isn't linked to HubSpot yet, or it has no HubSpot user",
+            "enum": [
+              "ready",
+              "signed_out",
+              "not_linked",
+              "no_hubspot_user"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "total": {
+            "description": "Everyone on the list now",
+            "title": "Total",
+            "type": "integer"
+          },
+          "weekend": {
+            "description": "It's a weekend in Melbourne, so nobody is on the list",
+            "title": "Weekend",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "state",
+          "sentence",
+          "weekend",
+          "copied_until",
+          "total",
+          "good_now",
+          "limit",
+          "offset",
+          "items"
+        ],
+        "title": "TryAgain",
+        "type": "object"
+      },
+      "TryAgainItem": {
+        "description": "Someone to ring again. Never an email address or a phone number.",
+        "properties": {
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The capital whose clock counts, like Perth: the company's city, or its state's. null: HubSpot doesn't say, so it's Melbourne time, and the row says so",
+            "title": "City"
+          },
+          "company_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Their company's HubSpot id, or `lead:<id>`: what Log a call and Prep open with. null: HubSpot doesn't say where they work",
+            "examples": [
+              "201"
+            ],
+            "title": "Company Key"
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "Sample Logistics"
+            ],
+            "title": "Company Name"
+          },
+          "contact_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Their HubSpot contact. null: my call names nobody",
+            "title": "Contact Id"
+          },
+          "good_now": {
+            "description": "It is that part of the day there right now. These rows come first",
+            "title": "Good Now",
+            "type": "boolean"
+          },
+          "key": {
+            "description": "This row's own key, steady while the list changes: `contact:<HubSpot id>`, or `company:<company key>` when my call names nobody",
+            "examples": [
+              "contact:501"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "last_at": {
+            "description": "When my newest call was (UTC)",
+            "format": "date-time",
+            "title": "Last At",
+            "type": "string"
+          },
+          "last_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "That call's note on one line, at most 140 characters, with email addresses and phone numbers left out. null: no note",
+            "title": "Last Note"
+          },
+          "last_outcome": {
+            "description": "How it went: No answer, Left voicemail, Left live message or Busy",
+            "examples": [
+              "No answer"
+            ],
+            "title": "Last Outcome",
+            "type": "string"
+          },
+          "my_account": {
+            "description": "Their company is on my newest My accounts list",
+            "title": "My Account",
+            "type": "boolean"
+          },
+          "open_deal": {
+            "description": "Their company has an open deal",
+            "title": "Open Deal",
+            "type": "boolean"
+          },
+          "part": {
+            "anyOf": [
+              {
+                "enum": [
+                  "morning",
+                  "midday",
+                  "afternoon"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The part of the client's day to try next: morning (9 to 12), midday (12 to 2) or afternoon (2 to 5)",
+            "title": "Part"
+          },
+          "person_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: my call names nobody",
+            "examples": [
+              "Jo Sample"
+            ],
+            "title": "Person Name"
+          },
+          "person_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "Office manager"
+            ],
+            "title": "Person Title"
+          },
+          "suggestion": {
+            "description": "`email` after `try_again_most` tries in a row (a setting): `part` is then null",
+            "enum": [
+              "call",
+              "email"
+            ],
+            "title": "Suggestion",
+            "type": "string"
+          },
+          "time_zone": {
+            "description": "That clock",
+            "examples": [
+              "Australia/Perth"
+            ],
+            "title": "Time Zone",
+            "type": "string"
+          },
+          "tries": {
+            "description": "My tries in a row since anyone last got through",
+            "minimum": 1.0,
+            "title": "Tries",
+            "type": "integer"
+          },
+          "words": {
+            "description": "Why, in one line, ready to show",
+            "examples": [
+              "You tried twice in the afternoon. Try a morning."
+            ],
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "contact_id",
+          "person_name",
+          "person_title",
+          "company_key",
+          "company_name",
+          "last_at",
+          "last_outcome",
+          "last_note",
+          "tries",
+          "suggestion",
+          "part",
+          "words",
+          "good_now",
+          "city",
+          "time_zone",
+          "open_deal",
+          "my_account"
+        ],
+        "title": "TryAgainItem",
+        "type": "object"
+      },
       "UserOut": {
         "properties": {
           "apps": {
@@ -56422,6 +56813,47 @@
         "title": "WatchlistRules",
         "type": "object"
       },
+      "WeekChangeOut": {
+        "description": "How three of a week's numbers stand against the week before: 8 is 8 more, -3 is 3 fewer,\nand 0 is the same. \"Deals moved\" has none: our copy of HubSpot keeps only a deal's newest\nstage, so a deal that moved in both weeks would count only for the later one.",
+        "properties": {
+          "calls": {
+            "description": "This week's calls less the week before's",
+            "title": "Calls",
+            "type": "integer"
+          },
+          "first_meetings": {
+            "description": "First meetings, this week less the week before",
+            "title": "First Meetings",
+            "type": "integer"
+          },
+          "pre_reads_sent": {
+            "description": "Pre-reads sent, this week less the week before",
+            "title": "Pre Reads Sent",
+            "type": "integer"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "While the week runs: our last copy of HubSpot. This week is counted up to this moment, and the week before up to the same weekday and time. None: two whole weeks",
+            "title": "Until"
+          }
+        },
+        "required": [
+          "calls",
+          "first_meetings",
+          "pre_reads_sent",
+          "until"
+        ],
+        "title": "WeekChangeOut",
+        "type": "object"
+      },
       "WeekEvent": {
         "description": "One event of the week view: only what the view needs.",
         "properties": {
@@ -56609,6 +57041,46 @@
           "line"
         ],
         "title": "WeekJob",
+        "type": "object"
+      },
+      "WeekNumbersNowOut": {
+        "description": "One of a person's weeks in numbers, counted when it is asked for.",
+        "properties": {
+          "change": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeekChangeOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Against the week before. None when there is nothing fair to compare: on a Monday (our copy of HubSpot has no whole day of the week yet), before our first copy, in the person's first week, and without a HubSpot user"
+          },
+          "numbers": {
+            "$ref": "#/components/schemas/WeekNumbersOut",
+            "description": "Code's four numbers up to now, or of the whole week once it is over. A week with a report shows the report's own numbers instead"
+          },
+          "week_end": {
+            "description": "The week's Sunday",
+            "format": "date",
+            "title": "Week End",
+            "type": "string"
+          },
+          "week_start": {
+            "description": "The week's Monday (Melbourne time)",
+            "format": "date",
+            "title": "Week Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "week_start",
+          "week_end",
+          "numbers",
+          "change"
+        ],
+        "title": "WeekNumbersNowOut",
         "type": "object"
       },
       "WeekNumbersOut": {
@@ -57922,13 +58394,13 @@
             "title": "Finished At"
           },
           "id": {
-            "description": "Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's or the run's",
+            "description": "Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's, the run's, and so on",
             "format": "uuid",
             "title": "Id",
             "type": "string"
           },
           "kind": {
-            "description": "What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), or a Lead Finder run",
+            "description": "What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), a Lead Finder run, a weekly report's draft, a card statement's codes, the week's summary on Calendar, a thank-you email, or a day's plan",
             "enum": [
               "deal_review",
               "call_prep",
@@ -57937,7 +58409,10 @@
               "research",
               "lead_finder_run",
               "weekly_report",
-              "card_coding"
+              "card_coding",
+              "week_summary",
+              "thank_you",
+              "day_plan"
             ],
             "title": "Kind",
             "type": "string"
@@ -57990,7 +58465,7 @@
                 "type": "null"
               }
             ],
-            "description": "How many steps it has: 3, or 2 for call notes",
+            "description": "How many steps it has: 3, or 2 for the shorter kinds, like call notes",
             "examples": [
               3
             ],
@@ -76393,6 +76868,460 @@
         ]
       }
     },
+    "/companies/try-again": {
+      "get": {
+        "description": "The people whose newest call from me was No answer, Left voicemail, Left live message or Busy in the last `try_again_days` days, and nobody got through since. Each comes with the part of the day to try next, in the client's own city, and one line that says why. First the ones that are good to ring right now (`good_now`), then people at a company with an open deal or on my newest My accounts list, then the newest call. Not on it: a wrong number, someone we meet or met since, someone rung in the last `try_again_gap_hours` hours, and someone I pressed Stop trying for. Nobody at a weekend (`weekend`). After `try_again_most` tries in a row it suggests an email. A call logged in Contour counts at once, also before it is sent; HubSpot's own calls are in it up to `copied_until`. `total` is the tab's count. Always my own calls, for an Admin too: with no linked HubSpot user, `state` and `sentence` say so. Free: our own tables only.",
+        "operationId": "list_try_again",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TryAgain"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Who to ring again",
+        "tags": [
+          "Companies"
+        ]
+      }
+    },
+    "/companies/try-again/stops": {
+      "post": {
+        "description": "Takes someone off my Try again list: the row's contact, or its company when the row has no contact. Only my own list changes, and nothing goes to HubSpot. They come back when I ring them again and nobody answers. Pressed twice, it is one row. Undo is DELETE with the `id` it gives. 422 `try_again_who` with neither a contact nor a company; 409 `try_again_signed_out` while sign-in is off; 403 `viewer_read_only` for a Viewer.",
+        "operationId": "stop_trying",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StopTryingIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoppedTrying"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Stop trying",
+        "tags": [
+          "Companies"
+        ]
+      }
+    },
+    "/companies/try-again/stops/{stop_id}": {
+      "delete": {
+        "description": "Puts them back on my list, when the rules still have them on it. Twice is fine.",
+        "operationId": "undo_stop_trying",
+        "parameters": [
+          {
+            "description": "What Stop trying gave back",
+            "in": "path",
+            "name": "stop_id",
+            "required": true,
+            "schema": {
+              "description": "What Stop trying gave back",
+              "format": "uuid",
+              "title": "Stop Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Undo Stop trying",
+        "tags": [
+          "Companies"
+        ]
+      }
+    },
     "/companies/weekly-reports": {
       "get": {
         "description": "The signed-in person's own weekly reports, the newest week first, paged with `limit` (1 to 52) and `offset`. Each has code's four numbers (calls, first meetings, pre-reads sent, deals moved), the three answers, whether AI wrote part of it (`ai_written`), and `note`, one plain line on why there is no AI text. `week_start` and `week_end` are this week's (Melbourne time); `can_draft` says whether 'Draft it now' would start this week's draft, and `ai_enabled` whether AI would write it (false: the draft has code's numbers only). `gets_report` is false, with `why_not` in plain words, for someone with no HubSpot user or whose weekly report an admin switched off. With sign-in off the list is empty. A draft a restart left running fails here, in plain words. Free: it reads saved rows only and never asks Claude. Behind the Call logs tick (403 `feature_not_allowed`); a Viewer may read it.",
@@ -76708,6 +77637,157 @@
           }
         ],
         "summary": "Draft it now",
+        "tags": [
+          "Companies"
+        ]
+      }
+    },
+    "/companies/weekly-reports/numbers": {
+      "get": {
+        "description": "The signed-in person's own week (`week_start`, a Monday: this week, or one of the 52 before it), also one with no report yet. `numbers` are code's four, up to now. `change` says how three of them stand against the week before. A week that is still going is counted up to our last copy of HubSpot (`until`), and the week before up to the same weekday and time. A finished week compares two whole weeks. `change` is null when there is nothing fair to compare. Free: it reads our own tables, never HubSpot or Claude, and saves nothing. 422 `weekly_report_week` for any other day; 409 `weekly_report_not_for_you` with sign-in off. Behind the Call logs tick; a Viewer may read it.",
+        "operationId": "count_my_week",
+        "parameters": [
+          {
+            "description": "The week's Monday (Melbourne time)",
+            "in": "query",
+            "name": "week_start",
+            "required": true,
+            "schema": {
+              "description": "The week's Monday (Melbourne time)",
+              "format": "date",
+              "title": "Week Start",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeekNumbersNowOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "One of my weeks in numbers, against the week before",
         "tags": [
           "Companies"
         ]
@@ -101586,7 +102666,7 @@
     },
     "/people/{user_id}": {
       "delete": {
-        "description": "Deletes a person and keeps the record (PLAN-V37 choices 9 to 11), in one step: they are signed out everywhere and can't sign in (`active` false), their HubSpot user is cleared so it's free for someone else, their invite link stops, and their Outlook calendar is disconnected (its keys deleted). Their calls, notes, claims and runs stay, with their name. Nothing is written to HubSpot. The sign-in log gets 'account deleted' with what it changed. Answers the person, with `deleted_at`. A person already deleted is answered as they are. 409 `cannot_delete` for your own account or the Platform admin's. Platform admin only.",
+        "description": "Deletes a person and keeps the record (PLAN-V37 choices 9 to 11), in one step: they are signed out everywhere and can't sign in (`active` false), their HubSpot user is cleared so it's free for someone else, their invite link stops, and their Outlook calendar is disconnected (its keys deleted). What AI wrote for them alone goes too: their day plans, call tips and week summaries. Their calls, notes, claims and runs stay, with their name. Nothing is written to HubSpot. The sign-in log gets 'account deleted' with what it changed. Answers the person, with `deleted_at`. A person already deleted is answered as they are. 409 `cannot_delete` for your own account or the Platform admin's. Platform admin only.",
         "operationId": "delete_person",
         "parameters": [
           {

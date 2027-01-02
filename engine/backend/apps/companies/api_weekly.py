@@ -10,6 +10,7 @@ reads the report again until it is ready. Reading never starts a draft.
 """
 
 import uuid
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query, Request, Response
@@ -23,6 +24,7 @@ from apps.companies.weekly_service import (
     WeeklyEditIn,
     WeeklyReportOut,
     WeeklyReportsOut,
+    WeekNumbersNowOut,
 )
 from core.api.access import SignedInDep, need
 from core.api.deps import SessionDep, SettingsDep
@@ -123,6 +125,33 @@ async def draft_my_weekly_report(
     if not started:
         response.status_code = 200
     return report
+
+
+@router.get(
+    "/numbers",
+    response_model=WeekNumbersNowOut,
+    dependencies=[Depends(READS)],
+    summary="One of my weeks in numbers, against the week before",
+    description=(
+        "The signed-in person's own week (`week_start`, a Monday: this week, or one of the 52 "
+        "before it), also one with no report yet. `numbers` are code's four, up to now. `change` "
+        "says how three of them stand against the week before. A week that is still going is "
+        "counted up to our last copy of HubSpot (`until`), and the week before up to the same "
+        "weekday and time. A finished week compares two whole weeks. `change` is null when there "
+        "is nothing fair to compare. Free: it reads our own tables, never HubSpot or Claude, and "
+        "saves nothing. 422 `weekly_report_week` for any other day; 409 "
+        "`weekly_report_not_for_you` with sign-in off. Behind the Call logs tick; a Viewer may "
+        "read it."
+    ),
+)
+async def count_my_week(
+    session: SessionDep,
+    auth: SignedInDep,
+    now: NowDep,
+    week_start: Annotated[date, Query(description="The week's Monday (Melbourne time)")],
+) -> WeekNumbersNowOut:
+    user = auth.user if auth is not None else None
+    return await service.week_numbers(session, user, week_start, now=now)
 
 
 @router.get(

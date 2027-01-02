@@ -18,8 +18,11 @@ import {
   aiTitle,
   CAN_LEAVE,
   doingCount,
+  doneWords,
   FAILED_FALLBACK,
   readingNow,
+  runningTitle,
+  stepWords,
   usualTime,
 } from './words'
 
@@ -313,6 +316,30 @@ describe('the words', () => {
       'Ready for you to check',
     ])
     expect(aiTask('call_notes', 'Northwind').steps).toEqual(['Reading the note', 'Sorting it'])
+  })
+
+  it('names the three a person can start of the helpers of their own week (PLAN-V41)', () => {
+    const named = [
+      ['week_summary', 'the week of 4 January'],
+      ['thank_you', 'Jo Sample'],
+      ['day_plan', 'Tuesday 5 January'],
+    ] as const
+    expect(named.map(([kind, name]) => runningTitle(kind, name))).toEqual([
+      'Writing your summary for the week of 4 January',
+      'Writing the thank-you email to Jo Sample',
+      'Writing your plan for Tuesday 5 January',
+    ])
+    expect(named.map(([kind, name]) => doneWords(kind, 'ready', name))).toEqual([
+      "Week's summary ready: the week of 4 January",
+      'Thank-you email ready: Jo Sample',
+      'Day plan ready: Tuesday 5 January',
+    ])
+    // The server counts 2 steps for each, so the list says which one is under way.
+    expect(named.map(([kind]) => stepWords(kind, 1, 2))).toEqual([
+      'Step 2 of 2: Writing the summary',
+      'Step 2 of 2: Writing the email',
+      'Step 2 of 2: Putting them in order',
+    ])
   })
 
   it('names research and Lead Finder runs, which count no steps (T2-3)', () => {

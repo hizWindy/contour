@@ -47,6 +47,13 @@ KEYS = [
     "account_news",
     "weekly_report",  # PLAN-V35 T5-1: the AI helpers' two rows
     "first_calls",
+    "week_summary",  # PLAN-V41 T1-5: the seven helpers of a rep's own week
+    "promises",
+    "thank_you",
+    "day_plan",
+    "weekly_fill",
+    "team_summary",
+    "call_tips",
     "discover",
     "research",
     "extract",
@@ -128,6 +135,14 @@ def test_with_no_row_setting_changed_each_task_sends_what_it_sent_before(
         # PLAN-V35: new tasks, on their own model and effort from the start
         "weekly_report": (SONNET, "medium"),
         "first_calls": (SONNET, "low"),
+        # PLAN-V41: new too. The summary and the tips start at medium, and the rest at low.
+        "week_summary": (SONNET, "medium"),
+        "promises": (SONNET, "low"),
+        "thank_you": (SONNET, "low"),
+        "day_plan": (SONNET, "low"),
+        "weekly_fill": (SONNET, "low"),
+        "team_summary": (SONNET, "low"),
+        "call_tips": (SONNET, "medium"),
         "discover": (settings.model_for("discover"), settings.claude_effort_discover),
         "research": (settings.model_for("search"), research),
         "extract": (settings.model_for("extract"), research),
@@ -376,8 +391,9 @@ async def test_the_rows_show_their_settings_defaults_and_the_last_30_days(
     assert [key for key, row in rows.items() if row["group"] == "Strategy meeting"] == strategy
     assert sorted(rows) == sorted([*KEYS, *reporting, FINANCE_KEY, CALENDAR_KEY, *strategy])
     # Each project's rows in its own order, the projects as the server lists them
-    assert [key for key, row in rows.items() if row["group"] == "Companies"] == KEYS[:9]
-    assert [key for key, row in rows.items() if row["group"] == "Lead Finder"] == KEYS[9:]
+    first = KEYS.index("discover")  # the Lead Finder's first, after all of Companies'
+    assert [key for key, row in rows.items() if row["group"] == "Companies"] == KEYS[:first]
+    assert [key for key, row in rows.items() if row["group"] == "Lead Finder"] == KEYS[first:]
     # Finance's one row: Card coding's suggested codes (PLAN-V35 T3-3), on Sonnet at low effort
     assert [key for key, row in rows.items() if row["group"] == "Finance"] == [FINANCE_KEY]
     coding = rows[FINANCE_KEY]

@@ -9,7 +9,7 @@ draft or send the same report twice:
 """
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import date, datetime, timedelta
 from typing import Final
 
@@ -198,17 +198,31 @@ async def weeks_page(
     return list(rows), total or 0
 
 
-async def of_weeks(session: AsyncSession, weeks: Sequence[date]) -> list[tuple[WeeklyReport, str]]:
-    """Every report of these weeks with its person's name: the newest week first, then by name."""
+async def of_weeks(session: AsyncSession, weeks: Sequence[date]) -> list[tuple[WeeklyReport, User]]:
+    """Every report of these weeks with its person: the newest week first, then by name."""
     if not weeks:
         return []
     rows = await session.execute(
-        select(WeeklyReport, User.name)
+        select(WeeklyReport, User)
         .join(User, User.id == WeeklyReport.user_id)
         .where(WeeklyReport.week_start.in_(list(weeks)))
         .order_by(WeeklyReport.week_start.desc(), func.lower(User.name), User.id)
     )
-    return [(report, name) for report, name in rows.all()]
+    return [(report, user) for report, user in rows.all()]
+
+
+async def reports_of(
+    session: AsyncSession, people: Collection[uuid.UUID], weeks: Collection[date]
+) -> list[WeeklyReport]:
+    """These people's reports for these weeks, in any order."""
+    if not people or not weeks:
+        return []
+    rows = await session.scalars(
+        select(WeeklyReport).where(
+            WeeklyReport.user_id.in_(list(people)), WeeklyReport.week_start.in_(list(weeks))
+        )
+    )
+    return list(rows)
 
 
 async def to_recount(

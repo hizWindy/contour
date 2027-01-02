@@ -28,11 +28,13 @@ class AiWorkItem(OutModel):
 
     kind: AiKind = Field(
         description="What it is: a deal review, a call prep, a pre-read, a call note's sort, a "
-        "research of one company (from the Research tab or the Assistant), or a Lead Finder run"
+        "research of one company (from the Research tab or the Assistant), a Lead Finder run, a "
+        "weekly report's draft, a card statement's codes, the week's summary on Calendar, a "
+        "thank-you email, or a day's plan"
     )
     id: uuid.UUID = Field(
         description="Its own id: the review's, the prep's, the pre-read's, the call note's, the "
-        "research report's or the run's"
+        "research report's, the run's, and so on"
     )
     subject: str = Field(
         description="What it works on, to read after a verb: 'Northwind', or for a run 'new leads "
@@ -45,7 +47,8 @@ class AiWorkItem(OutModel):
         examples=[2],
     )
     steps: int | None = Field(
-        description="How many steps it has: 3, or 2 for call notes", examples=[3]
+        description="How many steps it has: 3, or 2 for the shorter kinds, like call notes",
+        examples=[3],
     )
     status: AiStatus = Field(description="`running`, `ready`, or `failed`")
     started_at: datetime

@@ -122,6 +122,14 @@ TEST_TABLES = (
     "dashboards.notes",  # PLAN-V35 T5-1
     "companies.weekly_reports",  # PLAN-V35 T5-2
     "companies.call_picks",  # PLAN-V35 T5-3
+    "companies.week_summaries",  # PLAN-V41 T1-5: the seven helpers, and Try again
+    "companies.promises",
+    "companies.promise_reads",
+    "companies.thank_yous",
+    "companies.day_plans",
+    "companies.weekly_summaries",
+    "companies.call_tips",
+    "companies.call_rests",
     "companies.account_scans",  # PLAN-V29 T4-1
     "companies.account_news",
     "companies.account_picks",

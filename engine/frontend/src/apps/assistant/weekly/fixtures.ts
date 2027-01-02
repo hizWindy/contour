@@ -12,6 +12,7 @@ import type {
   WeeklyReport,
   WeeklyReports,
   WeekNumbers,
+  WeekNumbersNow,
 } from '@/api/hooks/weekly-reports'
 
 export const THIS_WEEK = '2026-12-07'
@@ -165,6 +166,18 @@ export function weeks(over: Partial<WeeklyReports> = {}): WeeklyReports {
   }
 }
 
+/** A week in numbers, counted now: on Friday, against last week up to this morning's copy. */
+export function weekNumbersNow(over: Partial<WeekNumbersNow> = {}): WeekNumbersNow {
+  const weekStart = over.week_start ?? THIS_WEEK
+  return {
+    week_start: weekStart,
+    week_end: sundayOf(weekStart),
+    numbers: numbers(),
+    change: { calls: 8, first_meetings: 0, pre_reads_sent: -1, until: '2026-12-10T19:04:00Z' },
+    ...over,
+  }
+}
+
 /** Someone the weekly report is switched off for. */
 export function notOnList(over: Partial<WeeklyReports> = {}): WeeklyReports {
   return weeks({
@@ -213,6 +226,7 @@ export function teamWeek(over: Partial<TeamWeek> = {}): TeamWeek {
     week_end: sundayOf(weekStart),
     people: reports.length,
     sent: reports.filter((one) => one.sent).length,
+    change: null,
     reports,
     ...over,
   }

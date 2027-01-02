@@ -15,6 +15,7 @@ from core.config import (
     EDITABLE_KEYS,
     EFFORT_CHOICES,
     MODEL_CHOICES,
+    REP_AI_TASKS,
     STRATEGY_AI_TASKS,
     STRATEGY_FIELDS,
     Settings,
@@ -114,6 +115,8 @@ CHOICE_KEYS = {
     "strategy_meeting_day",
     "strategy_meeting_every",
     *(f"{what}_{task}" for what in ("model", "effort") for task in STRATEGY_AI_TASKS),
+    # PLAN-V41 choice 29: the seven helpers' models and efforts
+    *(f"{what}_{task}" for what in ("model", "effort") for task in REP_AI_TASKS),
 }
 AI_TASKS = (
     "deal_review",
@@ -159,6 +162,9 @@ BOOL_KEYS = {  # a switch has no min or max
     "strategy_meeting_project_names_in_emails",
     *(f"ai_{task}_enabled" for task in STRATEGY_AI_TASKS),
     *(f"think_first_{task}" for task in STRATEGY_AI_TASKS),
+    # PLAN-V41 choice 29: the seven helpers' switches and Think first
+    *(f"ai_{task}_enabled" for task in REP_AI_TASKS),
+    *(f"think_first_{task}" for task in REP_AI_TASKS),
 }
 TEXT_KEYS = {
     "bd_team_name",  # PLAN-V30 choice 5: a HubSpot team's name, or blank

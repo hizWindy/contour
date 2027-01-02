@@ -38,6 +38,18 @@ CITIES: Final[tuple[City, ...]] = (
     City("Darwin", "Northern Territory", "Australia/Darwin"),
 )
 _BY_NAME: Final[dict[str, City]] = {city.name.casefold(): city for city in CITIES}
+# A company's state, as our HubSpot copy has it, and its capital (PLAN-V41 T3-1): what the time is
+# there, when its city isn't one of the eight.
+CAPITALS: Final[dict[str, str]] = {
+    "VIC": "Melbourne",
+    "NSW": "Sydney",
+    "QLD": "Brisbane",
+    "WA": "Perth",
+    "SA": "Adelaide",
+    "ACT": "Canberra",
+    "TAS": "Hobart",
+    "NT": "Darwin",
+}
 
 
 def city_for(place: str | None) -> City | None:
@@ -45,6 +57,12 @@ def city_for(place: str | None) -> City | None:
     if not place:
         return None
     return _BY_NAME.get(" ".join(place.split()).casefold())
+
+
+def capital_near(city: str | None, state: str | None) -> City | None:
+    """The capital whose clock a place goes by: its own city if it's one, else its state's. "Jo's
+    office in Geelong, VIC" goes by Melbourne's. None: we know neither."""
+    return city_for(city) or city_for(CAPITALS.get((state or "").strip().upper()))
 
 
 def user_location(place: str | None) -> dict[str, str]:

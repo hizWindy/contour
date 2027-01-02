@@ -3,7 +3,8 @@
  *
  * 1. **The week** and where its report stands: a Draft or a Sent badge, with its icon.
  * 2. **Your week in numbers:** code's four numbers, and one plain sentence on where they come
- *    from. AI never writes them, and a failed draft never takes them away.
+ *    from. AI never writes them, and a failed draft never takes them away. Under three of them,
+ *    how they stand against the week before (PLAN-V41 T3-2), when that is fair to say.
  * 3. **AI's work,** in the house way (`AiWorking`): "Writing your weekly report for the week of 7
  *    December", its two steps, and that you can leave. A failed draft says why in the server's
  *    words, with "Draft it again". A report that came back with no AI text says why in one quiet
@@ -14,8 +15,8 @@
  *    second click or Enter does nothing more. Once sent, the report is read-only and says when
  *    it was sent.
  *
- * A week with no report yet says so in the serif voice, with "Draft it now" where the server
- * would start one. Under it, one line says what the draft will hold: AI's three answers, or with
+ * A week with no report yet says so in the serif voice, with its numbers so far, and "Draft it
+ * now" where the server would start one. Under it, one line says what the draft will hold: AI's three answers, or with
  * AI drafting switched off (`ai_enabled`), code's numbers only, with the answers the person's to
  * write (PLAN-V35 T5-7). A Viewer reads everything and has no buttons.
  */
@@ -27,9 +28,12 @@ import {
   useDraftingReport,
   useDraftWeeklyReport,
   useSendWeeklyReport,
+  useWeekNumbers,
+  type WeekChange,
   type WeeklyAnswerKey,
   type WeeklyReport,
   type WeeklyReports,
+  type WeekNumbers,
 } from '@/api/hooks/weekly-reports'
 import { useCanWrite } from '@/auth/can'
 import { AiMadeMark, AiWorking, aiTask } from '@/components/ai-working'
@@ -44,6 +48,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { formatNumber } from '@/lib/format'
 import { toastProblem } from '@/lib/problems'
 import { AnswerField, AnswerPending, AnswerText } from './answer-field'
@@ -53,12 +58,14 @@ import { useAnswer, type AnswerBox } from './use-answer'
 import {
   ANSWERS_TITLE,
   BADGE_WORDS,
+  changeWords,
   CHECK_BEFORE_SENDING,
   COUNTED_AGAIN,
   countedWords,
   draftNote,
   DRAFT_WORDS,
   KEEP_EDITING,
+  LOADING_CHANGE,
   noReportWords,
   NOT_SENT_UNSAVED,
   NUMBER_NAMES,
@@ -102,10 +109,24 @@ function WeekTitle({
   )
 }
 
-/** Code's four numbers, each with its name, and where they come from. */
-function Numbers({ report }: { report: WeeklyReport }) {
+/**
+ * Code's four numbers, each with its name, and where they come from. Under three of them, one line
+ * against the week before. While that is on its way, its place is kept, so nothing moves.
+ */
+function Numbers({
+  numbers,
+  change,
+  comparing,
+  note,
+}: {
+  numbers: WeekNumbers
+  /** Null: nothing fair to compare (a Monday, or a first week). */
+  change: WeekChange | null
+  comparing: boolean
+  /** What to say after where they come from: when they were counted, and whether they can move. */
+  note?: string
+}) {
   const titleId = useId()
-  const counted = countedWords(report.counted_at)
   return (
     <section aria-labelledby={titleId} data-slot="weekly-numbers" className="flex flex-col gap-3">
       <h3 id={titleId} className="text-ui font-semibold text-foreground">
@@ -113,20 +134,61 @@ function Numbers({ report }: { report: WeeklyReport }) {
       </h3>
       <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
         {NUMBER_NAMES.map(({ key, label }) => (
-          <div key={key} className="flex min-w-0 flex-col-reverse gap-0.5">
-            <dt className="text-caption text-muted-foreground">{label}</dt>
-            <dd className="text-title font-semibold text-foreground tabular-nums">
-              {formatNumber(report.numbers[key])}
+          <div key={key} className="flex min-w-0 flex-col gap-0.5">
+            <dt className="order-2 text-caption text-muted-foreground">{label}</dt>
+            <dd className="order-1 text-title font-semibold text-foreground tabular-nums">
+              {formatNumber(numbers[key])}
             </dd>
+            {key === 'deals_moved' ? null : change ? (
+              <dd
+                data-slot="weekly-change"
+                className="order-3 text-caption text-balance text-foreground"
+              >
+                {changeWords(change[key], change.until)}
+              </dd>
+            ) : comparing ? (
+              <dd aria-hidden="true" className="order-3 pt-0.5">
+                <Skeleton className="h-4 w-4/5" />
+              </dd>
+            ) : null}
           </div>
         ))}
       </dl>
+      {comparing ? (
+        <span role="status" className="sr-only">
+          {LOADING_CHANGE}
+        </span>
+      ) : null}
       <p className="max-w-prose text-caption text-pretty text-muted-foreground">
-        {[NUMBERS_NOTE, counted, report.status === 'sent' ? null : COUNTED_AGAIN]
-          .filter(Boolean)
-          .join(' ')}
+        {note ? `${NUMBERS_NOTE} ${note}` : NUMBERS_NOTE}
       </p>
     </section>
+  )
+}
+
+/** A report's own numbers, as it has them: counted when it was drafted, sent, or its week ended. */
+function ReportNumbers({ report }: { report: WeeklyReport }) {
+  const week = useWeekNumbers(report.week_start)
+  return (
+    <Numbers
+      numbers={report.numbers}
+      change={week.data?.change ?? null}
+      comparing={week.isPending}
+      note={[countedWords(report.counted_at), report.status === 'sent' ? null : COUNTED_AGAIN]
+        .filter(Boolean)
+        .join(' ')}
+    />
+  )
+}
+
+/** A week with no report yet: its numbers so far. It says nothing while they can't be read. */
+function NumbersSoFar({ weekStart }: { weekStart: string }) {
+  const week = useWeekNumbers(weekStart)
+  if (!week.data) return null
+  return (
+    <div className="border-t pt-6">
+      <Numbers numbers={week.data.numbers} change={week.data.change} comparing={false} />
+    </div>
   )
 }
 
@@ -178,6 +240,7 @@ export function NoReport({
           </p>
         </div>
       ) : null}
+      {data.gets_report ? <NumbersSoFar weekStart={entry.start} /> : null}
     </section>
   )
 }
@@ -321,7 +384,7 @@ export function Report({ entry, data, focusTitle = false }: ReportProps) {
         ) : null}
       </div>
 
-      <Numbers report={report} />
+      <ReportNumbers report={report} />
 
       {drafting || report.status === 'failed' ? (
         <div className="flex flex-col gap-3 border-t pt-6">

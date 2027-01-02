@@ -204,7 +204,7 @@ async def week_notes(
     me = user.hubspot_owner_id
     if me:
         # A call Contour sent is in our HubSpot copy too: it is read once, as the rep wrote it.
-        sent = await dashboard_facts.calls_logged_by(session, me, since, until)
+        sent = await dashboard_facts.calls_logged_by(session, [me], since, until)
         landed = {call.hubspot_call_id for call in sent if call.hubspot_call_id}
         copied = await session.execute(
             select(

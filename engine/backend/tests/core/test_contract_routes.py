@@ -297,9 +297,14 @@ ROUTES = [
     # The weekly report (PLAN-V35 T5-2): a rep's own, and everyone's weeks under BD pipeline.
     ("GET", f"{API}/companies/weekly-reports"),
     ("POST", f"{API}/companies/weekly-reports/draft"),
+    ("GET", f"{API}/companies/weekly-reports/numbers"),  # against last week (PLAN-V41 T3-2)
     ("GET", f"{API}/companies/weekly-reports/{{report_id}}"),
     ("PATCH", f"{API}/companies/weekly-reports/{{report_id}}"),
     ("POST", f"{API}/companies/weekly-reports/{{report_id}}/send"),
+    # Try again (PLAN-V41 T3-1): who to ring again, "Stop trying" and its Undo.
+    ("GET", f"{API}/companies/try-again"),
+    ("POST", f"{API}/companies/try-again/stops"),
+    ("DELETE", f"{API}/companies/try-again/stops/{{stop_id}}"),
     ("GET", f"{API}/dashboards/bd/weekly-reports"),
     # PLAN-V35 T5-5 and T5-6: Ask your numbers, and Leads that worked under BD pipeline
     ("GET", f"{API}/dashboards/ask"),
