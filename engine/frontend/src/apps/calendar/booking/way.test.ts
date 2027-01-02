@@ -424,6 +424,8 @@ describe('how a refusal ends it', () => {
     ['a server that broke after it kept it', { status: 500 }, true, true],
     ['a deploy after it kept it', { status: 503, code: 'updating' }, true, true],
     ['a proxy that gave up after it kept it', { status: 408 }, true, true],
+    ['another no after it kept it', { status: 409, code: 'guest_no_email' }, true, true],
+    ['another no, and nothing known', { status: 409, code: 'guest_no_email' }, false, false],
   ])('kept after: %s', (_name, changes, before, expected) => {
     expect(keptAfter(problem(changes), before)).toBe(expected)
   })

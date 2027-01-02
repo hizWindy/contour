@@ -955,6 +955,48 @@ describe('nobody knows how it ended (T1-6)', () => {
     expect(window.localStorage.getItem(`calendar.unsent-bookings.${ME}`)).toBeNull()
   })
 
+  it('a no to Try again is a reason, and never "Not booked yet.": the first may be there', async () => {
+    const { user } = await dropped()
+    const noEmail = 'Jo Sample has no email in HubSpot. Add it in HubSpot first.'
+    server.set({ book: () => refused(409, 'guest_no_email', 'No email for the guest', noEmail) })
+    await user.click(button('Try again'))
+    await pass(1000)
+    expect(theCard()).toBeNull()
+    expect(await shown()).toEqual([
+      `Not confirmed yet. | Northwind, ${WED_AT_10} | No email for the guest. ${noEmail}`,
+    ])
+    // It still sends the very same booking, and the other card for it stays held back.
+    expect(unsentOf(ME)).toMatchObject([{ state: 'going', sent: { kind: 'book' } }])
+    server.set({ book: undefined })
+    await user.click(button('Try again'))
+    await pass(0)
+    expect((await shown())[0]).toMatch(/^Booked\. The invite is on its way\./)
+    const sent = server.booked()
+    expect(sent).toHaveLength(3)
+    expect(new Set(sent.map((one) => JSON.stringify(one))).size).toBe(1)
+    expect(unsentOf(ME)).toEqual([])
+  })
+
+  it.each([
+    ['another no: the server still keeps it', 'guest_no_email', true],
+    ['Outlook’s own no with no booking in it: it doesn’t', 'outlook_unavailable', false],
+  ])('kept by the server, then %s', async (_name, code, waits) => {
+    server.set({ book: () => outlookRefused(NEW_BOOKING_ID) })
+    const { user } = await started()
+    await openCard(user)
+    await user.click(inCard('Book it'))
+    await pass(HOLD_MS)
+    await pass(0)
+    expect((await shown())[0]).toMatch(/It waits in Calendar\.$/)
+    server.set({ book: () => problem(409, code, 'The reason.', null) })
+    await user.click(button('Try again'))
+    await pass(0)
+    const [message] = await shown()
+    expect(message).toMatch(/^Not confirmed yet\./)
+    expect(message).toContain('The reason.')
+    expect(message?.endsWith('It waits in Calendar.')).toBe(waits)
+  })
+
   it('a second press of Check Calendar, or one of Try again after it, does nothing', async () => {
     await dropped()
     const [look, again] = [button('Check Calendar'), button('Try again')]

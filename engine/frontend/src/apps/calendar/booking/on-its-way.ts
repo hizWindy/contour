@@ -686,7 +686,8 @@ function refused(run: Run, problem: ApiProblem): void {
     if (isOn(run)) letGo(run)
     return
   }
-  if (how === 'fix') {
+  // After a lost answer a no is only about this try: the first one may be in Outlook (T1-6).
+  if (how === 'fix' && !run.inDoubt) {
     run.send = null
     if (!isOn(run)) {
       keep(run, Date.now())

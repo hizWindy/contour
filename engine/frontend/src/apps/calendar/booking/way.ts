@@ -233,17 +233,6 @@ export function refusalOf(
   return isAnswer(problem) ? 'fix' : 'unsure'
 }
 
-/**
- * Whether the server keeps the booking after a send that wasn't confirmed. A lost answer changes
- * nothing of what the server said before.
- */
-export function keptAfter(
-  problem: Pick<ApiProblem, 'code' | 'status' | 'booking_id'>,
-  before: boolean,
-): boolean {
-  return problem.booking_id !== null || (before && !isAnswer(problem))
-}
-
 /** What the server says of Outlook: the title says the same again, or less. */
 const OF_OUTLOOK: readonly (string | null | undefined)[] = [
   'calendar_off',
@@ -251,6 +240,17 @@ const OF_OUTLOOK: readonly (string | null | undefined)[] = [
   'outlook_reconnect',
   'outlook_unavailable',
 ]
+
+/**
+ * Whether the server keeps the booking after a send that wasn't confirmed. Outlook's own no names
+ * the one that it keeps. Anything else, a lost answer too, changes nothing of what it said before.
+ */
+export function keptAfter(
+  problem: Pick<ApiProblem, 'code' | 'booking_id'>,
+  before: boolean,
+): boolean {
+  return Boolean(problem.booking_id) || (before && !OF_OUTLOOK.includes(problem.code))
+}
 
 /**
  * A refusal in words: "That time has passed. Pick a later time." One of Outlook's says it all in its
