@@ -16,6 +16,8 @@ after the checks, the email is code's own: the thanks and nothing else.
   isn't behind: somebody waits for it.
 - **Switched off, it does nothing** and keeps nothing. At its cap for the day, or when Claude isn't
   there, the draft says why in plain words, and can be tried again.
+- **"Try again" looks again** whether the meeting was held. When it wasn't after all, the draft says
+  so (`NOT_HELD`), and nobody is thanked for it.
 - **A restart** ends a writing in plain words (`STOPPED`). One that was cut off harder shows the
   same after 5 minutes (`is_stuck`).
 
@@ -83,6 +85,9 @@ FORM_MISS: Final = "\n\nYour last answer didn't fit the form. Answer in the form
 STOPPED: Final = "Contour stopped while this email was being written."
 INCOMPLETE: Final = "Claude's answer came back incomplete, so the email wasn't written."
 SERVER_FAULT: Final = "Something went wrong on our side, so the email wasn't written."
+NOT_HELD: Final = (
+    "This meeting wasn't held, or its notes aren't in HubSpot, so there is no email to write."
+)
 CAP_REACHED: Final = "The thank-you email reached its AI limit for the day before this one."
 DAILY_LIMIT: Final = "Claude reached the day's limit for all of Contour before this email."
 CLAUDE_WORDS: Final = {
@@ -334,6 +339,8 @@ class ThankYouWriter:
     async def _write(
         self, row_id: uuid.UUID, held: Held, notes: Sequence[Note], settings: Settings
     ) -> None:
+        if not notes:  # "Try again", and HubSpot has it as a no-show by now
+            raise _Plain(NOT_HELD, code="not_held")
         told = [note for note in notes if len(words_in(note.text)) >= QUOTE_WORDS]
         people: list[str] = []
         somebody: list[str] = []

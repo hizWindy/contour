@@ -33,6 +33,7 @@ from apps.companies.thank_you import EmailLine, ThankYouAnswer
 from apps.companies.thank_you_writer import (
     CLAUDE_WORDS,
     INCOMPLETE,
+    NOT_HELD,
     STOPPED,
     ThankYouWriter,
     writer_of,
@@ -44,7 +45,7 @@ from core.booked_meetings import MeetingWent, follow_up_subject
 from core.claude.client import ClaudeError, Reply, claude_holder
 from core.claude.pricing import Usage
 from core.config import Settings
-from core.hubspot.models import HubSpotCompany, HubSpotContact
+from core.hubspot.models import HubSpotCompany, HubSpotContact, HubSpotMeeting
 from core.searches.models import SearchLog
 from tests.calendar.world import Cal, build_cal
 from tests.companies.test_meeting_range_api import (
@@ -745,6 +746,27 @@ async def test_a_failed_rewrite_keeps_the_words_from_before(cal: Cal, claude: Fa
         409,
         "You changed it, so it stays as you left it. You can change it again yourself.",
     )
+
+
+async def test_try_again_thanks_nobody_for_a_meeting_that_wasnt_held_after_all(
+    cal: Cal, claude: FakeClaude
+) -> None:
+    """Claude failed, and meanwhile somebody made it a no-show in HubSpot (T3-9)."""
+    jo = (await a_copy(cal))["jo"]
+    await add(cal, meeting("71", HELD, outcome="COMPLETED"))
+    claude.answers = [ClaudeError("Claude is overloaded", "529")]
+    await sent(cal, jo)
+    await writer(cal).wait()
+    draft = await shown(cal, meeting_id="71")
+    async with cal.factory() as db:
+        await db.execute(update(HubSpotMeeting).values(outcome="NO_SHOW"))
+        await db.commit()
+    again = await call(cal, "POST", f"/{draft['id']}/try-again")
+    assert again.status_code == 202, again.text
+    await writer(cal).wait()
+    found = await shown(cal, meeting_id="71")
+    assert (found["state"], found["body"], found["error"]) == ("failed", None, NOT_HELD)
+    assert len(claude.asked) == 1  # and Claude wasn't asked again
 
 
 async def test_it_cant_be_tried_again_three_days_later(cal: Cal, claude: FakeClaude) -> None:
