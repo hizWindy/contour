@@ -1284,9 +1284,9 @@ _REP_AI: Final[dict[str, _HelperWords]] = {
     "call_tips": _HelperWords(
         "Call tips",
         "AI writes call tips",
-        "Lets Claude find up to 3 things a person's best calls share, every 4 weeks. Only that "
-        "person can read their tips. About US$0.50 a month for 10 people (estimate). Off: no tips "
-        "show.",
+        "Lets Claude read the notes of a person's own calls every 4 weeks, and find up to 3 things "
+        "their best calls share. Only that person can read their tips. About US$0.50 a month for "
+        "10 people (estimate). Off: no tips show.",
         "everyone's tips",
         "the people who are left get theirs the next time",
         "0.50",
