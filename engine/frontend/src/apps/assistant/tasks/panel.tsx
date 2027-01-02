@@ -146,6 +146,8 @@ export interface TaskPanelProps {
    * Call logs' panel. Leave it out where calls can't be logged (no tick, or call notes off).
    */
   onLogCall?: ((company: TodayCompany) => void) | null
+  /** The row it was opened from, if any: the Undo of a change made inside goes back to it. */
+  row?: string | null
   /** A Done, Open again or Move it to made inside, just before it closes: the focus moves on. */
   onChanged?: (taskId: string) => void
   /** On a laptop, as it closes: the page puts the focus back on its row, and says if it could. */
@@ -519,6 +521,7 @@ export function TaskPanel({
   start = null,
   onClose,
   onLogCall = null,
+  row = null,
   onChanged,
   focusBack,
   returnFocus,
@@ -584,17 +587,17 @@ export function TaskPanel({
   }
   const onDone = (): void => {
     if (!task || !canChange || done) return
-    changes.done(task)
+    changes.done(task, row)
     changed()
   }
   const onOpenAgain = (): void => {
     if (!task || !canChange || !done) return
-    changes.openAgain(task)
+    changes.openAgain(task, row)
     changed()
   }
   const onMove = (day: string): void => {
     if (!task || !canChange || done) return
-    changes.move(task, day)
+    changes.move(task, day, row)
     changed()
   }
 

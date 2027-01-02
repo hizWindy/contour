@@ -306,6 +306,10 @@ describe('Done and Not now, each with Undo (choice 22)', () => {
       await waitFor(() => {
         expect(item()).toHaveAccessibleName(/^Call: Call Jo Sample about the quote/)
       })
+      // Where Done was pressed, never at the top of the page with the message's button.
+      await waitFor(() => {
+        expect(item()).toHaveFocus()
+      })
     },
   )
 

@@ -26,6 +26,11 @@ function focusOn(element: HTMLElement | null): boolean {
   return true
 }
 
+/** Someone's row on this tab, for an Undo that brings them back (`lib/message-focus.ts`). */
+export function tryAgainRow(key: string): string {
+  return `${LIST} ${rowSelector(key)}`
+}
+
 export function focusRow(key: string): boolean {
   return focusOn(live(rowSelector(key)))
 }

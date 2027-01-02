@@ -387,7 +387,7 @@ function TodayTiles({
 
   const tickDone = (task: TodayTask, rowId: string): void => {
     moveOnFrom(rowId)
-    done(task)
+    done(task, rowId)
   }
 
   /** Not now (choice 22): the end of Next up's list for the rest of the day, with Undo. */
@@ -781,6 +781,7 @@ function TodayTiles({
               }
             : null
         }
+        row={panelFrom}
         onChanged={() => {
           if (panelFrom) moveOnFrom(panelFrom)
         }}

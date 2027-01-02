@@ -37,7 +37,9 @@ import {
 } from '@/api/hooks/call-notes'
 import { queryKeys } from '@/api/query'
 import type { CallNoteIn, CallNoteSummary } from '@/api/types'
+import { focusUndone } from '@/lib/message-focus'
 import { changeDetail } from '@/lib/problems'
+import { tryAgainRow } from '../call-logs/try-again-focus'
 import { draftOwner, draftWithKey, dropDraft, keepDraft, readDraft, type NoteDraft } from './draft'
 import { checkFollowUp } from './follow-up'
 import {
@@ -208,6 +210,10 @@ function undo(save: Save): void {
   // Before the save has answered, the delete waits for the answer (`logCallNote`).
   if (save.noteId !== null) removeNote(save)
   toast(UNDONE)
+  // On Try again, the call took its person off the list. They are back once it is deleted.
+  focusUndone(
+    tryAgainRow(draft.contactId ? `contact:${draft.contactId}` : `company:${draft.companyKey}`),
+  )
 }
 
 function removeNote(save: Save): void {

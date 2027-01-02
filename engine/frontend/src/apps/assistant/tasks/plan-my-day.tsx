@@ -12,7 +12,8 @@
  * - **Times are in my own time zone,** as Calendar's are. A busy time never says what it is.
  * - **A meeting opens on Calendar** (`meetingHref`), for a person who can open that page.
  * - **"Plan the rest of my day"** makes it again from now. Code's own order shows in a few seconds,
- *   and AI's takes its place. Nothing in HubSpot changes.
+ *   and AI's takes its place. Nothing in HubSpot changes. The button goes meanwhile, and the focus
+ *   stays here: it goes to the title.
  * - **The server's plain lines** say what is missing: AI switched off, HubSpot not answering (with
  *   Try again), or a calendar that couldn't be read.
  * - With no plan, and none to make (a weekend, no HubSpot user), the section isn't there.
@@ -31,7 +32,7 @@ import {
   RotateCcw,
   type LucideIcon,
 } from 'lucide-react'
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { MyDayPlan, PlannedItem, PlannedTask, TaskKind } from '@/api/types'
 import { meetingHref, readMeetingKey } from '@/apps/calendar/address'
@@ -40,6 +41,7 @@ import { AiWorking, aiTask } from '@/components/ai-working'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { weekdayOf } from '@/lib/due-date'
+import { useHandOnFocus } from '@/lib/focus'
 import { formatShortDate } from '@/lib/format'
 import { useMinute } from '@/lib/use-minute'
 import { cn } from '@/lib/utils'
@@ -246,6 +248,41 @@ function TimeLine({ item, zone }: { item: PlannedItem; zone: string }) {
 
 const CARD = '@container flex flex-col divide-y overflow-hidden rounded-lg border bg-card'
 
+/**
+ * "Plan the rest of my day", or Try again. It goes while the plan is made: `onGone` says that the
+ * focus went with it.
+ */
+function PlanButton({
+  onPlan,
+  asked,
+  onGone,
+  children,
+}: {
+  onPlan: () => void
+  asked: boolean
+  onGone: () => void
+  children: ReactNode
+}) {
+  const own = useRef<HTMLButtonElement>(null)
+  useHandOnFocus(own, onGone)
+  return (
+    <Button
+      ref={own}
+      type="button"
+      variant="outline"
+      size="sm"
+      className="touch:h-11 aria-disabled:opacity-50"
+      // Marked off, not turned off, so the focus stays on it while the press is on its way.
+      aria-disabled={asked || undefined}
+      onClick={() => {
+        if (!asked) onPlan()
+      }}
+    >
+      {children}
+    </Button>
+  )
+}
+
 export function PlanMyDay({
   plan,
   asking,
@@ -271,19 +308,22 @@ export function PlanMyDay({
     setSaid(was === 'making' && plan.state === 'ready' ? PLAN_READY : '')
   }
 
+  const title = useRef<HTMLButtonElement>(null)
   const press = (label: string, icon?: ReactNode): ReactNode =>
     onPlan && !making ? (
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className="touch:h-11"
-        disabled={asked}
-        onClick={onPlan}
+      <PlanButton
+        onPlan={onPlan}
+        asked={asked}
+        onGone={() => {
+          // Once it is drawn: before today's first plan, the title wasn't a button yet.
+          queueMicrotask(() => {
+            title.current?.focus({ preventScroll: true })
+          })
+        }}
       >
         {icon}
         {label}
-      </Button>
+      </PlanButton>
     ) : null
 
   if (asking) {
@@ -320,7 +360,13 @@ export function PlanMyDay({
           <h2 id={headingId} className="text-ui font-semibold text-foreground">
             {/* Its padding sits outside the column, so the chevron lines up with the page's edge. */}
             <CollapsibleTrigger asChild>
-              <Button type="button" variant="ghost" size="sm" className="-ml-3 touch:h-11">
+              <Button
+                ref={title}
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="-ml-3 touch:h-11"
+              >
                 <ChevronRight
                   aria-hidden="true"
                   className={cn('transition-transform duration-150', open && 'rotate-90')}

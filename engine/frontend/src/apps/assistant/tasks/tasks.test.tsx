@@ -434,6 +434,8 @@ describe.each(WIDTHS)('the Tasks page at %s', (_, setWidth) => {
         expect(posts(`${LIST}/t1/reopen`)).toHaveLength(1)
       })
       expect(await screen.findByText('The task is open again in HubSpot.')).toBeInTheDocument()
+      // Back on the row, never at the top of the page with the message's button (T3-9).
+      expect(row('Call: Call about the quote')).toHaveFocus()
     })
 
     it('Open again in Done lately: back in its group at once, and Undo ticks it done again', async () => {
@@ -471,6 +473,7 @@ describe.each(WIDTHS)('the Tasks page at %s', (_, setWidth) => {
       expect(
         await screen.findByText('Ticked done in HubSpot: Send the welcome pack'),
       ).toBeInTheDocument()
+      expect(row('Email: Send the welcome pack')).toHaveFocus()
     })
 
     it('Move it to Tomorrow: it moves at once, and Undo sends its old due time back', async () => {
@@ -504,6 +507,8 @@ describe.each(WIDTHS)('the Tasks page at %s', (_, setWidth) => {
       expect(
         within(row('Call: Call about the quote')).getByText('Overdue, due Tue 17 Nov'),
       ).toBeVisible()
+      // Moved from its panel, which has shut: back on the row the panel was opened from.
+      expect(row('Call: Call about the quote')).toHaveFocus()
     })
 
     it('Next Monday, and Pick a day from the calendar', async () => {
