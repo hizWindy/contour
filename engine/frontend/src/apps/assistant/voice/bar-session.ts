@@ -625,6 +625,8 @@ export class BarSession {
   private lastUnclear = ''
   /** The review card that hears the turns (T2-3). */
   private ear: CardEar | null = null
+  /** The card that was just sent, and has closed (`hearAfter`). */
+  private after: ((words: string) => CardTook | null) | null = null
   /** A turn waits for the card the last one opened, to hear it first. */
   private waitingForCard = false
   private readonly screen: ScreenEnv
@@ -719,6 +721,18 @@ export class BarSession {
       if (this.ear !== ear) return
       this.ear = null
       this.goOn()
+    }
+  }
+
+  /**
+   * A card that closed as it was sent still hears "cancel" while its send can be stopped (a
+   * booking's 5 seconds, PLAN-V41 T1-2), until the returned function lets go. Only with no card
+   * open. A turn it doesn't read (null) is a new command, as with no card.
+   */
+  hearAfter(take: (words: string) => CardTook | null): () => void {
+    this.after = take
+    return () => {
+      if (this.after === take) this.after = null
     }
   }
 
@@ -1201,6 +1215,7 @@ export class BarSession {
     this.turnRequest = null
     this.current = null
     this.ear = null
+    this.after = null
     this.waitingForCard = false
   }
 
@@ -1653,11 +1668,12 @@ export class BarSession {
     // The ear reads the rep's own words (choice 7): a tool call's are Google's transcript, never
     // Gemini's request. With none heard, the request goes to the command step, but for a card that
     // answers every turn itself (the research card), which asks its question again.
+    const sent = turn.source === 'mic' && this.cardOpen() === null ? this.after : null
     const took = call
       ? ear && (call.heard.trim() !== '' || ear.every === true)
         ? ear.take(call.heard)
-        : null
-      : (ear?.take(turn.text) ?? null)
+        : (sent?.(call.heard) ?? null)
+      : (ear?.take(turn.text) ?? sent?.(turn.text) ?? null)
     if (took) {
       this.setConversation({ line: took.line })
       // The card says what it did: "Sent." only once its Send has worked, after the hold.
