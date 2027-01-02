@@ -41,13 +41,19 @@ class WrittenNote:
     tasks: tuple[WrittenTask, ...] = ()
 
 
+def steps_done(result: Mapping[str, Any] | None) -> dict[str, str | None]:
+    """The steps of a write that are in HubSpot, each with HubSpot's id of what it made. None: a
+    person said that it is there (`activities.resolve_step`), and HubSpot never gave us its id."""
+    return {
+        str(step.get("step")): str(step["hubspot_id"]) if step.get("hubspot_id") else None
+        for step in (result or {}).get("steps") or []
+        if isinstance(step, Mapping) and step.get("status") == "done"
+    }
+
+
 def step_ids(result: Mapping[str, Any] | None) -> dict[str, str]:
     """The HubSpot id of each record a write made, by its step: only the steps that are done."""
-    found: dict[str, str] = {}
-    for step in (result or {}).get("steps") or []:
-        if isinstance(step, Mapping) and step.get("status") == "done" and step.get("hubspot_id"):
-            found[str(step.get("step"))] = str(step["hubspot_id"])
-    return found
+    return {step: made for step, made in steps_done(result).items() if made is not None}
 
 
 def _day(value: object) -> date | None:

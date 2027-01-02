@@ -3,7 +3,8 @@
 `promises.py`, and its HubSpot task in `promises_tasks.py`. It asks HubSpot and Claude nothing.
 
 - **The notes** (`Note`), each under HubSpot's own id, so one is read once whichever table it comes
-  from:
+  from. One that HubSpot never answered about, and that a person found there, has no such id, so it
+  is under our own:
     - a `call` somebody picked up (`deals/scores.yaml`'s `connected_outcomes`), from our copy of
       HubSpot, or from Contour's own call notes, where it is in the rep's own words;
     - a `meeting` that was held, from the notes our copy has on it, without the lines Contour HQ
@@ -59,7 +60,7 @@ from core.hubspot.written_notes import (
     WrittenTask,
     notes_by_subject,
     notes_on_meetings,
-    step_ids,
+    steps_done,
     tasks_of,
 )
 
@@ -81,7 +82,7 @@ class Note:
     """One note to read. Its words never go to a log."""
 
     source: str  # call, meeting or note
-    source_id: str  # HubSpot's own id
+    source_id: str  # HubSpot's own id, or ours where it gave none
     kind: NoteKind  # what Claude is told it is
     company_key: str
     company_name: str
@@ -349,13 +350,15 @@ async def sent_notes(session: AsyncSession, note_ids: Collection[uuid.UUID]) -> 
         happened = logged_as_held(outcome) if is_meeting else got_through(card.call.outcome)
         sent = [writes[key] for write in card.writes if (key := uuid.UUID(write.id)) in writes]
         step = NOTE_STEP if is_meeting else CALL_STEP
-        ids = [landed for write in sent if (landed := step_ids(write.result).get(step))]
+        ids = [landed[step] for write in sent if step in (landed := steps_done(write.result))]
         if company is None or not note.company_name or not happened or not ids:
             continue
         found.append(
             Note(
                 source="note" if is_meeting else "call",
-                source_id=ids[0],
+                # With no id, our copy can hold the same call under another one. It is then read
+                # once more, and its promises are kept once all the same.
+                source_id=next((found for found in ids if found), str(note.id)),
                 kind="transcript" if is_meeting else "call",
                 company_key=company,
                 company_name=note.company_name,

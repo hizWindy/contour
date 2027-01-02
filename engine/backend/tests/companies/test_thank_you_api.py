@@ -207,9 +207,13 @@ async def answered(
     return row
 
 
-async def sent(cal: Cal, user: User, said: str = SAID, **more: Any) -> CallNote:
-    """A meeting logged with "Log meeting", once HubSpot has it."""
-    write = a_write(f"call_note:{uuid.uuid4()}", note=uuid.uuid4().hex[:12], said="AI's summary.")
+async def sent(
+    cal: Cal, user: User, said: str = SAID, *, by_hand: bool = False, **more: Any
+) -> CallNote:
+    """A meeting logged with "Log meeting", once HubSpot has it. `by_hand`: HubSpot didn't answer,
+    and a person says that it's there, so we have no id of it."""
+    made = None if by_hand else uuid.uuid4().hex[:12]
+    write = a_write(f"call_note:{uuid.uuid4()}", note=made, said="AI's summary.")
     values = {"source": "transcript", "meeting_id": "71", "called_at": HELD, **more}
     note = logged(user, said, write, **values)
     await add(cal, write, note)
@@ -314,6 +318,19 @@ async def test_after_how_did_it_go_a_draft_waits_for_its_person(
             }
         ],
     }
+
+
+async def test_a_send_that_a_person_settled_gets_its_draft_too(
+    cal: Cal, claude: FakeClaude
+) -> None:
+    """(T3-9) The sender tells us then: test_v40_fingerprint.py."""
+    jo = (await a_copy(cal))["jo"]
+    await guest(cal)
+    await add(cal, meeting("71", HELD, outcome="COMPLETED", contact_ids=["301"]))
+    await sent(cal, jo, by_hand=True)
+    await writer(cal).wait()
+    found = await shown(cal, meeting_id="71")
+    assert (found["state"], found["body"]) == ("ready", EMAIL)
 
 
 async def test_after_log_meeting_a_draft_waits_by_either_id(cal: Cal, claude: FakeClaude) -> None:
