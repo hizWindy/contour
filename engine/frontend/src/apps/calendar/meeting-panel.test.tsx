@@ -5,6 +5,7 @@
  *
  * - **Each kind of key opens,** on the days on the screen and on any other day.
  * - **Its step and its one button,** and what each button does.
+ * - **My thank-you email** after a held meeting, and nothing asked for any other (T3-4).
  * - **Each state:** not here any more, a failed read, and someone without the Meetings tick.
  * - **The focus** goes back, and the address is clean after it closes.
  */
@@ -14,6 +15,11 @@ import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MeetingRangeItem } from '@/api/hooks/meetings'
 import { preReadHref } from '@/apps/companies/meetings/params'
+import {
+  beingWritten,
+  THANK_YOU_PATH,
+  thankYou,
+} from '@/apps/companies/meetings/thank-you-fixtures'
 import { renderWithProviders } from '@/test/render'
 import { asLaptop } from '@/test/screen'
 import { meetingHref } from './address'
@@ -33,6 +39,7 @@ import {
   clientMeeting,
   HEALTH_MONDAY,
   LABS_LAST_FRIDAY,
+  LOGISTICS_MONDAY,
   LOGISTICS_WEDNESDAY,
   MEETINGS,
   NORTHWIND_TODAY,
@@ -291,6 +298,75 @@ describe('its next step', () => {
     const box = await panel('Sample Labs')
     // Logging a meeting needs the Call logs tick.
     expect(box.querySelector('[data-slot="next-step"]')).toBeNull()
+  })
+})
+
+describe('my thank-you email, after the meeting', () => {
+  const email = (box: HTMLElement) => within(box).findByRole('region', { name: 'Thank-you email' })
+  const answering = (answer: () => unknown): CalendarServerOptions => ({
+    routes: ({ path }) => (path === THANK_YOU_PATH ? Response.json(answer()) : undefined),
+  })
+
+  it('shows under the facts, first being written and then ready to check', async () => {
+    let now = beingWritten()
+    const { server } = open(
+      meetingHref(LOGISTICS_MONDAY.key),
+      answering(() => now),
+    )
+    const box = await panel('Sample Logistics')
+    const part = await email(box)
+    expect(part).toHaveTextContent('Writing the thank-you email to Jo Sample')
+    now = thankYou()
+    expect(
+      await within(part).findByRole('textbox', { name: 'Subject' }, { timeout: 8_000 }),
+    ).toHaveValue('Thank you for your time on Tuesday 17 November')
+    expect(within(part).getByRole('button', { name: 'Copy the email' })).toBeVisible()
+    // By HubSpot's id, because this one wasn't booked here.
+    const asked = sentTo(server, 'GET', THANK_YOU_PATH).map(({ search }) => search.toString())
+    expect(new Set(asked)).toEqual(new Set(['meeting_id=9002']))
+  }, 20_000)
+
+  it('is asked for by my booking when I booked it, as "How did it go?" asks', async () => {
+    const held: MeetingRangeItem = {
+      ...HEALTH_MONDAY,
+      follow_up: 'answered',
+      step: 'done',
+      button: null,
+    }
+    const { server } = open(meetingHref(held.key), {
+      ...answering(() => thankYou()),
+      meetings: MEETINGS.map((item) => (item.key === held.key ? held : item)),
+    })
+    await email(await panel('Sample Health'))
+    expect(
+      sentTo(server, 'GET', THANK_YOU_PATH).map(({ search }) => search.get('booking_id')),
+    ).toContain(held.booking_id)
+  })
+
+  it('shows nothing when there is none', async () => {
+    const { server } = open(
+      meetingHref(LOGISTICS_MONDAY.key),
+      answering(() => thankYou({ state: 'none', id: null, subject: null, body: null })),
+    )
+    const box = await panel('Sample Logistics')
+    await waitFor(() => {
+      expect(sentTo(server, 'GET', THANK_YOU_PATH)).toHaveLength(1)
+    })
+    expect(within(box).queryByText('Thank-you email')).toBeNull()
+  })
+
+  it.each([
+    ['one that is still to come', LOGISTICS_WEDNESDAY],
+    ['one with nothing written yet', LABS_LAST_FRIDAY],
+    ["a teammate's", { ...LOGISTICS_MONDAY, mine: false, owner_name: 'Priya' }],
+  ])('asks nothing for %s', async (_, item) => {
+    const { server } = open(meetingHref(item.key), {
+      ...answering(() => thankYou()),
+      meetings: [...MEETINGS.filter((one) => one.key !== item.key), item],
+    })
+    const box = await panel(item.company_name ?? '')
+    expect(within(box).queryByText('Thank-you email')).toBeNull()
+    expect(sentTo(server, 'GET', THANK_YOU_PATH)).toHaveLength(0)
   })
 })
 

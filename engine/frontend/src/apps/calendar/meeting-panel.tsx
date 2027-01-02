@@ -10,10 +10,14 @@
  * - **Every state:** a still shape after 200ms, a meeting that isn't here any more in plain words,
  *   a failed read with Try again, and someone without the Meetings tick, told who to ask.
  * - The link that joins an online meeting goes beside its button (T2-8).
+ * - **My thank-you email** (T3-4) sits under the facts once the meeting has its notes. "Log meeting"
+ *   here starts one too. With no email, or the helper off, nothing shows.
  */
 import { Building2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { MeetingRangeItem } from '@/api/hooks/meetings'
+import type { ThankYouOf } from '@/api/hooks/thank-you'
+import { ThankYouEmail } from '@/apps/companies/meetings/thank-you'
 import { noAccessWords, useCan, usePlatformAdminName } from '@/auth/can'
 import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
@@ -63,8 +67,19 @@ function asDrafting(item: MeetingRangeItem): MeetingRangeItem {
   return { ...item, pre_read: { id: '', status: 'drafting', sent_at: null } }
 }
 
+/** What was written about a meeting that was held. */
+const HELD: readonly MeetingRangeItem['follow_up'][] = ['notes', 'answered', 'held']
+
+/** The meeting its email is asked for by: my booking, as "How did it go?" asks, else HubSpot's. */
+function emailOf(item: MeetingRangeItem): ThankYouOf | null {
+  if (!item.mine || !HELD.includes(item.follow_up)) return null
+  if (item.booking_id) return { bookingId: item.booking_id }
+  return item.meeting_id ? { meetingId: item.meeting_id } : null
+}
+
 function Meeting({ item }: { item: MeetingRangeItem }) {
   const actions = useMeetingActions()
+  const email = emailOf(item)
   const draftIt = useDraftHere(item)
   const shown = item.pre_read === null && isDrafting(item, draftIt) ? asDrafting(item) : item
   const { icon: Icon, label } = STEPS[item.step]
@@ -91,6 +106,14 @@ function Meeting({ item }: { item: MeetingRangeItem }) {
         <Fact name={PRE_READ}>{preReadWords(shown)}</Fact>
         <Fact name={FOLLOW_UP}>{FOLLOW_UP_WORDS[item.follow_up]}</Fact>
       </dl>
+      {email ? (
+        <ThankYouEmail
+          of={email}
+          companyName={item.company_name}
+          level={3}
+          className="border-t pt-5"
+        />
+      ) : null}
       <BookedActions event={asEvent(item)} />
     </div>
   )

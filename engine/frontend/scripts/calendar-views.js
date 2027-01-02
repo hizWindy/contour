@@ -24,7 +24,7 @@
  * 4. keys: N, T, D, W and M, then J, K and Enter in Table and on Board, and Escape back to where
  *    the focus was;
  * 5. panels: a meeting and the Summary open over each look. On a phone, Back closes the panel and
- *    stays on the page, and a closed panel doesn't come back;
+ *    stays on the page, and a closed panel doesn't come back. A held meeting has my thank-you email;
  * 6. links: a shared link and a reload open the same view, and an old `?week=` still works;
  * 7. without: no Outlook yet, no Meetings tick, a week with no meetings, and the words for each.
  *
@@ -158,6 +158,32 @@ const MEETINGS = [
   ),
 ]
 
+/** My thank-you email for the meeting on Monday (`LOGISTICS_MONDAY`), ready to check. */
+const EMAIL = {
+  state: 'ready',
+  id: '5d0c5b8e-0000-4000-8000-000000000041',
+  stage: 2,
+  person_name: 'Priya',
+  company_name: 'Sample Logistics',
+  company_key: 'company-2',
+  subject: 'Thank you for your time on Monday 7 December',
+  body: `Hi Priya,
+
+Thank you for your time today.
+
+Next steps:
+- We'll send you two floor layouts by Friday.
+
+Kind regards,
+Jo`,
+  edited: false,
+  ai_written: true,
+  source: 'From your notes of the meeting on 7 Dec',
+  left_out: 'Left out: money.',
+  error: null,
+  can_try_again: false,
+}
+
 const PROBLEM = { title: 'Not found', status: 404, detail: 'Not in this check.', code: null }
 
 /** The made-up backend. `state`: `features`, `connection`, `week`, `meetings`; it counts `calls`. */
@@ -200,6 +226,10 @@ function answerWith(state) {
       )
     }
     if (path === '/companies/week-summary') return json(sx.summaryOut())
+    if (path === '/companies/meetings/thank-you') {
+      const its = asked.get('meeting_id') === mx.LOGISTICS_MONDAY.meeting_id
+      return json(its ? EMAIL : { ...EMAIL, state: 'none', id: null, subject: null, body: null })
+    }
     return json(PROBLEM, 404)
   }
 }
@@ -578,6 +608,19 @@ async function keys() {
 
 async function panels() {
   for (const size of [LAPTOP, PHONE]) {
+    for (const dark of [false, true]) {
+      const at = `a held meeting, ${sizeWords(size)}${dark ? ', dark' : ''}`
+      const page = await newPage(size, { dark })
+      await open(page, `calendar?meeting=${encodeURIComponent(mx.LOGISTICS_MONDAY.key)}`)
+      const email = page.getByRole('dialog').getByRole('region', { name: 'Thank-you email' })
+      await email.waitFor()
+      await page.waitForTimeout(700)
+      const written = await email.getByRole('textbox', { name: 'Subject' }).inputValue()
+      check(written === EMAIL.subject, `${at}: its panel has my thank-you email`)
+      report(at, await measure(page, '[role=dialog]', size.touch), page.problems)
+      await shot(page, `panel-email-${sizeWords(size)}${dark ? '-dark' : ''}`.replace(/ /g, '-'))
+      await page.close()
+    }
     for (const look of LOOKS) {
       const at = `${look}, ${sizeWords(size)}`
       const page = await newPage(size)
