@@ -10,6 +10,9 @@
  *   from Monday on, so it is on this list before it is due, and nobody is late.
  * - **The team's total** has one line a week, against the week before (PLAN-V41 T3-2): the calls,
  *   first meetings and pre-reads sent of the people on that week's list. Nobody is ranked.
+ * - **The team's summary** (PLAN-V41 T3-7, `team-summary.tsx`): with that helper on, AI's three
+ *   short parts of the newest week it has written, over the weeks. An older week's opens as the
+ *   first row of its list.
  * - **Paged:** four weeks at first, "Show earlier weeks" for four more, up to half a year.
  * - **Where it sits:** on one screen it is a tab of the report's chart card, asked for only when
  *   its tab opens, and it scrolls inside the card. On a narrower screen it is a card of its own,
@@ -18,7 +21,7 @@
  * Reading it is free: saved rows only, with no Claude and no HubSpot. Behind the BD pipeline tick,
  * as the report around it.
  */
-import { ChevronRight, CircleCheck, CircleDashed } from 'lucide-react'
+import { CircleCheck, CircleDashed } from 'lucide-react'
 import { useId, useState } from 'react'
 import {
   TEAM_WEEKS_MOST,
@@ -51,10 +54,9 @@ import { ChartCard } from '@/components/dashboards'
 import { ErrorState } from '@/components/error-state'
 import { Pending, SkeletonLines } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { cn } from '@/lib/utils'
-
-const ROW = 'flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left touch:min-h-12'
+import { TeamRow } from './team-row'
+import { NewestSummary, SummaryRow } from './team-summary'
 
 /** An answer's question, or its plain name for a report that has none. */
 function questionOf(answer: TeamReport['answers'][number]): string {
@@ -89,36 +91,12 @@ function Person({ report, due }: { report: TeamReport; due: boolean }) {
 
 /** `due`: the week's Friday at noon has passed. */
 function PersonRow({ report, due }: { report: TeamReport; due: boolean }) {
-  const [open, setOpen] = useState(false)
-  if (!report.sent) {
-    return (
-      <li data-slot="team-report" data-sent="false" className={ROW}>
-        {/* The chevron's room, so the names line up with the reports that open. */}
-        <span aria-hidden="true" className="size-4 shrink-0" />
-        <Person report={report} due={due} />
-      </li>
-    )
-  }
+  const head = <Person report={report} due={due} />
   return (
-    <li data-slot="team-report" data-sent="true">
-      <Collapsible open={open} onOpenChange={setOpen}>
-        <CollapsibleTrigger
-          className={cn(
-            ROW,
-            'transition-colors duration-150 hover:bg-muted focus-visible:-outline-offset-2',
-          )}
-        >
-          <ChevronRight
-            aria-hidden="true"
-            className={cn(
-              'size-4 shrink-0 text-muted-foreground transition-transform duration-150',
-              open && 'rotate-90',
-            )}
-          />
-          <Person report={report} due={due} />
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          <dl className="flex flex-col gap-3 pt-1 pr-3 pb-4 pl-10">
+    <li data-slot="team-report" data-sent={report.sent}>
+      {report.sent ? (
+        <TeamRow head={head}>
+          <dl className="flex flex-col gap-3">
             {report.answers.map((answer) => (
               <div key={answer.key} className="flex flex-col gap-0.5">
                 <dt className="text-caption font-semibold text-foreground">{questionOf(answer)}</dt>
@@ -133,8 +111,10 @@ function PersonRow({ report, due }: { report: TeamReport; due: boolean }) {
               </div>
             ))}
           </dl>
-        </CollapsibleContent>
-      </Collapsible>
+        </TeamRow>
+      ) : (
+        <TeamRow head={head} />
+      )}
     </li>
   )
 }
@@ -144,7 +124,8 @@ function isDue(week: TeamWeek, now: number = Date.now()): boolean {
   return !week.due_at || now >= Date.parse(week.due_at)
 }
 
-function Week({ week }: { week: TeamWeek }) {
+/** `summed`: its summary is over the weeks already. */
+function Week({ week, summed }: { week: TeamWeek; summed: boolean }) {
   const titleId = useId()
   const due = isDue(week)
   return (
@@ -166,6 +147,7 @@ function Week({ week }: { week: TeamWeek }) {
         aria-labelledby={titleId}
         className="flex flex-col divide-y overflow-hidden rounded-lg border"
       >
+        {summed ? null : <SummaryRow week={week} />}
         {week.reports.map((report) => (
           <PersonRow key={report.id} report={report} due={due} />
         ))}
@@ -200,10 +182,12 @@ function TeamWeeksBody() {
   }
   const more = data.total > data.weeks.length
   const cut = more && data.weeks.length >= TEAM_WEEKS_MOST
+  const newest = data.weeks.find((week) => week.summary)
   return (
     <div className="flex flex-col gap-4">
+      {newest?.summary ? <NewestSummary week={newest} summary={newest.summary} /> : null}
       {data.weeks.map((week) => (
-        <Week key={week.week_start} week={week} />
+        <Week key={week.week_start} week={week} summed={week === newest} />
       ))}
       {more && !cut ? (
         <div className="flex items-center gap-3">

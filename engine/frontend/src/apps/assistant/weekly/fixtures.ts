@@ -5,6 +5,7 @@
  */
 import type {
   TeamReport,
+  TeamSummary,
   TeamWeek,
   TeamWeeks,
   WeeklyAnswer,
@@ -279,12 +280,60 @@ export function teamReport(over: Partial<TeamReport> = {}): TeamReport {
   }
 }
 
+/** The ids of the two people's reports in `teamWeek`, as a summary's lines name them. */
+const JO = '00000000-0000-4000-8000-0000000000a1'
+const PAT = '00000000-0000-4000-8000-0000000000a2'
+
+/** The team's summary of a week (PLAN-V41 T3-7), written on the Monday after the tests' week. */
+export function teamSummary(over: Partial<TeamSummary> = {}): TeamSummary {
+  return {
+    wins: [
+      { text: 'Northwind agreed to a first meeting.', reports: [JO], people: ['Jo Sample'] },
+      {
+        text: 'Sample Labs and Sample Health both asked for a floor plan.',
+        reports: [JO, PAT],
+        people: ['Jo Sample', 'Pat Sample'],
+      },
+    ],
+    help: [
+      {
+        text: 'A price guide for small floors is missing.',
+        reports: [PAT],
+        people: ['Pat Sample'],
+      },
+    ],
+    focus: [
+      { text: 'Send Sample Labs its floor plan.', reports: [PAT], people: ['Pat Sample'] },
+      { text: 'Book the Northwind site visit.', reports: [JO], people: ['Jo Sample'] },
+    ],
+    from_reports: 7,
+    of_reports: 9,
+    written_at: '2026-12-13T23:56:00Z',
+    writing: false,
+    note: null,
+    ...over,
+  }
+}
+
+/** A week's summary before AI has written one: no lines, and the server's line on why. */
+export function noSummary(note: string | null, over: Partial<TeamSummary> = {}): TeamSummary {
+  return teamSummary({
+    wins: [],
+    help: [],
+    focus: [],
+    from_reports: 0,
+    written_at: null,
+    note,
+    ...over,
+  })
+}
+
 export function teamWeek(over: Partial<TeamWeek> = {}): TeamWeek {
   const weekStart = over.week_start ?? THIS_WEEK
   const reports = over.reports ?? [
-    teamReport({ id: '00000000-0000-4000-8000-0000000000a1' }),
+    teamReport({ id: JO }),
     teamReport({
-      id: '00000000-0000-4000-8000-0000000000a2',
+      id: PAT,
       person: 'Pat Sample',
       sent: false,
       numbers: numbers({ calls: 4, first_meetings: 0, pre_reads_sent: 0, deals_moved: 1 }),
@@ -297,6 +346,7 @@ export function teamWeek(over: Partial<TeamWeek> = {}): TeamWeek {
     people: reports.length,
     sent: reports.filter((one) => one.sent).length,
     change: null,
+    summary: null,
     reports,
     ...over,
   }

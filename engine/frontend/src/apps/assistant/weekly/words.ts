@@ -8,7 +8,14 @@
  * the Home card's other words (`../today/words`).
  */
 import { toApiProblem } from '@/api/client'
-import type { TeamChange, WeekChange, WeeklyAnswer, WeekNumbers } from '@/api/hooks/weekly-reports'
+import type {
+  TeamChange,
+  TeamSummary,
+  WeekChange,
+  WeeklyAnswer,
+  WeekNumbers,
+} from '@/api/hooks/weekly-reports'
+import { addDays } from '@/lib/due-date'
 import {
   formatDateTime,
   formatNumber,
@@ -351,4 +358,51 @@ export function sentDayWords(at: string | null, today?: string): string {
 /** The list is cut at half a year of weeks. */
 export function teamCutWords(shown: number): string {
   return `Showing the newest ${formatNumber(shown)} weeks.`
+}
+
+// The team's summary of a week, which AI writes on the Monday after it (PLAN-V41 T3-7, choice 39).
+
+export const TEAM_SUMMARY = 'Team summary'
+
+/** "Team summary, 30 Nov to 6 Dec": the newest one, over the weeks. */
+export function teamSummaryTitle(start: string, end: string, today?: string): string {
+  return `${TEAM_SUMMARY}, ${weekRange(start, end, today)}`
+}
+
+/** "From 7 of 9 reports." The plan's words. */
+export function fromReportsWords(
+  summary: Pick<TeamSummary, 'from_reports' | 'of_reports'>,
+): string {
+  return `From ${formatNumber(summary.from_reports)} of ${pluralise(summary.of_reports, 'report')}.`
+}
+
+export type SummaryPart = 'wins' | 'help' | 'focus'
+
+/**
+ * A summary's three parts, in the plan's order. The focus is for the week after the reports', so
+ * it is "This week's focus" while that is the week we are in, which it is when it is written.
+ */
+export function summaryParts(
+  weekStart: string,
+  today: string = melbourneDate(),
+): { key: SummaryPart; title: string }[] {
+  const now = today >= addDays(weekStart, 7) && today < addDays(weekStart, 14)
+  return [
+    { key: 'wins', title: 'Wins' },
+    { key: 'help', title: 'Where people need help' },
+    { key: 'focus', title: now ? "This week's focus" : 'Focus for the week after' },
+  ]
+}
+
+/** A part, or a whole summary, with no line to show. */
+export const NOTHING_TO_SHOW = 'Nothing to show.'
+
+/** What there is to say about a summary itself: AI is at work on it, or the server's own line. */
+export function summaryStateWords(
+  summary: Pick<TeamSummary, 'writing' | 'written_at' | 'note'>,
+): string | null {
+  if (!summary.writing) return summary.note?.trim() || null
+  return summary.written_at === null
+    ? "AI is writing the team's summary."
+    : 'AI is adding the newest reports.'
 }
