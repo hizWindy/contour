@@ -84,6 +84,8 @@ def test_a_number_loses_its_marks_and_some_fills_are_never_sent() -> None:
     assert update._value(next_step, "  Send   the plan ") == "Send the plan"
     assert update._sendable(fill("office_size", "3 floors")) == (None, update.NOT_LISTED_DETAIL)
     assert update._sendable(fill("next_step", "Ring 0412 345 678"))[1] == update.CONTACT_DETAIL
+    link = fill("next_step", "Join https://teams.microsoft.com/l/meetup-join/19%3ameeting_x")
+    assert update._sendable(link) == (fill_field("next_step"), None)  # it is no contact detail
     assert update._sendable(fill("amount", "$"))[1] == update.NO_VALUE_DETAIL
     assert update._sendable(fill("close_date", "2027-03-31")) == (fill_field("close_date"), None)
 

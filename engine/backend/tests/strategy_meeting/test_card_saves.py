@@ -425,6 +425,22 @@ async def test_a_saved_update_stays_saved_after_a_cards_save(world: World) -> No
     assert fake.deals["9"].properties[CLOSE] == "2027-06-30"
 
 
+async def test_a_next_actions_line_keeps_its_link_and_no_phone_number(world: World) -> None:
+    """People read the history again, so a link to join stays in it (PLAN-V41 T3-9)."""
+    team = await a_team(world)
+    a_hubspot(world)
+    northwind = team.projects["9"].id
+    said = "Join https://teams.microsoft.com/l/meetup-join/19%3ameeting_x and call {number}"
+    action = an_action(team, said.format(number="0412 345 678"))
+    async with as_person(world, "jo.sample") as jo:
+        result = await save_card(jo, northwind, "next_action", {"next_action": action})
+        assert result["saved"] is True
+    (line,) = await all_rows(world, ProjectChange)
+    assert line.to_value == (
+        f"{said.format(number='[number left out]')} (Jo Sample, by 18 Dec 2026)"
+    )
+
+
 async def test_a_next_action_kept_in_hubspot_goes_there_with_its_line(world: World) -> None:
     team = await a_team(world)
     fake = a_hubspot(world)

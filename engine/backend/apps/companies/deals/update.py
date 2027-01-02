@@ -335,7 +335,7 @@ def _sendable(fill: ReviewFill) -> tuple[ListedField | None, str | None]:
     listed = fill_field(fill.field)
     if listed is None:
         return None, NOT_LISTED_DETAIL
-    if scrub(fill.value) != fill.value:
+    if scrub(fill.value, keep_links=True) != fill.value:
         return listed, CONTACT_DETAIL
     if not _value(listed, fill.value):
         return listed, NO_VALUE_DETAIL
