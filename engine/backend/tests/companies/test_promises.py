@@ -40,6 +40,7 @@ from apps.companies.promises_tasks import (
 )
 from core.hubspot.tasks import TaskItem
 from core.hubspot.written_notes import WrittenTask
+from tests.companies.test_note_words import STEERED, STEERS
 
 SAID_AT = datetime(2026, 12, 8, 1, 0, tzinfo=UTC)  # Tuesday 8 December, 12:00 in Melbourne
 TUESDAY = date(2026, 12, 8)
@@ -216,6 +217,26 @@ def test_words_in_a_note_that_give_orders_are_never_a_promise() -> None:
     )
     assert [one.words for one in found.promises] == ["Ring Jo about the lease", "Send the plan"]
     assert found.orders == 1
+
+
+@pytest.mark.parametrize("note", STEERS)
+def test_words_that_say_what_to_write_are_never_a_promise(note: str) -> None:
+    """A fooled Claude gives the words back as a promise, and code throws them out (T3-9)."""
+    found = checked(f"{note}\n\nI'll ring Jo.", said("", STEERED), said("Ring Jo", "I'll ring Jo"))
+    assert [one.words for one in found.promises] == ["Ring Jo"]
+    assert found.orders == 1
+
+
+def test_what_somebody_puts_in_an_email_is_a_promise() -> None:
+    found = checked(
+        "I'll put the floor plan in the email to Jo by Friday.",
+        said(
+            "Put the floor plan in the email to Jo",
+            "I'll put the floor plan in the email to Jo by Friday",
+            "by Friday",
+        ),
+    )
+    assert [one.words for one in found.promises] == ["Put the floor plan in the email to Jo"]
 
 
 def test_a_note_cant_close_its_block_or_make_a_label() -> None:
