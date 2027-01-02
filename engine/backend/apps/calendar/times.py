@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.calendar import booking_store, free_times
+from apps.calendar import booking_store, bookings, free_times
 from apps.calendar.connect import (
     CONNECT_FIRST,
     OFF_WORDS,
@@ -60,6 +60,12 @@ def _state(error: Exception) -> tuple[ConnectionState, str]:
 
 def _hours(settings: Settings) -> Hours:
     return Hours.of(settings.calendar_day_start, settings.calendar_day_end)
+
+
+def outside_hours(start: datetime, end: datetime, zone: ZoneInfo, settings: Settings) -> bool:
+    """Whether a meeting falls outside the working day of Calendar's settings. By code only, so
+    the booking card's draft says it without asking Outlook."""
+    return free_times.outside_hours(start, end, zone, _hours(settings))
 
 
 async def _events(
@@ -248,6 +254,15 @@ async def week(
     return answer("connected", shown, None)
 
 
+async def _event_of(
+    session: AsyncSession, user_id: uuid.UUID, booking_id: uuid.UUID | None
+) -> str | None:
+    """Outlook's id for the event of my own booking. None for one that isn't mine or isn't there:
+    the check then answers as it does without a booking, and says nothing about it."""
+    row = await bookings.one(session, user_id, booking_id) if booking_id is not None else None
+    return row.outlook_event_id if row is not None else None
+
+
 async def clash(
     session: AsyncSession,
     settings: Settings,
@@ -258,7 +273,7 @@ async def clash(
 ) -> ClashOut:
     """Whether one time is free: what it would clash with (an event, or an event's travel
     time), and whether it is outside the working day or in the past. It looks in the whole week
-    that holds the time, kept for 30 seconds."""
+    that holds the time, kept for 30 seconds. A booking being moved never clashes with itself."""
     start, end = body.starts_at.astimezone(UTC), body.ends_at.astimezone(UTC)
     in_past = start < now
     if outlook is None:
@@ -266,7 +281,8 @@ async def clash(
             state="off", clashes=[], outside_hours=False, in_past=in_past, error=OFF_WORDS
         )
     zone = ZoneInfo(await outlook.time_zone(session, user_id))
-    outside = free_times.outside_hours(start, end, zone, _hours(settings))
+    outside = outside_hours(start, end, zone, settings)
+    moving = await _event_of(session, user_id, body.booking_id)
     begins, ends = week_window(start, zone)
     try:
         events = await _kept_events(
@@ -277,7 +293,8 @@ async def clash(
         return ClashOut(
             state=state, clashes=[], outside_hours=outside, in_past=in_past, error=words
         )
-    blocks = free_times.busy_blocks(events, zone, settings.calendar_office_words)
+    others = [event for event in events if event.id != moving]
+    blocks = free_times.busy_blocks(others, zone, settings.calendar_office_words)
     found = free_times.clashes(
         start,
         end,

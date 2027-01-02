@@ -4,7 +4,8 @@ T6-3, choices 41 and 47).
 - `GET /free-times`: the best 3 free times over the next 5 working days, picked by code.
 - `GET /week`: the week's Outlook events (start, end, title, place, and whether each is a
   client meeting booked here), for the week view. Sync sends `fresh=true`.
-- `POST /clash`: whether one time is free, for the booking card.
+- `POST /clash`: whether one time is free, for the booking card, which asks it on its own
+  (PLAN-V41 T1-3).
 
 The week and the clash check share what they read from Outlook for 30 seconds (`times.py`).
 
@@ -142,11 +143,12 @@ async def my_week(
     description=(
         "Checks one time against my Outlook calendar, for the booking card: the events it "
         "overlaps, and the events whose travel time it cuts into (`travel`: true). Also says "
-        "whether it is outside the working day, or in the past. Nothing is changed. "
-        "`ignore_event_id`: the event being moved. The whole week that holds the time is read, "
-        "and kept in memory for 30 seconds, so trying a few times in one week reads Outlook "
-        "once. `state` says why it couldn't check: off, not_connected or reconnect. 503 "
-        "`outlook_unavailable` when Outlook doesn't answer."
+        "whether it is outside the working day, or in the past. Nothing is changed, and a clash "
+        "never stops a booking. For a move, `booking_id` is my booking being moved: its own "
+        "event is left out. The whole week that holds the time is read, and kept in memory for "
+        "30 seconds, so trying a few times in one week reads Outlook once. `state` says why it "
+        "couldn't check: off, not_connected or reconnect (Microsoft refused the saved sign-in). "
+        "503 `outlook_unavailable` when Outlook doesn't answer."
     ),
     dependencies=[Depends(need(BOOK, write=True))],
 )

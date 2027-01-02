@@ -5288,7 +5288,7 @@
                 "type": "null"
               }
             ],
-            "description": "A move: my booking this draft changes. Its own event never clashes with it, and its people, place and title are kept unless sent",
+            "description": "A move: my booking this draft changes. Its people, place and title are kept unless sent",
             "title": "Booking Id"
           },
           "company_id": {
@@ -5471,10 +5471,10 @@
         "type": "object"
       },
       "BookingDraftOut": {
-        "description": "The booking card, checked by code: who, when (with any clash), where, the title and the\ninvite's text. Nothing is saved or sent.",
+        "description": "The booking card, checked by code: who, when, where, the title and the invite's text.\nNothing is saved or sent, and Outlook isn't asked.",
         "properties": {
           "clashes": {
-            "description": "What the time clashes with. Empty: it is free",
+            "description": "Always empty: ask `POST /calendar/clash`. It stays so a page opened before this changed still works",
             "items": {
               "$ref": "#/components/schemas/Clash"
             },
@@ -5552,6 +5552,7 @@
             "type": "integer"
           },
           "outside_hours": {
+            "description": "The time is outside the working day",
             "title": "Outside Hours",
             "type": "boolean"
           },
@@ -5585,7 +5586,7 @@
             "type": "array"
           },
           "ready": {
-            "description": "Nothing stops Book it. A clash doesn't: it is shown",
+            "description": "Nothing stops Book it. A clash never does: `POST /calendar/clash` says it",
             "title": "Ready",
             "type": "boolean"
           },
@@ -5603,7 +5604,7 @@
             "title": "Starts At"
           },
           "state": {
-            "description": "My Outlook calendar: anything but connected means the clash couldn't be checked, and nothing can be booked yet",
+            "description": "My Outlook calendar, as our own record of the connection has it: anything but connected means nothing can be booked yet",
             "enum": [
               "off",
               "not_connected",
@@ -10389,6 +10390,19 @@
       "ClashIn": {
         "additionalProperties": false,
         "properties": {
+          "booking_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A move: my booking being moved, so its own event never clashes with it. One that isn't mine, or isn't there, changes nothing in the answer",
+            "title": "Booking Id"
+          },
           "ends_at": {
             "examples": [
               "2026-12-09T00:00:00Z"
@@ -10407,7 +10421,7 @@
                 "type": "null"
               }
             ],
-            "description": "The event being moved, so it never clashes with itself",
+            "description": "Outlook's id for an event to leave out, where the booking isn't known",
             "title": "Ignore Event Id"
           },
           "place_kind": {
@@ -10442,7 +10456,7 @@
       "ClashOut": {
         "properties": {
           "clashes": {
-            "description": "Empty: the time is free",
+            "description": "Empty, with `state` connected: the time is free",
             "items": {
               "$ref": "#/components/schemas/Clash"
             },
@@ -10470,6 +10484,7 @@
             "type": "boolean"
           },
           "state": {
+            "description": "Anything but connected: the time couldn't be checked, and `error` says why. reconnect: Microsoft refused the saved sign-in, so the person connects again",
             "enum": [
               "off",
               "not_connected",
@@ -60101,7 +60116,7 @@
     },
     "/calendar/bookings/draft": {
       "post": {
-        "description": "The booking card, checked by code (no AI, and nothing is saved or sent): who, when, where, the title and the invite's text, any clash in my Outlook calendar, and what still stops Book it (`problems`). Send what the card knows so far: ids, or words as they were said (`who`, `day`, `time`), which code reads in my own time zone against `said_at`. The guest comes from our copy of HubSpot, with their email for me to see: the browser never sends an email back. A name that fits nobody, or more than one person, gives up to 5 people to pick from. A day with no time is `time_missing`: code never picks one. With `booking_id` it is a move: that booking's own event never clashes with it. A clash doesn't stop the booking. 503 `outlook_unavailable` when Outlook doesn't answer.",
+        "description": "The booking card, checked by code (no AI, and nothing is saved or sent): who, when, where, the title and the invite's text, and what still stops Book it (`problems`). Send what the card knows so far: ids, or words as they were said (`who`, `day`, `time`), which code reads in my own time zone against `said_at`. The guest comes from our copy of HubSpot, with their email for me to see: the browser never sends an email back. A name that fits nobody, or more than one person, gives up to 5 people to pick from. A day with no time is `time_missing`: code never picks one. With `booking_id` it is a move, which keeps what isn't sent. Outlook isn't asked, so the answer never waits for it: whether my calendar is connected (`state`) comes from our own record, and `clashes` is always empty. `POST /calendar/clash` says what the time clashes with; a clash never stops a booking.",
         "operationId": "draft_a_booking",
         "requestBody": {
           "content": {
@@ -61496,7 +61511,7 @@
     },
     "/calendar/clash": {
       "post": {
-        "description": "Checks one time against my Outlook calendar, for the booking card: the events it overlaps, and the events whose travel time it cuts into (`travel`: true). Also says whether it is outside the working day, or in the past. Nothing is changed. `ignore_event_id`: the event being moved. The whole week that holds the time is read, and kept in memory for 30 seconds, so trying a few times in one week reads Outlook once. `state` says why it couldn't check: off, not_connected or reconnect. 503 `outlook_unavailable` when Outlook doesn't answer.",
+        "description": "Checks one time against my Outlook calendar, for the booking card: the events it overlaps, and the events whose travel time it cuts into (`travel`: true). Also says whether it is outside the working day, or in the past. Nothing is changed, and a clash never stops a booking. For a move, `booking_id` is my booking being moved: its own event is left out. The whole week that holds the time is read, and kept in memory for 30 seconds, so trying a few times in one week reads Outlook once. `state` says why it couldn't check: off, not_connected or reconnect (Microsoft refused the saved sign-in). 503 `outlook_unavailable` when Outlook doesn't answer.",
         "operationId": "check_clash",
         "requestBody": {
           "content": {

@@ -1,10 +1,12 @@
 """Free times, the week and the clash check over the API (PLAN-V35 T6-3, and PLAN-V41 T1-3 for
 the week a clash looks in), with the fake Microsoft's calendar."""
 
+import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+import httpx
 import pytest
 
 from apps.calendar.connect import RECONNECT_WORDS
@@ -313,6 +315,69 @@ async def test_a_clash_near_the_edge_of_a_day_or_a_week(cal: Cal, zone: str) -> 
             assert answer.json()["state"] == "connected"
             found = [(item["title"], item["travel"]) for item in answer.json()["clashes"]]
             assert found == clashes, (taken, meeting)
+
+
+async def test_a_moved_meeting_never_clashes_with_itself_and_still_does_with_others(
+    cal: Cal,
+) -> None:
+    """A move of 30 minutes, with only the booking's id (PLAN-V41 T1-3). Someone else's booking,
+    or one that isn't there, gives the very answer that no booking gives."""
+    jo = await cal.person()
+    await cal.person("priya")
+    mine = cal.fake.add_event("Northwind and Contour", THURSDAY_10, THURSDAY_10 + HOUR)
+    other = cal.fake.add_event(
+        "Team catch-up", THURSDAY_10 + timedelta(minutes=75), THURSDAY_10 + 2 * HOUR
+    )
+    async with cal.factory() as db:
+        row = Booking(
+            user_id=jo.id,
+            source="calendar",
+            send_key="made-up-key-1",
+            status="booked",
+            title=mine.subject,
+            starts_at=mine.start,
+            ends_at=mine.end,
+            time_zone="Australia/Melbourne",
+            place_kind="online",
+            outlook_event_id=mine.id,
+        )
+        db.add(row)
+        await db.commit()
+        booking_id = str(row.id)
+    later = THURSDAY_10 + timedelta(minutes=30)
+    body = {
+        "starts_at": later.isoformat(),
+        "ends_at": (later + HOUR).isoformat(),
+        "place_kind": "online",
+    }
+
+    async def answer(browser: httpx.AsyncClient, **more: object) -> dict[str, Any]:
+        found = await browser.post(f"{API}/clash", json={**body, **more})
+        assert found.status_code == 200, found.text
+        shown: dict[str, Any] = found.json()
+        return shown
+
+    def titles(found: dict[str, Any]) -> list[str]:
+        return [item["title"] for item in found["clashes"]]
+
+    both = ["Northwind and Contour", "Team catch-up"]
+    async with cal.signed_in() as browser, cal.signed_in("priya") as another:
+        await cal.connect(browser)
+        await cal.connect(another)
+        assert titles(await answer(browser)) == both
+        assert titles(await answer(browser, booking_id=booking_id)) == ["Team catch-up"]
+        # Outlook's own id still works, alone and beside the booking's.
+        assert titles(await answer(browser, ignore_event_id=mine.id)) == ["Team catch-up"]
+        nothing = await answer(browser, booking_id=booking_id, ignore_event_id=other.id)
+        assert titles(nothing) == []
+        # The fake has one calendar for everyone, so Jo's meeting is in Priya's too: it stays in
+        # her answer, which says nothing about whose booking it is.
+        plain = await answer(another)
+        assert titles(plain) == both
+        for not_hers in (booking_id, str(uuid.uuid4())):
+            assert await answer(another, booking_id=not_hers) == plain
+        wrong = await browser.post(f"{API}/clash", json={**body, "booking_id": "not-an-id"})
+        assert wrong.status_code == 422
 
 
 @pytest.mark.parametrize("how", ["the renewal is refused", "every token is refused"])

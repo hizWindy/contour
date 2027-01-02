@@ -154,33 +154,27 @@ def follow_up_sorter(request: Request) -> FollowUpSorter:
     summary="Check a booking before it is sent",
     description=(
         "The booking card, checked by code (no AI, and nothing is saved or sent): who, when, "
-        "where, the title and the invite's text, any clash in my Outlook calendar, and what "
-        "still stops Book it (`problems`). Send what the card knows so far: ids, or words as "
-        "they were said (`who`, `day`, `time`), which code reads in my own time zone against "
-        "`said_at`. The guest comes from our copy of HubSpot, with their email for me to see: "
-        "the browser never sends an email back. A name that fits nobody, or more than one "
-        "person, gives up to 5 people to pick from. A day with no time is `time_missing`: code "
-        "never picks one. With `booking_id` it is a move: that booking's own event never "
-        "clashes with it. A clash doesn't stop the booking. 503 `outlook_unavailable` when "
-        "Outlook doesn't answer."
+        "where, the title and the invite's text, and what still stops Book it (`problems`). "
+        "Send what the card knows so far: ids, or words as they were said (`who`, `day`, "
+        "`time`), which code reads in my own time zone against `said_at`. The guest comes from "
+        "our copy of HubSpot, with their email for me to see: the browser never sends an email "
+        "back. A name that fits nobody, or more than one person, gives up to 5 people to pick "
+        "from. A day with no time is `time_missing`: code never picks one. With `booking_id` it "
+        "is a move, which keeps what isn't sent. Outlook isn't asked, so the answer never waits "
+        "for it: whether my calendar is connected (`state`) comes from our own record, and "
+        "`clashes` is always empty. `POST /calendar/clash` says what the time clashes with; a "
+        "clash never stops a booking."
     ),
     dependencies=WRITE,
 )
 async def draft_a_booking(
     body: BookingDraftIn,
-    request: Request,
     session: SessionDep,
     settings: SettingsDep,
     auth: MaybeAuthDep,
     now: NowDep,
 ) -> BookingDraftOut:
-    user_id = _me(auth)
-    try:
-        return await draft.build(
-            session, settings, outlook_of(request, settings), user_id, now, body
-        )
-    except MicrosoftError as error:
-        raise outlook_problem(error) from None
+    return await draft.build(session, settings, _me(auth), now, body)
 
 
 @router.post(
