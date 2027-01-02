@@ -136,8 +136,6 @@ export const NO_TEAMS_LINK = 'Outlook gave no Teams link. You can add one in Out
 
 export const ABOUT = "What it's about"
 export const OPTIONAL = '(optional)'
-/** As many letters as the server keeps (`ABOUT_MAX_CHARS`). */
-export const ABOUT_MAX = 1000
 export const ONLY_YOUR_TEAM = 'Only your team sees this.'
 export const GUEST_SEES_IT = 'The guest sees this in the invite.'
 export const ADD_TO_INVITE = 'Add it to the invite'

@@ -1,7 +1,8 @@
 /**
- * The booking card's browser check (PLAN-V35 T6-4 to T6-8, PLAN-V41 T1-2, T1-3, T2-8 and T2-10): "Book
- * it" and the message that follows a booking to its end, Move and Cancel, the brief before a meeting
- * and "How did it go?" after it, on a laptop by keyboard and on a phone by touch. And how fast it is.
+ * The booking card's browser check (PLAN-V35 T6-4 to T6-8, PLAN-V41 T1-2, T1-3 and T2-8 to T2-10):
+ * "Book it" and the message that follows a booking to its end, Move and Cancel, the brief before a
+ * meeting and "How did it go?" after it, on a laptop by keyboard and on a phone by touch. And how fast
+ * it is.
  *
  *   node scripts/calendar-booking.js                      # from engine/frontend
  *   SHOTS=/some/folder node scripts/calendar-booking.js   # and a screenshot of each step there
@@ -52,6 +53,12 @@
  *   the page stays on one screen. "Book" opens the card filled in. The deal leaves the list once its
  *   meeting is booked, the fact counts one less, and the focus is on the next deal. Then the list at
  *   every size, in light and dark, and on a phone by touch.
+ * - **speak** (T2-9): "Speak it" is the card's first stop with Tab, and opens the mic card over it.
+ *   What is said fills the boxes, and the button stays where it was. Nothing can be booked while the
+ *   words are read, and a late Enter opens the mic again and books nothing. "Which Jo?" is answered
+ *   with one press, and then Enter books. On a phone the small box opens with the focus in it, also
+ *   on a double tap, and words that can't be read come back in it. Then the small box, and the
+ *   question, at every size, in light and dark.
  * - **dark**: the words on the card, in the message and on the week are readable (4.5 to 1).
  * - **still**: with reduced motion, the message has no moving bar, and counts in numbers.
  * - **phone** (390 by 844, by touch): the card, the brief and the follow-up are sheets from the
@@ -62,10 +69,11 @@
  * - **sizes**: the card, the message and the message with two buttons at 1280, 768, 375 and 360
  *   wide, in light and dark: nothing scrolls sideways and nothing is cut off.
  * - **assistant**: the Assistant's meeting card, from a command typed into the voice bar (V, then
- *   "Type instead"): the same press, message and Undo. A move that named no single meeting lists
- *   the choices. A cancel has its own hold in the card. Outlook not connected has no Send. While
- *   one booking counts, its message covers no part of the next card's "Book it" (at 390, 375 and
- *   360 wide too), and a press on it, or on its Undo, leaves that card open.
+ *   "Type instead"): the same press, message and Undo, with the platform and what it's about as the
+ *   words gave them (T2-9). A move that named no single meeting lists the choices. A cancel has its
+ *   own hold in the card. Outlook not connected has no Send. While one booking counts, its message
+ *   covers no part of the next card's "Book it" (at 390, 375 and 360 wide too), and a press on it,
+ *   or on its Undo, leaves that card open.
  * - **speed** (1440 by 900): with a server that answers at once, one that takes 0.3 seconds to
  *   check and 2 seconds to book (both of 2 Jan 2027), and one where Outlook takes 2 seconds: from
  *   the press until the card starts to leave (0.05 at most) and is gone (0.25 at most), from
@@ -158,6 +166,7 @@ const fx = await source.ssrLoadModule('/src/apps/calendar/fixtures.ts')
 const bx = await source.ssrLoadModule('/src/apps/calendar/booking/fixtures.ts')
 const mx = await source.ssrLoadModule('/src/apps/calendar/fixtures-meetings.ts')
 const dx = await source.ssrLoadModule('/src/apps/calendar/fixtures-deals.ts')
+const sx = await source.ssrLoadModule('/src/apps/calendar/booking/fixtures-speak.ts')
 const cardFx = await source.ssrLoadModule('/src/apps/assistant/card/fixtures.ts')
 const companyFx = await source.ssrLoadModule('/src/apps/companies/guide-fixtures.ts')
 const { ALL_FEATURES } = await source.ssrLoadModule('/src/auth/can.ts')
@@ -281,7 +290,7 @@ function newState(changes = {}) {
     options: cardFx.options(),
     command: null,
     ...changes,
-    takes: { check: 0, clash: 0, times: 0, book: 0, ...changes.takes },
+    takes: { check: 0, clash: 0, times: 0, book: 0, command: 0, ...changes.takes },
   }
 }
 
@@ -384,8 +393,10 @@ function answerWith(state) {
     }
     if (path === '/auth/me') return json(state.me ?? ME)
     if (path === '/companies/call-notes/options') return json(state.options)
+    if (path === '/companies/assistant/names') return json({ names: [], places: [] })
     if (path === '/companies/assistant/command' && method === 'POST') {
       state.wrote.push({ what: 'command', body })
+      await wait(state.takes.command)
       return state.command ? json(state.command) : missing()
     }
     if (path === `/companies/${COMPANY.key}`) return json(COMPANY)
@@ -540,14 +551,43 @@ function shiftClock(shift) {
   }
 }
 
-/** One browser: its tabs share what is kept in it, and one fake backend. */
+/** Chrome by its own name: a Chromium with no screen isn't one the site trusts to hear speech. */
+const CHROME =
+  'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36'
+
+/** In the page: a stand-in for the browser's speech service. `__say` is what it hears. */
+function hearsWords() {
+  const started = []
+  const soon = (call) => queueMicrotask(() => call?.())
+  class Ear {
+    start() {
+      started.push(this)
+      soon(() => this.onstart?.())
+    }
+
+    stop() {
+      soon(() => this.onend?.())
+    }
+
+    abort() {}
+  }
+  window.SpeechRecognition = Ear
+  window.webkitSpeechRecognition = Ear
+  window.__say = (words) => {
+    const result = Object.assign([{ transcript: words }], { isFinal: true })
+    started.at(-1).onresult({ resultIndex: 0, results: [result] })
+  }
+}
+
+/** One browser: its tabs share what is kept in it, and one fake backend. `ear`: it hears words. */
 async function newBrowser(
   browser,
   size,
-  { dark = false, phone = false, still = false, mic = false, state } = {},
+  { dark = false, phone = false, still = false, mic = false, ear = false, state } = {},
 ) {
   const context = await browser.newContext({
-    permissions: mic ? ['microphone'] : [],
+    permissions: mic || ear ? ['microphone'] : [],
+    ...(ear ? { userAgent: CHROME } : {}),
     ...MELBOURNE,
     viewport: size,
     colorScheme: dark ? 'dark' : 'light',
@@ -562,6 +602,7 @@ async function newBrowser(
       window.localStorage.setItem('lead-finder-theme', 'dark')
     })
   }
+  if (ear) await context.addInitScript(hearsWords)
   await context.addInitScript(shiftClock, NOW.getTime() - Date.now())
   await context.route('**/api/v1/**', answerWith(state))
   return context
@@ -2043,6 +2084,12 @@ async function briefOf(page) {
   return brief
 }
 
+/** How many rows these take. */
+const rowsTaken = (all) =>
+  all.evaluateAll(
+    (each) => new Set(each.map((one) => Math.round(one.getBoundingClientRect().top))).size,
+  )
+
 async function onTeams(browser) {
   const at = 'on Teams at 1440'
   const state = newState()
@@ -2064,6 +2111,7 @@ async function onTeams(browser) {
     }),
   )
   check(inView, `${at}: all three are in view at once`)
+  check((await rowsTaken(platforms)) === 1, `${at}: they are in one row`)
   await aboutOf(card).fill(ABOUT)
   check(
     (await card.getByText('Only your team sees this.').isVisible()) &&
@@ -2667,6 +2715,221 @@ async function dealsToBook(browser) {
     }
   }
   await dealsByTouch(browser)
+}
+
+// --- "Speak it" (T2-9) --------------------------------------------------------------------------
+
+const speakOf = (card) => card.getByRole('button', { name: 'Speak it' })
+const speakLine = (page) => page.locator('[data-slot=speak-line]')
+const speakBox = (card) => card.getByRole('textbox', { name: /^Who, when, where/ })
+const fillItIn = (card) => card.getByRole('button', { name: 'Fill it in' })
+const micCard = (page) => page.getByRole('dialog', { name: 'Speak now' })
+/** One of the 22 lines of the tests: its words, and what the command step answers. */
+const spokenAs = (start) => sx.SPOKEN.find((one) => one.words.startsWith(start))
+
+/** Says it into the mic card, from "Speak it", which has the focus. Enter is its Done. */
+async function sayIt(page, words) {
+  await page.keyboard.press('Enter')
+  await micCard(page).waitFor(LONG)
+  await page.waitForTimeout(600)
+  await page.evaluate((words) => window.__say(words), words)
+  await micCard(page).getByText(words).first().waitFor(LONG)
+  await shot(page, `speak-1440-mic-${words.split(' ')[0].toLowerCase()}`)
+  await page.keyboard.press('Enter')
+}
+
+/** What the card holds of what was said. The guest's name comes with the server's check of them. */
+async function heldBy(card) {
+  const guest = card.getByText('Jo Sample').first()
+  return {
+    who: await guest.waitFor({ timeout: 5000 }).then(
+      () => true,
+      () => false,
+    ),
+    when: `${await card.getByLabel('Day').inputValue()} ${await card.getByLabel('Time').inputValue()}`,
+    teams: (await platformOf(card, 'Microsoft Teams').getAttribute('aria-checked')) === 'true',
+    about: await aboutOf(card).inputValue(),
+  }
+}
+const ALL_OF_IT = { who: true, when: '2026-12-15 10:00', teams: true, about: 'The test fit' }
+const sameAs = (one, other) => JSON.stringify(one) === JSON.stringify(other)
+
+async function spokenByKeyboard(browser) {
+  const at = '"Speak it" on a laptop'
+  const all = spokenAs('Book Jo Sample')
+  const state = newState({
+    draft: sx.spokenDraft,
+    command: all.answer,
+    takes: { command: 1200 },
+  })
+  const page = await newPage(browser, LAPTOP, { ear: true, state })
+  await openCalendar(page)
+  await page.keyboard.press('n')
+  const card = await cardReady(page)
+  await page.keyboard.press('Tab')
+  check(
+    (await focused(page)) === 'Speak it',
+    `${at}: it is the card's first stop with Tab (${await focused(page)})`,
+  )
+  const before = await speakOf(card).boundingBox()
+  await sayIt(page, all.words)
+  await speakLine(page).getByText('Working it out').waitFor(LONG)
+  await micCard(page).waitFor({ state: 'detached', ...LONG })
+  check(
+    (await bookIt(card).isDisabled()) && (await focused(page)) === 'Speak it',
+    `${at}: while the words are read nothing can be booked, and the focus is on it (${await focused(page)})`,
+  )
+  await speakLine(page).getByText(all.says).waitFor(LONG)
+  const held = await heldBy(card)
+  check(sameAs(held, ALL_OF_IT), `${at}: one sentence fills the card (${JSON.stringify(held)})`)
+  const after = await speakOf(card).boundingBox()
+  check(
+    before.x === after.x && before.y === after.y,
+    `${at}: the button stays where it was as the boxes fill`,
+  )
+  check(
+    sameAs(sentOf(state, 'command')[0].body, {
+      text: all.words,
+      source: 'mic',
+      is_booking: true,
+    }),
+    `${at}: the words go up as a booking, and nothing else does`,
+  )
+  await page.waitForTimeout(600)
+  report(`${at}, filled in`, await measure(page, '[data-slot=booking-dialog]', false), false)
+  await shot(page, 'speak-1440-filled')
+
+  await page.keyboard.press('Enter')
+  await micCard(page).waitFor(LONG)
+  await page.waitForTimeout(600)
+  await page.keyboard.press('Escape')
+  await micCard(page).waitFor({ state: 'detached', ...LONG })
+  await page.waitForTimeout(PAST_HOLD)
+  check(
+    count(state, 'book') === 0 && (await focused(page)) === 'Speak it',
+    `${at}: a late Enter opens the mic again and books nothing. Esc puts it away, and the card stays`,
+  )
+
+  // --- "Which Jo?" ----------------------------------------------------------------------------------
+  const asks = spokenAs('Jo at Northwind')
+  state.command = asks.answer
+  await sayIt(page, asks.words)
+  const list = card.getByRole('list', { name: asks.asks })
+  await list.waitFor(LONG)
+  check(
+    (await list.getByRole('button').count()) === 2 && (await bookIt(card).isDisabled()),
+    `${at}: "Which Jo?" lists both, and nothing can be booked before one is picked`,
+  )
+  await shot(page, 'speak-1440-which-after')
+  for (let stops = 0; stops < 6 && !(await focused(page)).startsWith('Jo North'); stops += 1) {
+    await page.keyboard.press('Tab')
+  }
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+  await list.waitFor({ state: 'detached' })
+  await page.waitForTimeout(GUARD_MS + 200)
+  check(
+    (await card.isVisible()) && (await focused(page)) === 'the card',
+    `${at}: a double Enter on one picks it and books nothing, with the focus on the card (${await focused(page)})`,
+  )
+  await page.keyboard.press('Enter')
+  await toastOf(page, BOOKED).waitFor(ENDED)
+  const booked = sentOf(state, 'book')
+  check(
+    booked.length === 1 &&
+      booked[0].body.contact_id === sx.JO_NORTH.id &&
+      booked[0].body.online_with === 'teams' &&
+      booked[0].body.about === ALL_OF_IT.about,
+    `${at}: then Enter books it, once, with all that was said`,
+  )
+  await closeAll(page)
+}
+
+async function spokenByTouch(browser) {
+  const at = '"Speak it" on a phone'
+  const all = spokenAs('Book Jo Sample')
+  const state = newState({ draft: sx.spokenDraft })
+  const page = await newPage(browser, PHONE, { phone: true, state })
+  await openCalendar(page)
+  await opener(page).tap()
+  const card = await cardReady(page)
+  await page.waitForTimeout(400)
+  await speakOf(card).tap()
+  await speakOf(card).tap()
+  await page.waitForTimeout(600)
+  check(
+    (await speakBox(card).count()) === 1 &&
+      (await speakBox(card).evaluate((box) => box === document.activeElement)),
+    `${at}: a double tap opens the small box, which stays with the focus in it`,
+  )
+  // The command step has no answer yet: the words come back, with why.
+  await page.keyboard.insertText(all.words)
+  await fillItIn(card).tap()
+  await page.waitForFunction(
+    () => document.querySelector('[data-slot=speak-line] svg') !== null,
+    undefined,
+    LONG,
+  )
+  check(
+    (await speakBox(card).inputValue()) === all.words,
+    `${at}: words that can't be read come back in it ("${await said(speakLine(page))}")`,
+  )
+  state.command = all.answer
+  await fillItIn(card).tap()
+  await speakLine(page).getByText(all.says).waitFor(LONG)
+  const held = await heldBy(card)
+  check(sameAs(held, ALL_OF_IT), `${at}: read again, they fill the card (${JSON.stringify(held)})`)
+  check(
+    (await speakBox(card).count()) === 0 && (await speakLine(page).isVisible()),
+    `${at}: the small box is away, and the line says what was filled in`,
+  )
+  await shot(page, 'speak-390-filled')
+  await page.waitForTimeout(PAST_HOLD)
+  check(count(state, 'book') === 0, `${at}: nothing is booked by it`)
+  await closeAll(page)
+}
+
+async function spokenAtEverySize(browser) {
+  const asks = spokenAs('Jo at Northwind')
+  for (const size of [LAPTOP, PHONE, ...SIZES]) {
+    for (const dark of [false, true]) {
+      const touch = size.width < 1024
+      const at = `"Speak it" at ${String(size.width)} by ${String(size.height)}${dark ? ' in dark' : ''}`
+      const name = `speak-${String(size.width)}${dark ? '-dark' : ''}`
+      const options = cardFx.options({ voice_tool: 'typing' })
+      const state = newState({ draft: sx.spokenDraft, command: asks.answer, options })
+      const page = await newPage(browser, size, { phone: touch, dark, state })
+      await openCalendar(page)
+      await opener(page).click()
+      const card = await cardReady(page)
+      await speakOf(card).click()
+      await speakBox(card).fill(asks.words)
+      await page.waitForTimeout(600)
+      const box = (await page.locator('[data-slot=bottom-sheet]').count())
+        ? '[data-slot=bottom-sheet]'
+        : '[data-slot=booking-dialog]'
+      report(`${at}, the small box`, await measure(page, box, touch), touch)
+      await shot(page, `${name}-box`)
+      await page.keyboard.press('Enter')
+      await card.getByRole('list', { name: asks.asks }).waitFor(LONG)
+      await page.waitForTimeout(600)
+      report(`${at}, the question`, await measure(page, box, touch), touch)
+      await readable(page, `${at}: the line, the question and its choices`, [
+        '[data-slot=speak-line] span',
+        '[data-slot=booking-asks] p',
+        '[data-slot=booking-asks] li span span',
+        '[data-slot=booking-asks] li span span + span',
+      ])
+      await shot(page, `${name}-which`)
+      await closeAll(page)
+    }
+  }
+}
+
+async function spokenTo(browser) {
+  await spokenByKeyboard(browser)
+  await spokenByTouch(browser)
+  await spokenAtEverySize(browser)
 }
 
 // --- Dark, and light: the words against what is behind them -------------------------------------
@@ -3293,9 +3556,12 @@ async function inTheAssistant(browser) {
     time: '10:00',
     time_words: '10',
     starts_at: bx.WED_10,
-    place_kind: 'their_office',
+    place_kind: 'online',
+    online_with: 'teams',
+    about: 'The test fit',
+    unplaced: 'Bring the samples',
   })
-  await typeCommand(page, 'Meeting with Jo at Northwind Wednesday 10 at their office')
+  await typeCommand(page, 'Jo at Northwind Wednesday 10 on Teams, the test fit, bring the samples')
   const card = await cardReady(page, BOOK_WORDS)
   await page.waitForTimeout(300)
   check(
@@ -3309,6 +3575,18 @@ async function inTheAssistant(browser) {
     (await card.getByText('Jo Sample').first().isVisible()) &&
       (await card.getByLabel('Time').inputValue()) === '10:00',
     `${at}: the card says who and when, as the words gave them`,
+  )
+  const about = await aboutOf(card).inputValue()
+  check(
+    (await platformOf(card, 'Microsoft Teams').getAttribute('aria-checked')) === 'true' &&
+      about === 'The test fit\nBring the samples',
+    `${at}: the platform and what it's about too, with the words that had no box (${JSON.stringify(about)})`,
+  )
+  const platforms = card.getByRole('radiogroup', { name: 'Platform' }).getByRole('radio')
+  check((await rowsTaken(platforms)) === 1, `${at}: the three platforms are in one row`)
+  check(
+    (await speakOf(card).count()) === 0,
+    `${at}: it was spoken already, so it has no "Speak it"`,
   )
   report(`${at}, book`, await measure(page, '[data-slot=mic-sheet]', false), false)
   await shot(page, 'assistant-book-1440')
@@ -3335,8 +3613,11 @@ async function inTheAssistant(browser) {
   await toastOf(page, BOOKED).waitFor(ENDED)
   const booked = sentOf(state, 'book')
   check(
-    booked.length === 1 && booked[0].body.source === 'assistant',
-    `${at}: one booking is sent, as the Assistant's (${booked.length.toString()})`,
+    booked.length === 1 &&
+      booked[0].body.source === 'assistant' &&
+      booked[0].body.online_with === 'teams' &&
+      booked[0].body.about === about,
+    `${at}: one booking is sent, as the Assistant's, with both (${booked.length.toString()})`,
   )
 
   // --- A move that named no single meeting ----------------------------------------------------------
@@ -3862,6 +4143,7 @@ const PARTS = {
   online: onlineMeetings,
   empty: emptyTimes,
   deals: dealsToBook,
+  speak: spokenTo,
   dark: inDark,
   still: standingStill,
   phone: onAPhone,

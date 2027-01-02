@@ -27,9 +27,10 @@
  * - **By voice:** after a spoken command the card listens for "send it" or "cancel" while it is
  *   open. In a long conversation the voice bar's ear reads each turn first with no AI; other words
  *   go to the command step with the card's boxes, so "make it 3 pm" or "make it Thursday" changes
- *   the time (`AssistantChange.day` and `.time`), "half an hour" the length and "online" the
- *   place. Enter does nothing for the first half second, nor while held down. After "send it" the
- *   conversation still hears "cancel" while nothing has gone, and says how the booking ended.
+ *   the time (`AssistantChange.day` and `.time`), "half an hour" the length, "online" the place,
+ *   "make it Zoom" the platform and "it's about the lease" what it's about (PLAN-V41 T2-9). Enter
+ *   does nothing for the first half second, nor while held down. After "send it" the conversation
+ *   still hears "cancel" while nothing has gone, and says how the booking ended.
  *
  * Its code loads late, from `card.tsx`: the review card's own chunk doesn't carry Calendar's card.
  */
@@ -56,7 +57,7 @@ import { BookingFlow, type BookingFlowHandle } from '@/apps/calendar/booking/boo
 import { focusCard } from '@/apps/calendar/booking/hand-focus'
 import { HoldUndo } from '@/apps/calendar/booking/hold-undo'
 import { undoNewest, type BookingOutcome } from '@/apps/calendar/booking/on-its-way'
-import { hubspotIdOf } from '@/apps/calendar/booking/start'
+import { aboutWith, hubspotIdOf } from '@/apps/calendar/booking/start'
 import {
   BOOK_IT,
   CANCEL_THE_MEETING,
@@ -86,20 +87,22 @@ import { ListeningPill } from '../voice/pill'
 import { micIsOn, type PillActionId, type PillState } from '../voice/pill-state'
 import { CANT_READ_YET } from '../voice/words'
 import {
-  BOXES,
+  boxesOf,
   hitNamed,
   isMeetingAction,
   keepsIt,
   minutesSaid,
+  onPlatform,
   placeSaid,
   plain,
+  platformSaid,
   startOf,
 } from './booking-said'
 import {
   CANCEL_NOTE,
   cancellingIn,
   CANT_CHANGE,
-  CARD_CAN,
+  cardCan,
   doneWords,
   GONE_ALREADY,
   hitDetail,
@@ -468,14 +471,25 @@ export default function MeetingCard({
     setPicked(hit)
   }
 
-  /** A change the command step read: a day, a time, a length or a place. False: not made. */
+  /** A change the command step read, in one of the card's boxes. False: not made. */
   const applyChange = (change: AssistantChange): boolean => {
     const card = flow.current
     if (kind !== 'book' || !card) return false
+    const box = plain(change.box)
+    // Before the day and the time: "it's about the lease in March" is no new day.
+    if (box === 'about') {
+      return (
+        action === 'book_meeting' &&
+        card.change({ about: aboutWith(null, change.value, null).about })
+      )
+    }
+    if (box === 'platform') {
+      const platform = platformSaid(change.value)
+      return platform !== null && card.change(onPlatform(platform))
+    }
     const day = change.day ?? null
     const time = change.time ?? null
     if (day !== null || time !== null) return card.setWhen(day, time)
-    const box = plain(change.box)
     if (box === 'length') {
       const minutes = minutesSaid(change.value)
       return minutes !== null && card.change({ minutes })
@@ -562,7 +576,7 @@ export default function MeetingCard({
           ? { kind: 'close' }
           : { kind: 'show', line: CANT_CHANGE, unsure: null, again: true }
       }
-      return { kind: 'show', line: CARD_CAN, unsure: said.unsure, again: true }
+      return { kind: 'show', line: cardCan(action), unsure: said.unsure, again: true }
     }
     if (kind === 'cancel') {
       if (said.action === 'send') {
@@ -639,7 +653,7 @@ export default function MeetingCard({
     if (!conversation || !open) return undefined
     return conversation.attachCard({
       take: (words) => takeRef.current(words),
-      card: () => ({ action, boxes: action === 'cancel_meeting' ? [] : [...BOXES] }),
+      card: () => ({ action, boxes: boxesOf(action) }),
       answer: (heard) => answerRef.current(heard),
     })
   }, [conversation, open, action])
@@ -751,14 +765,10 @@ export default function MeetingCard({
                 }))}
                 onPick={(id) => {
                   const choice = companies.find((one) => one.key === id)
-                  if (
-                    !choice ||
-                    !flow.current?.change({ companyId: id, companyName: choice.name })
-                  ) {
+                  if (!choice || !flow.current?.pick({ companyId: id, companyName: choice.name })) {
                     return
                   }
                   setCompanyPicked(true)
-                  focusCard(flowCard.current)
                 }}
               />
             ) : null}
@@ -771,8 +781,6 @@ export default function MeetingCard({
               onSent={onSent}
               onClose={onClose}
               holdMs={t.hold}
-              ownClose
-              plain
             />
           </div>
         ) : null}

@@ -39,13 +39,16 @@ export interface OptionCard<T extends string = string> {
   disabled?: boolean
 }
 
-/** Where each part of a card with an icon goes: beside it on a phone, under it in a row. */
+/**
+ * Where each part of a card with an icon goes: beside it on a phone, under it in a row. Three of
+ * them have room in a row from 28rem, which is the Assistant's meeting card (`platforms.tsx`).
+ */
 const WITH_ICON = {
-  card: 'grid grid-cols-[1.25rem_minmax(0,1fr)_1rem] content-start items-start gap-x-3 gap-y-1 sm:@min-[30rem]:grid-cols-[minmax(0,1fr)_1rem]',
-  icon: 'row-span-2 sm:@min-[30rem]:row-span-1',
-  title: 'sm:@min-[30rem]:col-span-2 sm:@min-[30rem]:row-start-2',
-  tick: 'sm:@min-[30rem]:col-start-2 sm:@min-[30rem]:row-start-1',
-  line: 'col-start-2 sm:@min-[30rem]:col-span-2 sm:@min-[30rem]:col-start-1',
+  card: 'grid grid-cols-[1.25rem_minmax(0,1fr)_1rem] content-start items-start gap-x-3 gap-y-1 sm:@min-[28rem]:grid-cols-[minmax(0,1fr)_1rem]',
+  icon: 'row-span-2 sm:@min-[28rem]:row-span-1',
+  title: 'sm:@min-[28rem]:col-span-2 sm:@min-[28rem]:row-start-2',
+  tick: 'sm:@min-[28rem]:col-start-2 sm:@min-[28rem]:row-start-1',
+  line: 'col-start-2 sm:@min-[28rem]:col-span-2 sm:@min-[28rem]:col-start-1',
 } as const
 
 export interface OptionCardsProps<T extends string = string> {

@@ -128,6 +128,13 @@ describe('draftBody', () => {
     expect(draftBody(start, { ...fieldsFrom(start), ...changes })).toEqual(expected)
   })
 
+  it('asks for the deal only with the company it came with', () => {
+    const start: BookingStart = { source: 'calendar', companyId: '9001', dealId: '7001' }
+    expect(draftBody(start, fieldsFrom(start))).toEqual({ company_id: '9001', deal_id: '7001' })
+    const other = { ...fieldsFrom(start), companyId: '9002' }
+    expect(draftBody(start, other)).toEqual({ company_id: '9002' })
+  })
+
   it('a move asks where, and never what it’s about: it doesn’t send the invite', () => {
     const start: BookingStart = { source: 'calendar', bookingId: BOOKING_ID }
     const fields: BookingFields = {
