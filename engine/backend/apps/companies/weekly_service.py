@@ -45,7 +45,6 @@ from apps.companies.weekly_boxes import (
     ANSWER_MAX,
     KEYS,
     AnswerKey,
-    SoFar,
     answers_json,
     answers_of,
     edited,
@@ -53,13 +52,13 @@ from apps.companies.weekly_boxes import (
 from apps.companies.weekly_report import (
     CALL_LOGS,
     STEPS,
-    STUCK,
-    STUCK_MINUTES,
     WeeklyRunner,
+    fail_if_stuck,
     gets_report,
     numbers_words,
     page_of,
     recount,
+    so_far_of,
     start_draft,
     why_no_report,
 )
@@ -194,7 +193,7 @@ class WeeklyReportOut(OutModel):
     )
     daily_only: bool = Field(
         description="AI's draft of the whole week isn't written yet: the report holds AI's daily "
-        "lines only, or nothing yet. 'Draft it now' stays (with `can_draft`)"
+        "lines only, or nothing yet. 'Draft it now' stays (with `can_draft`), while `ai_enabled`"
     )
     added_today: int = Field(
         description="How many lines AI put in the boxes today: 'AI added 2 lines today.' 0: say "
@@ -205,8 +204,9 @@ class WeeklyReportOut(OutModel):
         "with 'Send my report', so a line nobody has seen is never sent"
     )
     note: str | None = Field(
-        description="One plain line on why there is no AI text (AI is off, its limit is "
-        "reached, nothing to read, or Claude failed). None when AI wrote it"
+        description="One plain line on why AI's draft of the whole week didn't come (AI is off, "
+        "its limit is reached, nothing to read, or Claude failed). Show it whenever it is there, "
+        "also with AI's daily lines in the boxes. None when there is nothing to say"
     )
     can_edit: bool = Field(description="The answers can be changed: it isn't sent or drafting")
     can_send: bool = Field(description="'Send my report' would send it now")
@@ -294,11 +294,6 @@ class WeeklyDraftIn(BaseModel):
     )
 
 
-def so_far_of(row: WeeklyReport) -> SoFar:
-    """What AI did with this report's boxes."""
-    return SoFar.of(row.so_far, row.draft)
-
-
 def _answers_out(row: WeeklyReport) -> list[WeeklyAnswerOut]:
     answers, so_far = answers_of(row.answers), so_far_of(row)
     questions = {
@@ -369,19 +364,6 @@ def _not_found() -> Problem:
     return Problem(404, NOT_FOUND_TITLE, NOT_FOUND, code="weekly_report_not_found")
 
 
-async def _fail_if_stuck(
-    session: AsyncSession, row: WeeklyReport, runner: WeeklyRunner, now: datetime
-) -> None:
-    """A draft a restart left running fails here, in plain words, so the rep isn't left waiting."""
-    if row.status == "drafting" and not runner.running(row.id):
-        failed = await store.fail_stuck(
-            session, row.id, before=store.stuck_before(now, STUCK_MINUTES), why=STUCK
-        )
-        await session.commit()
-        if failed:
-            await session.refresh(row)
-
-
 async def my_reports(
     session: AsyncSession,
     user: User | None,
@@ -409,7 +391,7 @@ async def my_reports(
         )
     rows, total = await store.mine(session, user.id, limit=limit, offset=offset)
     for row in rows:
-        await _fail_if_stuck(session, row, runner, now)
+        await fail_if_stuck(session, row, now, running=runner.running)
     gets = gets_report(user)
 
     async def of_week(start: date) -> WeeklyReport | None:
@@ -482,7 +464,7 @@ async def read_report(
     now: datetime,
 ) -> WeeklyReportOut:
     row = await _mine(session, user, report_id)
-    await _fail_if_stuck(session, row, runner, now)
+    await fail_if_stuck(session, row, now, running=runner.running)
     return report_out(row, now=now, may_draft=user is not None and gets_report(user))
 
 

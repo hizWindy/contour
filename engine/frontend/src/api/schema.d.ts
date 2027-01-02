@@ -33428,7 +33428,7 @@ export interface components {
             counted_at: string | null;
             /**
              * Daily Only
-             * @description AI's draft of the whole week isn't written yet: the report holds AI's daily lines only, or nothing yet. 'Draft it now' stays (with `can_draft`)
+             * @description AI's draft of the whole week isn't written yet: the report holds AI's daily lines only, or nothing yet. 'Draft it now' stays (with `can_draft`), while `ai_enabled`
              */
             daily_only?: boolean;
             /**
@@ -33451,7 +33451,7 @@ export interface components {
             id: string;
             /**
              * Note
-             * @description One plain line on why there is no AI text (AI is off, its limit is reached, nothing to read, or Claude failed). None when AI wrote it
+             * @description One plain line on why AI's draft of the whole week didn't come (AI is off, its limit is reached, nothing to read, or Claude failed). Show it whenever it is there, also with AI's daily lines in the boxes. None when there is nothing to say
              */
             note: string | null;
             /**

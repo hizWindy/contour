@@ -36,6 +36,7 @@ from apps.companies.tables import MeetingForm
 from apps.companies.weekly_jobs import (
     DRAFT_JOB,
     EMAIL_JOB,
+    FILL_JOB,
     JOBS,
     NOBODY_TO_EMAIL,
     NUDGE_JOB,
@@ -1040,9 +1041,9 @@ async def test_the_job_moved_to_thursday_drafts_the_week_that_is_ending(
 # --- The schedules -------------------------------------------------------------------------------
 
 
-def test_the_three_jobs_are_off_with_their_times() -> None:
+def test_the_jobs_are_off_with_their_times() -> None:
     by_key = {job.key: job for job in JOBS}
-    assert list(by_key) == [DRAFT_JOB, NUDGE_JOB, EMAIL_JOB]
+    assert list(by_key) == [FILL_JOB, DRAFT_JOB, NUDGE_JOB, EMAIL_JOB]
     assert not {job.key for job in OLD_JOBS} & set(by_key)
     for key, weekday, at in (
         (DRAFT_JOB, 4, time(12, 0)),

@@ -3,16 +3,18 @@
 Every change that could race is one statement, so two jobs at once, or a job and a click, never
 draft or send the same report twice:
 
-- `add_drafting` inserts the week's row, or does nothing when it is there already;
-- `claim_for_draft` takes an unsent report with no AI text for a new draft, once;
+- `add_drafting` inserts the week's row, or does nothing when it is there already, and so does
+  `add_ready`, for the daily fill (PLAN-V41 T3-6);
+- `claim_for_draft` takes an unsent report that holds no draft for a new one, once;
 - `mark_sent` and `mark_nudged` each change a row once, and say whether this call did.
 
 What changes only a part of a row, like one of its three boxes, holds the row first (`to_change`).
 """
 
 import uuid
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from typing import Final
 
 from sqlalchemy import func, select, update
@@ -78,11 +80,75 @@ async def add_drafting(
     return found
 
 
+async def add_ready(
+    session: AsyncSession,
+    *,
+    user_id: uuid.UUID,
+    week_start: date,
+    stage: int,
+    questions: Sequence[Mapping[str, str]],
+    answers: Sequence[Mapping[str, str]],
+    numbers: Mapping[str, int],
+    now: datetime,
+) -> bool:
+    """The week's report as the daily fill makes it: `ready` from the start, because nothing is
+    being written, so its person can type in it. True when this call made it, False when the
+    person has one. The caller commits."""
+    made = await session.scalar(
+        insert(WeeklyReport)
+        .values(
+            id=uuid.uuid4(),
+            user_id=user_id,
+            week_start=week_start,
+            status="ready",
+            trigger="job",
+            stage=stage,
+            questions=list(questions),
+            answers=list(answers),
+            numbers=dict(numbers),
+            counted_at=now,
+        )
+        .on_conflict_do_nothing(index_elements=["user_id", "week_start"])
+        .returning(WeeklyReport.id)
+    )
+    return made is not None
+
+
+async def count_unsent(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    week_start: date,
+    numbers: Mapping[str, int],
+    now: datetime,
+) -> None:
+    """Puts code's numbers as they are now on an unsent report. The caller commits."""
+    await session.execute(
+        update(WeeklyReport)
+        .where(
+            WeeklyReport.user_id == user_id,
+            WeeklyReport.week_start == week_start,
+            WeeklyReport.status.in_(UNSENT),
+        )
+        .values(numbers=dict(numbers), counted_at=now, updated_at=func.now())
+    )
+
+
+async def add_cost(session: AsyncSession, report_id: uuid.UUID, cost: Decimal) -> None:
+    """Adds what one request cost to its report, whatever else changes on it. The caller
+    commits."""
+    await session.execute(
+        update(WeeklyReport)
+        .where(WeeklyReport.id == report_id)
+        .values(cost_usd=WeeklyReport.cost_usd + cost, updated_at=func.now())
+    )
+
+
 async def claim_for_draft(
     session: AsyncSession, report_id: uuid.UUID, *, trigger: str, made_by: uuid.UUID | None
 ) -> bool:
-    """Takes an unsent report that has no AI text for a new draft. True when this call took it:
-    a second call finds it `drafting` and takes nothing. The caller commits."""
+    """Takes an unsent report that holds no draft yet for a new one. AI's daily lines aren't a
+    draft. True when this call took it: a second call finds it `drafting` and takes nothing. The
+    caller commits."""
     taken = await session.scalar(
         update(WeeklyReport)
         .where(

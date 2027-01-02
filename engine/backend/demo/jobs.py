@@ -9,9 +9,9 @@ would do one of two things the demo can't:
 - **ask Claude for something the stand-in has no answer for.** The made-up Claude answers the
   Lead Finder, the deal reviews and Reporting's helpers, and the demo's own stand-in answers
   call prep, pre-reads and the weekly report (`demo/claude.py`), so their jobs run: a pre-read
-  is drafted ahead for a meeting that is coming up. First calls and the Strategy meeting's
-  helpers have saved samples to show instead, and asking for new ones would only fail, with
-  an error in the log.
+  is drafted ahead for a meeting that is coming up, and a weekly report fills itself in. First
+  calls and the Strategy meeting's helpers have saved samples to show instead, and asking for
+  new ones would only fail, with an error in the log.
 
 A held job is skipped with a plain reason, on its time and on "Run now": the Schedules page
 shows it as the last result. The scheduler asks through `app.state.job_hold`
