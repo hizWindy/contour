@@ -139,6 +139,25 @@ def test_a_made_up_day_is_thrown_out_and_the_promise_stays(
 
 
 @pytest.mark.parametrize(
+    ("kind", "typed_after", "day"),
+    [
+        ("call", None, TUESDAY),
+        ("call", timedelta(days=1), date(2026, 12, 9)),
+        ("after_meeting", timedelta(days=1), date(2026, 12, 9)),
+        ("call", timedelta(days=-1), TUESDAY),  # never before the call itself
+        # What was said in a meeting is counted from it, whenever somebody logged it.
+        ("transcript", timedelta(days=1), TUESDAY),
+        ("transcript", None, TUESDAY),
+    ],
+)
+def test_the_day_a_notes_words_are_counted_from(
+    kind: NoteKind, typed_after: timedelta | None, day: date
+) -> None:
+    typed = SAID_AT + typed_after if typed_after is not None else None
+    assert a_note("I'll ring tomorrow", kind, written_at=typed).counted_from == day
+
+
+@pytest.mark.parametrize(
     ("what", "shown"),
     [
         ("Send the revised floor plan", "Send the revised floor plan"),
