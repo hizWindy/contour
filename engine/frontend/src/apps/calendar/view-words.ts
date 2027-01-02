@@ -135,6 +135,33 @@ export function clientMeeting(company: string | null): string {
   return name ? `${CLIENT_MEETING} with ${name}` : CLIENT_MEETING
 }
 
+// --- The line at the top (T2-5) ------------------------------------------------------------------
+
+/** What a screen reader calls the line's list. */
+export const AT_A_GLANCE = 'At a glance'
+/** Before my next client meeting: "Next: Sample Logistics, today 10:00 am". */
+export const NEXT_MEETING = 'Next: '
+export const NOTHING_NEXT = `${NEXT_MEETING}nothing booked`
+
+/**
+ * Each count as the line says it, and in the few words a phone has room for. Those are Board's own:
+ * "To prepare", "Needs follow-up". A zero reads as good news.
+ */
+export function thisWeekFact(count: number, short: boolean): string {
+  if (count === 0) return short ? 'None this week' : 'No client meetings this week'
+  return `${short ? String(count) : meetingCount(count)} this week`
+}
+export function preReadsFact(missing: number, short: boolean): string {
+  if (missing === 0) return short ? 'All ready' : 'All pre-reads ready'
+  if (short) return `${String(missing)} to prepare`
+  return `${String(missing)} ${missing === 1 ? 'pre-read' : 'pre-reads'} missing`
+}
+export function followUpsFact(waiting: number, short: boolean): string {
+  if (waiting === 0) return short ? 'No follow-ups' : 'No follow-ups waiting'
+  if (short) return `${String(waiting)} to follow up`
+  return `${String(waiting)} ${waiting === 1 ? 'follow-up' : 'follow-ups'} waiting`
+}
+
 // --- The Calendar look ---------------------------------------------------------------------------
 
 /** An empty day, week or month of Outlook. */

@@ -5,6 +5,7 @@
  * 35-letter one-word company name. Made-up names only.
  */
 import { screen } from '@testing-library/react'
+import { CalendarDays } from 'lucide-react'
 import { describe, expect, it } from 'vitest'
 import { renderWithProviders } from '@/test/render'
 import { PageHeader } from './page-header'
@@ -40,5 +41,20 @@ describe('the page header', () => {
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     expect(screen.getByText('Every company in HubSpot.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Prep a call' })).toBeInTheDocument()
+  })
+
+  it('a line the whole width of it comes last, in line with the title (PLAN-V41 T2-5)', () => {
+    const { container } = renderWithProviders(
+      <PageHeader
+        title="Calendar"
+        icon={CalendarDays}
+        below={<a href="/calendar">5 client meetings this week</a>}
+        actions={<button type="button">Book a meeting</button>}
+      />,
+    )
+    const line = screen.getByRole('link', { name: '5 client meetings this week' }).parentElement
+    // A row of its own, so the buttons stay beside the title however long it is.
+    expect(line).toHaveClass('basis-full', 'sm:pl-13')
+    expect(container.querySelector('header')?.lastElementChild).toBe(line)
   })
 })
