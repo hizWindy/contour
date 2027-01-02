@@ -9,7 +9,7 @@
 import type { TryAgainItem } from '@/api/hooks/try-again'
 import { sameClock, timeWords, wallTime } from '@/apps/calendar/time'
 import { addDays } from '@/lib/due-date'
-import { formatTime, melbourneDate, TIME_ZONE } from '@/lib/format'
+import { formatShortDate, formatTime, melbourneDate, TIME_ZONE } from '@/lib/format'
 import { dayHeading, NO_ONE, weekdayShort } from './words'
 
 export const GOOD_TIME_NOW = 'Good time now'
@@ -96,6 +96,14 @@ export function copiedUntilWords(at: string | null, today: string = melbourneDat
   const when =
     heading === 'Today' || heading === 'Yesterday' ? heading.toLowerCase() : `on ${heading}`
   return `HubSpot's calls are in up to ${formatTime(at)} ${when}.`
+}
+
+/**
+ * On the row of someone with a task made from it in this visit: "Task added for Tue 5 Jan", the
+ * day its card had (PLAN-V41 T3-9, TBC).
+ */
+export function taskAddedWords(due: string, today: string = melbourneDate()): string {
+  return `Task added for ${weekdayShort(due)} ${formatShortDate(due, today)}`
 }
 
 // --- Stop trying, at once, with Undo ---------------------------------------------------------

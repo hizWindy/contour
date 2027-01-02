@@ -10,7 +10,8 @@
  *   panel at its company list instead.
  * - **Later** is a call task, and **Add email task** an email one: a HubSpot task, drafted here with
  *   no AI, for the rep to check and send in the Assistant's card. Neither shows for a company that
- *   isn't in HubSpot yet, which can't have a task. With no company, the card asks for it.
+ *   isn't in HubSpot yet, which can't have a task. With no company, the card asks for it. The row's
+ *   key goes with the draft, so the row says "Task added" once HubSpot has it (`tasks-added.ts`).
  */
 import { newIdempotencyKey } from '@/api/client'
 import type { StopTryingIn, TryAgain, TryAgainItem } from '@/api/hooks/try-again'
@@ -117,6 +118,7 @@ function taskDraft(
     kind,
     forWhom: null,
     body: item.words,
+    tryAgainRow: item.key,
   }
 }
 
