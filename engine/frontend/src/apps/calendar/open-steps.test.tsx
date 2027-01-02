@@ -352,6 +352,43 @@ describe('from one to the next', () => {
   })
 })
 
+describe('the focus', () => {
+  it('stays in a meeting that opens from the Summary', async () => {
+    const { user } = await visit()
+    await user.click(screen.getByRole('button', { name: 'Summary' }))
+    await user.click(
+      await within(await panel(/week/)).findByRole('link', { name: 'Sample Logistics' }),
+    )
+    const meeting = await panel(/^Sample Logistics/)
+    await settle()
+    expect(meeting).toContainElement(document.activeElement as HTMLElement)
+    // And in the Summary that Back shows again.
+    pressBack()
+    const summary = await panel(/week/)
+    await settle()
+    expect(summary).toContainElement(document.activeElement as HTMLElement)
+    await user.keyboard('{Escape}')
+    await noPanel()
+    await settle()
+    expect(screen.getByRole('button', { name: 'Summary' })).toHaveFocus()
+  })
+
+  it('stays in Log meeting, which takes the meeting’s place', async () => {
+    const { user } = await visit('?look=board')
+    await press(user, '[data-slot=board-view] a[href*="meeting=meeting%3A9001"]')
+    await user.click(
+      await within(await panel(/./)).findByRole('button', { name: /^Log meeting/ }, LAZY),
+    )
+    const log = await panel('Log meeting')
+    await settle()
+    expect(within(log).getByRole('textbox')).toHaveFocus()
+    await user.keyboard('{Escape}')
+    await noPanel()
+    await settle()
+    expect(document.activeElement).toHaveAttribute('href', expect.stringContaining('9001'))
+  })
+})
+
 describe('on a phone', () => {
   beforeEach(() => {
     asPhone()

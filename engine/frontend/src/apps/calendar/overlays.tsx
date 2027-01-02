@@ -11,7 +11,7 @@
  *   (`open-steps.ts`). The booking card is no panel: it opens and closes in the page's own step.
  * - **The focus goes back** to what opened it: the event a Move or a Cancel was about, else what was
  *   focused on the page last, else the page's own button or heading (a pasted link opened it, so
- *   nothing on this page did).
+ *   nothing on this page did). It stays in a box that took the other's place.
  * - **They stay the same boxes** while the page under them changes, so an open card keeps its fields,
  *   its key and the focus.
  */
@@ -61,6 +61,15 @@ export interface PageFocus {
    * list while it has the focus hands it on here (`focus-after.ts`).
    */
   lastRef: RefObject<HTMLElement | null>
+}
+
+/**
+ * What has the focus in a box that is open: one that took the place of the box that is closing, as
+ * Log meeting takes a meeting's, and a meeting the Summary's. The focus stays there.
+ */
+function focusInOpenBox(): HTMLElement | null {
+  const now = document.activeElement
+  return now instanceof HTMLElement && now.closest('[role=dialog][data-state=open]') ? now : null
 }
 
 /** True from the first time it is, so a part's code stays for its closing. */
@@ -194,6 +203,7 @@ export function useOverlays({
 
   const focusOnPage = useCallback(
     (): HTMLElement | null =>
+      focusInOpenBox() ??
       (lastRef.current?.isConnected ? lastRef.current : null) ??
       bookButton.current ??
       heading.current,
@@ -203,7 +213,9 @@ export function useOverlays({
   // state has already let go of it.
   const focusOnEvent = useCallback(
     (): HTMLElement | null =>
-      (lastEvent.current ? eventButton(lastEvent.current) : null) ?? focusOnPage(),
+      focusInOpenBox() ??
+      (lastEvent.current ? eventButton(lastEvent.current) : null) ??
+      focusOnPage(),
     [focusOnPage],
   )
 
@@ -264,7 +276,7 @@ export function useOverlays({
         <WeekSummaryPanel
           week={summary}
           zone={zone}
-          returnFocus={() => summaryButton.current ?? focusOnPage()}
+          returnFocus={() => focusInOpenBox() ?? summaryButton.current ?? focusOnPage()}
           onClose={close}
         />
       ) : null}
