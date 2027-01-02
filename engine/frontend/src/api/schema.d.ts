@@ -31909,7 +31909,7 @@ export interface components {
             body: string | null;
             /**
              * Can Try Again
-             * @description Show 'Try again' beside `error`: the last writing failed, the meeting was less than 3 days ago, and nobody changed the email
+             * @description Show 'Try again' beside `error`: the last writing failed, the meeting was no more than 3 days ago, and nobody changed the email
              * @default false
              */
             can_try_again: boolean;

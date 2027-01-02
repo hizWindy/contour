@@ -350,7 +350,7 @@ async def test_no_draft_when_there_is_nothing_to_thank_for(
     jo = (await a_copy(cal))["jo"]
     asked_for: dict[str, Any] = {"meeting_id": "71"}
     outcomes = {"cancelled": "CANCELED", "not_shown_up": "NO_SHOW"}
-    held_at = NOW - 3 * DAY - HOUR - timedelta(minutes=1) if why == "late" else HELD
+    held_at = NOW - 4 * DAY if why == "late" else HELD
     await add(cal, meeting("71", held_at, outcome=outcomes.get(why, "COMPLETED")))
     if why == "off":
         cal.use(**{**SETTINGS, "ai_thank_you_enabled": False})

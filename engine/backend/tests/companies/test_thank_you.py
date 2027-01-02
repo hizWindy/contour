@@ -420,15 +420,23 @@ def test_the_longest_email_fits_a_task() -> None:
 
 
 @pytest.mark.parametrize(
-    ("ended", "after", "late"),
+    ("ended", "now", "late"),
     [
-        (None, timedelta(days=3, hours=1), False),  # with no end it ran for an hour
-        (None, timedelta(days=3, hours=1, seconds=1), True),
-        (HELD + timedelta(hours=4), timedelta(days=3, hours=4), False),
-        (HELD + timedelta(hours=4), timedelta(days=3, hours=5), True),
+        (None, datetime(2027, 1, 5, 4, tzinfo=UTC), False),
+        (None, datetime(2027, 1, 8, 12, 59, tzinfo=UTC), False),  # all of Friday 8 January
+        (None, datetime(2027, 1, 8, 13, tzinfo=UTC), True),  # Saturday starts, in Melbourne
+        # It ended after midnight, so a day later.
+        (datetime(2027, 1, 5, 13, tzinfo=UTC), datetime(2027, 1, 9, 12, 59, tzinfo=UTC), False),
+        (datetime(2027, 1, 5, 13, tzinfo=UTC), datetime(2027, 1, 9, 13, tzinfo=UTC), True),
     ],
 )
 def test_no_email_more_than_three_days_later(
-    ended: datetime | None, after: timedelta, late: bool
+    ended: datetime | None, now: datetime, late: bool
 ) -> None:
-    assert too_late(HELD, ended, HELD + after) is late
+    assert too_late(HELD, ended, now) is late
+
+
+def test_fridays_meeting_has_all_of_monday() -> None:
+    friday = datetime(2027, 1, 8, 4, tzinfo=UTC)  # 3:00 pm
+    assert not too_late(friday, None, friday + timedelta(days=3, hours=6))  # Monday, 9:00 pm
+    assert too_late(friday, None, friday + timedelta(days=4))

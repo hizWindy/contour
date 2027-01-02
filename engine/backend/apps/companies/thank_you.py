@@ -54,7 +54,7 @@ from core.ai_notes import MELBOURNE, read, strip_contacts
 
 PROMPT_FILE: Final = Path(__file__).with_name("thank_you.md")
 
-LATEST: Final = timedelta(days=3)  # no draft when the meeting ended longer ago
+LATEST: Final = timedelta(days=3)  # no draft after that: Friday's meeting has all of Monday
 MOST_LINES: Final = 5  # of what was agreed, and of the next steps
 LINE_CHARS: Final = 150  # with this, the longest email fits `BODY_MAX`
 QUOTE_CHARS: Final = 300
@@ -84,8 +84,9 @@ Why = Literal[
 
 
 def too_late(held_at: datetime, ends_at: datetime | None, now: datetime) -> bool:
-    """Whether the meeting ended too long ago for a thank-you."""
-    return now - end_of(held_at, ends_at) > LATEST
+    """Whether the meeting was too many days ago for a thank-you (Melbourne's days)."""
+    ended = end_of(held_at, ends_at).astimezone(MELBOURNE).date()
+    return now.astimezone(MELBOURNE).date() - ended > LATEST
 
 
 # --- The prompt ----------------------------------------------------------------------------------

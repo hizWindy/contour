@@ -109,7 +109,7 @@ class ThankYouOut(Out):
     can_try_again: bool = Field(
         False,
         description="Show 'Try again' beside `error`: the last writing failed, the meeting "
-        "was less than 3 days ago, and nobody changed the email",
+        "was no more than 3 days ago, and nobody changed the email",
     )
 
 
