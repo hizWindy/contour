@@ -802,6 +802,31 @@ async def test_write_it_again_starts_one_and_the_page_reads_it(
     )
 
 
+async def test_write_it_again_over_a_written_summary_says_so_at_once(
+    cal: Cal, claude: FakeClaude
+) -> None:
+    """The answer to the press has the steps, and the lines from before stay until the new ones
+    are here. A second press in that moment asks for nothing."""
+    people = await jos_week(cal)
+    await press(cal)
+    await runner(cal).wait()
+    await booked(cal, people["jo"], 2)
+    before = await read(cal)
+    assert (before["state"], before["changed"]) == ("ready", True)
+    asked, go_on = len(claude.asked), asyncio.Event()
+    claude.meanwhile = go_on.wait
+    async with cal.signed_in() as one, cal.signed_in() as two:
+        answers = await asyncio.gather(one.post(PAGE), two.post(PAGE))
+    assert sorted(answer.status_code for answer in answers) == [200, 202]
+    assert all(answer.json()["state"] == "writing" for answer in answers)
+    assert all(answer.json()["week"] == before["week"] for answer in answers)
+    go_on.set()
+    await runner(cal).wait()
+    assert len(claude.asked) == asked + 1
+    after = await read(cal)
+    assert (after["state"], after["changed"]) == ("ready", False)
+
+
 async def test_two_presses_at_once_write_one(cal: Cal, claude: FakeClaude) -> None:
     await jos_week(cal)
     go_on = asyncio.Event()

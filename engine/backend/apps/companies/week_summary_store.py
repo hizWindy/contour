@@ -341,8 +341,12 @@ async def last_contacts(
 
 
 async def of_week(session: AsyncSession, user_id: uuid.UUID, monday: date) -> WeekSummary | None:
+    """The row as it is now, also when this session has read it before: `take` changes it with one
+    statement, and the answer to "Write it again" must say that it is being written."""
     return await session.scalar(
-        select(WeekSummary).where(WeekSummary.user_id == user_id, WeekSummary.week_start == monday)
+        select(WeekSummary)
+        .where(WeekSummary.user_id == user_id, WeekSummary.week_start == monday)
+        .execution_options(populate_existing=True)
     )
 
 
@@ -408,6 +412,7 @@ async def take(
         select(WeekSummary)
         .where(WeekSummary.user_id == user_id, WeekSummary.week_start == monday)
         .with_for_update()
+        .execution_options(populate_existing=True)  # what another press did while this one waited
     )
     if row is not None:
         if row.status == "drafting" and row.started_at >= stuck_before:
