@@ -302,7 +302,7 @@ The big sizes are for Home, for the lead card's strip (PLAN-V34 choice 31), and 
   - **Make it a task** opens the Assistant's card: the promise's words, its day (today once it has passed), and "We promised this on a call on 11 Dec", with the words that show it.
   - **"Written by AI"** stands once under the list.
 - **Thank-you email** (PLAN-V41 T3-4, choice 36, `src/apps/companies/meetings/thank-you*`; built and waiting for Al-khair's look, **TBC**): the draft that waits after a held meeting. AI writes it, and the person checks it and sends it from Outlook. With no draft, or the helper off, nothing shows, not even a heading.
-  - **Where:** on my own past meeting's row, as a second quiet fold after "2 promises", and in "How did it go?" under what the panel says.
+  - **Where:** on my own past meeting's row, as a second quiet fold after "2 promises", in "How did it go?" under what the panel says, and in that meeting's panel in Calendar, under its facts.
   - **What it has:** "To Jo Sample, Northwind", with "Written by AI" or "Edited by you" at the right. Then the notes it is from, the subject and the email in two open boxes, what was left out ("Left out: money."), and "Check it, then send it from Outlook." Never an email address.
   - **Two quiet buttons:** Copy the email (the email's words, without the subject) and Make it a task (the Assistant's card, an email to send today, or on Monday at a weekend). None is Navy.
   - **It saves by itself,** a moment after the last key and as a box is left. "Saved." is at the end of the "Check it" line. A save that failed says why there, with Try again, and the words stay in the browser until the server has them. A box left empty gets its last words back.

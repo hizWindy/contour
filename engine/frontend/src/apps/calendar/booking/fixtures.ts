@@ -307,6 +307,7 @@ export function draftFor(
     warnings,
     teams_ok: teamsOk,
     contact: [SAM, PAT].find((one) => one.id === body.contact_id) ?? JO,
+    deal: body.deal_id ? { id: body.deal_id, name: 'Head office fit-out' } : null,
     starts_at: noTime ? null : starts,
     ends_at: noTime ? null : iso(Date.parse(starts) + minutes * 60_000),
     minutes,
