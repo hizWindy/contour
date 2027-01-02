@@ -329,6 +329,21 @@ async def said(cal: Cal) -> bool | None:
     return found
 
 
+def hold(cal: Cal) -> tuple[asyncio.Event, asyncio.Event]:
+    """Outlook gives no answer about Teams until the second event is set. The first one says that it
+    was asked. So a look is never answered by the question it started, however slow the machine."""
+    asked, go_on = asyncio.Event(), asyncio.Event()
+    first = cal.outlook.client.makes_teams
+
+    async def slow(access: str) -> bool | None:
+        asked.set()
+        await go_on.wait()
+        return await first(access)
+
+    cal.outlook.client.makes_teams = slow  # type: ignore[method-assign]
+    return asked, go_on
+
+
 @pytest.mark.parametrize(
     ("providers", "fails", "answer"),
     [
@@ -368,12 +383,15 @@ async def test_outlook_is_asked_about_teams_once_a_day_and_nobody_waits(cal: Cal
     assert cal.fake.count(ASKS) == 1
     cal.world.clock.advance(hours=23)
     assert await said(cal) is True and cal.fake.count(ASKS) == 1
-    # A day on, IT has taken Teams away. The first look still gets yesterday's answer.
+    # A day on, IT has taken Teams away. While Outlook is asked, each look gets the last answer.
     cal.fake.providers = []
     cal.world.clock.advance(hours=1)
-    async with cal.signed_in() as browser:
+    asked, go_on = hold(cal)
+    async with cal.signed_in() as browser, asyncio.timeout(20):
         looks = await asyncio.gather(*(browser.get(f"{API}/connection") for _ in range(3)))
+        await asked.wait()
     assert [look.json()["teams_ok"] for look in looks] == [True, True, True]
+    go_on.set()
     await cal.outlook.settled()
     assert cal.fake.count(ASKS) == 2  # one question, however many look
     assert await said(cal) is False and cal.fake.count(ASKS) == 2
@@ -397,16 +415,9 @@ async def test_an_answer_about_the_account_before_is_never_kept(cal: Cal) -> Non
     async with cal.signed_in() as browser:
         await cal.connect(browser)
     cal.world.clock.advance(days=1)
-    asked, go_on = asyncio.Event(), asyncio.Event()
     first = cal.outlook.client.makes_teams
-
-    async def slow(access: str) -> bool | None:
-        asked.set()
-        await go_on.wait()
-        return await first(access)
-
+    asked, go_on = hold(cal)
     async with cal.signed_in() as browser, asyncio.timeout(20):
-        cal.outlook.client.makes_teams = slow  # type: ignore[method-assign]
         await browser.get(f"{API}/connection")
         await asked.wait()
         cal.outlook.client.makes_teams = first  # type: ignore[method-assign]
