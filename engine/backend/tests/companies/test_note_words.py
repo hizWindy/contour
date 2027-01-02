@@ -20,6 +20,7 @@ from apps.companies.note_words import (
     orders_in,
     same_thing,
     same_words,
+    turned_around,
     with_dates,
     words_in,
 )
@@ -54,6 +55,39 @@ NOTE = (
 )
 def test_quoted_words_must_be_in_the_note_one_after_the_other(wanted: str, there: bool) -> None:
     assert (find_words(wanted, words_in(NOTE)) is not None) is there
+
+
+@pytest.mark.parametrize(
+    ("before", "says_not"),
+    [
+        ("We won't ", True),
+        ("We won\u2019t be able to ", True),
+        ("I can't ", True),
+        ("We didnt ", True),
+        ("They've not asked us to ", True),
+        ("There's no need to ", True),
+        ("Not sure if we'll ", True),
+        ("I don't think they'll ", True),
+        ("I don't know if they'll ", True),
+        ("We'll ", False),
+        ("Don't tell them we'll ", False),  # it is so, and kept quiet
+        ("They don't know that we'll ", False),
+        ("(not for them) we'll ", False),
+        ("Not for them - we'll ", False),
+        ("Don't forget to ", False),
+        ("No worries I'll ", False),
+        ("No rush to ", False),
+        ("No later than Friday we'll ", False),
+        ("They don't want walls, we'll ", False),  # it is over at the comma
+        ("They don't want walls but we'll ", False),
+        ("We can't come. We'll ", False),
+        ("We didn't get to the second floor of it and then I'll ", False),
+        ("Notes\n", False),
+        ("", False),
+    ],
+)
+def test_words_right_after_a_not_say_the_opposite(before: str, says_not: bool) -> None:
+    assert turned_around(f"{before}send the plan", len(before)) is says_not
 
 
 @pytest.mark.parametrize(

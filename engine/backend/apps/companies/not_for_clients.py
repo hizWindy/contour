@@ -12,9 +12,8 @@ email that says too little is fine, and one that says too much isn't.
   competitors' names, so one that isn't a HubSpot company is for the person to see (TBC).
 - **Our view of them:** what somebody is like or feels ("keen", "difficult"), what we think of
   them, our sales words ("lead", "decision maker"), and talk about them instead of to them.
-- **What the note keeps quiet** (`kept_quiet`): "Don't mention the delay", "Off the record", and
-  what stands under "Internal:". It reads the note around the quoted words, because the line itself
-  says nothing of it.
+
+What a note says to keep quiet is in `quiet_words.py`: the line itself says nothing of it.
 
 Each has its table of cases in `tests/companies/test_thank_you.py`: add yours there first.
 """
@@ -27,10 +26,11 @@ from typing import Final, Literal
 from apps.companies.deals.checks import load_rules
 from apps.companies.named_companies import CompanyNames, name_forms
 from apps.companies.note_words import CURLY
+from apps.companies.quiet_words import CONFIDENTIAL, any_of
 from core.ai_notes import read
 
 # Why a line isn't for them.
-NotForThem = Literal["price", "other_client", "competitor", "our_view", "private"]
+NotForThem = Literal["price", "other_client", "competitor", "our_view"]
 
 OUR_NAMES: Final = frozenset(name_forms("Contour Commercial Interiors")) | {
     "Contour",
@@ -47,12 +47,8 @@ class Client:
     named: CompanyNames = field(repr=False)
 
 
-def _any(*words: str) -> str:
-    return rf"\b(?:{'|'.join(words)})\b"
-
-
 def _pattern(*words: str) -> re.Pattern[str]:
-    return re.compile(_any(*words), re.IGNORECASE)
+    return re.compile(any_of(*words), re.IGNORECASE)
 
 
 def _plain(text: str) -> str:
@@ -175,11 +171,6 @@ def names_a_competitor(text: str) -> bool:
 
 # --- Our view of them ----------------------------------------------------------------------------
 
-# A room for these is what they want, and nothing that we keep from them.
-_CONFIDENTIAL: Final = (
-    r"confidential(?:ly)?(?!\s+(?:areas?|bins?|calls?|chats?|conversations?|documents?|files?"
-    r"|meetings?|papers?|rooms?|spaces?|talks?|waste|work)\b)"
-)
 # What we say among ourselves, wherever it stands. Not a "client lounge", and not "your clients".
 _OUR_TALK: Final = _pattern(
     r"prospects?(?!\s+of\b)",
@@ -195,7 +186,7 @@ _OUR_TALK: Final = _pattern(
     r"(?:find|work|figure)\s+out\s+who",
     r"off\s+the\s+record",
     r"between\s+(?:us|ourselves)",
-    _CONFIDENTIAL,
+    CONFIDENTIAL,
     r"in\s+confidence",
     r"(?:we|i)(?:'\w+)?\s+(?:[\w']+\s+){0,5}?internally",
     r"internal\s+(?:only|notes?|use|chat|talk)",
@@ -282,86 +273,3 @@ def not_for_them(text: str, client: Client) -> NotForThem | None:
     if names_a_competitor(text):
         return "competitor"
     return "our_view" if is_our_view(text) else None
-
-
-# --- What the note keeps quiet -------------------------------------------------------------------
-
-_IT: Final = r"(?:it|this|that)"
-_THEM: Final = (
-    r"(?:them|him|her|anyone|any(?:body|\s+of\s+them)|(?:(?:the|their|her|his)\s+)?"
-    r"(?:board|client|people|staff|team))"
-)
-_KEEP_QUIET: Final = _any(
-    r"(?:don't|dont|do\s+not|never|mustn't|must\s+not|shouldn't|should\s+not|won't|let's\s+not)\s+"
-    r"(?:\w+\s+)?(?:tell|mention|raise|bring\s+up|let\s+on|let\s+\w+\s+know"
-    rf"|(?:say|share)\s+(?:anything|so|{_IT})|pass\s+{_IT}\s+on)",
-    rf"not\s+to\s+(?:tell|(?:mention|say|share)\s+{_IT}|pass\s+{_IT}\s+on)",
-    rf"(?:haven't|hasn't|have\s+not|has\s+not|not)\s+(?:\w+\s+)?told\s+{_THEM}",
-    rf"(?:didn't|did\s+not)\s+(?:\w+\s+)?tell\s+{_THEM}",
-    r"they\s+(?:don't|do\s+not)\s+know\s+(?:about|that|we)",
-    r"(?:people|staff|team)\s+(?:don't|doesn't|do\s+not|does\s+not)\s+know",
-    r"(?:nobody|no[\s-]one)\s+(?:else\s+)?knows?",
-    r"(?:not|isn't|aren't|hasn't\s+been)\s+(?:yet\s+)?(?:announced|public)",
-    r"embargo(?:ed)?",
-    r"hush[\s-]+hush",
-    r"(?:is|it's|that's|very|highly|commercially)\s+sensitive",
-    r"off\s+the\s+record",
-    r"between\s+(?:us|ourselves|you\s+and\s+(?:me|i))",
-    _CONFIDENTIAL,
-    r"in\s+confidence",
-    r"internal\s+(?:only|notes?|use|chat|talk)",
-    r"(?:internal|private|confidential)(?=\s*[:\])]|\s+[-\u2013\u2014]\s)",
-    r"(?:just|only)\s+for\s+us",
-    r"for\s+(?:us\s+only|our\s+(?:eyes|ears))",
-    r"not\s+for\s+(?:the\s+)?(?:client|customer|them|sharing)",
-    rf"keep(?:ing)?\s+{_IT}\s+(?:quiet|internal|between|to\s+(?:ourselves|yourself))",
-    r"kept\s+quiet",
-)
-_QUIET: Final = re.compile(_KEEP_QUIET, re.IGNORECASE)
-# The whole sentence only says that, so it is about the one before it: "Don't tell them yet."
-_THAT_WAS_QUIET: Final = re.compile(
-    r"^\W*(?:(?:but|so|and|please|pls|all|we|i|they|he|she|asked|us|me|that's|it's"
-    rf"|{_IT}\s+is|{_IT})\W+)*{_KEEP_QUIET}"
-    r"(?:\W+(?:them|him|her|it|this|that|anyone|anything|about|to|the|client|yet|please|though|for"
-    r"|now|us|(?:until|till)(?>(?:\s+[\w']+){1,3})))*\W*$",
-    re.IGNORECASE,
-)
-_SENTENCE_END: Final = re.compile(r"[.!?]+(?=\s|$)|\n")
-NEAR: Final = 200  # a transcript can have no full stops: no more letters than this on each side
-_HEADING: Final = re.compile(r"^\W*(?P<words>[^\W\d_][\w' ,/()-]{0,50}?)\s*:(?!\d)")
-_PRIVATE_HEADING: Final = re.compile(
-    r"^(?:strictly\s+)?(?:internal|private|confidential)(?:\s+(?:only|notes?|comments?|info|points?"
-    rf"|stuff))*$|^(?:just\s+)?for\s+us$|^our\s+(?:view|thoughts|read|take)$|{_KEEP_QUIET}",
-    re.IGNORECASE,
-)
-_OPEN_HEADING: Final = re.compile(
-    r"^\W*(?:to[\s-]?do|next\s+steps?|agreed|for\s+(?:them|the\s+client))\b[^:\n]*:", re.IGNORECASE
-)
-
-
-def _under_a_private_heading(said: str, end: int) -> bool:
-    """Whether the words that end here stand after "Internal:", on its line or under it. An empty
-    line ends that, and so does a heading of its own line, or one that is for them."""
-    private = False
-    for line in said[:end].split("\n"):
-        heading = _HEADING.match(line)
-        if heading is not None and _PRIVATE_HEADING.search(heading["words"]):
-            private = True
-        elif not line.strip() or line.rstrip().endswith(":") or _OPEN_HEADING.match(line):
-            private = False
-    return private
-
-
-def kept_quiet(said: str, start: int, end: int) -> bool:
-    """Whether a note keeps these words of it (from `start` to `end`) from the client: their own
-    sentence says so, or the next one does and is about nothing else, or the heading above them."""
-    said = said.replace(CURLY, "'")  # one letter for another, so every place stays
-    first = max((found.end() for found in _SENTENCE_END.finditer(said, 0, start)), default=0)
-    stop = _SENTENCE_END.search(said, end)
-    last, rest = (stop.start(), said[stop.end() :]) if stop is not None else (len(said), "")
-    after = _SENTENCE_END.split(rest.lstrip(" .!?\n"), maxsplit=1)[0]
-    return (
-        _QUIET.search(said[max(first, start - NEAR) : min(last, end + NEAR)]) is not None
-        or (len(after) <= NEAR and _THAT_WAS_QUIET.match(after) is not None)
-        or _under_a_private_heading(said, end)
-    )

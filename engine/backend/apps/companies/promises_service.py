@@ -151,7 +151,8 @@ def no_such_task() -> Problem:
     return Problem(
         422,
         "That task can't be joined to this promise",
-        "It isn't a task you made for this company, or HubSpot doesn't have it yet.",
+        "It isn't a task you made for this company, or HubSpot doesn't have it yet. Open the "
+        "meeting again in a minute.",
         code="promise_task_unknown",
     )
 

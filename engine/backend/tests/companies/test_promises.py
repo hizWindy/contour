@@ -112,6 +112,12 @@ def test_a_made_up_quote_is_thrown_out(quote: str) -> None:
     assert (found.promises, found.not_said) == ((), 1)
 
 
+def test_what_we_said_we_wont_do_is_no_promise() -> None:
+    note = "I can't send the revised floor plan until they sign."
+    found = checked(note, said("Send the revised floor plan", "send the revised floor plan"))
+    assert (found.promises, found.not_said) == ((), 1)
+
+
 @pytest.mark.parametrize(
     ("note", "quote", "by_when", "day"),
     [
