@@ -392,6 +392,10 @@ export type TaskDeal = Schemas['TaskDeal']
 export type AssistantTaskPanel = Schemas['AssistantTaskPanel']
 export type AssistantTaskMoveIn = Schemas['AssistantTaskMoveIn']
 export type AssistantTaskMoved = Schemas['AssistantTaskMoved']
+// Plan my day, at the top of Tasks (PLAN-V41 T3-5)
+export type MyDayPlan = Schemas['MyDayPlan']
+export type PlannedItem = Schemas['PlannedItem']
+export type PlannedTask = Schemas['PlannedTask']
 
 // The Deals tab (PLAN-V29 T5-5): the owner picker, the list of active deals (red first), one
 // deal's page, its review (T5-3) and the review's fills for HubSpot (T5-4)

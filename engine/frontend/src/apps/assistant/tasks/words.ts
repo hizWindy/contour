@@ -214,6 +214,64 @@ export const WRITING_OFF_MOVE =
 /** The task is gone from HubSpot (404 `task_not_found`), on this page. */
 export const TASK_GONE = "That task isn't in HubSpot any more. Your tasks are read again."
 
+// --- Plan my day (PLAN-V41 T3-5) -----------------------------------------------------------------
+
+export const PLAN_MY_DAY = 'Plan my day'
+export const PLAN_THE_REST = 'Plan the rest of my day'
+export const DID_NOT_FIT = "Didn't fit today"
+/** No plan yet today: the job is off, or it hasn't run (TBC). */
+export const NOT_PLANNED = "Today isn't planned yet."
+/** Said once, to a screen reader, as a plan that was being made is ready (TBC). */
+export const PLAN_READY = 'Your plan is ready.'
+/** A plan that couldn't be read, with Try again (TBC). */
+export const PLAN_FAILED = "Your plan for today couldn't be loaded."
+
+/** Under the title: "Written by AI at 6:56 am", or, in code's own order, "Made at 6:56 am". */
+export function plannedAtWords(aiWritten: boolean, time: string): string {
+  return `${aiWritten ? 'Written by AI' : 'Made'} at ${time}`
+}
+
+/** Folded, the line says what comes next: "Next: 9:10 am, Email Sam the floor plan" (TBC). */
+export function nextWords(time: string, subject: string): string {
+  return `Next: ${time}, ${subject}`
+}
+
+/** How long the plan keeps for a task. */
+export function minutesWords(minutes: number): string {
+  return `${formatNumber(minutes)} min`
+}
+
+/** A meeting in the plan: "Meeting, Sample Health". */
+export function planMeetingWords(company: string | null | undefined): string {
+  return company ? `Meeting, ${company}` : 'Meeting'
+}
+
+/** Time taken in the person's Outlook calendar. What it is isn't said (TBC). */
+export const BUSY = 'Busy'
+/** Time with nothing in it, in a plan that has no task (TBC). */
+export const FREE = 'Free'
+
+/** "Until 11:00 am", under a meeting, a busy time or a free one. */
+export function untilWords(time: string): string {
+  return `Until ${time}`
+}
+
+/** What has happened to a task since the plan was made. Its row stays (TBC). */
+export const PLANNED_DONE = 'Done'
+export const PLANNED_MOVED = 'Moved to a later day'
+
+/** "Move to tomorrow". On a Friday the next working day is a Monday, so "Move to Monday". */
+export function moveToWords(day: 'tomorrow' | number): string {
+  return `Move to ${day === 'tomorrow' ? day : (WEEKDAYS[day - 1] ?? 'tomorrow')}`
+}
+
+/** A plan takes 15 tasks at most: how many late ones are only in the list (TBC). */
+export function moreTasksWords(count: number): string {
+  return count === 1
+    ? '1 more late task is in your list below.'
+    : `${formatNumber(count)} more late tasks are in your list below.`
+}
+
 // --- Loading and failing -------------------------------------------------------------------------
 
 export const LOADING_TASKS = 'Loading your tasks.'
