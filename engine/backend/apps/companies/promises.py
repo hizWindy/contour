@@ -51,9 +51,8 @@ from apps.companies.named_companies import CompanyNames
 from apps.companies.note_words import (
     Word,
     as_line,
-    beside,
     cut,
-    due_day,
+    day_at,
     find_words,
     same_thing,
     same_words,
@@ -181,11 +180,7 @@ def _day_of(by_when: str, quoted: Sequence[Word], said: str, counted_from: date)
     """The day a promise names, from words that are in its quote. None: they aren't, or they name
     no one day, also once the word beside them is read."""
     place = find_words(by_when, quoted)
-    if place is None:
-        return None
-    first, last = place
-    day = due_day(said[quoted[first].start : quoted[last - 1].end], counted_from)
-    return day if day == due_day(beside(said, quoted, first, last), counted_from) else None
+    return day_at(said, quoted, *place, counted_from) if place is not None else None
 
 
 def check_answer(answer: PromisesAnswer, request: Request, counted_from: date) -> Checked:

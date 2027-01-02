@@ -3,8 +3,9 @@
 The made-up Claude (`tests/lead_finder/samples.py`) answers a run, a Research, a deal review and
 Why now, and Reporting's helpers have their own stand-in. The other features that ask Claude are
 switched on in the demo too (`guard.RUNNER_ENV`): call prep's script, a pre-read's summaries, the
-weekly report's draft and its daily lines, Call tips, Plan my day, What we promised and the week's
-summary. The made-up Claude has no answer in their forms, so each one failed.
+weekly report's draft and its daily lines, Call tips, Plan my day, What we promised, the week's
+summary and the thank-you email. The made-up Claude has no answer in their forms, so each one
+failed.
 
 `DemoClaude` stands in front of the made-up Claude and answers those forms (`ANSWERS`). Each
 answer is made from the request's own facts, so every line names the fact it rests on, as each
@@ -22,6 +23,8 @@ feature's checks ask:
 - **A day plan** (T3-5) puts the promises first, then what is before a meeting, then what is late,
   each with a reason from the task's own line.
 - **What we promised** (T3-3) is each "I'll ..." of the note, in the note's own words.
+- **A thank-you email** (T3-4) has what they want and each "I'll ..." of the meeting's notes, said
+  to them.
 - **The week's summary** (T2-6) says of each meeting who it is with, and one thing to do that the
   first fact saved about them asks for.
 
@@ -64,6 +67,7 @@ from apps.companies.prep import (
 )
 from apps.companies.promises import PromiseAnswer, PromisesAnswer
 from apps.companies.tables import MeetingForm
+from apps.companies.thank_you import EmailLine, ThankYouAnswer
 from apps.companies.week_summary import MeetingLines, WeekSummaryAnswer
 from apps.companies.weekly_fill import FillAnswer
 from apps.companies.weekly_report import WeeklyAnswer
@@ -323,6 +327,34 @@ def week_summary(prompt: str) -> WeekSummaryAnswer:
     return WeekSummaryAnswer(week=f"A week with {count.group(1)}." if count else "", meetings=lines)
 
 
+THEY_WANT: Final = re.compile(
+    r"\b(?:they|she|he)(?:'d\s+like|\s+would\s+like|\s+wants?)\s+([^,.!?;\n]+)", re.IGNORECASE
+)
+
+
+def thank_you(prompt: str) -> ThankYouAnswer:
+    """What they want, and what we'll do next, from each note of the request in its own words."""
+    notes = [
+        json.loads(line)["note"].replace(CURLY, "'")
+        for line in prompt.splitlines()
+        if line.startswith("{")
+    ]
+
+    def lines(said: re.Pattern[str], start: str) -> list[EmailLine]:
+        found = [one for note in notes for one in said.finditer(note)]
+        whats = [(one.group(1).strip(), one.group(0).strip()) for one in found]
+        return [
+            EmailLine(text=f"{start} {what[:1].lower()}{what[1:]}", quote=quote)
+            for what, quote in whats
+        ]
+
+    return ThankYouAnswer(
+        thanks=EmailLine(text="", quote=""),
+        agreed=lines(THEY_WANT, "You'd like"),
+        next_steps=lines(WILL_DO, "We'll"),
+    )
+
+
 ANSWERS: Final[dict[type[BaseModel], Callable[[str], BaseModel]]] = {
     FormAnswer: pre_read,
     PrepAnswer: call_script,
@@ -332,6 +364,7 @@ ANSWERS: Final[dict[type[BaseModel], Callable[[str], BaseModel]]] = {
     FillAnswer: weekly_fill,
     PromisesAnswer: promises,
     WeekSummaryAnswer: week_summary,
+    ThankYouAnswer: thank_you,
 }
 
 

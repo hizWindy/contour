@@ -1145,7 +1145,7 @@ class MeetingItem(Out):
 
     model_config = ConfigDict(
         json_schema_extra=optional_in_types(
-            "owner_name", "mine", "booked_here", "in_meetings", "promises"
+            "owner_name", "mine", "booked_here", "in_meetings", "promises", "thank_you"
         )
     )
 
@@ -1193,6 +1193,14 @@ class MeetingItem(Out):
         '(PLAN-V41 T3-3): the row says "2 promises" when it is more than 0, and opening it '
         "lists them (GET /companies/promises). 0 while the helper is off, and outside Meetings' "
         "own lists",
+        json_schema_extra=no_default_in_types,
+    )
+    thank_you: bool = Field(
+        False,
+        description="True when this meeting has a thank-you email of mine (PLAN-V41 T3-4): the row "
+        'says "Thank-you email", and opening it asks for it (GET /companies/meetings/thank-you), '
+        "which says whether it is ready, still being written, or couldn't be written. False for "
+        "anyone else's, while the helper is off, and outside Meetings' own lists",
         json_schema_extra=no_default_in_types,
     )
 

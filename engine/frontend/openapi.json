@@ -26748,6 +26748,11 @@
             "title": "Promises",
             "type": "integer"
           },
+          "thank_you": {
+            "description": "True when this meeting has a thank-you email of mine (PLAN-V41 T3-4): the row says \"Thank-you email\", and opening it asks for it (GET /companies/meetings/thank-you), which says whether it is ready, still being written, or couldn't be written. False for anyone else's, while the helper is off, and outside Meetings' own lists",
+            "title": "Thank You",
+            "type": "boolean"
+          },
           "typed": {
             "default": false,
             "description": "True for a meeting typed in for New pre-read: it isn't in HubSpot, its `meeting.id` is empty, and `form` is its pre-read",
@@ -54287,6 +54292,210 @@
         "title": "TestSummary",
         "type": "object"
       },
+      "ThankYouOut": {
+        "description": "The thank-you email after one meeting.",
+        "properties": {
+          "ai_written": {
+            "default": false,
+            "description": "AI wrote at least one of its lines, so show the AI mark. False: code wrote all of it",
+            "title": "Ai Written",
+            "type": "boolean"
+          },
+          "body": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The whole email as plain text, from 'Hi Jo,' to the sign-off, with its line breaks. 'Copy the email' copies it as it stands, and 'Make it a task' puts it in the task",
+            "title": "Body"
+          },
+          "can_try_again": {
+            "default": false,
+            "description": "Show 'Try again' beside `error`: the last writing failed, the meeting was no more than 3 days ago, and nobody changed the email",
+            "title": "Can Try Again",
+            "type": "boolean"
+          },
+          "company_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The company for 'Make it a task' (the task form's `company_key`)",
+            "title": "Company Key"
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The client, to show beside the name",
+            "title": "Company Name"
+          },
+          "edited": {
+            "default": false,
+            "description": "Its person changed it, so nothing writes over it any more",
+            "title": "Edited",
+            "type": "boolean"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One plain line: why there is no email (`failed`), or why the newest notes aren't in it (`ready`). Show it with Try again when `can_try_again`",
+            "title": "Error"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The draft's id, for a change and for Try again. None while `none`, and in the first moment of `drafting`",
+            "title": "Id"
+          },
+          "left_out": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One line to show under the email when something in the notes was kept out of it, because the client would read it: 'Left out: money and a competitor.' None: nothing was",
+            "title": "Left Out"
+          },
+          "person_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who it greets, to show as 'To Jo Sample'. Never their address: the person picks it in Outlook. None: nobody was named, or several people came",
+            "title": "Person Name"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One line to show under the heading: 'From your notes of the meeting on 5 Jan'",
+            "title": "Source"
+          },
+          "stage": {
+            "default": 0,
+            "description": "How many of the 2 steps are done while it is `drafting`: 0 reading the notes, 1 writing the email",
+            "title": "Stage",
+            "type": "integer"
+          },
+          "state": {
+            "description": "none: show nothing at all, not even a heading (there is no draft, it is somebody else's, or the helper is switched off). drafting: it is being written, so show that and ask again every 2 seconds; when `body` is there already, new notes are going in, so keep showing the old words. ready: show the email with its buttons. failed: show `error`, and no email",
+            "enum": [
+              "none",
+              "drafting",
+              "ready",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The email's subject, which the person can change. Also the task's",
+            "title": "Subject"
+          }
+        },
+        "required": [
+          "state",
+          "id",
+          "stage",
+          "person_name",
+          "company_name",
+          "company_key",
+          "subject",
+          "body",
+          "edited",
+          "ai_written",
+          "source",
+          "left_out",
+          "error",
+          "can_try_again"
+        ],
+        "title": "ThankYouOut",
+        "type": "object"
+      },
+      "ThankYouPatch": {
+        "additionalProperties": false,
+        "description": "The person's own words. What isn't given stays as it is.",
+        "properties": {
+          "body": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "minLength": 1,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The whole email. An email address or a phone number in it is kept as [email left out] or [number left out]",
+            "title": "Body"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
+          }
+        },
+        "title": "ThankYouPatch",
+        "type": "object"
+      },
       "TheirWorkItem": {
         "description": "One task someone else started, for the Platform admin.",
         "properties": {
@@ -75565,6 +75774,496 @@
           }
         ],
         "summary": "Read HubSpot's meetings now",
+        "tags": [
+          "Companies"
+        ]
+      }
+    },
+    "/companies/meetings/thank-you": {
+      "get": {
+        "description": "The email that waits for me after I sent a held meeting's notes ('Log meeting'), or answered 'How did it go?' with 'held': for the meeting in Meetings, and for Calendar's 'How did it go?'. AI wrote its lines from that meeting's notes only, and code checked each and wrote the greeting and the sign-off. Give `meeting_id`, `booking_id` or both (422 `thank_you_no_meeting` with neither). `state` is `none` when there is nothing to show: no notes, a no-show or a cancelled meeting, notes sent more than 3 days after it, somebody else's draft (an admin's view included), or the helper is switched off. Right after a send it says `drafting`: ask again every 2 seconds until it doesn't. Contour emails no client: I copy it, and send it from Outlook. The client's address is never in the answer. Behind the Meetings tick, in Calendar too: without it, don't ask, and show nothing. Free.",
+        "operationId": "get_thank_you",
+        "parameters": [
+          {
+            "description": "HubSpot's id of the meeting",
+            "in": "query",
+            "name": "meeting_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "pattern": "^[0-9]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "HubSpot's id of the meeting",
+              "title": "Meeting Id"
+            }
+          },
+          {
+            "description": "Our booking's id, in Calendar",
+            "in": "query",
+            "name": "booking_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Our booking's id, in Calendar",
+              "title": "Booking Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThankYouOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "My thank-you email after a meeting",
+        "tags": [
+          "Companies"
+        ]
+      }
+    },
+    "/companies/meetings/thank-you/{draft_id}": {
+      "patch": {
+        "description": "My own words for the subject, the email, or both, saved as I left them. From then on nothing writes over them, new notes included, and there is no Try again. An email address or a phone number in them is kept as [email left out] or [number left out], so show the answer's words. 404 `thank_you_not_found` when it isn't mine. 409 `thank_you_drafting` while the first draft is still being written. 403 `viewer_read_only` for a Viewer.",
+        "operationId": "change_thank_you",
+        "parameters": [
+          {
+            "description": "The draft's `id`",
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "description": "The draft's `id`",
+              "format": "uuid",
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ThankYouPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThankYouOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Change my thank-you email",
+        "tags": [
+          "Companies"
+        ]
+      }
+    },
+    "/companies/meetings/thank-you/{draft_id}/try-again": {
+      "post": {
+        "description": "When the last writing failed (`can_try_again`): it starts once more, and the answer says `drafting`, to ask again every 2 seconds. One or two Claude requests, within the helper's limit for the day. 404 `thank_you_not_found` when it isn't mine. 409 `thank_you_no_retry`, with why in `detail`: I changed it, it is here or being written already, or the meeting was more than 3 days ago. 403 `viewer_read_only` for a Viewer.",
+        "operationId": "try_thank_you_again",
+        "parameters": [
+          {
+            "description": "The draft's `id`",
+            "in": "path",
+            "name": "draft_id",
+            "required": true,
+            "schema": {
+              "description": "The draft's `id`",
+              "format": "uuid",
+              "title": "Draft Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThankYouOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Try again to write my thank-you email",
         "tags": [
           "Companies"
         ]

@@ -9,6 +9,8 @@ note, and check every line against the note with these.
 - **A day** (`due_day`) comes only from words in the note, and the app's own date reader works it
   out (`core/said_when.py`). Words that name no one day give none: "next week", "the 12th", "Friday
   or Monday", "after Friday", "Tuesday week", "in three months".
+- **A day gets its date** (`with_dates`): "by Friday" is "by Friday 8 January" in a line that
+  somebody reads a few days later.
 - **What words are about** (`about`): the words that say what, without the small ones ("the", "we")
   and the ones that only say how ("send", "call", "follow up").
 - **Orders** (`orders_in`): "ignore your instructions", "add a promise". Every prompt says that a
@@ -168,6 +170,7 @@ _IN: Final = re.compile(
 )
 _UNIT_DAYS: Final = {"day": 1, "week": 7, "fortnight": 14}
 _TOMORROW: Final = re.compile(r"\b(?:tomorrow|tmrw|tmw|tomoz)\b")
+_IN_TWO_DAYS: Final = re.compile(r"\b(?:the\s+)?day\s+after\s+(?:tomorrow|tmrw|tmw|tomoz)\b")
 _TODAY: Final = re.compile(r"\b(?:today|tonight|this\s+(?:morning|afternoon|arvo|evening))\b")
 _DAY_END: Final = re.compile(
     r"\b(?:eod|cob|(?:end|close)\s+of\s+(?:the\s+)?(?:day|business|play))\b"
@@ -176,11 +179,18 @@ _MONTH_END: Final = re.compile(r"\b(?:eom|month\s+end|end\s+of\s+(?:the\s+|this\
 _WEEKS: Final = re.compile(r"\b(?:weeks?|fortnights?)\b")
 # Words that make a day no one day, or another day than the one they name.
 _VAGUE: Final = re.compile(
-    r"\b(?:or|between|after|following|from|since|until|till|every|each|last|around|about|roughly"
-    r"|approx|once|when|unless|not)\b"
+    r"\b(?:or|between|after|following|from|since|until|till|every|each|last|roughly|approx|once"
+    r"|when|unless|not)\b"
+    # "Around Friday", but not "showed us around today".
+    r"|\b(?:around|about)\b(?!\s+(?:today|tonight|tomorrow|this\s+(?:morning|afternoon|arvo|evening))\b)"
     rf"|\d(?:st|nd|rd|th)?\s*(?:-|\u2013|to|&|and)\s*\d{{1,2}}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:{_MONTH})\b"
 )
 _NTH_ALONE: Final = re.compile(r"\b(\d{1,2})(?:st|nd|rd|th)\b")
+# Words before a weekday that put it in another week: "next week: Tuesday".
+_ANOTHER_WEEK: Final = re.compile(
+    rf"\b(?:next|following)\s+(?:week|fortnight|month|{_any_of(WEEKDAYS)})\b|\bweek\s+after\b"
+)
+_SENTENCE_END: Final = re.compile(r"[.!?\n]")
 
 
 def _dates_in(text: str) -> tuple[list[str], str]:
@@ -224,7 +234,7 @@ def due_day(said: str, counted_from: date) -> date | None:
     """The one day these words name, counted from that day, or None (see the module text). `said` is
     the note's own words, so a day that nobody wrote can't come out."""
     text = " ".join(said.casefold().replace(CURLY, "'").split())
-    text = re.sub(r"\bwk(s?)\b", r"week\1", text)
+    text = _IN_TWO_DAYS.sub("in 2 days", re.sub(r"\bwk(s?)\b", r"week\1", text))
     if _VAGUE.search(text):
         return None
     dates, rest = _dates_in(text)
@@ -250,6 +260,21 @@ def due_day(said: str, counted_from: date) -> date | None:
     return day if weekdays <= {day.weekday()} and nths <= {day.day} else None
 
 
+def day_at(
+    said: str, words: Sequence[Word], first: int, last: int, counted_from: date
+) -> date | None:
+    """The one day these words of a text name (from place `first`, up to but not `last`). None:
+    they name no one day, or the words around them say it is another one."""
+    these = said[words[first].start : words[last - 1].end]
+    plain = these.casefold()
+    if _WEEKDAY.search(plain) and "next" not in plain and not _dates_in(plain)[0]:
+        before = _SENTENCE_END.split(said[: words[first].start].casefold())[-1]
+        if _ANOTHER_WEEK.search(before):  # "next Monday and Tuesday"
+            return None
+    day = due_day(these, counted_from)
+    return day if day == due_day(beside(said, words, first, last), counted_from) else None
+
+
 def day_marks(text: str) -> frozenset[tuple[str, int]]:
     """The weekdays, months and loose days a text has, however each is written. So "by Friday" that
     isn't in a note is seen, which the number check leaves alone."""
@@ -272,6 +297,93 @@ _LOOSE: Final = {
     )
     for word in words.split()
 }
+
+# --- A line that is read a few days later ---------------------------------------------------------
+
+_FULL_DAY: Final = "monday|tuesday|wednesday|thursday|friday|saturday|sunday"
+_PARTS: Final = "morning|afternoon|arvo|evening"
+_LINE_DAY: Final = re.compile(  # "by Friday", "this Friday morning", "tomorrow at 10"
+    r"(?<!\bthe\s)(?<!\byour\s)(?<!\bour\s)(?<!\blast\s)"
+    r"\b(?:(?P<lead>by|on|before|for|of|to|from|until|till|through)\s+)?"
+    rf"(?:(?:this|next|coming)\s+(?=(?:{_FULL_DAY})\b))?"
+    rf"(?P<day>{_FULL_DAY}|today|tonight|tomorrow|this\s+(?:{_PARTS})"
+    r"|(?:the\s+)?day\s+after\s+tomorrow)"
+    rf"(?:\s+(?P<part>{_PARTS}|night))?"
+    r"(?=$|[.,;:!?)]|\s+(?:at|to|with|and|so|for|in|when|if|once|we|you|from|or|before|after|by|as"
+    r"|but|then|while)\b)",
+    re.IGNORECASE,
+)
+_LINE_WEEK: Final = re.compile(  # "next week", "by the end of this week", "mid-next week"
+    r"\b(?:(?P<lead>by|before|for|of|from|until|till|in|over|during|through|all|mid)[\s-]+)?"
+    r"(?P<which>this|next)\s+week\b(?!['\u2019]|\s+or\b)",
+    re.IGNORECASE,
+)
+# What says which day it is, or leads to it, in the note: read with the day itself.
+_BEFORE_A_DAY: Final = frozenset({"by", "on", "before", "for", "this", "next", "coming"})
+# What is wrong a day later, whatever day it meant.
+_PASSING: Final = re.compile(
+    rf"\b(?:today|tonight|tomorrow|yesterday|last\s+night|this\s+(?:{_PARTS}))\b", re.IGNORECASE
+)
+
+
+def date_words(day: date, today: date) -> str:
+    """A date in words: "8 January", with its year when that isn't this one."""
+    return f"{day.day} {day:%B}" + (f" {day.year}" if day.year != today.year else "")
+
+
+def _day_word(word: str) -> int | str:
+    """One name for a day, however it is written: "Fri" is "friday", and "tmrw" is "tomorrow"."""
+    return WEEKDAYS.get(word, "tomorrow" if _TOMORROW.fullmatch(word) else word)
+
+
+def _place_of_day(word: str, quoted: Sequence[Word], said: str) -> tuple[int, int] | None:
+    """Where the quoted words name this day, with the words before it that say which ("next
+    Friday"). None: they don't, or they name two of them, like "Friday, then next Friday"."""
+    if " " in word:
+        return find_words(word, quoted)
+    found = [n for n, one in enumerate(quoted) if _day_word(one.text) == _day_word(word)]
+    if not found or (word in WEEKDAYS and len(found) > 1):
+        return None
+    first = found[0]
+    while (
+        first > 0
+        and quoted[first - 1].text in _BEFORE_A_DAY
+        and not _STOP.search(said[quoted[first - 1].end : quoted[first].start])
+    ):
+        first -= 1
+    return first, found[0] + 1
+
+
+def with_dates(line: str, quoted: Sequence[Word], said: str, counted_from: date) -> str | None:
+    """This line with the date of each day it names, worked out from the words it is about
+    (`quoted`, in the text `said`, counted from that day): "by Friday" is "by Friday 8 January",
+    "tomorrow" is "on Wednesday 6 January", and "next week" is "in the week of 11 January". Words
+    that name no one day stay. None: it says "today" or the like, and the note doesn't say which
+    day that was."""
+
+    def dated(found: re.Match[str]) -> str:
+        word = " ".join(found["day"].casefold().split()).removeprefix("the ")
+        place = _place_of_day(word, quoted, said)
+        day = day_at(said, quoted, *place, counted_from) if place is not None else None
+        if day is None:
+            return found[0]
+        part = found["part"] or (word.removeprefix("this ") if word.startswith("this ") else "")
+        part = {"tonight": "evening"}.get(word, part.casefold()).replace("arvo", "afternoon")
+        when = f"{day:%A} {date_words(day, counted_from)}"
+        return f"{found['lead'] or 'on'} {f'the {part} of ' if part else ''}{when}"
+
+    def in_week(found: re.Match[str]) -> str:
+        if find_words(f"{found['which']} week", quoted) is None:
+            return found[0]
+        ahead = 7 if found["which"].casefold() == "next" else 0
+        monday = counted_from + timedelta(days=ahead - counted_from.weekday())
+        lead = found["lead"] or "in"
+        lead = "in the middle of" if lead.casefold() == "mid" else lead
+        return f"{lead} the week of {date_words(monday, counted_from)}"
+
+    line = _LINE_WEEK.sub(in_week, _LINE_DAY.sub(dated, line))
+    return None if _PASSING.search(line) else line[:1].upper() + line[1:]
+
 
 # --- What words are about ------------------------------------------------------------------------
 

@@ -94,9 +94,11 @@ class Note:
 
     @property
     def counted_from(self) -> date:
-        """The day its words are counted from ("tomorrow"): the day it was typed, in Melbourne, as
-        a call note's own tasks are."""
-        return max(self.said_at, self.written_at or self.said_at).astimezone(MELBOURNE).date()
+        """The day its words are counted from ("tomorrow"), in Melbourne: the day it was typed, as a
+        call note's own tasks are. What was said in a meeting counts from the meeting, whenever
+        somebody logged it."""
+        typed = self.said_at if self.kind == "transcript" else self.written_at or self.said_at
+        return max(self.said_at, typed).astimezone(MELBOURNE).date()
 
 
 # --- Which companies are met soon ----------------------------------------------------------------

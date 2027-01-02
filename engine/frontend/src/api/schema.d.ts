@@ -1736,6 +1736,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/meetings/thank-you": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My thank-you email after a meeting
+         * @description The email that waits for me after I sent a held meeting's notes ('Log meeting'), or answered 'How did it go?' with 'held': for the meeting in Meetings, and for Calendar's 'How did it go?'. AI wrote its lines from that meeting's notes only, and code checked each and wrote the greeting and the sign-off. Give `meeting_id`, `booking_id` or both (422 `thank_you_no_meeting` with neither). `state` is `none` when there is nothing to show: no notes, a no-show or a cancelled meeting, notes sent more than 3 days after it, somebody else's draft (an admin's view included), or the helper is switched off. Right after a send it says `drafting`: ask again every 2 seconds until it doesn't. Contour emails no client: I copy it, and send it from Outlook. The client's address is never in the answer. Behind the Meetings tick, in Calendar too: without it, don't ask, and show nothing. Free.
+         */
+        get: operations["get_thank_you"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/meetings/thank-you/{draft_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change my thank-you email
+         * @description My own words for the subject, the email, or both, saved as I left them. From then on nothing writes over them, new notes included, and there is no Try again. An email address or a phone number in them is kept as [email left out] or [number left out], so show the answer's words. 404 `thank_you_not_found` when it isn't mine. 409 `thank_you_drafting` while the first draft is still being written. 403 `viewer_read_only` for a Viewer.
+         */
+        patch: operations["change_thank_you"];
+        trace?: never;
+    };
+    "/companies/meetings/thank-you/{draft_id}/try-again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Try again to write my thank-you email
+         * @description When the last writing failed (`can_try_again`): it starts once more, and the answer says `drafting`, to ask again every 2 seconds. One or two Claude requests, within the helper's limit for the day. 404 `thank_you_not_found` when it isn't mine. 409 `thank_you_no_retry`, with why in `detail`: I changed it, it is here or being written already, or the meeting was more than 3 days ago. 403 `viewer_read_only` for a Viewer.
+         */
+        post: operations["try_thank_you_again"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/meetings/{meeting_id}": {
         parameters: {
             query?: never;
@@ -18917,6 +18977,11 @@ export interface components {
              */
             promises?: number;
             /**
+             * Thank You
+             * @description True when this meeting has a thank-you email of mine (PLAN-V41 T3-4): the row says "Thank-you email", and opening it asks for it (GET /companies/meetings/thank-you), which says whether it is ready, still being written, or couldn't be written. False for anyone else's, while the helper is off, and outside Meetings' own lists
+             */
+            thank_you?: boolean;
+            /**
              * Typed
              * @description True for a meeting typed in for New pre-read: it isn't in HubSpot, its `meeting.id` is empty, and `form` is its pre-read
              * @default false
@@ -31988,6 +32053,100 @@ export interface components {
             status: "queued" | "running" | "done" | "failed" | "cancelled" | "interrupted";
             /** Total Cost Usd */
             total_cost_usd: string;
+        };
+        /**
+         * ThankYouOut
+         * @description The thank-you email after one meeting.
+         */
+        ThankYouOut: {
+            /**
+             * Ai Written
+             * @description AI wrote at least one of its lines, so show the AI mark. False: code wrote all of it
+             * @default false
+             */
+            ai_written: boolean;
+            /**
+             * Body
+             * @description The whole email as plain text, from 'Hi Jo,' to the sign-off, with its line breaks. 'Copy the email' copies it as it stands, and 'Make it a task' puts it in the task
+             */
+            body: string | null;
+            /**
+             * Can Try Again
+             * @description Show 'Try again' beside `error`: the last writing failed, the meeting was no more than 3 days ago, and nobody changed the email
+             * @default false
+             */
+            can_try_again: boolean;
+            /**
+             * Company Key
+             * @description The company for 'Make it a task' (the task form's `company_key`)
+             */
+            company_key: string | null;
+            /**
+             * Company Name
+             * @description The client, to show beside the name
+             */
+            company_name: string | null;
+            /**
+             * Edited
+             * @description Its person changed it, so nothing writes over it any more
+             * @default false
+             */
+            edited: boolean;
+            /**
+             * Error
+             * @description One plain line: why there is no email (`failed`), or why the newest notes aren't in it (`ready`). Show it with Try again when `can_try_again`
+             */
+            error: string | null;
+            /**
+             * Id
+             * @description The draft's id, for a change and for Try again. None while `none`, and in the first moment of `drafting`
+             */
+            id: string | null;
+            /**
+             * Left Out
+             * @description One line to show under the email when something in the notes was kept out of it, because the client would read it: 'Left out: money and a competitor.' None: nothing was
+             */
+            left_out: string | null;
+            /**
+             * Person Name
+             * @description Who it greets, to show as 'To Jo Sample'. Never their address: the person picks it in Outlook. None: nobody was named, or several people came
+             */
+            person_name: string | null;
+            /**
+             * Source
+             * @description One line to show under the heading: 'From your notes of the meeting on 5 Jan'
+             */
+            source: string | null;
+            /**
+             * Stage
+             * @description How many of the 2 steps are done while it is `drafting`: 0 reading the notes, 1 writing the email
+             * @default 0
+             */
+            stage: number;
+            /**
+             * State
+             * @description none: show nothing at all, not even a heading (there is no draft, it is somebody else's, or the helper is switched off). drafting: it is being written, so show that and ask again every 2 seconds; when `body` is there already, new notes are going in, so keep showing the old words. ready: show the email with its buttons. failed: show `error`, and no email
+             * @enum {string}
+             */
+            state: "none" | "drafting" | "ready" | "failed";
+            /**
+             * Subject
+             * @description The email's subject, which the person can change. Also the task's
+             */
+            subject: string | null;
+        };
+        /**
+         * ThankYouPatch
+         * @description The person's own words. What isn't given stays as it is.
+         */
+        ThankYouPatch: {
+            /**
+             * Body
+             * @description The whole email. An email address or a phone number in it is kept as [email left out] or [number left out]
+             */
+            body?: string | null;
+            /** Subject */
+            subject?: string | null;
         };
         /**
          * TheirWorkItem
@@ -46782,6 +46941,378 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeetingsSyncOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    get_thank_you: {
+        parameters: {
+            query?: {
+                /** @description HubSpot's id of the meeting */
+                meeting_id?: string | null;
+                /** @description Our booking's id, in Calendar */
+                booking_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThankYouOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    change_thank_you: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The draft's `id` */
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThankYouPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThankYouOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    try_thank_you_again: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The draft's `id` */
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThankYouOut"];
                 };
             };
             /** @description The request can't be understood */

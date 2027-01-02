@@ -2097,6 +2097,65 @@ def sample_promises(
     return [*reads.values()], rows
 
 
+# The demo Admin's thank-you email after a meeting last month (PLAN-V41 T3-4): what the notes of
+# the meeting gave, and one line about money that was left out.
+HELPER_THANKS = (
+    ("thanks", "Thank you for showing us around your office.", "They showed us around the office"),
+    ("agreed", "You'd like two meeting rooms near the front desk.",
+     "They'd like two meeting rooms near the front desk"),
+    ("agreed", "You want to keep your team on one floor.", "want to keep the team on one floor"),
+    ("next_steps", "We'll send you two floor layouts.", "I'll send two floor layouts"),
+    ("next_steps", "You'll ask the building about the lifts.",
+     "Priya will ask the building about the lifts"),
+)  # fmt: skip
+
+
+def sample_thank_you(now: datetime, user: Any | None) -> Any:
+    """The row of the sample thank-you email, for this person (None: nobody signed in). Code writes
+    the email around its lines, as it does for everyone."""
+    from apps.companies.helper_models import ThankYou
+    from apps.companies.thank_you import Draft, Line, write_email
+    from core.auth.users import first_name
+
+    (meeting_id, company, _, days, _) = next(
+        one for one in DASH_MEETINGS if one[2] == DEMO_OWNER and one[3] < 0
+    )
+    parts = {
+        part: tuple(Line(said, quote) for which, said, quote in HELPER_THANKS if which == part)
+        for part in ("thanks", "agreed", "next_steps")
+    }
+    draft = Draft(parts["thanks"][0], parts["agreed"], parts["next_steps"])
+    held_at = now + timedelta(days=days)
+    subject, body = write_email(
+        draft,
+        to_first="Priya",
+        from_first=first_name(user.name) if user is not None else None,
+        held_at=held_at,
+        now=now,
+    )
+    written = held_at + timedelta(hours=2)
+    return ThankYou(
+        meeting_id=meeting_id,
+        user_id=user.id if user is not None else None,
+        trigger="notes",
+        company_key=company,
+        company_name=next(name for key, name, *_ in DASH_LEADS if key == company),
+        person_name="Priya Sample",
+        title="First meeting",
+        held_at=held_at,
+        status="ready",
+        stage=2,
+        draft=draft.as_json(),
+        subject=subject,
+        body=body,
+        facts={"sample": True, "left_out": {"price": 1}},
+        ai_written=True,
+        started_at=written,
+        finished_at=written,
+        written_at=written,
+    )
+
+
 def sample_day_plan(today: date) -> Any:
     """The demo Admin's plan for today: their tasks around the morning catch-up their made-up
     Outlook has each working day. Code fits them in, as it does for everyone."""
@@ -2142,9 +2201,9 @@ async def add_sample_helpers(session: Any, now: datetime, admin_email: str | Non
     """The AI helpers' made-up rows in the e2e database, for the demo Admin (with --auth) and for
     Jo Sample's account: three weekly reports each (the demo Admin's newest is ready to check,
     the rest are sent), today's three first calls, and what their best calls share. The demo Admin
-    has a plan for today too. And two companies with a meeting soon have what we promised them, for
-    everyone to see. Written afresh on every start. No Claude request: every word here is made
-    up."""
+    has a plan for today too, and a thank-you email from a past meeting. And two companies with a
+    meeting soon have what we promised them, for everyone to see. Written afresh on every start. No
+    Claude request: every word here is made up."""
     from typing import cast
 
     from sqlalchemy import delete, select, update
@@ -2157,6 +2216,7 @@ async def add_sample_helpers(session: Any, now: datetime, admin_email: str | Non
         CallTips,
         DayPlan,
         PromiseRead,
+        ThankYou,
         WeeklyReport,
     )
     from apps.companies.weekly_jobs import draft_week
@@ -2192,6 +2252,10 @@ async def add_sample_helpers(session: Any, now: datetime, admin_email: str | Non
     session.add_all(notes_read)
     await session.flush()
     session.add_all(promises)
+    admin = next((user for user in people if user.email == admin_email), None)
+    thanks = sample_thank_you(now, admin)  # with sign-in off it is nobody's, so everybody sees it
+    await session.execute(delete(ThankYou).where(ThankYou.meeting_id == thanks.meeting_id))
+    session.add(thanks)
     questions = questions_of(await effective_settings(session))
     answers = [{"key": key, "text": "\n".join(lines)} for key, lines in HELPER_DRAFT]
     draft = [{"key": key, "lines": list(lines)} for key, lines in HELPER_DRAFT]
@@ -2300,8 +2364,8 @@ async def add_sample_helpers(session: Any, now: datetime, admin_email: str | Non
     await session.commit()
     return (
         f"Added the AI helpers' made-up rows: {reports} weekly reports, today's first calls and "
-        f"call tips for {len(people)} {'person' if len(people) == 1 else 'people'}, and "
-        f"{len(promises)} promises."
+        f"call tips for {len(people)} {'person' if len(people) == 1 else 'people'}, "
+        f"{len(promises)} promises and a thank-you email."
     )
 
 

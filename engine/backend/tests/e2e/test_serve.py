@@ -1015,7 +1015,7 @@ async def test_the_ai_helpers_have_a_report_to_check_two_past_ones_and_first_cal
     assert said == again
     assert said == (
         "Added the AI helpers' made-up rows: 6 weekly reports, today's first calls and call tips "
-        "for 2 people, and 4 promises."
+        "for 2 people, 4 promises and a thank-you email."
     )
     demo = await session.scalar(select(User).where(User.email == DEMO_EMAIL))
     assert demo is not None
@@ -1186,6 +1186,50 @@ async def test_the_demo_admins_week_has_a_summary(
     said = await add_sample_week_summary(session, saturday, DEMO_EMAIL)
     assert said.endswith("has no summary: their first meeting is next week.")
     assert await session.scalar(select(func.count()).select_from(WeekSummary)) == 0
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("with_admin", [True, False])
+async def test_the_demo_admins_past_meeting_has_its_thank_you_email(
+    session: AsyncSession, with_admin: bool
+) -> None:
+    """PLAN-V41 T3-4: on a past meeting of theirs, and every line of it may go to the client. With
+    sign-in off it is nobody's, so everybody sees it."""
+    from apps.companies.helper_models import ThankYou
+    from apps.companies.named_companies import read_company_names
+    from apps.companies.promises_store import Note
+    from apps.companies.thank_you import BODY_MAX, build_request, not_for_them
+    from core.auth.models import User
+    from tests.e2e.samples import DEMO_OWNER, add_sample_dashboards, add_sample_helpers
+    from tests.e2e.serve import make_demo_admin
+
+    await add_sample_dashboards(session, DASH_NOW)
+    if with_admin:
+        await make_demo_admin(demo_password())
+    await add_sample_helpers(session, DASH_NOW, DEMO_EMAIL if with_admin else None)
+    (email,) = await session.scalars(select(ThankYou))
+    demo = await session.scalar(select(User).where(User.email == DEMO_EMAIL))
+    assert email.user_id == (demo.id if demo is not None else None)
+    assert (demo is not None) == with_admin
+    meeting = await session.get(HubSpotMeeting, email.meeting_id)
+    assert meeting is not None and meeting.owner_id == DEMO_OWNER
+    assert (email.held_at, email.company_key) == (meeting.starts_at, meeting.hubspot_company_id)
+    assert email.held_at < DASH_NOW and email.status == "ready"
+    assert email.subject is not None and email.body is not None and email.draft is not None
+    lines = [email.draft["thanks"], *email.draft["agreed"], *email.draft["next_steps"]]
+    assert len(lines) == 5 and len(email.body) <= BODY_MAX
+    note = Note(
+        source="note",
+        source_id="n1",
+        kind="transcript",
+        company_key=email.company_key,
+        company_name=email.company_name,
+        text=" ".join(line["quote"] for line in lines),
+        said_at=email.held_at,
+    )
+    asked = build_request([note], names_ok=True, named=await read_company_names(session))
+    for line in lines:
+        assert not_for_them(line["text"], asked) is None and line["text"] in email.body
 
 
 # --- Reporting's AI helpers' made-up rows (PLAN-V35 T5-7) ----------------------------------------

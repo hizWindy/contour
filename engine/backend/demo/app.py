@@ -6,7 +6,7 @@ passed in this process), then gives it the fake backend's stand-ins:
 
 - **Claude:** a made-up answer for a run, a Research, a deal review, Why now and Reporting's
   helpers, and the demo's own for call prep, a pre-read, the weekly report, call tips, Plan my
-  day, what we promised and the week's summary (`demo/claude.py`).
+  day, what we promised, the week's summary and the thank-you email (`demo/claude.py`).
 - **HubSpot:** a made-up HubSpot that takes reads and writes. The client's export is never
   loaded into it (choice 9). It holds the made-up companies the samples put in our copy. A
   sync and a read of the meetings change nothing (`demo/hubspot.py`): the samples are the copy.
