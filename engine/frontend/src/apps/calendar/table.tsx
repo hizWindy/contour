@@ -26,7 +26,7 @@ import {
   type FocusEvent,
   type ReactNode,
 } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import type { MeetingRangeItem } from '@/api/hooks/meetings'
 import type { MeetingWho } from '@/api/types'
 import { DataTable } from '@/components/data-table'
@@ -62,6 +62,7 @@ import {
   type TableFilter,
   type TableSort,
 } from './table-rows'
+import { useAddress } from './use-address'
 import { periodWords, type Period } from './view'
 import {
   CLEAR_FILTER,
@@ -252,10 +253,10 @@ export default function TableLook({
   const actions = useMeetingActions()
   const navigate = useNavigate()
   const onPhone = useMediaQuery(PHONE)
-  const [params, setParams] = useSearchParams()
+  const [params, changeAddress] = useAddress()
   const { filter, sort } = tableViewFrom(params)
   const change = (next: { filter?: TableFilter | null; sort?: TableSort }): void => {
-    setParams((current) => withTableView(current, { ...tableViewFrom(current), ...next }), {
+    changeAddress((current) => withTableView(current, { ...tableViewFrom(current), ...next }), {
       replace: true,
       preventScrollReset: true,
     })

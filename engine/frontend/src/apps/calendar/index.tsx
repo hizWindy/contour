@@ -57,7 +57,6 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { useSearchParams } from 'react-router'
 import { outlookReadAgain } from '@/api/hooks/bookings'
 import { syncWeek, useOutlookConnection, type OutlookState } from '@/api/hooks/calendar'
 import { isMeetingFormsOff, useSyncMeetings, type MeetingRangeItem } from '@/api/hooks/meetings'
@@ -101,6 +100,7 @@ import {
   wallTime,
   zoneWords,
 } from './time'
+import { AskedContext, useAddress, useAsked } from './use-address'
 import { useClientDays, useOutlookDays } from './use-days'
 import { useReturnWords } from './use-return-words'
 import { useSummaryAhead } from './use-summary'
@@ -234,7 +234,7 @@ function Calendar() {
   const look = meetingsOff ? 'calendar' : view.look
   // Whose client meetings Table and Board show. Mine are always asked for, and the others' only
   // when picked.
-  const [params, setParams] = useSearchParams()
+  const [params, change] = useAddress()
   const who = whoFrom(params)
   const theirs = useClientDays(period, wall.day, {
     who,
@@ -390,7 +390,7 @@ function Calendar() {
         who={who}
         team={(list.latest ?? mine.latest)?.team_state}
         onChange={(next) => {
-          setParams((current) => withWho(current, next), {
+          change((current) => withWho(current, next), {
             replace: true,
             preventScrollReset: true,
           })
@@ -426,7 +426,9 @@ function Calendar() {
     )
   } else if (look !== 'calendar') {
     body = (
-      <Suspense fallback={<LookPending />}>
+      // One of its own for each, so a look whose code isn't here yet shows that at once, and the one
+      // before it doesn't stay until it comes.
+      <Suspense key={look} fallback={<LookPending />}>
         {look === 'table' ? <TableLook {...clientList} /> : <BoardLook {...clientList} />}
       </Suspense>
     )
@@ -558,9 +560,12 @@ function Calendar() {
 }
 
 export default function CalendarPage() {
+  const asked = useAsked()
   return (
     <FeatureGuard feature="calendar.book" page={CALENDAR}>
-      <Calendar />
+      <AskedContext value={asked}>
+        <Calendar />
+      </AskedContext>
     </FeatureGuard>
   )
 }
