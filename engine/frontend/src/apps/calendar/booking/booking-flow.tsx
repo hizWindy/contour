@@ -59,10 +59,12 @@ import { ErrorState } from '@/components/error-state'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { toastsAbove } from '@/lib/toasts-above'
+import { cn } from '@/lib/utils'
 import { safeZone } from '../time'
 import { BookingCard } from './booking-card'
 import { canBook, isAnswerTo, type Checked } from './can-book'
 import { calendarLook, clashAsk, clashWords, connectProblem, stillFree } from './clash'
+import { CLEAR_OF_BUTTONS, showFocused } from './clear-of-buttons'
 import { focusCard } from './hand-focus'
 import { UNDO_GUARD_MS } from './hold-undo'
 import { keepTyped, sendOff, takenBy, useOnItsWay, type BookingOutcome } from './on-its-way'
@@ -140,6 +142,8 @@ export interface BookingFlowProps {
    * mic here. Left out: the card has none (the Assistant's, which was spoken already).
    */
   head?: (speak: SpeakIt | null) => ReactNode
+  /** It is in a phone's sheet, where "Speak it" opens its small box. */
+  onPhone?: boolean
 }
 
 /**
@@ -172,6 +176,7 @@ export function BookingFlow({
   ref,
   focusRef,
   head,
+  onPhone = false,
 }: BookingFlowProps) {
   const client = useQueryClient()
   const moving = Boolean(start.bookingId)
@@ -224,6 +229,7 @@ export function BookingFlow({
   }
   const speak = useSpeakIt({
     on: head !== undefined && !moving,
+    onPhone,
     companyKey: fields.companyId ?? draft?.company?.id ?? null,
     names: [fields.companyName ?? draft?.company?.name, draft?.contact?.name],
     fill: (answer) => {
@@ -361,8 +367,9 @@ export function BookingFlow({
       ref={card}
       tabIndex={-1}
       data-slot="booking-flow"
-      className="flex flex-col gap-5 outline-none"
+      className={cn('flex flex-col gap-5 outline-none', CLEAR_OF_BUTTONS)}
       onKeyDown={onKeyDown}
+      onKeyUp={showFocused}
     >
       {head?.(speak)}
       {reason !== null ? (

@@ -53,6 +53,6 @@ it('each box that Tab reaches is brought into view with room for the buttons, an
   while (document.activeElement !== about) await user.tab({ shift: true })
   expect(shown.at(-1)).toBe(about)
   expect(bringIn).toHaveBeenCalledWith({ block: 'nearest' })
-  // The room itself is the card's, for each of its boxes.
-  expect(about.closest('[data-slot="booking-card"]')?.className).toContain('scroll-mb-36')
+  // The room itself is the form's, for each of its boxes.
+  expect(about.closest('[data-slot="booking-flow"]')?.className).toContain('scroll-mb-36')
 })

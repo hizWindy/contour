@@ -110,6 +110,7 @@ export default function BookingDialog({ start, onClose, returnFocus, holdMs }: B
       returnFocus={returnFocus}
       holdMs={holdMs}
       head={onPhone ? inSheet : onLaptop}
+      onPhone={onPhone}
     />
   ) : null
 

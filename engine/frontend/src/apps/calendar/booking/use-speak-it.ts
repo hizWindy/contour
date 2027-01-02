@@ -6,7 +6,8 @@
  *   tick, never a Viewer), while it can read words. So there is no button that only says no, on the
  *   demo site neither.
  * - **Two ways to say it:** on a laptop the mic card that Log call uses. On a phone, and where voice
- *   is set to typing, a small box: a phone's keyboard has a mic of its own.
+ *   is set to typing, a small box: a phone's keyboard has a mic of its own. A phone that is turned
+ *   keeps the one it has, as the form does (T2-11).
  * - **The words go to the command step** with `is_booking`, so "call Jo on Tuesday" is a meeting and
  *   never a call log. They come with the company that the form holds, which helps to find a person.
  * - **It only fills boxes.** Nothing here can press "Book it", and while the words are read nobody
@@ -24,7 +25,6 @@ import { useCallNoteOptions, voiceToolOf } from '@/api/hooks/call-note-counts'
 import type { AssistantCommand, VoiceToolKind } from '@/api/types'
 import { cachedNames, fixNamesOf } from '@/apps/assistant/voice/names'
 import { useCanWrite, useIsHidden } from '@/auth/can'
-import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import type { Heard, NotHeard, Question } from './speak'
 import {
   filledWords,
@@ -90,6 +90,8 @@ export interface SpeakIt {
 export interface SpeakItOptions {
   /** This form has a mic: a new meeting, on Calendar's own card. */
   on: boolean
+  /** The form is in a phone's sheet. */
+  onPhone: boolean
   /** The company that the form holds, as HubSpot's id. */
   companyKey: string | null
   /** The names that are on the form: the mic hears them best. */
@@ -113,9 +115,14 @@ function whyNot(error: unknown): string {
 }
 
 /** The form's "Speak it", or null where it has none: for this person, or on this form. */
-export function useSpeakIt({ on, companyKey, names, fill }: SpeakItOptions): SpeakIt | null {
+export function useSpeakIt({
+  on,
+  onPhone,
+  companyKey,
+  names,
+  fill,
+}: SpeakItOptions): SpeakIt | null {
   const client = useQueryClient()
-  const onPhone = useMediaQuery(PHONE)
   const allowed = useCanWrite('companies.call_logs', 'companies.meetings')
   const hidden = useIsHidden('assistant')
   const mayUse = on && allowed && !hidden
