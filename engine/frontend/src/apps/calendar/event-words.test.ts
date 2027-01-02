@@ -4,7 +4,9 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { CalendarEvent } from '@/api/hooks/calendar'
-import { eventSummary, markWords, pieceWords, whenWords } from './event-words'
+import { eventName, eventSummary, markWords, pieceWords, whenWords } from './event-words'
+import { LOGISTICS_WEDNESDAY, NORTHWIND_TODAY } from './fixtures-meetings'
+import { marksOf, marksShown } from './marks'
 
 const MELBOURNE = 'Australia/Melbourne'
 
@@ -100,5 +102,38 @@ describe("one day's piece of an event", () => {
     expect(pieceWords(piece(1320, 1440, false, true))).toBe('From 10:00 pm')
     expect(pieceWords(piece(0, 90, true, false))).toBe('Until 1:30 am')
     expect(pieceWords(piece(0, 1440, true, true))).toBe('All day')
+  })
+})
+
+describe('a client meeting (PLAN-V41 T2-2)', () => {
+  const client = { ...event({ company_name: 'Sample Logistics' }), client: LOGISTICS_WEDNESDAY }
+
+  it('is called by its company in its box, and by its title to a screen reader', () => {
+    expect(eventName(client)).toBe('Sample Logistics')
+    expect(eventSummary(client, MELBOURNE)).toBe(
+      'Sample Logistics: fit-out walk-through, Tuesday 8 December, 10:00 to 11:00 am, Client meeting with Sample Logistics, To prepare',
+    )
+    // Nobody knows its company: its title says more than nothing.
+    expect(eventName({ ...client, company_name: null })).toBe(client.title)
+    expect(eventName(event({ company_name: 'Northwind' }))).toBe(client.title)
+  })
+
+  it('says its step after who it is for, when it was booked here', () => {
+    const booked = {
+      ...event({ booked_here: true, company_name: 'Northwind' }),
+      client: NORTHWIND_TODAY,
+    }
+    expect(markWords(booked)).toEqual(['Booked here for Northwind', 'Ready'])
+    expect(marksOf(booked)).toEqual(['ready', 'booked'])
+  })
+
+  it('has its step explained under the grid, and only the marks that are on it', () => {
+    const tentative = { ...client, id: 'two', tentative: true }
+    expect(marksShown([client, event({ booked_here: true, id: 'three' })])).toEqual([
+      'to_prepare',
+      'booked',
+    ])
+    expect(marksShown([tentative])).toEqual(['to_prepare', 'tentative'])
+    expect(marksShown([event({})])).toEqual([])
   })
 })

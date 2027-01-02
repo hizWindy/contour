@@ -30,6 +30,7 @@ import {
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { BOOK_A_MEETING } from '../words'
 import { BookingFlow } from './booking-flow'
+import { focusCard } from './hand-focus'
 import type { BookingStart } from './start'
 import { CARD_LEAD, MOVE_LEAD, MOVE_TITLE, withCompany } from './words'
 
@@ -124,7 +125,7 @@ export default function BookingDialog({ start, onClose, returnFocus, holdMs }: B
         }}
         onOpenAutoFocus={(event) => {
           event.preventDefault()
-          card.current?.focus()
+          focusCard(card.current)
         }}
         onCloseAutoFocus={(event) => {
           const target = returnFocus?.()

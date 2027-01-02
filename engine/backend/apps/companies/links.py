@@ -9,6 +9,7 @@ from urllib.parse import quote
 from core.config import Settings
 
 LAPTOP = "http://localhost:5173"  # the website's address when no other is set
+BD_PIPELINE_PAGE = "/reporting/bd"
 
 
 def app_url(settings: Settings) -> str:
@@ -42,4 +43,4 @@ def weekly_report_link(settings: Settings) -> str:
 
 def bd_pipeline_link(settings: Settings) -> str:
     """Reporting's BD pipeline, where everyone's weekly reports show (PLAN-V35 T5-2)."""
-    return f"{app_url(settings)}/reporting/bd"
+    return f"{app_url(settings)}{BD_PIPELINE_PAGE}"

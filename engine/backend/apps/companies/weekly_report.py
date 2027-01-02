@@ -238,7 +238,7 @@ def _cut(text: str, limit: int) -> str:
     return text if len(text) <= limit else f"{text[: limit - 3].rstrip()}..."
 
 
-def _json_line(values: Mapping[str, Any]) -> str:
+def json_line(values: Mapping[str, Any]) -> str:
     """One JSON line that can't close the block it sits in: its angle brackets are escaped."""
     line = json.dumps(values, ensure_ascii=False)
     return line.replace("<", "\\u003c").replace(">", "\\u003e")
@@ -329,7 +329,7 @@ def note_lines(
         if text:
             values["note"] = text
             said.append(text)
-        lines.append(_json_line(values))
+        lines.append(json_line(values))
     text = "\n".join(lines)
     labels = {label: name for name, label in (*companies.items(), *people.items())}
     return NoteLines(
@@ -355,7 +355,7 @@ def request_of(
     them. `said`: the lines of the week that are facts. `days`: the days they name."""
     questions_said = [scrub(question["text"]) for question in questions]
     asked = [
-        _json_line({"key": question["key"], "question": words})
+        json_line({"key": question["key"], "question": words})
         for question, words in zip(questions, questions_said, strict=True)
     ]
     text = "\n\n".join(

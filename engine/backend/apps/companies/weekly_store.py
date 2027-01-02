@@ -1,4 +1,5 @@
-"""The database code for `companies.weekly_reports` (PLAN-V35 T5-2): one row a person and week.
+"""The database code for `companies.weekly_reports` (PLAN-V35 T5-2), one row a person and week, and
+for `companies.weekly_summaries` (PLAN-V41 T3-7), one row a week: the team's summary of them.
 
 Every change that could race is one statement, so two jobs at once, or a job and a click, never
 draft or send the same report twice:
@@ -6,7 +7,8 @@ draft or send the same report twice:
 - `add_drafting` inserts the week's row, or does nothing when it is there already, and so does
   `add_ready`, for the daily fill (PLAN-V41 T3-6);
 - `claim_for_draft` takes an unsent report that holds no draft for a new one, once;
-- `mark_sent` and `mark_nudged` each change a row once, and say whether this call did.
+- `mark_sent` and `mark_nudged` each change a row once, and say whether this call did;
+- `take_summary` lets one start write a week's summary, and `end_summary` only the one that took it.
 
 What changes only a part of a row, like one of its three boxes, holds the row first (`to_change`).
 """
@@ -15,13 +17,13 @@ import uuid
 from collections.abc import Collection, Mapping, Sequence
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from typing import Final
+from typing import Any, Final
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.companies.helper_models import WeeklyReport
+from apps.companies.helper_models import TeamSummary, WeeklyReport
 from core.auth.models import User
 
 UNSENT: Final = ("ready", "failed")  # drafted, and waiting for the rep
@@ -337,3 +339,104 @@ async def people_with_hubspot_user(session: AsyncSession) -> list[User]:
 
 def stuck_before(now: datetime, minutes: int) -> datetime:
     return now - timedelta(minutes=minutes)
+
+
+# --- The team's summary of a week (PLAN-V41 T3-7) ------------------------------------------------
+
+
+async def sent_of_week(session: AsyncSession, week_start: date) -> list[WeeklyReport]:
+    """The week's sent reports, by their writer's name. What isn't sent is never read here."""
+    rows = await session.scalars(
+        select(WeeklyReport)
+        .join(User, User.id == WeeklyReport.user_id)
+        .where(WeeklyReport.week_start == week_start, WeeklyReport.status == "sent")
+        .order_by(func.lower(User.name), User.id)
+    )
+    return list(rows)
+
+
+async def sent_ids(session: AsyncSession, week_start: date) -> set[str]:
+    """The ids of the week's sent reports."""
+    rows = await session.scalars(
+        select(WeeklyReport.id).where(
+            WeeklyReport.week_start == week_start, WeeklyReport.status == "sent"
+        )
+    )
+    return {str(report_id) for report_id in rows}
+
+
+async def people_with_report(session: AsyncSession, week_start: date) -> set[uuid.UUID]:
+    """Who has a report for the week, sent or not."""
+    rows = await session.scalars(
+        select(WeeklyReport.user_id).where(WeeklyReport.week_start == week_start)
+    )
+    return set(rows)
+
+
+async def summary_of(session: AsyncSession, week_start: date) -> TeamSummary | None:
+    """The week's summary as it is now."""
+    return await session.scalar(
+        select(TeamSummary)
+        .where(TeamSummary.week_start == week_start)
+        .execution_options(populate_existing=True)
+    )
+
+
+async def summaries_of(session: AsyncSession, weeks: Collection[date]) -> list[TeamSummary]:
+    """These weeks' summaries, in any order. A week with none isn't there."""
+    if not weeks:
+        return []
+    rows = await session.scalars(select(TeamSummary).where(TeamSummary.week_start.in_(list(weeks))))
+    return list(rows)
+
+
+async def take_summary(
+    session: AsyncSession, week_start: date, *, now: datetime, stuck_before: datetime
+) -> uuid.UUID | None:
+    """Takes the week's summary to write it: its row, made when it isn't there. What it holds
+    stays until the new words are in. None while another start writes it, unless a restart left
+    that one behind (`stuck_before`). The caller commits."""
+    taken: uuid.UUID | None = await session.scalar(
+        insert(TeamSummary)
+        .values(id=uuid.uuid4(), week_start=week_start, status="drafting", started_at=now)
+        .on_conflict_do_update(
+            index_elements=["week_start"],
+            set_={
+                "status": "drafting",
+                "started_at": now,
+                "finished_at": None,
+                "error": None,
+                "updated_at": func.now(),
+            },
+            where=or_(TeamSummary.status != "drafting", TeamSummary.started_at < stuck_before),
+        )
+        .returning(TeamSummary.id)
+    )
+    return taken
+
+
+async def end_summary(
+    session: AsyncSession, summary_id: uuid.UUID, *, started_at: datetime, **values: Any
+) -> bool:
+    """Ends the writing of a summary with these values. Only the start that took it may: False
+    when a later one has it. The caller commits."""
+    ended = await session.scalar(
+        update(TeamSummary)
+        .where(
+            TeamSummary.id == summary_id,
+            TeamSummary.status == "drafting",
+            TeamSummary.started_at == started_at,
+        )
+        .values(**values, updated_at=func.now())
+        .returning(TeamSummary.id)
+    )
+    return ended is not None
+
+
+async def add_summary_cost(session: AsyncSession, summary_id: uuid.UUID, cost: Decimal) -> None:
+    """Adds what one request cost to its summary. The caller commits."""
+    await session.execute(
+        update(TeamSummary)
+        .where(TeamSummary.id == summary_id)
+        .values(cost_usd=TeamSummary.cost_usd + cost, updated_at=func.now())
+    )

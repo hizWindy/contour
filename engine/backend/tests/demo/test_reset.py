@@ -207,9 +207,9 @@ async def test_reset_now_puts_every_sample_back_with_todays_dates_and_keeps_peop
 
         assert answer == {
             "finished_at": NOW.isoformat().replace("+00:00", "Z"),
-            "sample_groups": 14,
+            "sample_groups": EVERY_GROUP,
         }
-        assert EVERY_GROUP == 14
+        assert EVERY_GROUP == 15
 
         # Every sample is back: each table holds what the first fill gave it.
         assert await row_counts(demo_database, reset.WIPED) == wiped_before
@@ -226,7 +226,7 @@ async def test_reset_now_puts_every_sample_back_with_todays_dates_and_keeps_peop
             "state": "filled",
             "filled_at": NOW.isoformat(),
             "admin": True,
-            "groups": 14,
+            "groups": EVERY_GROUP,
         }
 
         # People stay, with their passwords, and so do their sessions and their choices.
@@ -395,7 +395,7 @@ async def test_a_reset_that_fails_says_so_and_leaves_the_site_up(
 
     # Pressed again, it works.
     monkeypatch.setattr(reset, "wipe_and_fill", real)
-    assert (await demo_site.post("/demo/reset"))["sample_groups"] == 14
+    assert (await demo_site.post("/demo/reset"))["sample_groups"] == EVERY_GROUP
     assert await row_counts(demo_site.sessions, reset.WIPED) == before
 
 
@@ -444,7 +444,7 @@ async def test_a_reset_keeps_the_settings_the_samples_saved_as_a_person_left_the
     row = await setting(demo_site.sessions, samples.SAMPLES_KEY)
     assert (row["state"], row["settings"]) == ("filling", True)
     monkeypatch.setattr(samples, "add_all", real)
-    assert (await demo_site.post("/demo/reset"))["sample_groups"] == 14
+    assert (await demo_site.post("/demo/reset"))["sample_groups"] == EVERY_GROUP
     assert await saved() == chosen
     assert await in_use() == ("Sample Sales", False, True)
 
@@ -489,7 +489,7 @@ async def test_a_reset_that_hangs_is_stopped_at_its_limit_and_the_gate_opens(
     # Pressed again, it works.
     monkeypatch.setattr(reset, "wipe_and_fill", real)
     monkeypatch.setattr(reset, "RESET_LIMIT_SECONDS", 90.0)
-    assert (await demo_site.post("/demo/reset"))["sample_groups"] == 14
+    assert (await demo_site.post("/demo/reset"))["sample_groups"] == EVERY_GROUP
     assert await row_counts(demo_site.sessions, reset.WIPED) == before
 
 
@@ -524,7 +524,7 @@ async def test_a_start_that_hangs_after_a_reset_still_opens_the_gate(
 
     # Pressed again, the work is stopped and started, and all of it is back.
     monkeypatch.setattr(core_app, "start_work", real)
-    assert (await demo_site.post("/demo/reset"))["sample_groups"] == 14
+    assert (await demo_site.post("/demo/reset"))["sample_groups"] == EVERY_GROUP
     assert (await demo_site.browser.get(f"{API}/runs")).status_code == 200
     assert await row_counts(demo_site.sessions, reset.WIPED) == before
 
@@ -613,7 +613,7 @@ async def test_filled_is_written_last_so_a_reset_that_stops_is_done_again(
         assert await reset.why_reset(db, NOW) == reset.HALF_FILLED  # a start would reset
 
     monkeypatch.setattr(demo_app, "wire", real)
-    assert (await demo_site.post("/demo/reset"))["sample_groups"] == 14
+    assert (await demo_site.post("/demo/reset"))["sample_groups"] == EVERY_GROUP
     assert (await setting(demo_site.sessions, samples.SAMPLES_KEY))["state"] == "filled"
 
 
@@ -732,9 +732,9 @@ async def test_a_start_with_no_platform_admin_serves_and_the_admin_made_later_ge
     person = await add_admin(demo_database)
     said = await reset.fill_or_reset(demo_database, now=NOW)
     assert (said[0], said[-1]) == (reset.NO_ADMIN_THEN, reset.RESET_DONE)
-    assert samples.ADMIN_IS_PAT in said and len(said) == 13 + 3
+    assert samples.ADMIN_IS_PAT in said and len(said) == 14 + 3
     stand = await setting(demo_database, samples.SAMPLES_KEY)
-    assert (stand["state"], stand["admin"], stand["groups"]) == ("filled", True, 14)
+    assert (stand["state"], stand["admin"], stand["groups"]) == ("filled", True, EVERY_GROUP)
     async with demo_database() as db:
         me_now = await db.get(User, person.id)
         assert me_now is not None and me_now.hubspot_owner_id == shared.DEMO_OWNER

@@ -27,10 +27,19 @@ from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
-from apps.companies import day_plan_job, meeting_form, notes, prep, weekly_report
+from apps.companies import (
+    day_plan_job,
+    meeting_form,
+    notes,
+    prep,
+    thank_you_store,
+    thank_you_writer,
+    week_summary_job,
+    weekly_report,
+)
 from apps.companies.deals import review
 from apps.companies.deals.models import DealReview
-from apps.companies.helper_models import DayPlan, WeeklyReport
+from apps.companies.helper_models import DayPlan, ThankYou, WeeklyReport, WeekSummary
 from apps.companies.meeting_store import FORM_STEPS, form_stage
 from apps.companies.research.models import ResearchReport
 from apps.companies.tables import CallNote, MeetingForm, Prep
@@ -518,6 +527,110 @@ async def day_plans(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
     return _kept(items)
 
 
+async def week_summaries(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
+    """The week's summaries the person asked for with "Write it again", being written now or ended
+    since `ask.since` (PLAN-V41 T2-6). Never the morning job's, nor one written again after a
+    meeting changed. The subject is the week, and the link opens its Summary."""
+    if ask.user_id is None:
+        return []  # sign-in is off: nobody has a summary
+    running = _running(ask.app, "week_summary_runner")
+    rows = await session.execute(
+        select(
+            WeekSummary.id,
+            WeekSummary.week_start,
+            WeekSummary.status,
+            WeekSummary.stage,
+            WeekSummary.error,
+            WeekSummary.started_at,
+            WeekSummary.finished_at,
+            WeekSummary.made_by,
+        )
+        .where(
+            WeekSummary.trigger == "person",
+            _mine(WeekSummary.made_by, ask),
+            or_(WeekSummary.status == "drafting", WeekSummary.finished_at >= ask.since),
+        )
+        .order_by(WeekSummary.week_start.desc())
+        .limit(MOST)
+    )
+    items: list[WorkItem | None] = []
+    for row in rows.all():
+        subject = f"The week of {row.week_start.day} {row.week_start:%B}"
+        link, steps = week_summary_job.summary_link(row.week_start), week_summary_job.STEPS
+        task = _Task("week_summary", row.id, subject, row.started_at, link, row.made_by)
+        if row.status == "drafting":
+            minutes = int(week_summary_job.STUCK.total_seconds() // 60)
+            stuck = _stuck_at(running(row.id), row.started_at, minutes, ask.now)
+            error = week_summary_job.STUCK_WORDS
+            items.append(
+                task.running(row.stage, steps)
+                if stuck is None
+                else task.ended(ask, "failed", stuck, stage=row.stage, steps=steps, error=error)
+            )
+        else:
+            status: AiStatus = "failed" if row.status == "failed" else "ready"
+            items.append(
+                task.ended(
+                    ask, status, row.finished_at, stage=row.stage, steps=steps, error=row.error
+                )
+            )
+    return _kept(items)
+
+
+async def thank_yous(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
+    """The thank-you emails of the person's meetings, being written now or ended since `ask.since`
+    (PLAN-V41 T3-4). The subject is who it greets, else the client. The link opens "How did it go?"
+    in Calendar for a meeting booked there, else the meeting in Meetings."""
+    running = _running(ask.app, "thank_you_writer")
+    rows = await session.execute(
+        select(
+            ThankYou.id,
+            ThankYou.booking_id,
+            ThankYou.company_name,
+            ThankYou.person_name,
+            ThankYou.status,
+            ThankYou.stage,
+            ThankYou.error,
+            ThankYou.started_at,
+            ThankYou.finished_at,
+            ThankYou.user_id,
+        )
+        .where(
+            _mine(ThankYou.user_id, ask),
+            or_(ThankYou.status == "drafting", ThankYou.finished_at >= ask.since),
+        )
+        .order_by(ThankYou.started_at.desc())
+        .limit(MOST)
+    )
+    items: list[WorkItem | None] = []
+    for row in rows.all():
+        if row.booking_id is not None and ask.may("calendar.book"):
+            link = f"/calendar?follow_up={row.booking_id}"
+        else:
+            link = f"/assistant/meetings?when=past&q={quote(row.company_name)}"
+        subject = row.person_name or row.company_name
+        task = _Task("thank_you", row.id, subject, row.started_at, link, row.user_id)
+        steps = thank_you_store.STEPS
+        if row.status == "drafting":
+            stuck = _stuck_at(
+                running(row.id), row.started_at, thank_you_writer.STUCK_MINUTES, ask.now
+            )
+            error = thank_you_writer.STOPPED
+            items.append(
+                task.running(row.stage, steps)
+                if stuck is None
+                else task.ended(ask, "failed", stuck, stage=row.stage, steps=steps, error=error)
+            )
+        else:
+            status: AiStatus = "failed" if row.status == "failed" else "ready"
+            items.append(
+                task.ended(
+                    ask, status, row.finished_at, stage=row.stage, steps=steps, error=row.error
+                )
+            )
+    return _kept(items)
+
+
 AI_WORK: Final = (
     AiWorkPart(kind="deal_review", ticks=("companies.deals",), read=deal_reviews),
     AiWorkPart(kind="call_prep", ticks=("companies.call_prep",), read=call_preps),
@@ -531,4 +644,7 @@ AI_WORK: Final = (
     ),
     AiWorkPart(kind="weekly_report", ticks=("companies.call_logs",), read=weekly_reports),
     AiWorkPart(kind="day_plan", ticks=day_plan_job.TICKS, read=day_plans),
+    AiWorkPart(kind="thank_you", ticks=(thank_you_writer.TICK,), read=thank_yous),
+    # It opens on Calendar, so the top bar shows it to people who have that.
+    AiWorkPart(kind="week_summary", ticks=("calendar.book",), read=week_summaries),
 )

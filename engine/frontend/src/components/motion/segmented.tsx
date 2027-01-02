@@ -10,10 +10,14 @@
  *
  * The highlight is the accent's tint with the accent's ink on it (DESIGN.md "The accent"). With
  * reduced motion the highlight simply appears under the new choice.
+ *
+ * A choice the page also has a key for shows it (`shortcut`, like Calendar's D, W and M, PLAN-V41
+ * choice 28). The page listens for the key; this only says which one it is.
  */
 import type { LucideIcon } from 'lucide-react'
 import { m } from 'motion/react'
 import { useEffect, useId, useRef } from 'react'
+import { Kbd } from '@/components/ui/kbd'
 import { cn } from '@/lib/utils'
 import { focusRadio, handleRovingKey } from './roving'
 import { springs } from './springs'
@@ -23,6 +27,8 @@ export interface SegmentedOption<T extends string = string> {
   value: T
   label: string
   icon?: LucideIcon
+  /** The key that picks it, like "D": shown beside the word, except on a touch screen. */
+  shortcut?: string
   disabled?: boolean
   onPointerEnter?: () => void
   onFocus?: () => void
@@ -105,6 +111,7 @@ export function Segmented<T extends string = string>({
             type="button"
             role="radio"
             aria-checked={checked}
+            aria-keyshortcuts={option.shortcut}
             tabIndex={checked || (!hasChecked && index === firstEnabled) ? 0 : -1}
             disabled={option.disabled}
             onClick={() => onChange(option.value)}
@@ -143,6 +150,11 @@ export function Segmented<T extends string = string>({
             <span className="relative z-10 inline-flex items-center gap-1.5">
               {Icon ? <Icon aria-hidden="true" className="size-4" /> : null}
               {option.label}
+              {option.shortcut ? (
+                <Kbd aria-hidden="true" className="h-5 min-w-5 px-1 touch:hidden">
+                  {option.shortcut}
+                </Kbd>
+              ) : null}
             </span>
           </button>
         )

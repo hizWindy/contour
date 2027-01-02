@@ -35,12 +35,17 @@ import {
   type Ref,
   type RefObject,
 } from 'react'
-import { newBookingKey, useBookingDraft, useClash, useFreeTimes } from '@/api/hooks/bookings'
+import {
+  newBookingKey,
+  useBookingDraft,
+  useClash,
+  useFreeTimes,
+  type BookingDraftIn,
+} from '@/api/hooks/bookings'
 import { useOutlookConnection } from '@/api/hooks/calendar'
 import { ErrorState } from '@/components/error-state'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
-import { useDebounced } from '@/hooks/useDebounced'
 import { safeZone, wallTime } from '../time'
 import { BookingCard } from './booking-card'
 import { canBook, type Checked } from './can-book'
@@ -115,6 +120,27 @@ export interface BookingFlowProps {
   ownClose?: boolean
 }
 
+/**
+ * What the server is asked about: the card as it is, a moment after the last change. Nothing more
+ * once it was pressed: the store asks for what it sends, and a card that draws an answer while it
+ * fades is gone later.
+ */
+function useAsked(
+  body: BookingDraftIn,
+  pressed: RefObject<Promise<BookingOutcome> | null>,
+): BookingDraftIn {
+  const [asked, setAsked] = useState(body)
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (pressed.current === null) setAsked(body)
+    }, SETTLE_MS)
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [body, pressed])
+  return asked
+}
+
 export function BookingFlow({
   start,
   onClose,
@@ -136,7 +162,9 @@ export function BookingFlow({
   const [noteBefore] = useState(() => (start.sourceRef ? noteBooking(start.sourceRef) : null))
 
   const body = useMemo(() => draftBody(start, fields), [start, fields])
-  const asked = useDebounced(body, SETTLE_MS)
+  // One press for one card: the card is still on the screen while it fades.
+  const pressed = useRef<Promise<BookingOutcome> | null>(null)
+  const asked = useAsked(body, pressed)
   const draftQuery = useBookingDraft(asked)
   const draft = draftQuery.data
   // The last answer, and what it was asked: it still counts for what hasn't changed since.
@@ -164,8 +192,6 @@ export function BookingFlow({
 
   const ownCard = useRef<HTMLDivElement>(null)
   const card = focusRef ?? ownCard
-  // One press for one card: the card is still on the screen while it fades.
-  const pressed = useRef<Promise<BookingOutcome> | null>(null)
   // The second press of a double press on what opened the card isn't a press of "Book it".
   const settled = useRef(false)
   useEffect(() => {
@@ -313,9 +339,10 @@ export function BookingFlow({
       <div
         data-slot="booking-actions"
         // It stays in view while the card scrolls under it, and covers the box's own padding below
-        // and beside it, so nothing shows past it (the box says how much, in `--card-pad-*`). It is above the card's
-        // own raised parts (a segmented control's words).
-        className="sticky -bottom-(--card-pad-b) z-20 -mx-(--card-pad-x) -mb-(--card-pad-b) flex flex-wrap items-center justify-end gap-2 border-t bg-popover px-(--card-pad-x) pt-3 pb-(--card-pad-b) max-sm:flex-col-reverse max-sm:items-stretch"
+        // and beside it, so nothing shows past it (the box says how much, in `--card-pad-*`). A box
+        // whose padding scrolls with the card says `--card-foot-b: 0px`, so the row keeps its room
+        // there. It is above the card's own raised parts (a segmented control's words).
+        className="sticky bottom-[var(--card-foot-b,calc(var(--card-pad-b)*-1))] z-20 -mx-(--card-pad-x) -mb-(--card-pad-b) flex flex-wrap items-center justify-end gap-2 border-t bg-popover px-(--card-pad-x) pt-3 pb-(--card-pad-b) max-sm:flex-col-reverse max-sm:items-stretch"
       >
         {ownClose ? (
           <Button type="button" variant="outline" aria-keyshortcuts="Escape" onClick={onClose}>

@@ -4,10 +4,13 @@
  * button), a draft that failed (code's numbers stay), saving as you go (a failed save keeps the
  * words and says so), Send (once, after a real question), a sent report (read-only, with when),
  * past weeks, not on the list, loading, an error, no access and a Viewer. Then the comparison with
- * the week before (PLAN-V41 T3-2). Made-up names only.
+ * the week before (PLAN-V41 T3-2), and a report that AI fills in during the week (T3-6): a box
+ * typed in on Tuesday, one cleared on purpose, "Draft it now" and Send before Friday at noon.
+ * Made-up names only.
  */
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { useLocation } from 'react-router'
+import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
 import { todayKey } from '@/api/hooks/assistant'
@@ -22,10 +25,13 @@ import {
   aiAnswers,
   aiOffReport,
   answers,
+  dailyReport,
   draftingReport,
   failedReport,
   LAST_WEEK,
+  LATER_LINES,
   notOnList,
+  opensOn,
   QUESTIONS,
   report,
   reportId,
@@ -35,7 +41,7 @@ import {
   weeks,
 } from './fixtures'
 import WeeklyReportPage from './index'
-import { keptText } from './kept'
+import { keptAnswer } from './kept'
 import { SAVE_AFTER_MS } from './use-answer'
 
 /** Today, for every test here: a date of another year shows its year, and this data is from 2026. */
@@ -83,14 +89,20 @@ interface ServerOptions {
   onSend?: (call: Call) => Response | undefined
   /** A week in numbers, and against the week before. */
   numbers?: (weekStart: string) => WeekNumbersNow | Response
+  /** What the report holds once AI wrote in it, just after the page was first read. */
+  aiWrites?: WeeklyReport
 }
 
 /**
  * The fake server. It remembers a draft, a save and a send, as the real one does, so reading the
  * list again never undoes them on screen. It tidies a saved answer as the real one does (trims).
+ * It keeps the real one's two rules on AI's daily lines: one written after the page was read waits
+ * beside the box of the next save, and is never sent unseen. A waiting line that is in the words
+ * now stops waiting.
  */
 function server(start: WeeklyReports, options: ServerOptions = {}) {
   let list = start
+  let { aiWrites } = options
   const reads = [...(options.reads ?? [])]
   const put = (next: WeeklyReport): WeeklyReport => {
     const had = list.reports.some((one) => one.id === next.id)
@@ -104,7 +116,15 @@ function server(start: WeeklyReports, options: ServerOptions = {}) {
   const routes: Record<string, unknown> = {
     [LIST]: (call: Call) => {
       const limit = Number(new URLSearchParams(call.search).get('limit') ?? '10')
-      return Response.json({ ...list, reports: list.reports.slice(0, limit), limit })
+      const answer = {
+        ...list,
+        opens_on: opensOn(list.reports),
+        reports: list.reports.slice(0, limit),
+        limit,
+      }
+      if (aiWrites) put(aiWrites)
+      aiWrites = undefined
+      return Response.json(answer)
     },
     [NUMBERS]: (call: Call) => {
       const weekStart = new URLSearchParams(call.search).get('week_start') ?? ''
@@ -128,14 +148,22 @@ function server(start: WeeklyReports, options: ServerOptions = {}) {
       }
       const own = options.onSave?.(call)
       if (own) return own
-      const body = call.body as { answers: { key: string; text: string }[] }
+      const body = call.body as { answers: { key: string; text: string; based_on: string }[] }
       return Response.json(
         put({
           ...now,
           edited_at: '2026-12-11T03:10:00Z',
           answers: now.answers.map((answer) => {
             const edit = body.answers.find((one) => one.key === answer.key)
-            return edit ? { ...answer, text: edit.text.trim() } : answer
+            if (!edit) return answer
+            const text = edit.text.trim()
+            // Only while the box still held AI's own words: the person's are theirs already.
+            const unseen =
+              answer.text === answer.ai_lines.join('\n')
+                ? answer.ai_lines.filter((line) => !edit.based_on.includes(line))
+                : []
+            const waiting = [...(answer.waiting ?? []), ...unseen]
+            return { ...answer, text, waiting: waiting.filter((line) => !text.includes(line)) }
           }),
         }),
       )
@@ -145,6 +173,9 @@ function server(start: WeeklyReports, options: ServerOptions = {}) {
       if (own) return own
       const now = find(id)
       if (!now) return refusal(404, 'weekly_report_not_found')
+      if ((call.body as { ai_at: string | null }).ai_at !== (now.ai_at ?? null)) {
+        return refusal(409, 'weekly_report_ai_added', 'AI added to your report')
+      }
       return Response.json(
         put({
           ...now,
@@ -153,6 +184,8 @@ function server(start: WeeklyReports, options: ServerOptions = {}) {
           can_send: false,
           can_draft: false,
           sent_at: '2026-12-11T03:14:00Z',
+          added_today: 0,
+          answers: now.answers.map((answer) => ({ ...answer, waiting: [] })),
         }),
       )
     }
@@ -211,6 +244,7 @@ beforeEach(() => {
 
 afterEach(() => {
   window.localStorage.clear()
+  toast.dismiss()
 })
 
 describe('the weekly report: this week', () => {
@@ -455,7 +489,7 @@ describe('the weekly report: AI switched off', () => {
     await user.tab()
     await waitFor(() => {
       expect(sent('PATCH', `${LIST}/${ID}`)[0]?.body).toEqual({
-        answers: [{ key: 'wins', text: 'Two first meetings.' }],
+        answers: [{ key: 'wins', text: 'Two first meetings.', based_on: '' }],
       })
     })
     expect(screen.getByRole('button', { name: 'Send my report' })).toBeEnabled()
@@ -507,7 +541,7 @@ describe('the weekly report: saving as you go', () => {
       expect(sent('PATCH', `${LIST}/${ID}`)).toHaveLength(1)
     })
     expect(sent('PATCH', `${LIST}/${ID}`)[0]?.body).toEqual({
-      answers: [{ key: 'wins', text: 'A good week.' }],
+      answers: [{ key: 'wins', text: 'A good week.', based_on: '' }],
     })
     expect(await screen.findByText('Saved.')).toBeInTheDocument()
     // The box is still in use: it keeps the cursor and the words.
@@ -523,7 +557,14 @@ describe('the weekly report: saving as you go', () => {
       expect(sent('PATCH', `${LIST}/${ID}`)).toHaveLength(1)
     })
     expect(sent('PATCH', `${LIST}/${ID}`)[0]?.body).toEqual({
-      answers: [{ key: 'help', text: `${AI_LINES.help.join('\n')} Thanks.` }],
+      // With the words the page showed, so a line AI added since isn't lost under the save.
+      answers: [
+        {
+          key: 'help',
+          text: `${AI_LINES.help.join('\n')} Thanks.`,
+          based_on: AI_LINES.help.join('\n'),
+        },
+      ],
     })
   })
 
@@ -550,13 +591,13 @@ describe('the weekly report: saving as you go', () => {
     expect(box('wins')).toHaveValue('Keep me.')
     expect(box('wins')).toHaveAccessibleDescription(/Not saved yet/)
     // The words are kept in the browser too, through a refresh.
-    expect(keptText(ID, 'wins')).toBe('Keep me.')
+    expect(keptAnswer(ID, 'wins')).toEqual({ text: 'Keep me.', from: '' })
     fail = false
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByText('Saved.')).toBeInTheDocument()
     expect(sent('PATCH', `${LIST}/${ID}`)).toHaveLength(2)
     expect(box('wins')).toHaveValue('Keep me.')
-    expect(keptText(ID, 'wins')).toBeNull()
+    expect(keptAnswer(ID, 'wins')).toBeNull()
   })
 
   it('brings back words the server never got, and saves them', async () => {
@@ -571,7 +612,7 @@ describe('the weekly report: saving as you go', () => {
     await waitFor(
       () => {
         expect(sent('PATCH', `${LIST}/${ID}`)[0]?.body).toEqual({
-          answers: [{ key: 'wins', text: 'From before the refresh.' }],
+          answers: [{ key: 'wins', text: 'From before the refresh.', based_on: '' }],
         })
       },
       { timeout: SAVE_AFTER_MS + 2_000 },
@@ -584,7 +625,7 @@ describe('the weekly report: saving as you go', () => {
     unmount()
     await waitFor(() => {
       expect(sent('PATCH', `${LIST}/${ID}`)[0]?.body).toEqual({
-        answers: [{ key: 'focus', text: 'Next week.' }],
+        answers: [{ key: 'focus', text: 'Next week.', based_on: '' }],
       })
     })
   })
@@ -649,6 +690,34 @@ describe('the weekly report: Send my report', () => {
     })
     expect(sent('POST', `${LIST}/${ID}/send`)).toHaveLength(0)
     expect(box('wins')).toBeEnabled()
+    // The focus is back where it was, never at the top of the page.
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Send my report' })).toHaveFocus()
+    })
+  })
+
+  it('keeps the focus on its button while it sends, and a second Enter sends nothing more', async () => {
+    let answer: (() => void) | undefined
+    const held = new Promise<void>((done) => {
+      answer = done
+    })
+    const routes = server(weeks())
+    const send = routes[`${LIST}/${ID}/send`] as (call: Call) => Response
+    routes[`${LIST}/${ID}/send`] = async (call: Call) => {
+      await held
+      return send(call)
+    }
+    const { user, sent } = openPage({ routes })
+    await user.click(await screen.findByRole('button', { name: 'Send my report' }))
+    await user.tab()
+    await user.keyboard('{Enter}')
+    const busy = await screen.findByRole('button', { name: 'Sending…' })
+    expect(busy).toHaveFocus()
+    expect(busy).toHaveAttribute('aria-disabled', 'true')
+    await user.keyboard('{Enter}')
+    answer?.()
+    await screen.findByText(/^Sent 11 Dec 2026/)
+    expect(sent('POST', `${LIST}/${ID}/send`)).toHaveLength(1)
   })
 
   it('saves what is not saved first, then sends', async () => {
@@ -660,7 +729,9 @@ describe('the weekly report: Send my report', () => {
     await screen.findByText(/^Sent 11 Dec 2026/)
     const writes = calls.filter((call) => call.method !== 'GET')
     expect(writes.map((call) => call.method)).toEqual(['PATCH', 'POST'])
-    expect(writes[0]?.body).toEqual({ answers: [{ key: 'wins', text: 'Last words.' }] })
+    expect(writes[0]?.body).toEqual({
+      answers: [{ key: 'wins', text: 'Last words.', based_on: '' }],
+    })
     expect(screen.getByText('Last words.')).toBeInTheDocument()
   })
 
@@ -690,6 +761,9 @@ describe('the weekly report: Send my report', () => {
     expect(await screen.findByText('Something went wrong')).toBeInTheDocument()
     expect(box('wins')).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Send my report' })).toBeEnabled()
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Send my report' })).toHaveFocus()
+    })
   })
 
   it("can't be pressed with every answer empty, and says why", async () => {
@@ -738,15 +812,17 @@ describe('the weekly report: a sent report', () => {
     expect(screen.queryByRole('button', { name: /Draft it/ })).not.toBeInTheDocument()
   })
 
-  it('stays on screen after a send, even with last week still to send', async () => {
+  it('stays on screen after a send, even with another week still to send', async () => {
     const { user } = openPage({
       start: weeks({ reports: [report(), report({ week_start: LAST_WEEK })] }),
     })
+    // It opens on last week's, which isn't sent. The server opens on this week's from then on.
+    await screen.findByRole('heading', { level: 2, name: /^Last week/ })
     await user.click(await screen.findByRole('button', { name: 'Send my report' }))
     const dialog = await screen.findByRole('alertdialog')
     await user.click(within(dialog).getByRole('button', { name: 'Send my report' }))
     await screen.findByText(/^Sent 11 Dec 2026/)
-    expect(screen.getByRole('heading', { level: 2, name: /^This week/ })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: /^Last week/ })).toBeInTheDocument()
   })
 })
 
@@ -924,5 +1000,340 @@ describe("the weekly report: AI's draft arriving", () => {
     expect(await screen.findByRole('textbox', { name: QUESTIONS.focus })).toHaveValue('Mine.')
     // AI's mark is only on the two it wrote.
     expect(screen.getAllByText('Written by AI')).toHaveLength(2)
+  })
+})
+
+describe('the weekly report: AI fills it in during the week (PLAN-V41 T3-6)', () => {
+  /** Wednesday 9 December, 6:00 pm in Melbourne: an hour after AI added the day. */
+  const WEDNESDAY = new Date('2026-12-09T07:00:00Z')
+  const own = 'A price for the Perth floor.'
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: WEDNESDAY })
+  })
+
+  /** One answer's part of the page: its question, box, mark and waiting lines. */
+  function part(key: keyof typeof QUESTIONS) {
+    return within(screen.getByRole('group', { name: QUESTIONS[key] }))
+  }
+
+  it("says what AI added today, and its daily lines carry the same mark as its draft's", async () => {
+    openPage({ start: weeks({ reports: [dailyReport()] }) })
+    expect(await screen.findByText('AI added 2 lines today.')).toBeInTheDocument()
+    expect(part('wins').getByText('Written by AI')).toBeInTheDocument()
+    expect(part('focus').getByText('Written by AI')).toBeInTheDocument()
+    expect(screen.getByText('Written by AI. Check it before you send it.')).toBeInTheDocument()
+  })
+
+  it('says nothing of today on a day AI added nothing', async () => {
+    openPage({ start: weeks({ reports: [dailyReport({ added_today: 0 })] }) })
+    await screen.findByRole('textbox', { name: QUESTIONS.wins })
+    expect(screen.queryByText(/^AI added/)).not.toBeInTheDocument()
+  })
+
+  it("a box typed in on Tuesday keeps its words: AI's line waits beside it, and Add puts it in", async () => {
+    const { user, sent } = openPage({ start: weeks({ reports: [dailyReport()] }) })
+    await screen.findByRole('textbox', { name: QUESTIONS.help })
+    expect(box('help')).toHaveValue(own)
+    const list = part('help').getByRole('list', { name: 'Not in your answer yet.' })
+    expect(within(list).getByText(LATER_LINES.help)).toBeInTheDocument()
+    // Only that box has lines waiting.
+    expect(screen.getAllByRole('button', { name: /^Add/ })).toHaveLength(1)
+
+    await user.click(screen.getByRole('button', { name: `Add, ${LATER_LINES.help}` }))
+    expect(box('help')).toHaveValue(`${own}\n${LATER_LINES.help}`)
+    expect(screen.queryByText('Not in your answer yet.')).not.toBeInTheDocument()
+    // The button has gone: the focus is on the answer, never at the top of the page.
+    expect(screen.getByRole('group', { name: QUESTIONS.help })).toHaveFocus()
+    await waitFor(() => {
+      expect(sent('PATCH', `${LIST}/${ID}`).map((call) => call.body)).toEqual([
+        {
+          answers: [{ key: 'help', text: `${own}\n${LATER_LINES.help}`, based_on: own }],
+        },
+      ])
+    })
+    expect(await part('help').findByText('Saved.')).toBeInTheDocument()
+    expect(screen.queryByText('Not in your answer yet.')).not.toBeInTheDocument()
+  })
+
+  it('with more than one line waiting, the focus goes on to the next Add', async () => {
+    const report = dailyReport()
+    const waiting = ['First line.', 'Second line.', 'Third line.']
+    const { user } = openPage({
+      start: weeks({
+        reports: [
+          {
+            ...report,
+            answers: report.answers.map((one) => (one.key === 'help' ? { ...one, waiting } : one)),
+          },
+        ],
+      }),
+    })
+    await user.click(await screen.findByRole('button', { name: 'Add, Second line.' }))
+    expect(screen.getByRole('button', { name: 'Add, Third line.' })).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('button', { name: 'Add, First line.' })).toHaveFocus()
+    expect(box('help')).toHaveValue(`${own}\nSecond line.\nThird line.`)
+  })
+
+  it('a box cleared on purpose stays empty, with its new lines beside it', async () => {
+    const report = dailyReport()
+    openPage({
+      start: weeks({
+        reports: [
+          {
+            ...report,
+            answers: report.answers.map((one) =>
+              one.key === 'wins' ? { ...one, text: '', waiting: [LATER_LINES.wins] } : one,
+            ),
+          },
+        ],
+      }),
+    })
+    expect(await screen.findByRole('textbox', { name: QUESTIONS.wins })).toHaveValue('')
+    expect(part('wins').getByRole('button', { name: /^Add/ })).toBeInTheDocument()
+    // The mark is over the waiting line only: the empty box holds nothing of AI's.
+    expect(part('wins').getAllByText('Written by AI')).toHaveLength(1)
+  })
+
+  it('clearing a box saves it empty, with the words it showed', async () => {
+    const { user, sent } = openPage({ start: weeks({ reports: [dailyReport()] }) })
+    await user.clear(await screen.findByRole('textbox', { name: QUESTIONS.focus }))
+    await user.tab()
+    await waitFor(() => {
+      expect(sent('PATCH', `${LIST}/${ID}`)[0]?.body).toEqual({
+        answers: [{ key: 'focus', text: '', based_on: AI_LINES.focus.join('\n') }],
+      })
+    })
+  })
+
+  /** Wednesday's report once AI added a line to one of its boxes, after the page was read. */
+  function withFreshLine(key: keyof typeof QUESTIONS, line: string): WeeklyReport {
+    const before = dailyReport()
+    return {
+      ...before,
+      ai_at: '2026-12-09T07:00:05Z',
+      added_today: 3,
+      answers: before.answers.map((one) =>
+        one.key === key
+          ? { ...one, text: `${one.text}\n${line}`, ai_lines: [...one.ai_lines, line] }
+          : one,
+      ),
+    }
+  }
+
+  it('a line AI added while the page was open waits beside the box that was being changed', async () => {
+    const fresh = 'Call Sample Labs on Monday.'
+    const { user, sent } = openPage({
+      start: weeks({ reports: [dailyReport()] }),
+      options: { aiWrites: withFreshLine('focus', fresh) },
+    })
+    const focus = await screen.findByRole('textbox', { name: QUESTIONS.focus })
+    await user.clear(focus)
+    await user.type(focus, 'Mine now.')
+    await user.tab()
+    expect(await screen.findByRole('button', { name: `Add, ${fresh}` })).toBeInTheDocument()
+    expect(box('focus')).toHaveValue('Mine now.')
+    // The save said what the page had shown.
+    expect(sent('PATCH', `${LIST}/${ID}`)[0]?.body).toEqual({
+      answers: [{ key: 'focus', text: 'Mine now.', based_on: AI_LINES.focus.join('\n') }],
+    })
+  })
+
+  it('words kept from an earlier visit say what the box showed then, not what it shows now', async () => {
+    window.localStorage.setItem(
+      'assistant.weekly-report-unsaved',
+      JSON.stringify({ [ID]: { focus: { text: 'Mine, from Tuesday.', from: 'Older line.' } } }),
+    )
+    const { sent } = openPage({ start: weeks({ reports: [dailyReport()] }) })
+    expect(await screen.findByRole('textbox', { name: QUESTIONS.focus })).toHaveValue(
+      'Mine, from Tuesday.',
+    )
+    await waitFor(
+      () => {
+        expect(sent('PATCH', `${LIST}/${ID}`)[0]?.body).toEqual({
+          answers: [{ key: 'focus', text: 'Mine, from Tuesday.', based_on: 'Older line.' }],
+        })
+      },
+      { timeout: SAVE_AFTER_MS + 2_000 },
+    )
+  })
+
+  it('"Draft it now" stays on a week of daily lines, and its words stay in view while AI writes', async () => {
+    const { user, sent } = openPage({
+      start: weeks({ reports: [dailyReport()] }),
+      options: {
+        onDraft: () =>
+          dailyReport({
+            status: 'drafting',
+            stage: 1,
+            can_edit: false,
+            can_send: false,
+            can_draft: false,
+            daily_only: false,
+          }),
+      },
+    })
+    const draft = await screen.findByRole('button', { name: 'Draft it now' })
+    expect(draft).toHaveAccessibleDescription(
+      'AI reads your whole week and writes its lines again. What you wrote stays.',
+    )
+    await user.click(draft)
+    await screen.findByText('Writing your weekly report for the week of 7 December')
+    expect(sent('POST', DRAFT)[0]?.body).toEqual({ week_start: THIS_WEEK })
+    // Not grey blocks: what they wrote is still there to read.
+    expect(screen.getByText(own)).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Draft it now' })).not.toBeInTheDocument()
+  })
+
+  it('while AI drafts, only a box it may write in is grey: one cleared on purpose stays empty', async () => {
+    const before = dailyReport().answers
+    openPage({
+      start: weeks({
+        reports: [
+          draftingReport({
+            answers: before.map((one) =>
+              one.key === 'wins'
+                ? { ...one, text: '' } // cleared: AI had written there
+                : one.key === 'help'
+                  ? { ...one, text: '', waiting: [] } // never filled
+                  : one,
+            ),
+          }),
+        ],
+      }),
+    })
+    await screen.findByText('Writing your weekly report for the week of 7 December')
+    const grey = (key: keyof typeof QUESTIONS): Element | null =>
+      document.querySelector(`[data-answer="${key}"] [data-slot="answer-pending"]`)
+    expect(grey('help')).not.toBeNull()
+    expect(grey('wins')).toBeNull()
+    expect(grey('focus')).toBeNull()
+    expect(screen.getByText('No answer.')).toBeInTheDocument()
+  })
+
+  it('a week with nothing in it yet says what a first draft holds', async () => {
+    openPage({
+      start: weeks({
+        reports: [dailyReport({ answers: answers(), ai_written: false, added_today: 0 })],
+      }),
+    })
+    expect(await screen.findByRole('button', { name: 'Draft it now' })).toHaveAccessibleDescription(
+      /^Contour counts your week's numbers/,
+    )
+  })
+
+  it("says why Friday's draft isn't there, also over AI's daily lines", async () => {
+    openPage({
+      start: weeks({
+        reports: [
+          dailyReport({
+            daily_only: false,
+            drafted_at: '2026-12-11T01:00:10Z',
+            note: 'AI reached its limit for today, so write the three answers yourself.',
+          }),
+        ],
+      }),
+    })
+    expect(
+      await screen.findByText(
+        'AI reached its limit for today, so write the three answers yourself.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Draft it/ })).not.toBeInTheDocument()
+  })
+
+  it("before Friday at noon, Send asks once that the week isn't over, then sends", async () => {
+    const { user, sent } = openPage({ start: weeks({ reports: [dailyReport()] }) })
+    await user.click(await screen.findByRole('button', { name: 'Send my report' }))
+    const dialog = await screen.findByRole('alertdialog', {
+      name: "The week isn't over. Send it now?",
+    })
+    expect(dialog).toHaveAccessibleDescription(
+      "The rest of your week won't be in it. It shows under Reporting's BD pipeline, and Monday's email lists it as sent. A sent report can't be changed.",
+    )
+    await user.click(within(dialog).getByRole('button', { name: 'Send my report' }))
+    await screen.findByText(/^Sent 11 Dec 2026/)
+    // One question, and the send says when AI had last written in what was on screen.
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(sent('POST', `${LIST}/${ID}/send`).map((call) => call.body)).toEqual([
+      { ai_at: '2026-12-09T06:00:20Z' },
+    ])
+  })
+
+  it('never sends a line nobody has seen: it shows it, says why, and sends the next time', async () => {
+    const fresh = 'Northwind signed.'
+    const later = withFreshLine('wins', fresh)
+    const { user, sent } = openPage({
+      start: weeks({ reports: [dailyReport()] }),
+      options: { aiWrites: later },
+    })
+    const press = async (): Promise<void> => {
+      await user.click(await screen.findByRole('button', { name: 'Send my report' }))
+      const dialog = await screen.findByRole('alertdialog')
+      await user.click(within(dialog).getByRole('button', { name: 'Send my report' }))
+    }
+    await press()
+    expect(await screen.findByText('AI added to your report')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(box('wins').value).toContain(fresh)
+    })
+    expect(screen.getByText('AI added 3 lines today.')).toBeInTheDocument()
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+
+    await press()
+    await screen.findByText(/^Sent 11 Dec 2026/)
+    expect(sent('POST', `${LIST}/${ID}/send`).map((call) => call.body)).toEqual([
+      { ai_at: '2026-12-09T06:00:20Z' },
+      { ai_at: later.ai_at },
+    ])
+  })
+
+  it("a save that brings a new line back behind the question doesn't count as having seen it", async () => {
+    const { user, sent } = openPage({
+      start: weeks({ reports: [dailyReport()] }),
+      options: { aiWrites: withFreshLine('wins', 'Northwind signed.') },
+    })
+    await user.type(await screen.findByRole('textbox', { name: QUESTIONS.help }), ' Thanks.')
+    // Pressing Send leaves the box, which saves it: the answer has AI's new line in another box.
+    await user.click(screen.getByRole('button', { name: 'Send my report' }))
+    const dialog = await screen.findByRole('alertdialog')
+    await waitFor(() => {
+      expect(sent('PATCH', `${LIST}/${ID}`)).toHaveLength(1)
+    })
+    await user.click(within(dialog).getByRole('button', { name: 'Send my report' }))
+    expect(await screen.findByText('AI added to your report')).toBeInTheDocument()
+    expect(sent('POST', `${LIST}/${ID}/send`).map((call) => call.body)).toEqual([
+      { ai_at: '2026-12-09T06:00:20Z' },
+    ])
+    expect(screen.getByRole('button', { name: 'Send my report' })).toBeInTheDocument()
+  })
+
+  it("opens on last week's while that one isn't sent, with this week's filling in", async () => {
+    openPage({
+      start: weeks({ reports: [dailyReport(), report({ week_start: LAST_WEEK })] }),
+    })
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Last week, 30 Nov to 6 Dec' }),
+    ).toBeInTheDocument()
+  })
+
+  it('a sent report and a Viewer have no waiting lines and no buttons', async () => {
+    const { unmount } = openPage({
+      start: weeks({ reports: [dailyReport()] }),
+      signIn: signedIn('viewer'),
+    })
+    expect(await screen.findByText(own)).toBeInTheDocument()
+    expect(screen.queryByText('Not in your answer yet.')).not.toBeInTheDocument()
+    expect(
+      within(screen.getByRole('region', { name: /^This week/ })).queryByRole('button'),
+    ).toBeNull()
+    unmount()
+
+    openPage({ start: weeks({ reports: [sentReport()] }) })
+    expect(await screen.findByText(/^Sent 11 Dec 2026/)).toBeInTheDocument()
+    expect(screen.queryByText(/^AI added/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Not in your answer yet.')).not.toBeInTheDocument()
   })
 })

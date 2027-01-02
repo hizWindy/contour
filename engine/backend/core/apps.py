@@ -28,6 +28,7 @@ if TYPE_CHECKING:
         BookingsReader,
         OnMeetingBooked,
         OnMeetingsRefreshed,
+        OnMeetingWent,
     )
     from core.company_leads import CompanyLeads
     from core.config import Settings
@@ -188,6 +189,11 @@ class AppSpec:
     # Sync), with a session and the time. Calendar marks the meetings to ask "How did it go?"
     # about. It writes its own tables only; a failure is logged and nothing else changes.
     meetings_refreshed: "OnMeetingsRefreshed | None" = None
+    # PLAN-V41 T3-3: told once how a booked meeting went, with what the person wrote under "How did
+    # it go?" (core/booked_meetings.py), when HubSpot has the answer. Companies reads what we
+    # promised in it, and drafts the thank-you email. It must not wait: it starts its work in the
+    # background. A failure is logged and never changes the answer.
+    meeting_went: "OnMeetingWent | None" = None
     # PLAN-V35 choice 44: a person's own time zone as an IANA name, or None when it isn't known
     # (core/person_zone.py). Calendar gives it, from the person's Outlook calendar.
     person_zone: "PersonZone | None" = None

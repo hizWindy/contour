@@ -1,0 +1,134 @@
+/**
+ * A client meeting's one next step, as its one button (PLAN-V41 choice 15): "Draft it", "Open the
+ * pre-read", "How did it go?", or "Log meeting" for one that wasn't booked in Contour. The server
+ * says which (`MeetingRangeItem.button`), and gives a teammate's meeting none. The same on Board,
+ * in the meeting's panel and in an event's small card. Its rules are in `use-next-step.ts`.
+ *
+ * - **"Draft it"** stays on the page. From the press the meeting says "Drafting" (`isDrafting`),
+ *   until the server has its pre-read.
+ * - **The focus stays** when the button turns into the next one, as "Draft it" turns into "Open the
+ *   pre-read": it goes to the new button.
+ * - **A Viewer** may open a pre-read, and nothing else.
+ */
+import { useId, useLayoutEffect, useRef } from 'react'
+import { Link } from 'react-router'
+import type { MeetingRangeItem } from '@/api/hooks/meetings'
+import { preReadHref } from '@/apps/companies/meetings/params'
+import type { DraftIt } from '@/apps/companies/meetings/use-draft-it'
+import {
+  DRAFT_IT,
+  DRAFT_IT_NOTE,
+  LOG_MEETING,
+  OPEN_PRE_READ,
+} from '@/apps/companies/meetings/words'
+import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { SourceButton } from './booking/source-button'
+import { HOW_DID_IT_GO } from './booking/words'
+import { useMeetingActions, type MeetingActions } from './meeting-actions'
+import { hasNextStep } from './use-next-step'
+import { DRAFTING } from './view-words'
+
+function StepButton({
+  item,
+  draftIt,
+  context,
+  actions,
+  onPress,
+}: NextStepProps & { actions: MeetingActions }) {
+  const noteId = useId()
+  const heard = <span className="sr-only">: {context}</span>
+  if (item.button === 'draft_it') {
+    const busy = draftIt.pending
+    return (
+      <>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <SourceButton
+              off={busy ? DRAFTING : null}
+              aria-label={busy ? `${DRAFTING}: ${context}` : undefined}
+              aria-describedby={noteId}
+              onClick={draftIt.draft}
+            >
+              {DRAFT_IT}
+              {heard}
+            </SourceButton>
+          </TooltipTrigger>
+          <TooltipContent>{DRAFT_IT_NOTE}</TooltipContent>
+        </Tooltip>
+        {/* Beside the button, not in it: inside, it would be read as part of its name. */}
+        <span id={noteId} className="sr-only">
+          {DRAFT_IT_NOTE}
+        </span>
+      </>
+    )
+  }
+  if (item.button === 'log_meeting') {
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          onPress?.()
+          actions.logMeeting?.(item)
+        }}
+      >
+        {LOG_MEETING}
+        {heard}
+      </Button>
+    )
+  }
+  const opensPreRead = item.button === 'open_pre_read'
+  return (
+    <Button asChild variant="outline" size="sm">
+      <Link
+        to={
+          opensPreRead
+            ? preReadHref(item.pre_read?.id ?? '')
+            : actions.followUpHref(item.booking_id ?? '')
+        }
+        onClick={onPress}
+      >
+        {opensPreRead ? OPEN_PRE_READ : HOW_DID_IT_GO}
+        {heard}
+      </Link>
+    </Button>
+  )
+}
+
+export interface NextStepProps {
+  item: MeetingRangeItem
+  draftIt: DraftIt
+  /** What a screen reader hears after the button's words: "Northwind, Wed 2:00 pm". */
+  context: string
+  /** Runs before a button that leads somewhere else, like closing the small card it is in. */
+  onPress?: () => void
+}
+
+export function NextStep(props: NextStepProps) {
+  const actions = useMeetingActions()
+  const box = useRef<HTMLSpanElement>(null)
+  const focused = useRef(false)
+  useLayoutEffect(() => {
+    if (!focused.current || document.activeElement !== document.body) return
+    box.current?.querySelector<HTMLElement>('a, button')?.focus({ preventScroll: true })
+  })
+  if (actions === null || !hasNextStep(props.item, actions)) return null
+  return (
+    <span
+      ref={box}
+      data-slot="next-step"
+      data-button={props.item.button}
+      className="inline-flex"
+      onFocus={() => {
+        focused.current = true
+      }}
+      onBlur={() => {
+        focused.current = false
+      }}
+    >
+      <StepButton {...props} actions={actions} />
+    </span>
+  )
+}

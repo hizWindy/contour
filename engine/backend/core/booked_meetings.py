@@ -20,17 +20,25 @@ Three more hooks go the other way, so nobody imports Calendar either:
   T2-1), for a list that shows a meeting HubSpot doesn't have. Only bookings Outlook has
   confirmed: booked, moved or cancelled. One still on its way, or refused, isn't a meeting yet.
 - `AppSpec.meetings_refreshed`: called after each read of HubSpot's meetings (the 15-minute
-  refresh and Sync), with a session and the time (`after_refresh`). Calendar marks the meetings
-  to ask "How did it go?" about there. Each project gets its own session, saved after it. One
-  that fails is logged and left out.
+  refresh and Sync), with the app, a session and the time (`after_refresh`). Calendar marks the
+  meetings to ask "How did it go?" about there, and Companies looks whether a week's summary has
+  to be written again (PLAN-V41 T2-6). Each project gets its own session, saved after it. One
+  that fails is logged and left out. A hook must not wait: it starts its work in the background.
+
+**"How did it go?"** (PLAN-V41 T3-3). Its words go to HubSpot as a note, and our copy of HubSpot
+holds no notes. So Calendar hands them to every loaded project that has `AppSpec.meeting_went`
+(`tell_went`), once, when HubSpot has all of the answer. Companies reads what we promised there,
+and drafts the thank-you email. A hook must not wait: it starts its work in the background. What
+was written earlier is in the write that carried it: `follow_up_subject` names that write, and
+`held_words` gives the person's own words back from its note.
 """
 
 import logging
 import uuid
-from collections.abc import Awaitable, Callable, Collection, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Final, Literal
 
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -40,8 +48,13 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
+CALENDAR: Final = "calendar"  # the project that books, as its writes to HubSpot name it
+
 # What happened to a booking, or how it stands now (PLAN-V41 T2-1).
 BookingWhat = Literal["booked", "moved", "cancelled"]
+# The answer to "How did it go?" (PLAN-V35 T6-8), and how the note it leaves in HubSpot starts.
+Went = Literal["held", "no_show"]
+WENT_WORDS: Final[Mapping[Went, str]] = {"held": "Meeting held", "no_show": "No-show"}
 
 
 @dataclass(frozen=True)
@@ -112,11 +125,33 @@ class BookingRow:
     join_url: str | None = field(default=None, repr=False)
 
 
+@dataclass(frozen=True)
+class MeetingWent:
+    """A booked meeting whose "How did it go?" was answered, once HubSpot has the answer (PLAN-V41
+    T3-3). Never the guest's email. Its words are for Contour's own people: they never go to a
+    log."""
+
+    booking_id: uuid.UUID
+    user_id: uuid.UUID | None  # who booked it, and answered
+    went: Went
+    title: str
+    starts_at: datetime
+    ends_at: datetime
+    company_id: str  # HubSpot's ids, and two names to show
+    company_name: str | None
+    contact_id: str | None
+    contact_name: str | None
+    hubspot_meeting_id: str | None  # None: not logged in HubSpot
+    notes: str = field(repr=False)  # what was written
+    next_step: str | None = field(default=None, repr=False)
+
+
+type OnMeetingWent = Callable[[FastAPI, MeetingWent], object]
 type OnMeetingBooked = Callable[[FastAPI, AsyncSession, BookedMeeting], Awaitable[uuid.UUID | None]]
 type BookedHere = Callable[[AsyncSession, Sequence[str]], Awaitable[Collection[str]]]
 type BookingsReader = Callable[[AsyncSession, BookingsAsk], Awaitable[Sequence[BookingRow]]]
 type AskBookings = Callable[[AsyncSession, BookingsAsk], Awaitable[list[BookingRow]]]
-type OnMeetingsRefreshed = Callable[[AsyncSession, datetime], Awaitable[object]]
+type OnMeetingsRefreshed = Callable[[FastAPI, AsyncSession, datetime], Awaitable[object]]
 
 
 async def tell_projects(
@@ -144,6 +179,32 @@ async def tell_projects(
         if first is None and made is not None:
             first = made
     return first
+
+
+def follow_up_subject(booking_id: uuid.UUID) -> str:
+    """The one HubSpot write (`core.hubspot_writes`) that carries a booking's "How did it go?"."""
+    return f"booking:{booking_id}:follow_up"
+
+
+def held_words(note: str) -> str | None:
+    """What the person wrote, from the note "How did it go?" left in HubSpot: without its first
+    line, which says which meeting it was. None: the meeting wasn't held."""
+    first, _, rest = note.partition("\n")
+    return rest.strip() if first.startswith(f"{WENT_WORDS['held']}: ") else None
+
+
+def tell_went(app: FastAPI, specs: Sequence["AppSpec"], went: MeetingWent) -> None:
+    """Tells each project with the hook how a meeting went. Never raises: the answer is in HubSpot
+    whatever a project does with it."""
+    for spec in specs:
+        if spec.meeting_went is None:
+            continue
+        try:
+            spec.meeting_went(app, went)
+        except Exception as error:
+            log.warning(
+                "meeting_went_hook_failed", extra={"app": spec.name, "error": type(error).__name__}
+            )
 
 
 async def booked_here(
@@ -201,7 +262,10 @@ def bookings_on(app: FastAPI) -> AskBookings:
 
 
 async def after_refresh(
-    sessions: async_sessionmaker[AsyncSession], specs: Sequence["AppSpec"], now: datetime
+    app: FastAPI,
+    sessions: async_sessionmaker[AsyncSession],
+    specs: Sequence["AppSpec"],
+    now: datetime,
 ) -> None:
     """Tells each project with the hook that HubSpot's meetings were just read. Each gets its
     own session, saved after it. Never raises."""
@@ -211,7 +275,7 @@ async def after_refresh(
             continue
         try:
             async with sessions() as session:
-                await hook(session, now)
+                await hook(app, session, now)
                 await session.commit()
         except Exception as error:
             log.warning(

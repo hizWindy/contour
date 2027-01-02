@@ -8,7 +8,9 @@
  *   and no access;
  * - the week view: today, the time now, all-day, tentative, free and "Booked here" events,
  *   overlapping events side by side, the working hours, and the time zone's note;
- * - Previous week, Next week and This week, kept in the address;
+ * - Previous week, Next week and Today, kept in the address (the other looks and times are in
+ *   `views.test.tsx`, and client meetings in `index-meetings.test.tsx`: the person here has no
+ *   Meetings tick);
  * - a week left open past Sunday night: today's own week is asked for;
  * - the keyboard: J and K between events, and an event's card;
  * - a phone: a list a day, with every word on screen.
@@ -22,6 +24,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
 import {
+  browserIn,
   calendarServer,
   CONNECTION_PATH,
   outlookDown,
@@ -51,21 +54,6 @@ import { connectingDone, outside } from './use-connect'
 
 const NORTHWIND_LINE =
   'Northwind fit-out meeting, Tuesday 8 December, 10:00 to 11:00 am, Level 3, 1 Sample Street, Booked here for Northwind'
-
-/**
- * The browser's own time zone, for the tests that need one. The real formatter's prototype is
- * kept from before the fake clock starts: the fake clock puts its own `Intl` in place, and its
- * formatters are still the real ones underneath.
- */
-const realFormat = Intl.DateTimeFormat.prototype
-// eslint-disable-next-line @typescript-eslint/unbound-method -- called with its own formatter
-const realOptions = realFormat.resolvedOptions
-
-function browserIn(zone: string): void {
-  vi.spyOn(realFormat, 'resolvedOptions').mockImplementation(function (this: Intl.DateTimeFormat) {
-    return { ...realOptions.call(this), timeZone: zone }
-  })
-}
 
 function renderCalendar(path = '/calendar') {
   const router = createMemoryRouter(
@@ -406,13 +394,13 @@ describe('the Calendar tab on a laptop', () => {
     expect(sentTo(server, 'GET', CONNECTION_PATH)).toHaveLength(0)
   })
 
-  it('moves a week at a time, keeps the week in the address, and comes back with This week', async () => {
+  it('moves a week at a time, keeps the week in the address, and comes back with Today', async () => {
     const server = calendarServer()
     const { user, router } = renderCalendar()
     await weekShown()
 
-    const thisWeek = screen.getByRole('button', { name: 'This week' })
-    expect(thisWeek).toBeDisabled()
+    const today = screen.getByRole('button', { name: 'Today' })
+    expect(today).toBeDisabled()
 
     await user.click(screen.getByRole('button', { name: 'Next week' }))
     expect(
@@ -428,12 +416,12 @@ describe('the Calendar tab on a laptop', () => {
     })
     expect(document.querySelectorAll('[data-today]')).toHaveLength(0)
     expect(document.querySelector('[data-slot="now-line"]')).toBeNull()
-    expect(thisWeek).toBeEnabled()
+    expect(today).toBeEnabled()
 
-    await user.click(thisWeek)
+    await user.click(today)
     await weekShown()
     expect(router.state.location.search).toBe('')
-    expect(thisWeek).toBeDisabled()
+    expect(today).toBeDisabled()
 
     await user.click(screen.getByRole('button', { name: 'Previous week' }))
     expect(
@@ -454,7 +442,7 @@ describe('the Calendar tab on a laptop', () => {
     await waitFor(() => {
       expect(sentTo(server, 'GET', WEEK_PATH).at(-1)?.search.get('start')).toBe(NEXT_MONDAY)
     })
-    expect(screen.getByRole('button', { name: 'This week' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Today' })).toBeEnabled()
   })
 
   it('reads a week that is not a day as this week', async () => {
@@ -482,7 +470,7 @@ describe('the Calendar tab on a laptop', () => {
       null,
       THIS_MONDAY,
     ])
-    expect(screen.getByRole('button', { name: 'This week' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Today' })).toBeDisabled()
   })
 
   it('reads the week again with Sync, and says when it was last read', async () => {
@@ -731,10 +719,10 @@ describe('the Calendar tab on a phone', () => {
     await screen.findByRole('list', { name: '7 to 13 December 2026' })
 
     const change = screen.getByRole('group', { name: 'Change week' })
-    expect(
-      within(change)
-        .getAllByRole('button')
-        .map((button) => button.getAttribute('aria-label') ?? button.textContent),
-    ).toEqual(['Previous week', 'This week', 'Next week'])
+    const buttons = within(change).getAllByRole('button')
+    expect(buttons).toHaveLength(3)
+    for (const [index, name] of ['Previous week', 'Next week', 'Today'].entries()) {
+      expect(buttons[index]).toHaveAccessibleName(name)
+    }
   })
 })

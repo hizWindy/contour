@@ -6,13 +6,15 @@ and "Draft it now" on the weekly report was a red error.
 
 Now each feature that has samples or a stand-in starts on (`guard.FEATURES_ON`), and the three
 that ask Claude on a person's press have a stand-in of the demo's own (`demo/claude.py`): call
-prep's script, a pre-read's summaries and the weekly report's draft. The tests here press each
-button, most of them as an invited rep (a Staff person with the usual ticks, as a visitor is),
-and read what comes back. Nothing may fail, and nothing may say it is switched off.
+prep's script, a pre-read's summaries and the weekly report's draft. So do what we promised and
+the thank-you email (PLAN-V41 T3-3 and T3-4), which read a note once it is sent. The tests here
+press each button, most of them as an invited rep (a Staff person with the usual ticks, as a
+visitor is), and read what comes back. Nothing may fail, and nothing may say it is switched off.
 
 Integration: the test database and the memory model.
 """
 
+import asyncio
 import contextlib
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
@@ -25,6 +27,7 @@ from sqlalchemy import delete, select
 from apps.companies import assistant
 from apps.companies.tables import CallNote, MeetingForm
 from apps.lead_finder.tables import Lead
+from core.ai_notes import MELBOURNE
 from core.auth.models import User
 from core.hubspot.models import HubSpotCall, HubSpotCompany, HubSpotMeeting
 from demo import claude, guard
@@ -203,6 +206,83 @@ async def test_a_rep_preps_a_call_for_any_company(demo_site: Site) -> None:
             assert (script["news"], script["still_there"]) == ([], "not_checked")
 
 
+async def test_what_we_promised_shows_and_a_logged_call_is_read_for_more(demo_site: Site) -> None:
+    """PLAN-V41 T3-3: the samples on a meeting that is coming up, and then a rep's own call."""
+    site = demo_site
+    async with invited_rep(site) as rep:
+        rows = (await ok(rep, "GET", "/companies/meetings"))["items"]
+        counts = {row["meeting"]["company_id"]: row["promises"] for row in rows}
+        assert (counts["990000204"], counts["990000225"]) == (3, 1)  # both are met soon
+        shown = await ok(rep, "GET", "/companies/promises", params={"company_key": "990000204"})
+        assert (shown["on"], shown["total"], shown["sentence"]) == (True, 3, None)
+        states = {one["words"]: (one["late"], one["task_state"]) for one in shown["promises"]}
+        assert states == {
+            "Send two floor layouts": (True, None),
+            "Send the agenda for our first meeting": (False, "open"),
+            "Ask our builder about the power on level 2": (False, "done"),
+        }
+
+        # A call of their own. The stand-in reads it as soon as the stand-in for HubSpot has it.
+        called_at = datetime.now(UTC) - timedelta(minutes=5)
+        note = await ok(
+            rep,
+            "POST",
+            "/companies/call-notes",
+            json={
+                "company_key": "990000201",
+                "text": "They want to meet. I'll send two dates tomorrow.",
+                "source": "typed",
+                "called_at": called_at.isoformat(),
+                "outcome": "Connected",
+            },
+        )
+        await ok(rep, "POST", "/companies/call-notes/confirm", json={"ids": [note["id"]]})
+        await site.app.state.note_sender.wait()
+        await asyncio.gather(*site.app.state.promises.after)
+        mine = await ok(rep, "GET", "/companies/promises", params={"company_key": "990000201"})
+        (promise,) = mine["promises"]
+        assert promise["words"] == "Send two dates" and promise["said"].startswith("From your call")
+        tomorrow = called_at.astimezone(MELBOURNE).date() + timedelta(days=1)
+        assert (promise["due_on"], promise["late"]) == (tomorrow.isoformat(), False)
+        done = await ok(
+            rep, "PATCH", f"/companies/promises/{promise['id']}", json={"state": "done"}
+        )
+        assert done["state"] == "done"
+
+
+async def test_a_logged_meeting_gets_its_thank_you_email(demo_site: Site) -> None:
+    """PLAN-V41 T3-4: the demo Admin's sample, and then the email for a meeting a rep logs."""
+    site = demo_site
+    thank_you = "/companies/meetings/thank-you"
+    past = (await site.get("/companies/meetings?when=past"))["items"]
+    (theirs,) = [row["meeting"]["id"] for row in past if row["thank_you"]]
+    sample = await site.get(f"{thank_you}?meeting_id={theirs}")
+    assert (sample["state"], sample["left_out"]) == ("ready", "Left out: money.")
+    assert sample["body"].startswith("Hi Priya,\n\nThank you for showing us around your office.")
+
+    async with invited_rep(site) as rep:
+        rows = (await ok(rep, "GET", "/companies/meetings", params={"when": "past"}))["items"]
+        assert not any(row["thank_you"] for row in rows)  # somebody else's stays theirs
+        held = next(row for row in rows if row["meeting"]["id"] == "990005005")  # 2 days ago
+        note = await ok(
+            rep,
+            "POST",
+            f"/companies/meetings/{held['meeting']['id']}/transcript",
+            json={"text": "They want two options. I'll send the first one by Friday."},
+        )
+        await ok(rep, "POST", "/companies/call-notes/confirm", json={"ids": [note["id"]]})
+        await site.app.state.note_sender.wait()
+        await site.app.state.thank_you_writer.wait()
+        params = {"meeting_id": held["meeting"]["id"]}
+        draft = await ok(rep, "GET", thank_you, params=params)
+        assert (draft["state"], draft["error"], draft["ai_written"]) == ("ready", None, True)
+        assert "- You'd like two options.\n" in draft["body"]
+        assert "- We'll send the first one by Friday " in draft["body"]
+        assert draft["body"].endswith("Kind regards,\nRae")
+        mine = await ok(rep, "PATCH", f"{thank_you}/{draft['id']}", json={"body": "Hi, thanks!"})
+        assert (mine["edited"], mine["body"]) == (True, "Hi, thanks!")
+
+
 async def test_a_rep_drafts_the_weekly_report_and_it_never_fails(demo_site: Site) -> None:
     async with demo_site.sessions() as db:
         company = await db.scalar(select(HubSpotCompany.hubspot_id).limit(1))
@@ -277,6 +357,19 @@ async def test_reportings_helpers_answer(demo_site: Site) -> None:
     assert (worked["status"], worked["ai_written"]) == ("ready", True), worked
     reports = await demo_site.get("/dashboards/bd/weekly-reports")
     assert reports["weeks"] and reports["weeks"][0]["reports"]
+
+
+async def test_everyones_weeks_show_the_sample_summary_of_the_sent_reports(demo_site: Site) -> None:
+    """PLAN-V41 T3-7: one week has it, and each line says whose reports it comes from."""
+    page = await demo_site.get("/dashboards/bd/weekly-reports")
+    ((week),) = [week for week in page["weeks"] if week["summary"]]
+    summary = week["summary"]
+    assert (summary["from_reports"], summary["of_reports"]) == (2, 2), summary
+    assert (summary["note"], summary["writing"]) == (None, False), summary
+    sent = {report["id"]: report["person"] for report in week["reports"] if report["sent"]}
+    for part in ("wins", "help", "focus"):
+        ((line),) = summary[part]
+        assert line["text"] and line["people"] == [sent[report] for report in line["reports"]], line
 
 
 async def test_the_sample_leads_have_their_why_now(demo_site: Site) -> None:

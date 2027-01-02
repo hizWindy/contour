@@ -38,10 +38,14 @@ LINES = (
     "Added 10 made-up claims for Jo Sample, Pat Sample and the demo Admin",
     "Added a made-up card statement",
     "Added the AI helpers' made-up rows",
+    "The demo Admin's week in Calendar has",
     "Added Reporting's made-up notes",
     "Added the Strategy meeting's made-up week",
 )
-ADMIN_ONLY = ("Connected the demo Admin's Outlook calendar",)
+ADMIN_ONLY = (
+    "Connected the demo Admin's Outlook calendar",
+    "The demo Admin's week in Calendar has",
+)
 # The demo site's own (PLAN-V39 T2-2): the fake backend leaves this one out (`serve.add_samples`).
 MADE_UP_COMPANIES = "Added 40 made-up HubSpot companies"
 
@@ -52,10 +56,14 @@ MADE_UP_COMPANIES = "Added 40 made-up HubSpot companies"
 def test_every_sample_comes_after_the_samples_it_needs() -> None:
     samples.check_order()
     names = [step.name for step in samples.STEPS]
-    assert len(names) == len(set(names)) == 14
+    assert len(names) == len(set(names)) == 15
     assert names[-1] == "companies"  # last: its profiles cover every company in the copy
     # The demo Admin's own are the only ones left out without one.
-    assert [step.name for step in samples.STEPS if step.admin] == ["admin", "calendar"]
+    assert [step.name for step in samples.STEPS if step.admin] == [
+        "admin",
+        "calendar",
+        "week_summary",
+    ]
 
 
 def test_an_order_that_breaks_a_need_is_refused() -> None:

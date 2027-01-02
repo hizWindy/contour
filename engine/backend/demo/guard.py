@@ -110,11 +110,15 @@ FEATURES_ON: Final[tuple[str, ...]] = (
     "PREP_ENABLED",  # call prep: the demo's own stand-in writes the script
     "AI_WEEKLY_REPORT_ENABLED",  # samples, and the demo's own stand-in drafts one
     "AI_WEEKLY_FILL_ENABLED",  # each weekday's lines in it, from the same stand-in
+    "AI_TEAM_SUMMARY_ENABLED",  # a sample, and the same stand-in sums up the sent ones
     "AI_FIRST_CALLS_ENABLED",  # samples only: its job is held back (`demo/jobs.py`)
     "AI_WHAT_CHANGED_ENABLED",  # samples, and Reporting's own stand-in
     "AI_LEADS_WORKED_ENABLED",  # samples, and Reporting's own stand-in
     "AI_CALL_TIPS_ENABLED",  # samples, and the demo's own stand-in writes them (PLAN-V41 T3-8)
     "AI_DAY_PLAN_ENABLED",  # a sample, and the demo's own stand-in makes one (PLAN-V41 T3-5)
+    "AI_PROMISES_ENABLED",  # samples, and the demo's own stand-in reads a note (PLAN-V41 T3-3)
+    "AI_WEEK_SUMMARY_ENABLED",  # a sample, and the demo's own stand-in writes one (PLAN-V41 T2-6)
+    "AI_THANK_YOU_ENABLED",  # a sample, and the demo's own stand-in writes one (PLAN-V41 T3-4)
 )
 # What the runner sets in its own process after the checks passed. Nothing here is a real key.
 RUNNER_ENV: Final[dict[str, str]] = {

@@ -69,7 +69,7 @@ async def person_zone(session: AsyncSession, user_id: uuid.UUID) -> str | None:
     return known_zone(row.time_zone) if row is not None else None
 
 
-async def meetings_refreshed(session: AsyncSession, now: datetime) -> int:
+async def meetings_refreshed(app: FastAPI, session: AsyncSession, now: datetime) -> int:
     """With each read of HubSpot's meetings (every 15 minutes, and Sync): the meetings to ask
     "How did it go?" about are marked, and sign-ins nobody finished are tidied away. Says how
     many meetings were asked about. The caller commits."""

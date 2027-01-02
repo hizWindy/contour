@@ -23,7 +23,12 @@
  *    doesn't scroll inside its card, or by that row at most where it filled the card to the pixel
  *    with no note (BD's funnel at 1280 by 800); and a note that is cut opens whole from the
  *    keyboard ("Read all") and closes again. This runs at 1280 by 720 too, close to the smallest
- *    one screen, where the chart and the list already scroll inside their cards with no note.
+ *    one screen, where the chart and the list already scroll inside their cards with no note;
+ * 6. the team's summary (PLAN-V41 T3-7), on a Tuesday, in light and dark, also at 1920 by 1080,
+ *    768 by 1024 and 360 by 780: it is over the weeks, says "From 7 of 9 reports.", and names
+ *    whose report each line comes from; on one screen the names of its three parts are in view at
+ *    once; an older week's opens from the keyboard; this week's reports say "Not due yet"; that
+ *    page still doesn't scroll, and nothing is wider than its card.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. Nothing is sent
  * anywhere: an API call it doesn't know gets a 404 here, and the dev server's own `/api` proxy
@@ -47,6 +52,17 @@ const LAPTOPS = [
 /** With a note, a short laptop too: one screen starts at 1280 by 700. */
 const NOTED_LAPTOPS = [{ width: 1280, height: 720 }, ...LAPTOPS]
 const PHONE = { width: 390, height: 844 }
+/** The team's summary is looked at in these, each in light and dark, with its parts' columns. */
+const SUMMED_SIZES = [
+  { width: 1920, height: 1080, touch: false, columns: 3 },
+  { width: 1440, height: 900, touch: false, columns: 2 },
+  { width: 1280, height: 800, touch: false, columns: 2 },
+  { width: 768, height: 1024, touch: true, columns: 2 },
+  { width: 390, height: 844, touch: true, columns: 1 },
+  { width: 360, height: 780, touch: true, columns: 1 },
+]
+/** The Tuesday after the tests' week, 10:00 am in Melbourne: AI wrote the summary on the Monday. */
+const TUESDAY = new Date('2026-12-15T10:00:00+11:00')
 /** Under this height the note is one row (`SHORT_SCREEN` in `one-screen.ts`). */
 const SHORT = 860
 /** The most a note may take from the chart card and Do next, in pixels: one row on a short screen. */
@@ -218,6 +234,59 @@ const TEAM_WEEKS = weekly.teamWeeks({
   total: 9,
 })
 
+/**
+ * The same with the team's summary (PLAN-V41 T3-7), as full as AI may write one: five lines a part,
+ * some from many people. This week's reports are filled in already, and not due yet.
+ */
+function linesOf(texts) {
+  return texts.map((text, index) => {
+    const people = PEOPLE.slice(index % PEOPLE.length, (index % PEOPLE.length) + 1 + (index % 3))
+    return { text, reports: people.map((_, one) => `r${one.toString()}`), people }
+  })
+}
+const SUMMARY = weekly.teamSummary({
+  wins: linesOf([
+    `${LONG[0]} agreed to a first meeting on Thursday.`,
+    'The test fit for Sample Labs is agreed, and the price goes out this week.',
+    'Three old leads rang back after the floor plan email.',
+    'Sample Health moved to the proposal stage.',
+    'A second site visit is booked with Sample Logistics.',
+  ]),
+  help: linesOf([
+    'A price guide for floors under 500 square metres is missing.',
+    'Somebody senior is needed on the Northwind call.',
+  ]),
+  focus: linesOf([
+    'Send Sample Labs its price.',
+    'Book the site visit with Northwind before the year ends.',
+    'Ring the five leads that asked for a call back.',
+  ]),
+})
+/** The Monday after a week, when its summary is written. */
+function writtenAt(week) {
+  return new Date(Date.parse(`${week.week_end}T23:56:00Z`)).toISOString()
+}
+const SUMMED_WEEKS = weekly.teamWeeks({
+  weeks: [
+    weekly.teamWeek({
+      week_start: '2026-12-14',
+      reports: PEOPLE.map((person, index) =>
+        weekly.teamReport({ id: `now-${index.toString()}`, person, sent: false }),
+      ),
+    }),
+    ...TEAM_WEEKS.weeks.map((week, index) => ({
+      ...week,
+      summary:
+        index === 0
+          ? SUMMARY
+          : weekly.teamSummary({ from_reports: 4, of_reports: 5, written_at: writtenAt(week) }),
+    })),
+  ],
+  total: 9,
+})
+/** Whether the weeks come with their summaries now (check 6). */
+let summed = false
+
 /** Answers the website's API calls from the samples above. */
 async function answer(route) {
   const url = new URL(route.request().url())
@@ -225,7 +294,7 @@ async function answer(route) {
   const json = (body, status = 200) => route.fulfill({ status, json: body })
   if (path === '/auth/me') return json({ auth_required: false, user: null, session: null })
   if (path === '/dashboards') return json(LIST)
-  if (path === '/dashboards/bd/weekly-reports') return json(TEAM_WEEKS)
+  if (path === '/dashboards/bd/weekly-reports') return json(summed ? SUMMED_WEEKS : TEAM_WEEKS)
   const report = /^\/dashboards\/([a-z_]+)$/.exec(path)?.[1]
   if (report && report in REPORTS) {
     const body = REPORTS[report]
@@ -328,6 +397,38 @@ async function shot(page, name) {
   if (!SHOTS) return
   mkdirSync(SHOTS, { recursive: true })
   await page.screenshot({ path: join(SHOTS, `${name}.png`) })
+}
+
+/** The team's summary as the eye sees it: where it is, its columns, and what is cut or too wide. */
+function summaryLook(page) {
+  return page.evaluate(() => {
+    const box = document.querySelector('[data-slot=team-summary]')
+    const week = document.querySelector('[data-slot=team-week]')
+    const parts = [...(box?.querySelectorAll('[data-slot=team-summary-part]') ?? [])]
+    const edge = box?.getBoundingClientRect()
+    const wide = [...(box?.querySelectorAll('*') ?? [])].filter((one) => {
+      if (one.closest('.sr-only')) return false
+      const rect = one.getBoundingClientRect()
+      return rect.width > 0 && edge && (rect.right > edge.right + 1 || rect.left < edge.left - 1)
+    })
+    return {
+      over: Boolean(edge && week && edge.bottom <= week.getBoundingClientRect().top + 1),
+      columns: new Set(parts.map((part) => Math.round(part.getBoundingClientRect().left))).size,
+      titles: parts.filter((part) => {
+        const title = part.querySelector('h5')?.getBoundingClientRect()
+        const view = part.closest('[data-slot=tabs-content]')?.getBoundingClientRect()
+        return title && view && title.top >= view.top - 1 && title.bottom <= view.bottom + 1
+      }).length,
+      lines: parts.map((part) => part.querySelectorAll('li').length),
+      named: parts.every((part) =>
+        [...part.querySelectorAll('li')].every(
+          (line) => (line.lastElementChild?.textContent ?? '').replace('From ', '').trim() !== '',
+        ),
+      ),
+      wide: wide.length,
+      sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    }
+  })
 }
 
 /** Opens a report and waits for its answer, and for the bars to have grown. */
@@ -527,6 +628,90 @@ try {
     noted = false
     await page.close()
   }
+
+  // The team's summary, over the weeks.
+  summed = true
+  for (const size of SUMMED_SIZES) {
+    for (const look of ['light', 'dark']) {
+      const page = await browser.newPage({
+        viewport: { width: size.width, height: size.height },
+        colorScheme: look,
+        isMobile: size.touch,
+        hasTouch: size.touch,
+      })
+      if (look === 'dark') {
+        await page.addInitScript(() => {
+          window.localStorage.setItem('lead-finder-theme', 'dark')
+        })
+      }
+      await page.route('**/api/v1/**', answer)
+      await page.clock.setFixedTime(TUESDAY)
+      const at = `${size.width.toString()}x${size.height.toString()}, ${look}`
+      const file = `bd-${size.width.toString()}-${look}-summary`
+      await open(page, 'bd')
+      const tab = page.getByRole('tab', { name: 'Weekly reports' })
+      const oneScreen = (await tab.count()) > 0
+      if (oneScreen) await tab.click()
+      const summary = page.getByRole('region', { name: 'Team summary, 7 Dec to 13 Dec' })
+      await summary.waitFor()
+      await summary.scrollIntoViewIfNeeded()
+      await page.waitForTimeout(400)
+      const seen = await summaryLook(page)
+      check(seen.over, `team summary at ${at}: it is over the weeks`)
+      check(
+        JSON.stringify(seen.lines) === '[5,2,3]' && seen.named,
+        `team summary at ${at}: every line shows, with whose report it is from (${seen.lines.join(', ')})`,
+      )
+      check(
+        seen.columns === size.columns,
+        `team summary at ${at}: its three parts are in ${seen.columns} column(s)`,
+      )
+      if (oneScreen) {
+        check(
+          seen.titles === 3,
+          `team summary at ${at}: ${seen.titles} of its 3 parts' names are in view at once`,
+        )
+      }
+      check(
+        seen.wide === 0 && !seen.sideways,
+        `team summary at ${at}: nothing is wider than its card or the page`,
+      )
+      check(
+        await summary.getByText('From 7 of 9 reports.').isVisible(),
+        `team summary at ${at}: it says how many reports it is from`,
+      )
+      const waiting = await page.locator('[data-slot=team-week]').first().innerText()
+      check(
+        /Not due yet/.test(waiting) && !/Not sent/.test(waiting),
+        `team summary at ${at}: this week's reports say "Not due yet"`,
+      )
+      if (oneScreen) {
+        const fit = await measure(page)
+        check(
+          fit.height <= fit.view,
+          `team summary at ${at}: page ${fit.height}px, window ${fit.view}px`,
+        )
+      }
+      await shot(page, file)
+
+      // An older week's own, from the keyboard.
+      const older = page.getByRole('button', { name: /^Team summary/ }).first()
+      await older.focus()
+      await page.keyboard.press('Enter')
+      await page.getByText('Focus for the week after').first().waitFor()
+      await page.waitForTimeout(300)
+      const row = await older.boundingBox()
+      check(
+        row !== null && row.height >= (size.touch ? 44 : 24),
+        `team summary at ${at}: an older week's opens with Enter, its row ${Math.round(row?.height ?? 0)}px high`,
+      )
+      const after = await summaryLook(page)
+      check(!after.sideways, `team summary at ${at}: with it open, nothing scrolls sideways`)
+      await shot(page, `${file}-older`)
+      await page.close()
+    }
+  }
+  summed = false
 
   // A phone keeps the page that scrolls.
   const phone = await browser.newPage({ viewport: PHONE, isMobile: true, hasTouch: true })
