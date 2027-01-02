@@ -1,7 +1,7 @@
 /** What the message says at each place (PLAN-V41 T1-2, "Words on screen", `message-words.ts`). */
 import { describe, expect, it } from 'vitest'
 import { BOOKING_ID, bookingOut, WED_LABEL } from './fixtures'
-import { labelOf, messageOf, type Message } from './message-words'
+import { keepTimes, labelOf, messageOf, type Message } from './message-words'
 import { fieldsFrom, type BookingStart } from './start'
 import type { OnItsWay } from './way'
 
@@ -199,5 +199,24 @@ describe('messageOf', () => {
       'Open',
       'Open Calendar',
     ])
+  })
+})
+
+describe('keepTimes', () => {
+  // A dot here is a space that never breaks.
+  it.each([
+    [
+      'Booking Sample Logistics, Tue 5 Jan, 10:00 am',
+      'Booking Sample Logistics, Tue·5·Jan, 10:00·am',
+    ],
+    ['You have another meeting at 10:30 am.', 'You have another meeting at 10:30·am.'],
+    [
+      'Moving Northwind to Wed 20 Jan 2027, 2:00 pm',
+      'Moving Northwind to Wed·20·Jan 2027, 2:00·pm',
+    ],
+    ['That time has passed. Pick a later one.', 'That time has passed. Pick a later one.'],
+    ['Booking Level 3 amenities', 'Booking Level 3 amenities'],
+  ])('%s', (words, expected) => {
+    expect(keepTimes(words)).toBe(expected.replaceAll('·', '\u00a0'))
   })
 })

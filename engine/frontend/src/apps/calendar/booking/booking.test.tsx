@@ -37,6 +37,7 @@ import {
   PAT,
   REVIEW_CLASH,
   THU_2,
+  UNDER_WHEN,
   WED_10,
   WED_11,
   WED_LABEL,
@@ -69,7 +70,7 @@ const bookButton = (): Promise<HTMLElement> =>
 async function openCard(): Promise<HTMLElement> {
   const dialog = await screen.findByRole('dialog', { name: /^Book a meeting/ }, { timeout: LAZY })
   // The draft has answered: the time is said.
-  await within(dialog).findByText(WED_LABEL)
+  await within(dialog).findByText(WED_LABEL, UNDER_WHEN)
   return dialog
 }
 
@@ -342,7 +343,7 @@ describe('the booking card on a laptop', () => {
     await user.click(
       await within(dialog).findByRole('button', { name: /^Jo Sample/ }, { timeout: LAZY }),
     )
-    await within(dialog).findByText(WED_LABEL)
+    await within(dialog).findByText(WED_LABEL, UNDER_WHEN)
     expect(bookIt(dialog)).toBeEnabled()
     // Only the id went up: the server reads the email from its own copy.
     expect(server.drafts().at(-1)).toEqual({ contact_id: JO.id })
@@ -489,7 +490,7 @@ describe('the booking card on a laptop', () => {
     await pass(1000)
     expect(bookIt(dialog)).toBeEnabled()
     // The time it checked before isn't said for the new one.
-    expect(within(dialog).queryByText(WED_LABEL)).not.toBeInTheDocument()
+    expect(within(dialog).queryByText(WED_LABEL, UNDER_WHEN)).not.toBeInTheDocument()
     expect(within(dialog).getByText('Checking your calendar.')).toBeVisible()
     await pass(1500)
     expect(await within(dialog).findByText('Wed 9 Dec, 2:00 pm')).toBeVisible()
