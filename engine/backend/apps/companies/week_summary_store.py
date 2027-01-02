@@ -108,7 +108,7 @@ async def _promises(session: AsyncSession, ids: Sequence[str], now: datetime) ->
         if one.due_on is not None:
             late = one.due_on < _day(now)
             due = f", {'late: it was due' if late else 'due'} on {day_words(one.due_on)}"
-        words = f"a promise we haven't kept{due}, said on {day_words(said)}"
+        words = f"a promise we still have to keep{due}, said on {day_words(said)}"
         return Known("promise", words, one.words, said)
 
     return _first(((one.company_key, known(one)) for one in rows), PROMISES_MOST)

@@ -99,7 +99,7 @@ describe('the button', () => {
     await user.click(button)
     const box = await panel()
     // It was there already: the panel's first paint has it.
-    expect(within(box).queryByText('Loading your summary')).toBeNull()
+    expect(within(box).queryByText('Getting your summary ready')).toBeNull()
     expect(box).toHaveTextContent('4 client meetings. One is with a new client.')
     expect(search()).toBe(`?summary=${THIS_MONDAY}`)
     const asked = sentTo(server, 'GET', SUMMARY_PATH).map((call) => call.search.toString())

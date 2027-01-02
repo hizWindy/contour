@@ -3,7 +3,7 @@
  * written. Old links with only `?week=` open what they always did.
  */
 import { describe, expect, it } from 'vitest'
-import { viewFrom, withDaysOnly, withView } from './params'
+import { viewFrom, whoFrom, withDaysOnly, withView, withWho } from './params'
 
 const view = (search: string) => viewFrom(new URLSearchParams(search))
 const written = (search: string, ...rest: [Parameters<typeof withView>[1]]): string =>
@@ -87,5 +87,24 @@ describe('writing the address', () => {
     expect(
       withDaysOnly(new URLSearchParams(), { look: 'table', span: 'week' }, '2026-12-14').toString(),
     ).toBe('look=table&time=week&week=2026-12-14')
+  })
+})
+
+describe('whose meetings Table and Board show', () => {
+  const who = (search: string) => whoFrom(new URLSearchParams(search))
+
+  it('is mine, unless the address says my team’s or everyone’s', () => {
+    expect(who('')).toBe('mine')
+    expect(who('who=team')).toBe('team')
+    expect(who('who=all&look=board')).toBe('all')
+    expect(who('who=mine')).toBe('mine')
+    expect(who('who=everyone')).toBe('mine')
+  })
+
+  it('has no word for mine, and is no view of its own', () => {
+    const params = new URLSearchParams('look=table&who=team&show=cancelled')
+    expect(withWho(params, 'mine').toString()).toBe('look=table&show=cancelled')
+    expect(withWho(params, 'all').toString()).toBe('look=table&who=all&show=cancelled')
+    expect(view('who=team')).toBeNull()
   })
 })

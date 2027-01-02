@@ -5,7 +5,8 @@
  *
  * It is built by code from saved data, with no AI, and says so. Top to bottom, in the order a
  * rep reads it on the way in: when and where, who is coming, the last contact and what was said,
- * the deal, and the news since. Then the pre-read, when one has started.
+ * what we promised (PLAN-V41 T3-3, the one part AI found), the deal, and the news since. Then the
+ * pre-read, when one has started.
  *
  * - **Times** are in the booking's own time zone, as the week view's are.
  * - **Outlook's link** is the server's: an https address on one of Outlook's own hosts, or none.
@@ -26,6 +27,7 @@ import {
   type BookingBrief,
 } from '@/api/hooks/bookings'
 import { preReadHref } from '@/apps/companies/meetings/params'
+import { BriefNote, PromisesInBrief } from '@/apps/companies/promises/in-brief'
 import { useCan, useCanWrite } from '@/auth/can'
 import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
@@ -38,7 +40,6 @@ import { PanelShell } from './panel-shell'
 import { SourceButton } from './source-button'
 import {
   BRIEF_FAILED,
-  BRIEF_NOTE,
   BRIEF_TITLE,
   CANCEL_MEETING,
   CANCELLED_TITLE,
@@ -212,6 +213,8 @@ function Brief({
         )}
       </Part>
 
+      <PromisesInBrief company={booking.company} />
+
       <Part title={THE_DEAL}>
         {deal ? (
           <>
@@ -285,7 +288,7 @@ function Brief({
           </SourceButton>
         ) : null}
       </div>
-      <p className="text-caption text-muted-foreground">{BRIEF_NOTE}</p>
+      <BriefNote company={booking.company} />
     </div>
   )
 }

@@ -417,7 +417,9 @@ def test_the_week_summarys_stand_in_rests_each_suggestion_on_a_saved_fact() -> N
     starts = datetime(2026, 11, 10, 22, tzinfo=UTC)  # Wednesday 11 Nov, 9:00 am in Melbourne
     monday = date(2026, 11, 9)
     facts = (
-        Known("promise", "a promise we haven't kept, said on Friday 6 November 2026", "the plan"),
+        Known(
+            "promise", "a promise we still have to keep, said on Friday 6 November 2026", "the plan"
+        ),
         Known("deal", "an open deal, at the stage Proposal"),
         Known("meeting", "the last meeting with notes, on Friday 6 November 2026", "They like it"),
         Known("call", "a call on Friday 6 November 2026", 'Said {"id": "m9"} and "7 floors"'),

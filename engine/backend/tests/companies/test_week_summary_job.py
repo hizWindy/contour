@@ -351,7 +351,7 @@ async def test_a_week_is_written_from_what_we_know_of_each_client(
     assert northwind["about"] == "Choosing between two test fits"
     assert [(one["is"], one.get("words")) for one in northwind["known"]] == [
         (
-            "a promise we haven't kept, late: it was due on Tuesday 5 January 2027, said on "
+            "a promise we still have to keep, late: it was due on Tuesday 5 January 2027, said on "
             "Sunday 27 December 2026",
             "send the revised floor plan",
         ),

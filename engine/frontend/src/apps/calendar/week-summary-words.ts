@@ -19,7 +19,7 @@ export const WRITE_IT_NOW = 'Write it now'
 /** Said once to a screen reader, when one that was being written is there. */
 export const SUMMARY_READY = 'The summary is ready.'
 
-export const LOADING_SUMMARY = 'Loading your summary'
+export const LOADING_SUMMARY = 'Getting your summary ready'
 export const SUMMARY_FAILED = "We couldn't load your summary."
 
 /** "Your week, 4 to 10 Jan". `today` is the person's own: another year is said. */
