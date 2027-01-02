@@ -3,8 +3,10 @@ T6-3, choices 41 and 47).
 
 - `GET /free-times`: the best 3 free times over the next 5 working days, picked by code.
 - `GET /week`: the week's Outlook events (start, end, title, place, and whether each is a
-  client meeting booked here), for the week view.
+  client meeting booked here), for the week view. Sync sends `fresh=true`.
 - `POST /clash`: whether one time is free, for the booking card.
+
+The week and the clash check share what they read from Outlook for 30 seconds (`times.py`).
 
 Each needs the "Book meetings in Outlook" tick. A person who hasn't connected gets a 200 with a
 `state` and plain words ("Connect your Outlook calendar first."), so a box on another page can
@@ -94,9 +96,11 @@ async def free_times_for_me(
         "My own Outlook events for 7 days from `start` (a day in my time zone; left out: this "
         "week's Monday), for the week view: each event's start, end, title and place, whether "
         "it holds the time, and whether it is a client meeting booked here (with its booking "
-        "and the client's name). Never an event's text or its guests. `state` says why there "
-        "are none: off, not_connected or reconnect. 503 `outlook_unavailable` when Outlook "
-        "doesn't answer."
+        "and the client's name). Never an event's text or its guests. What is read from Outlook "
+        "is kept in memory for 30 seconds. A booking, a move, a cancel or a finish made here "
+        "empties it, and so does `fresh=true` (Sync), which then reads Outlook again. `state` "
+        "says why there are none: off, not_connected or reconnect. 503 `outlook_unavailable` "
+        "when Outlook doesn't answer."
     ),
     dependencies=[Depends(need(BOOK))],
 )
@@ -109,6 +113,9 @@ async def my_week(
     start: Annotated[
         date | None, Query(description="The first day, like 2026-12-07", examples=["2026-12-07"])
     ] = None,
+    fresh: Annotated[
+        bool, Query(description="Sync: empty what is kept of my events, and read Outlook again")
+    ] = False,
 ) -> WeekOut:
     try:
         if auth is None:
@@ -116,7 +123,13 @@ async def my_week(
             words = connect.OFF_WORDS if settings.calendar_missing else SIGN_IN_FIRST
             return found.model_copy(update={"error": words})
         return await times.week(
-            session, settings, outlook_of(request, settings), auth.user.id, now, start=start
+            session,
+            settings,
+            outlook_of(request, settings),
+            auth.user.id,
+            now,
+            start=start,
+            fresh=fresh,
         )
     except MicrosoftError as error:
         raise outlook_problem(error) from None
@@ -130,8 +143,10 @@ async def my_week(
         "Checks one time against my Outlook calendar, for the booking card: the events it "
         "overlaps, and the events whose travel time it cuts into (`travel`: true). Also says "
         "whether it is outside the working day, or in the past. Nothing is changed. "
-        "`ignore_event_id`: the event being moved. `state` says why it couldn't check: off, "
-        "not_connected or reconnect. 503 `outlook_unavailable` when Outlook doesn't answer."
+        "`ignore_event_id`: the event being moved. The whole week that holds the time is read, "
+        "and kept in memory for 30 seconds, so trying a few times in one week reads Outlook "
+        "once. `state` says why it couldn't check: off, not_connected or reconnect. 503 "
+        "`outlook_unavailable` when Outlook doesn't answer."
     ),
     dependencies=[Depends(need(BOOK, write=True))],
 )

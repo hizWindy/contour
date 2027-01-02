@@ -61496,7 +61496,7 @@
     },
     "/calendar/clash": {
       "post": {
-        "description": "Checks one time against my Outlook calendar, for the booking card: the events it overlaps, and the events whose travel time it cuts into (`travel`: true). Also says whether it is outside the working day, or in the past. Nothing is changed. `ignore_event_id`: the event being moved. `state` says why it couldn't check: off, not_connected or reconnect. 503 `outlook_unavailable` when Outlook doesn't answer.",
+        "description": "Checks one time against my Outlook calendar, for the booking card: the events it overlaps, and the events whose travel time it cuts into (`travel`: true). Also says whether it is outside the working day, or in the past. Nothing is changed. `ignore_event_id`: the event being moved. The whole week that holds the time is read, and kept in memory for 30 seconds, so trying a few times in one week reads Outlook once. `state` says why it couldn't check: off, not_connected or reconnect. 503 `outlook_unavailable` when Outlook doesn't answer.",
         "operationId": "check_clash",
         "requestBody": {
           "content": {
@@ -62654,7 +62654,7 @@
     },
     "/calendar/week": {
       "get": {
-        "description": "My own Outlook events for 7 days from `start` (a day in my time zone; left out: this week's Monday), for the week view: each event's start, end, title and place, whether it holds the time, and whether it is a client meeting booked here (with its booking and the client's name). Never an event's text or its guests. `state` says why there are none: off, not_connected or reconnect. 503 `outlook_unavailable` when Outlook doesn't answer.",
+        "description": "My own Outlook events for 7 days from `start` (a day in my time zone; left out: this week's Monday), for the week view: each event's start, end, title and place, whether it holds the time, and whether it is a client meeting booked here (with its booking and the client's name). Never an event's text or its guests. What is read from Outlook is kept in memory for 30 seconds. A booking, a move, a cancel or a finish made here empties it, and so does `fresh=true` (Sync), which then reads Outlook again. `state` says why there are none: off, not_connected or reconnect. 503 `outlook_unavailable` when Outlook doesn't answer.",
         "operationId": "my_week",
         "parameters": [
           {
@@ -62677,6 +62677,18 @@
                 "2026-12-07"
               ],
               "title": "Start"
+            }
+          },
+          {
+            "description": "Sync: empty what is kept of my events, and read Outlook again",
+            "in": "query",
+            "name": "fresh",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Sync: empty what is kept of my events, and read Outlook again",
+              "title": "Fresh",
+              "type": "boolean"
             }
           }
         ],

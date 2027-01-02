@@ -1,11 +1,13 @@
-"""Free times, the week and the clash check over the API (PLAN-V35 T6-3), with the fake
-Microsoft's calendar."""
+"""Free times, the week and the clash check over the API (PLAN-V35 T6-3, and PLAN-V41 T1-3 for
+the week a clash looks in), with the fake Microsoft's calendar."""
 
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 
+from apps.calendar.connect import RECONNECT_WORDS
 from apps.calendar.links import outlook_link
 from apps.calendar.tables import Booking
 from tests.calendar.world import API, Cal
@@ -14,6 +16,7 @@ pytestmark = pytest.mark.integration
 
 # The harness's clock starts on Wednesday 4 November 2026, 9:00 UTC: 8:00 pm in Melbourne.
 THURSDAY_10 = datetime(2026, 11, 4, 23, 0, tzinfo=UTC)  # Thursday 10:00 am in Melbourne
+HOUR = timedelta(hours=1)
 
 
 async def test_the_best_three_for_a_connected_person(cal: Cal) -> None:
@@ -245,6 +248,100 @@ async def test_the_clash_check(cal: Cal) -> None:
             json={"starts_at": THURSDAY_10.isoformat(), "ends_at": THURSDAY_10.isoformat()},
         )
         assert bad.status_code == 422
+
+
+def _local(text: str, zone: str) -> datetime:
+    return datetime.fromisoformat(text).replace(tzinfo=ZoneInfo(zone)).astimezone(UTC)
+
+
+OVERLAPS, TRAVEL = [("Taken", False)], [("Taken", True)]
+# By time zone: what is taken (two times, or a whole day), when an hour's meeting would start,
+# and what it clashes with. 9 November 2026 is a Monday: the first day of a week.
+EDGES: dict[str, list[tuple[str | tuple[str, str], str, list[tuple[str, bool]]]]] = {
+    "Australia/Melbourne": [
+        # Timed events around the midnight between two weeks.
+        (("2026-11-08T23:00", "2026-11-09T01:00"), "2026-11-09T00:30", OVERLAPS),
+        (("2026-11-08T23:00", "2026-11-08T23:45"), "2026-11-09T00:10", TRAVEL),
+        (("2026-11-09T00:10", "2026-11-09T01:00"), "2026-11-08T22:55", TRAVEL),
+        (("2026-11-09T00:10", "2026-11-09T01:00"), "2026-11-08T23:30", OVERLAPS),
+        (("2026-11-09T02:00", "2026-11-09T03:00"), "2026-11-08T22:55", []),
+        # An all-day event comes as midnight to midnight UTC, which is 11 am in Melbourne. It
+        # takes its own day all the same, from the first hour to the last, and no other. (Before
+        # PLAN-V41 a 9 am meeting on that day was called free.)
+        ("2026-11-12", "2026-11-12T09:00", OVERLAPS),
+        ("2026-11-12", "2026-11-12T22:30", OVERLAPS),
+        ("2026-11-12", "2026-11-11T17:00", []),
+        ("2026-11-12", "2026-11-13T09:00", []),
+        ("2026-11-09", "2026-11-09T08:30", OVERLAPS),  # the week's Monday
+        ("2026-11-08", "2026-11-09T09:00", []),  # the Sunday before it
+        ("2026-11-15", "2026-11-15T09:00", OVERLAPS),  # its own Sunday
+        ("2026-11-16", "2026-11-15T20:00", []),  # the Monday after it
+        # The week the clocks go back (Sunday 4 April 2027) has one hour more.
+        (("2027-04-05T00:10", "2027-04-05T01:00"), "2027-04-04T22:55", TRAVEL),
+        ("2027-04-04", "2027-04-04T22:30", OVERLAPS),
+    ],
+    "Australia/Perth": [
+        ("2026-11-09", "2026-11-09T07:00", OVERLAPS),
+        (("2026-11-08T23:00", "2026-11-08T23:45"), "2026-11-09T00:10", TRAVEL),
+    ],
+    "America/Los_Angeles": [
+        ("2026-11-15", "2026-11-15T20:00", OVERLAPS),
+        ("2026-11-16", "2026-11-15T20:00", []),
+    ],
+}
+
+
+@pytest.mark.parametrize("zone", list(EDGES))
+async def test_a_clash_near_the_edge_of_a_day_or_a_week(cal: Cal, zone: str) -> None:
+    """An hour's meeting at their office, with 30 minutes of travel either side of it."""
+    jo = await cal.person()
+    cal.fake.zone_name = zone
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+        for taken, meeting, clashes in EDGES[zone]:
+            cal.fake.events = {}  # each case has its own calendar
+            cal.outlook.kept.drop(jo.id)
+            if isinstance(taken, str):
+                day = datetime.fromisoformat(taken).replace(tzinfo=UTC)
+                cal.fake.add_event("Taken", day, day + timedelta(days=1), all_day=True)
+            else:
+                cal.fake.add_event("Taken", _local(taken[0], zone), _local(taken[1], zone))
+            start = _local(meeting, zone)
+            body = {"starts_at": start.isoformat(), "ends_at": (start + HOUR).isoformat()}
+            answer = await browser.post(f"{API}/clash", json=body)
+            assert answer.status_code == 200, answer.text
+            assert answer.json()["state"] == "connected"
+            found = [(item["title"], item["travel"]) for item in answer.json()["clashes"]]
+            assert found == clashes, (taken, meeting)
+
+
+@pytest.mark.parametrize("how", ["the renewal is refused", "every token is refused"])
+async def test_the_clash_check_says_when_outlook_must_be_connected_again(
+    cal: Cal, how: str
+) -> None:
+    """Microsoft refuses the saved sign-in: the answer says "connect again", never an error and
+    never "free". From then on our own table says it too."""
+    await cal.person()
+    body = {
+        "starts_at": THURSDAY_10.isoformat(),
+        "ends_at": (THURSDAY_10 + HOUR).isoformat(),
+    }
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+        if how == "the renewal is refused":
+            cal.world.clock.advance(minutes=58)
+            cal.fake.fail("refresh", "refused")
+        else:
+            cal.fake.fail("events", "401", "401")
+        answer = await browser.post(f"{API}/clash", json=body)
+        assert answer.status_code == 200, answer.text
+        found = answer.json()
+        assert found["state"] == "reconnect" and found["clashes"] == []
+        assert found["error"] == RECONNECT_WORDS
+        assert (await browser.get(f"{API}/connection")).json()["state"] == "reconnect"
+        asked = len(cal.fake.requests)
+        assert (await browser.post(f"{API}/clash", json=body)).json() == found
+        assert len(cal.fake.requests) == asked  # Microsoft isn't asked again until then
 
 
 async def test_outlook_not_answering_is_plain_words(cal: Cal) -> None:
