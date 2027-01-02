@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any, Final
 
-from sqlalchemy import ColumnElement, and_, func, or_, select, text
+from sqlalchemy import ColumnElement, and_, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -122,6 +122,23 @@ async def by_events(
         )
     )
     return {row.outlook_event_id: row for row in rows if row.outlook_event_id}
+
+
+async def keep_late_link(session: AsyncSession, booking_id: uuid.UUID, link: str) -> None:
+    """Keeps a Teams link that came after the booking, only while it still stands on Teams with
+    none: another read may have kept it, or a move may have changed the place, a moment ago."""
+    await session.execute(
+        update(Booking)
+        .where(
+            Booking.id == booking_id,
+            Booking.status.in_(LIVE),
+            Booking.place_kind == "online",
+            Booking.online_with == "teams",
+            Booking.join_url.is_(None),
+        )
+        .values(join_url=link)
+        .execution_options(synchronize_session=False)
+    )
 
 
 async def between(

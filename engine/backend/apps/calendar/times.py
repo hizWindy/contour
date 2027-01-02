@@ -35,6 +35,7 @@ from apps.calendar.connect import (
 from apps.calendar.free_times import Hours
 from apps.calendar.links import outlook_link
 from apps.calendar.microsoft import Event, Microsoft
+from apps.calendar.outlook_changes import keep_up
 from apps.calendar.schemas import (
     Clash,
     ClashIn,
@@ -273,7 +274,8 @@ async def week(
     """The week's events for the week view, or those of `days` days for a day or a month: the
     person's own Outlook events, each with only its start, end, title and place, and whether it
     is a client meeting booked here. `fresh` (Sync) empties what is kept of this person's events
-    first, so it reads Outlook again."""
+    first, so it reads Outlook again. What changed in Outlook itself is then kept on the bookings
+    (`outlook_changes.py`)."""
     zone_name = await outlook.time_zone(session, user_id) if outlook is not None else DEFAULT_ZONE
     zone = ZoneInfo(zone_name)
     begins, ends = week_window(now, zone, start, days)
@@ -323,6 +325,7 @@ async def week(
                 outlook_link=outlook_link(event.link),
             )
         )
+    await keep_up(session, events, booked)
     return answer("connected", shown, None)
 
 
