@@ -15,6 +15,9 @@ here and answers its id, which Calendar keeps on the booking. Neither project im
 - **Told again** (`BookedMeeting.form_id`), when the meeting moved or its HubSpot meeting
   arrived later: the pre-read keeps the new time and place, and takes the HubSpot meeting as
   its own unless another pre-read has it. Nothing is drafted again.
+- **What it's about, and the platform** (PLAN-V41 T2-8) aren't told here: each draft reads them
+  from the booking itself (`meeting_form.booking_of`), so a pre-read drafted again, or started
+  later by someone else, has them too.
 - **Cost.** A new pre-read is one Claude request, under the pre-read's own cap and the daily
   limit, like one started from Meetings. Its maker is the person who booked.
 - **A failure never changes the booking.** What goes wrong here is answered as None, or raised

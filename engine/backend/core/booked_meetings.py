@@ -115,6 +115,7 @@ class BookingRow:
 type OnMeetingBooked = Callable[[FastAPI, AsyncSession, BookedMeeting], Awaitable[uuid.UUID | None]]
 type BookedHere = Callable[[AsyncSession, Sequence[str]], Awaitable[Collection[str]]]
 type BookingsReader = Callable[[AsyncSession, BookingsAsk], Awaitable[Sequence[BookingRow]]]
+type AskBookings = Callable[[AsyncSession, BookingsAsk], Awaitable[list[BookingRow]]]
 type OnMeetingsRefreshed = Callable[[AsyncSession, datetime], Awaitable[object]]
 
 
@@ -187,6 +188,16 @@ async def read_bookings(
                 "read_bookings_failed", extra={"app": spec.name, "error": type(error).__name__}
             )
     return sorted(found, key=lambda row: (row.starts_at, row.id))
+
+
+def bookings_on(app: FastAPI) -> AskBookings:
+    """`read_bookings` with this app's own projects, for a service that works in the background and
+    has no request (PLAN-V41 T2-8: a pre-read's draft)."""
+
+    async def ask(session: AsyncSession, wanted: BookingsAsk) -> list[BookingRow]:
+        return await read_bookings(session, getattr(app.state, "apps", ()), wanted)
+
+    return ask
 
 
 async def after_refresh(

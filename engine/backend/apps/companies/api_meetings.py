@@ -53,6 +53,7 @@ from core.api.models import FIRST_DAY, LAST_DAY, OFFSET_MAX, SafeText
 from core.api.runs import IDEMPOTENCY_PATTERN
 from core.api.signin import NowDep
 from core.auth.features import is_viewer
+from core.booked_meetings import bookings_on
 from core.claude.client import get_claude
 from core.config import Settings
 from core.db.engine import get_sessionmaker
@@ -79,7 +80,12 @@ def meeting_form_runner(request: Request, source: SourceDep) -> MeetingFormRunne
     runner: MeetingFormRunner | None = getattr(request.app.state, "meeting_form_runner", None)
     if runner is None:
         sessions = getattr(request.app.state, "session_factory", None) or get_sessionmaker()
-        runner = MeetingFormRunner(sessions=sessions, claude=get_claude, meetings=source)
+        runner = MeetingFormRunner(
+            sessions=sessions,
+            claude=get_claude,
+            meetings=source,
+            bookings=bookings_on(request.app),
+        )
         request.app.state.meeting_form_runner = runner
     return runner
 

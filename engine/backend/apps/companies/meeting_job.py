@@ -41,6 +41,7 @@ from apps.companies.links import form_link
 from apps.companies.meeting_form import MeetingFormRunner, when_words
 from apps.companies.meeting_store import MeetingSource, cancelled, client_meetings, forms_of
 from apps.companies.tables import MeetingForm
+from core.booked_meetings import bookings_on
 from core.claude.client import get_claude
 from core.config import Settings
 from core.db.engine import get_sessionmaker
@@ -99,7 +100,10 @@ def _runner(app: FastAPI) -> MeetingFormRunner:
     runner: MeetingFormRunner | None = getattr(app.state, "meeting_form_runner", None)
     if runner is None:
         runner = MeetingFormRunner(
-            sessions=_sessions(app), claude=get_claude, meetings=_source(app)
+            sessions=_sessions(app),
+            claude=get_claude,
+            meetings=_source(app),
+            bookings=bookings_on(app),
         )
         app.state.meeting_form_runner = runner
     return runner

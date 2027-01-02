@@ -61,6 +61,7 @@ from apps.companies.prep import (
 from apps.companies.tables import MeetingForm
 from apps.companies.weekly_fill import FillAnswer
 from apps.companies.weekly_report import WeeklyAnswer
+from core.booked_meetings import bookings_on
 from core.claude.client import Reply
 from core.claude.pricing import Usage
 from demo.hubspot import SESSIONS
@@ -312,7 +313,7 @@ def wire(app: Any, inner: Any, *, wait_seconds: float | None = None) -> DemoClau
     app.state.prep_runner = PrepRunner(sessions=SESSIONS, claude=claude, embedder=get_embedder)
     app.state.meeting_source = source
     app.state.meeting_form_runner = MeetingFormRunner(
-        sessions=SESSIONS, claude=claude, meetings=source
+        sessions=SESSIONS, claude=claude, meetings=source, bookings=bookings_on(app)
     )
     return stand_in
 
