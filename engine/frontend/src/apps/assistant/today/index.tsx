@@ -253,6 +253,7 @@ function TodayTiles({
   const draftingId = startForm.isPending ? (startForm.variables.meeting_id ?? null) : null
 
   const [tomorrowOpen, setTomorrowOpen] = useState(false)
+  const [waitingOpen, setWaitingOpen] = useState(false)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [logging, setLogging] = useState<LogTarget | null>(null)
   const [logAsked, setLogAsked] = useState(false)
@@ -273,6 +274,7 @@ function TodayTiles({
     next,
     then,
     tomorrowOpen,
+    waitingOpen,
     picks,
     tasksShown: phone ? 0 : TASKS_SHOWN,
     phone,
@@ -586,16 +588,21 @@ function TodayTiles({
     showDay ? { today: meetings.today.length, tomorrow: meetings.tomorrow.length } : null,
   )
   const places = placesOf(dayShape, smallCount)
+  // On a phone, the small tiles share a row while each holds only numbers. Another project's item
+  // has a line and a button: in half a phone it got so tall that Tasks had an empty column under it
+  // (PLAN-V41 T1-6). So each takes the whole width then, in the same order.
+  const wide = phone && (smallCount === 1 || waiting.some((row) => row.kind === 'item'))
 
   // The next visit's loading shape (PLAN-V41 T1-4): kept once the tiles are drawn, and as they
-  // change. Not with tomorrow's meetings unfolded: a visit opens with them shut.
+  // change. Not with tomorrow's meetings unfolded, or all of Waiting on you: a visit opens with
+  // them shut.
   const visitor = visitorOf(useMe().data)
   const tilesRef = useRef<HTMLDivElement>(null)
   const synced = today.tasks_state !== 'none'
   useEffect(() => {
-    if (!tilesRef.current || tomorrowOpen) return undefined
-    return keepLastShape(visitor, tilesRef.current, { phone, day: dayShape, sync: synced })
-  }, [visitor, phone, dayShape, synced, tomorrowOpen, today, picks])
+    if (!tilesRef.current || tomorrowOpen || waitingOpen) return undefined
+    return keepLastShape(visitor, tilesRef.current, { phone, day: dayShape, wide, sync: synced })
+  }, [visitor, phone, dayShape, wide, synced, tomorrowOpen, waitingOpen, today, picks])
 
   // Next up's task, for Done (choice 22): never for a Viewer, who can't change HubSpot.
   const nextTask = next?.then === 'done' && next.row.kind === 'task' ? next.row.task : null
@@ -666,9 +673,7 @@ function TodayTiles({
     />
   ) : null
 
-  // Alone in a phone's two columns, a small tile takes both.
-  const smallAt = (place: string): string =>
-    phone ? (smallCount === 1 ? 'col-span-2' : '') : place
+  const smallAt = (place: string): string => (phone ? (wide ? 'col-span-2' : '') : place)
   const tasksTile = showTasks ? (
     <TasksTile
       className={smallAt(places.tasks)}
@@ -695,6 +700,8 @@ function TodayTiles({
     <WaitingTile
       className={smallAt(places.waiting)}
       rows={waiting}
+      open={waitingOpen}
+      onOpen={setWaitingOpen}
       rowProps={rowProps}
       day={day}
       now={now}

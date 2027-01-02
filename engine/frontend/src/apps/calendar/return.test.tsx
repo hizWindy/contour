@@ -36,6 +36,7 @@ beforeEach(() => {
 
 afterEach(() => {
   toast.dismiss()
+  window.localStorage.clear()
 })
 
 describe('back from Microsoft', () => {
@@ -54,6 +55,18 @@ describe('back from Microsoft', () => {
     expect(note()).toBeNull()
     await screen.findByRole('button', { name: /^Northwind fit-out meeting/ })
     expect(sentTo(server, 'GET', WEEK_PATH).length).toBeGreaterThan(0)
+  })
+
+  it('opens on the last choice too, and the word still goes (PLAN-V41 T2-2)', async () => {
+    window.localStorage.setItem('calendar.view', '{"look":"calendar","time":"month"}')
+    calendarServer()
+    const { router } = renderCalendar('/calendar?outlook=connected')
+    expect(await screen.findByText('Outlook connected.')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(router.state.location.search).toBe('?look=calendar&time=month')
+    })
+    expect(screen.getAllByText('Outlook connected.')).toHaveLength(1)
+    expect(screen.getByRole('heading', { level: 2, name: 'December 2026' })).toBeInTheDocument()
   })
 
   it.each([

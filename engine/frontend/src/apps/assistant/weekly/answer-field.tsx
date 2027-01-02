@@ -16,7 +16,7 @@
  */
 import { useId, useRef } from 'react'
 import type { WeeklyAnswer } from '@/api/hooks/weekly-reports'
-import { SaveNote } from '@/apps/companies/meetings/pre-read/your-part'
+import { SaveNote } from '@/apps/companies/meetings/pre-read/save-note'
 import { tooLongWords } from '@/apps/companies/meetings/pre-read/words'
 import { AiMadeMark } from '@/components/ai-working'
 import { Button } from '@/components/ui/button'

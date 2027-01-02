@@ -9,6 +9,7 @@ import type { WeekEvent } from './marks'
 import {
   addDays,
   DAY_MINUTES,
+  daysBetween,
   longDay,
   rangeWords,
   shortDay,
@@ -60,6 +61,20 @@ export function listWhen(
   const time = timeWords(at.minutes)
   if (span === 'month' || !days.includes(at.day)) return `${shortDay(at.day)}, ${time}`
   return span === 'day' ? time : `${shortWeekday(at.day)} ${time}`
+}
+
+/**
+ * When my next meeting starts, from now: "today 10:00 am", "tomorrow 2:00 pm", its weekday in the
+ * days after that ("Fri 9:30 am"), and its date from a week ahead: "Tue 15 Dec, 9:30 am".
+ */
+export function nextWhen(startsAt: string, today: string, zone: string): string {
+  const at = wallTime(startsAt, zone)
+  if (at === null) return NOT_KNOWN
+  const time = timeWords(at.minutes)
+  const away = daysBetween(today, at.day)
+  if (away === 0) return `today ${time}`
+  if (away === 1) return `tomorrow ${time}`
+  return away > 1 && away < 7 ? `${shortWeekday(at.day)} ${time}` : `${shortDay(at.day)}, ${time}`
 }
 
 /** What an event is called in its box: a client meeting by its company, any other by its title. */

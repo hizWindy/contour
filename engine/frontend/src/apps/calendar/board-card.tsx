@@ -51,8 +51,9 @@ export function BoardCard({
         data-calendar-event=""
         data-event-id={item.key}
         aria-describedby={whenId}
-        // The whole card reaches it, and has its focus ring. Its button sits above.
-        className="max-w-full scroll-my-4 rounded-sm text-ui font-semibold break-words text-foreground outline-transparent after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-ring"
+        // The whole card reaches it, and has its focus ring. Its button sits above. On touch the
+        // link's own box is 44px too, in the room around the name, so the card stays as tall.
+        className="max-w-full scroll-my-4 rounded-sm text-ui font-semibold break-words text-foreground outline-transparent after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-ring touch:-my-3 touch:py-3"
       >
         {name}
       </Link>

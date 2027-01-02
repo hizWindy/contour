@@ -4,9 +4,9 @@
  * the brief before a meeting, "How did it go?" after it, a client meeting's own panel, the week's
  * Summary (T2-7), and Log meeting.
  *
- * - **The address opens them** (`address.ts`): `?book=1`, `?booking=`, `?follow_up=`, `?meeting=` and
- *   `?summary=`. One is open at a time. Closing one cleans the address, so a reload doesn't open it
- *   again, and the look and the days stay.
+ * - **The address opens them** (`address.ts`): `?book=1` (or a day and a time, `book-time.ts`),
+ *   `?booking=`, `?follow_up=`, `?meeting=` and `?summary=`. One is open at a time. Closing one cleans
+ *   the address, so a reload doesn't open it again, and the look and the days stay.
  * - **The focus goes back** to what opened it: the event a Move or a Cancel was about, else what was
  *   focused on the page last, else the page's own button or heading (a pasted link opened it, so
  *   nothing on this page did).
@@ -15,7 +15,6 @@
  */
 import { Suspense, useCallback, useMemo, useRef, useState, type FocusEvent } from 'react'
 import type { ReactNode, RefObject } from 'react'
-import { useSearchParams } from 'react-router'
 import type { MeetingRangeItem } from '@/api/hooks/meetings'
 import type { MeetingToLog } from '@/apps/companies/meetings/log-meeting'
 import { useCan, useCanWrite } from '@/auth/can'
@@ -31,15 +30,18 @@ import {
   withMeeting,
   withOpen,
 } from './address'
+import { bookValue, timeToBook, type BookAt } from './book-time'
 import { eventButton, type EventActions } from './booking/event-actions'
 import { BookingDialog, BriefPanel, CancelDialog, FollowUpPanel } from './booking/late'
 import { openAgain, wayOf } from './booking/on-its-way'
+import { guardPresses } from './booking/press-guard'
 import type { BookingStart } from './booking/start'
 import { isUnderway, offWords, waitsForOpen, type OnItsWay } from './booking/way'
 import { LogMeetingSheet, MeetingPanel, WeekSummaryPanel } from './late'
 import type { MeetingActions } from './meeting-actions'
 import { summaryFrom } from './params'
 import { wallTime } from './time'
+import { useAddress } from './use-address'
 import { BOOK_PARAM, CALENDAR_PATH } from './words'
 
 const QUIETLY = { replace: true, preventScrollReset: true } as const
@@ -79,7 +81,7 @@ export function useOverlays({
   known: (key: string) => MeetingRangeItem | undefined
   focus: PageFocus
 }) {
-  const [params, setParams] = useSearchParams()
+  const [params, change] = useAddress()
   const onPhone = useMediaQuery(PHONE)
   const allowed = useCan('calendar.book')
   const canWrite = useCanWrite('calendar.book')
@@ -94,7 +96,7 @@ export function useOverlays({
   const [cancelling, setCancelling] = useState<{ bookingId: string } | null>(null)
   const [logging, setLogging] = useState<MeetingToLog | null>(null)
 
-  const booking = allowed && canWrite && params.get(BOOK_PARAM) !== null
+  const booking = allowed && canWrite ? params.get(BOOK_PARAM) : null
   const briefId = allowed ? bookingIdFrom(params, BRIEF_PARAM) : null
   const followUpId = allowed ? bookingIdFrom(params, FOLLOW_UP_PARAM) : null
   const meeting = allowed ? meetingFrom(params) : null
@@ -102,9 +104,9 @@ export function useOverlays({
 
   const open = useCallback(
     (what: { name: string; value: string } | null): void => {
-      setParams((current) => withOpen(current, what), QUIETLY)
+      change((current) => withOpen(current, what), QUIETLY)
     },
-    [setParams],
+    [change],
   )
   const close = useCallback((): void => {
     open(null)
@@ -115,8 +117,8 @@ export function useOverlays({
     () =>
       moving
         ? { source: 'calendar', bookingId: moving.bookingId }
-        : booking
-          ? { source: 'calendar' }
+        : booking !== null
+          ? { source: 'calendar', ...timeToBook(booking) }
           : null,
     [moving, booking],
   )
@@ -282,6 +284,13 @@ export function useOverlays({
       lastEvent.current = null
       open({ name: BOOK_PARAM, value: '1' })
     },
+    /** Opens it on a day, or on an empty time that was clicked (T2-10). */
+    bookAt: ((at) => {
+      lastEvent.current = null
+      // The second press of a double click isn't one beside the card, which would close it.
+      guardPresses()
+      open({ name: BOOK_PARAM, value: bookValue(at) })
+    }) satisfies BookAt,
     /** Opens the Summary of this week, by its Monday. */
     sumUp: (week: string) => {
       open({ name: SUMMARY_PARAM, value: week })

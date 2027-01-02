@@ -8,13 +8,13 @@
  * - **A plain address gets its view written in** as the page opens on a kept choice, so copying it
  *   gives the same view to someone else.
  * - **A look this person can't have** (Table and Board need the Meetings tick) opens as Calendar.
- * - **Quick presses add up.** The page is drawn again a moment after a press, and later on a slow
- *   phone. So "Table" then "Day" is Table by day, and two presses on Next are two weeks.
+ * - **Two quick presses both count,** also while the page is still drawing the first: each starts
+ *   from the view asked for last (`use-address.ts`).
  */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useEffect, useState } from 'react'
 import { viewFrom, withDaysOnly, withView } from './params'
 import { keepChoice, keptChoice } from './remember'
+import { useAddress } from './use-address'
 import {
   FIRST_CHOICE,
   firstOf,
@@ -43,78 +43,81 @@ export interface ViewControls {
 }
 
 export function useCalendarView(today: string, looks: readonly Look[]): ViewControls {
-  const [params, setParams] = useSearchParams()
+  const [params, change] = useAddress()
   const [kept, setKept] = useState(keptChoice)
-  const named = viewFrom(params)
-  const asked: CalendarView = named ?? { ...(kept ?? FIRST_CHOICE), at: null }
-  const view = looks.includes(asked.look) ? asked : { ...asked, look: FIRST_CHOICE.look }
-  const period = periodOf(view.span, view.at ?? today, today)
+  /** What an address asks for, with a look this person can have. */
+  const viewIn = (address: URLSearchParams): CalendarView => {
+    const asked = viewFrom(address) ?? { ...(kept ?? FIRST_CHOICE), at: null }
+    return looks.includes(asked.look) ? asked : { ...asked, look: FIRST_CHOICE.look }
+  }
+  const daysOf = (view: CalendarView): Period => periodOf(view.span, view.at ?? today, today)
+  const view = viewIn(params)
+  const period = daysOf(view)
 
   // The last day looked at in Day, so Week and Month lead back to it.
   const [last, setLast] = useState<string | null>(null)
   if (period.span === 'day' && period.first !== last) setLast(period.first)
 
-  const plain = named === null && kept !== null
+  const plain = viewFrom(params) === null && kept !== null
   useEffect(() => {
     if (!plain || kept === null) return
-    setParams(
-      (current) => (viewFrom(current) ? current : withView(current, { ...kept, at: null })),
+    change(
+      (current) => (viewFrom(current) ? null : withView(current, { ...kept, at: null })),
       QUIETLY,
     )
-  }, [plain, kept, setParams])
+  }, [plain, kept, change])
 
   /** Null for the days now is in: the address leaves those out, so a kept link stays on now. */
   const at = (span: Span, day: string): string | null => {
     const first = firstOf(span, day)
     return first === firstOf(span, today) ? null : first
   }
-  // What was asked for last, until the address says it: the next press goes on from here.
-  const coming = useRef<CalendarView | null>(null)
-  useLayoutEffect(() => {
-    coming.current = null
-  }, [params])
-  const latest = (): { view: CalendarView; period: Period } => {
-    const next = coming.current
-    if (next === null) return { view, period }
-    return { view: next, period: periodOf(next.span, next.at ?? today, today) }
+  /** A press on a switch, from the view asked for last: shown, and kept for next time. */
+  const pick = (to: (now: CalendarView) => CalendarView | null): void => {
+    change((current) => {
+      const next = to(viewIn(current))
+      if (next === null) return null
+      const choice = { look: next.look, span: next.span }
+      keepChoice(choice)
+      setKept(choice)
+      return withView(current, next)
+    }, QUIETLY)
   }
-  const show = (next: CalendarView): void => {
-    coming.current = next
-    setParams((current) => withView(current, next), QUIETLY)
-  }
-  const pick = (next: CalendarView): void => {
-    const choice = { look: next.look, span: next.span }
-    keepChoice(choice)
-    setKept(choice)
-    show(next)
-  }
-  const showDays = (day: string | null): void => {
-    const { view: now } = latest()
-    const first = day === null ? null : at(now.span, day)
-    coming.current = { ...now, at: first }
-    setParams((current) => withDaysOnly(current, now, first), QUIETLY)
+  /** Other days of the same view: the day this gives is one of them. Null: now's. */
+  const showDays = (to: (now: Period) => string | null): void => {
+    change((current) => {
+      const now = viewIn(current)
+      const day = to(daysOf(now))
+      return withDaysOnly(current, now, day === null ? null : at(now.span, day))
+    }, QUIETLY)
   }
 
   return {
     look: view.look,
     period,
     setLook: (look) => {
-      pick({ ...latest().view, look })
+      pick((now) => ({ ...now, look }))
     },
     setSpan: (span) => {
-      const { view: now, period: shown } = latest()
-      if (span === now.span) return
-      pick({ look: now.look, span, at: at(span, placeIn(shown, span, { today, last })) })
+      pick((now) =>
+        now.span === span
+          ? null
+          : { look: now.look, span, at: at(span, placeIn(daysOf(now), span, { today, last })) },
+      )
     },
     go: (by) => {
-      showDays(stepFrom(latest().period, by))
+      showDays((now) => stepFrom(now, by))
     },
     goToday: () => {
       setLast(null)
-      showDays(null)
+      showDays(() => null)
     },
     openDay: (day) => {
-      show({ look: latest().view.look, span: 'day', at: at('day', day) })
+      change(
+        (current) =>
+          withView(current, { look: viewIn(current).look, span: 'day', at: at('day', day) }),
+        QUIETLY,
+      )
     },
   }
 }

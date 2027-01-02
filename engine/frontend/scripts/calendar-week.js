@@ -5,6 +5,8 @@
  *
  *   node scripts/calendar-week.js                      # from engine/frontend
  *   SHOTS=/some/folder node scripts/calendar-week.js   # and a screenshot of each step there
+ *   DIST=/a/built/site node scripts/calendar-week.js   # the site as `vite build` made it, and how
+ *                                                      # long a switch takes
  *
  * It starts the website with Vite on a free port (no backend: every API call is answered here,
  * from the tests' week, `src/apps/calendar/fixtures.ts`), on the tests' day and time (Tuesday 8
@@ -17,9 +19,9 @@
  *    in the next week (nothing on the page moves); the page with no scroll of its own; nothing
  *    sideways or cut off; and the words on an event, on the day marked today and on the page
  *    readable against what is behind them (4.5 to 1);
- * 2. by keyboard, at 1440 by 900: Tab reaches the week's buttons, the grid, then each event in
- *    order, with a ring to see where it is; J and K move between events; Enter opens an event's
- *    card and Escape closes it, back on the event; the arrow keys scroll the grid;
+ * 2. by keyboard, at 1440 by 900: Tab reaches the week's buttons, the grid, each day's "Book", then
+ *    each event in order, with a ring to see where it is; J and K move between events; Enter opens
+ *    an event's card and Escape closes it, back on the event; the arrow keys scroll the grid;
  * 3. on a phone (390 by 844), in light and in dark: a list a day and no grid, every word on
  *    screen, nothing sideways or cut off, every button at least 44px each way;
  * 4. each state, on a laptop and on a phone: not connected (the Connect prompt, one Navy button),
@@ -32,8 +34,10 @@
  *    and Disconnect, which asks first and says when it is done;
  * 8. for someone with the Meetings tick (PLAN-V41 T2-2), at 1440 by 900 and 1280 by 800, in light
  *    and in dark: Day, Week and Month in the same box, each on one screen, with each client
- *    meeting's step in words and readable; a switch between Day and Week in 0.1 seconds at most,
- *    with nothing asked for; "+2 more" opens its day; and the same without Outlook, with its line.
+ *    meeting's step in words and readable; a switch between Day and Week asks for nothing, and takes
+ *    0.1 seconds at most (checked only with DIST: the site as Vite serves it here is slower, and it
+ *    needs a computer with nothing else to do); "+2 more" opens its day; and the same without
+ *    Outlook, with its line.
  *    Then the lists by day at 768, 390 and 360 wide: nothing sideways, and every button 44px.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. Nothing is sent
@@ -43,7 +47,7 @@
 import { mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
-import { createServer } from 'vite'
+import { createServer, preview } from 'vite'
 
 // Playwright is installed for the whole machine, not in this project: Node's own lookup finds it.
 const require = createRequire(import.meta.url)
@@ -51,6 +55,7 @@ const { chromium } = require('playwright')
 
 const ROOT = resolve(import.meta.dirname, '..')
 const SHOTS = process.env.SHOTS ?? null
+const BUILT = process.env.DIST ? resolve(process.env.DIST) : null
 const LAPTOP = { width: 1440, height: 900 }
 const SMALL_LAPTOP = { width: 1280, height: 800 }
 const PHONE = { width: 390, height: 844 }
@@ -75,15 +80,21 @@ function check(ok, words) {
   if (!ok) failures.push(words)
 }
 
-const server = await createServer({
+// The made-up answers are read from the source. With DIST this one serves no page.
+const where = { host: '127.0.0.1', port: 5335, strictPort: false }
+const source = await createServer({
   root: ROOT,
   logLevel: 'error',
-  server: { host: '127.0.0.1', port: 5335, strictPort: false },
+  ...(BUILT
+    ? { appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false } }
+    : { server: where }),
 })
-await server.listen()
-const base = server.resolvedUrls?.local[0] ?? 'http://127.0.0.1:5335/'
-const fx = await server.ssrLoadModule('/src/apps/calendar/fixtures.ts')
-const mx = await server.ssrLoadModule('/src/apps/calendar/fixtures-meetings.ts')
+const site = BUILT
+  ? await preview({ root: ROOT, logLevel: 'error', build: { outDir: BUILT }, preview: where })
+  : await source.listen()
+const base = site.resolvedUrls?.local[0] ?? 'http://127.0.0.1:5335/'
+const fx = await source.ssrLoadModule('/src/apps/calendar/fixtures.ts')
+const mx = await source.ssrLoadModule('/src/apps/calendar/fixtures-meetings.ts')
 
 /** The ticks of someone who has client meetings on Calendar too. */
 const WITH_MEETINGS = [
@@ -295,6 +306,18 @@ function report(at, fit, taps) {
       `${at}: every control is at least ${TAP.toString()}px each way ${fit.small.slice(0, 4).join('; ')}`,
     )
   }
+}
+
+/** Where a part is once it is still: a card glides in, for longer on a busy computer. */
+async function stillBox(part) {
+  let last = await part.boundingBox()
+  for (let tries = 0; tries < 20; tries += 1) {
+    await part.page().waitForTimeout(300)
+    const now = await part.boundingBox()
+    if (same(last, now)) break
+    last = now
+  }
+  return last
 }
 
 async function shot(page, name, whole = true) {
@@ -561,6 +584,13 @@ async function keyboard(page) {
     'Next week',
     'Sync',
     'Week of 7 to 13 December 2026, hour by hour',
+    // Each day's own button, from today on (T2-10).
+    'Book on Tuesday 8 December',
+    'Book on Wednesday 9 December',
+    'Book on Thursday 10 December',
+    'Book on Friday 11 December',
+    'Book on Saturday 12 December',
+    'Book on Sunday 13 December',
     'Site visit day',
     'Team stand-up',
     'Northwind fit-out meeting',
@@ -573,7 +603,7 @@ async function keyboard(page) {
   const reached = order.every((name, index) => (names[index] ?? '').startsWith(name))
   check(
     reached && names.length === order.length,
-    `${at}: Tab reaches the page's buttons, the grid, then each event in order (${names.map((name) => name.split(',')[0]).join(' > ')})`,
+    `${at}: Tab reaches the page's buttons, the grid, each day's Book, then each event in order (${names.map((name) => name.split(',')[0]).join(' > ')})`,
   )
   check(ringed, `${at}: each event shows a ring while it has the focus`)
 
@@ -720,8 +750,8 @@ async function timesAt(browser, size, dark) {
   for (const name of ['Day', 'Week', 'Day', 'Week', 'Day']) times.push(await switchTime(page, name))
   const day = await boxOf(page, '[data-slot=week-grid]')
   check(
-    Math.max(...times) <= SWITCH_MS && state.calls === before,
-    `${at}: a switch between Day and Week takes ${times.map((ms) => Math.round(ms).toString()).join(', ')}ms, and asks for nothing`,
+    (BUILT === null || Math.max(...times) <= SWITCH_MS) && state.calls === before,
+    `${at}: a switch between Day and Week takes ${times.map((ms) => Math.round(ms).toString()).join(', ')}ms${BUILT === null ? ' (not checked without DIST)' : ''}, and asks for nothing`,
   )
   check(
     same(day, week) && (await oneScreen()),
@@ -1038,13 +1068,11 @@ try {
   const card = home.getByRole('region', { name: 'Calendar' })
   await card.waitFor({ timeout: 30_000 })
   await card.getByRole('status').waitFor()
-  await home.waitForTimeout(400)
-  const cardLoading = await card.boundingBox()
+  const cardLoading = await stillBox(card)
   homeState.hold = null
   releaseHome()
   await card.getByRole('heading', { level: 3, name: 'Today' }).waitFor({ timeout: 30_000 })
-  await home.waitForTimeout(300)
-  const cardLoaded = await card.boundingBox()
+  const cardLoaded = await stillBox(card)
   const rows = await card.getByRole('listitem').count()
   const cardWords = (await card.textContent()) ?? ''
   check(
@@ -1119,7 +1147,8 @@ try {
   await phoneHome.close()
 } finally {
   await browser.close()
-  await server.close()
+  if (BUILT) await site.close()
+  await source.close()
 }
 
 if (failures.length > 0) {

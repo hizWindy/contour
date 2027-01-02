@@ -4,8 +4,9 @@
  * its height, and nothing jumps when Today answers.
  *
  * - **What is kept:** which tiles there were and how tall each was, how Your day was laid out
- *   (`layout.ts`), the room of "Since yesterday" under the greeting, and whether there was a Sync
- *   button. Numbers and the tiles' own names only: never a company, a task or a person's name.
+ *   (`layout.ts`), whether a phone's small tiles took the whole width, the room of "Since
+ *   yesterday" under the greeting, and whether there was a Sync button. Numbers and the tiles' own
+ *   names only: never a company, a task or a person's name.
  * - **One person's, the last one here,** with their account's id ("everyone" with sign-in off). On
  *   a shared computer, another person's sign-in gets the usual shape, then leaves their own.
  * - **A phone's or a laptop's:** the two are laid out differently, so the one isn't used for the
@@ -36,6 +37,8 @@ export interface LastShape {
   phone: boolean
   /** How Your day was laid out. */
   day: DayShape
+  /** On a phone, Tasks and Waiting on you each took the whole width. */
+  wide: boolean
   /** Each tile's height (px). A tile that wasn't there has none. */
   tiles: Readonly<Partial<Record<TileName, number>>>
   /** The room of "Since yesterday" under the greeting (px), or null without it. */
@@ -49,6 +52,7 @@ export function usualShape(phone: boolean): LastShape {
   return {
     phone,
     day: 'medium',
+    wide: false,
     tiles: phone
       ? { 'next-up': 162, 'my-week': 138, tasks: 114, waiting: 114, 'your-day': 210 }
       : { 'my-week': 50, 'next-up': 162, 'your-day': 210, tasks: 114, waiting: 114 },
@@ -93,6 +97,7 @@ export function parseShape(raw: string | null, who: string, phone: boolean): Las
     return {
       phone,
       day,
+      wide: kept.wide === true,
       tiles,
       since: width !== null && height !== null ? { width, height } : null,
       sync: kept.sync === true,
@@ -112,7 +117,7 @@ export function lastShapeOf(who: string | null, phone: boolean): LastShape | nul
   }
 }
 
-type Drawn = Pick<LastShape, 'phone' | 'day' | 'sync'>
+type Drawn = Pick<LastShape, 'phone' | 'day' | 'wide' | 'sync'>
 
 function tilesIn(page: Element): NodeListOf<HTMLElement> {
   return page.querySelectorAll<HTMLElement>('[data-slot="today-tile"]')

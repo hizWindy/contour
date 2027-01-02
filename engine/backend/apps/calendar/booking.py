@@ -751,6 +751,15 @@ def _meeting_id(out: WriteOut, step: str) -> str | None:
     return None
 
 
+def not_taken(out: WriteOut, otherwise: str) -> str:
+    """Why HubSpot didn't take a write, in words for the screen: the step's own. `out.error` starts
+    with the step's name ("book: ..."), which is for the log."""
+    for step in out.steps:
+        if step.status not in ("done", "skipped") and step.detail:
+            return step.detail
+    return out.error or otherwise
+
+
 async def _write(ctx: Context, hubspot: HubSpot, request: ActivityRequest) -> WriteOut:
     """One activity write: previewed, then applied. A subject written before gives its write
     back, so nothing is written twice."""
@@ -806,7 +815,7 @@ async def _hubspot_half(ctx: Context, row: Booking) -> None:
                     row,
                     hubspot_state="failed",
                     hubspot_write_id=out.id,
-                    error=out.error or HUBSPOT_FAILED,
+                    error=not_taken(out, HUBSPOT_FAILED),
                 )
                 return
             await _save(ctx, row, hubspot_meeting_id=meeting_id, hubspot_write_id=out.id)
@@ -828,7 +837,7 @@ async def _hubspot_half(ctx: Context, row: Booking) -> None:
             )
             out = await _write(ctx, hubspot, request)
             if _meeting_id(out, kind) is None:
-                await _save(ctx, row, hubspot_state="failed", error=out.error or HUBSPOT_FAILED)
+                await _save(ctx, row, hubspot_state="failed", error=not_taken(out, HUBSPOT_FAILED))
                 return
     except (HubSpotWritesOff, WriteInProgress):
         await _save(ctx, row, hubspot_state="waiting", error=HUBSPOT_WAITING)

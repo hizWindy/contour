@@ -11,11 +11,16 @@ import { eventButton } from './booking/event-actions'
 
 const SOMETHING_OPEN = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'
 
+/** A card, a panel, a menu or a list is open. */
+export function somethingOpen(): boolean {
+  return document.querySelector(SOMETHING_OPEN) !== null
+}
+
 /** The letter pressed, in lower case, when it is the page's to act on. Null when it isn't. */
 export function pageKey(event: KeyboardEvent): string | null {
   if (event.defaultPrevented || event.repeat || isTyping(event)) return null
   if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return null
-  return document.querySelector(SOMETHING_OPEN) ? null : event.key.toLowerCase()
+  return somethingOpen() ? null : event.key.toLowerCase()
 }
 
 /** Runs a page's own letters. A letter with nothing to do (null) is left alone. */
