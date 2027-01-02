@@ -6,11 +6,15 @@
  * - **"Draft it"** stays on the page. The card says "Drafting" from the press until the pre-read is
  *   ready, and then it is in "Ready".
  * - **A card with no button** says why where that isn't plain: "No pre-read needed".
+ * - **"Join"** sits beside its step, on my own online meeting (T2-8). It is no step: it never moves
+ *   the card.
  * - **On My team and All** it says whose it is.
  */
 import { useId } from 'react'
 import { Link } from 'react-router'
 import type { MeetingRangeItem } from '@/api/hooks/meetings'
+import { joinMeeting } from './join'
+import { JoinLink } from './join-link'
 import { useMeetingActions } from './meeting-actions'
 import { NextStep } from './next-step'
 import { CardMark } from './status-marks'
@@ -32,6 +36,7 @@ export function BoardCard({
   const draftIt = useDraftHere(item)
   const name = meetingName(item)
   const whose = withWhose ? whoseWords(item) : null
+  const join = joinMeeting(item)
   return (
     <div
       data-slot="board-card"
@@ -57,9 +62,10 @@ export function BoardCard({
         </span>
         <CardMark item={item} drafting={isDrafting(item, draftIt)} />
       </span>
-      {hasNextStep(item, actions) ? (
-        <span className="relative z-10 mt-2 inline-flex">
+      {hasNextStep(item, actions) || join !== null ? (
+        <span className="relative z-10 mt-2 inline-flex flex-wrap gap-2">
           <NextStep item={item} draftIt={draftIt} context={`${name}, ${when}`} />
+          <JoinLink href={join} context={`${name}, ${when}`} />
         </span>
       ) : null}
     </div>

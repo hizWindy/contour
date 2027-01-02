@@ -46,6 +46,8 @@ import { ClientLines } from './client-lines'
 import { emptyList, type ClientListProps } from './client-list'
 import { itemsOn } from './client-meetings'
 import { listWhen } from './event-words'
+import { joinMeeting } from './join'
+import { JoinLink } from './join-link'
 import { useFocusAfter } from './focus-after'
 import { KeysHint } from './keys-hint'
 import { useMeetingActions } from './meeting-actions'
@@ -139,6 +141,21 @@ function Company({ item }: { item: MeetingRangeItem }) {
   )
 }
 
+/** Where it is, with "Join" beside it for my own online meeting (T2-8). */
+function Where({ item }: { item: MeetingRangeItem }) {
+  const { whenOf } = use(RowContext)
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <Words>{whereWords(item)}</Words>
+      <JoinLink
+        href={joinMeeting(item)}
+        context={`${meetingName(item)}, ${whenOf(item)}`}
+        look="word"
+      />
+    </span>
+  )
+}
+
 /**
  * How the columns share the table: When, Pre-read and Follow-up are always whole, and the words that
  * can be long share what is left and are cut short there. Under `max-w` they get no narrower, and
@@ -186,7 +203,7 @@ const COLUMNS = [
     header: WHERE,
     enableSorting: false,
     meta: { className: SHARE.other },
-    cell: (info) => <Words>{info.getValue()}</Words>,
+    cell: (info) => <Where item={info.row.original} />,
   }),
   help.accessor('pre_read', {
     id: 'pre_read',

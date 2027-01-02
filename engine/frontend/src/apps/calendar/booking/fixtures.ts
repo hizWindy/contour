@@ -71,6 +71,16 @@ export const ZOOM_LINK = 'https://contour.zoom.us/j/81234567890'
 export const MEET_LINK = 'https://meet.google.com/abc-defg-hij'
 /** As Outlook makes one for Microsoft Teams. */
 export const TEAMS_LINK = 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_sample/0'
+/** Where an online booking is, as the server has it: on Microsoft Teams, and on Zoom. */
+export const ON_TEAMS = {
+  place_kind: 'online',
+  place: null,
+  online_with: 'teams',
+  join_url: TEAMS_LINK,
+} as const
+export const ON_ZOOM = { ...ON_TEAMS, online_with: 'zoom', join_url: ZOOM_LINK } as const
+/** On Microsoft Teams, and Outlook gave no link for it. */
+export const NO_TEAMS_LINK = { ...ON_TEAMS, join_url: null, link_missing: true } as const
 
 /** The server's own words (`apps/calendar/booking.py`, and `platforms.py` for an online meeting). */
 export const BOOKING_WORDS = {

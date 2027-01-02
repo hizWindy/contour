@@ -8,7 +8,8 @@
  *   the time once, not every second. With reduced motion there is no bar.
  * - **Undo takes no press for its first 0.4 seconds** (`hold-undo.tsx`), so the second press of a
  *   double press never undoes.
- * - **It stays until the booking has ended,** or its button is used. Good news goes by itself.
+ * - **It stays until the booking has ended,** or its button is used. Good news goes by itself. One
+ *   that Outlook gave no Teams link (T2-8) waits for "Open in Outlook" (`no-link.tsx`).
  * - **A button that goes while it has the focus** gives it to the message, so a keyboard isn't sent
  *   back to the top of the page.
  *
@@ -20,6 +21,7 @@ import type { ReactNode } from 'react'
 import { toast } from 'sonner'
 import { keepTimes, labelOf, messageOf, type Message } from './message-words'
 import { MessageWords, OneAct, UndoAct } from './message-parts'
+import { WhileNoLink } from './no-link'
 import type { OnItsWay } from './way'
 import { bookingIn, CANCELLED_TITLE, CANCELLED_WORDS, movingIn } from './words'
 
@@ -34,7 +36,11 @@ export interface MessageActs {
   gone: () => void
 }
 
-function actionOf({ act }: Message, acts: MessageActs, holdMs: number | null): ReactNode {
+function actionOf(
+  { act, href }: Message,
+  acts: MessageActs & { outlook: () => void },
+  holdMs: number | null,
+): ReactNode {
   if (act === null) return undefined
   // Keyed: a new button is a new one, and it isn't pressed by the press that used the last.
   if (act === 'undo') return <UndoAct key="undo" holdMs={holdMs} onUndo={acts.undo} />
@@ -42,6 +48,7 @@ function actionOf({ act }: Message, acts: MessageActs, holdMs: number | null): R
     <OneAct
       key={act}
       label={labelOf(act)}
+      href={href}
       onPress={() => {
         acts[act]()
       }}
@@ -68,6 +75,11 @@ export function sayWay(
 ): void {
   const message = messageOf(way, onCalendar)
   const counts = way.phase === 'holding' ? holdMs : null
+  // A booked one that waits has no Teams link yet.
+  const noLink = way.phase === 'booked' && message.stays ? way.booking : null
+  const away = (): void => {
+    unsayWay(id)
+  }
   const lines = message.lines.map((line) => ({
     words: keepTimes(line),
     isClash: line === way.clash,
@@ -82,16 +94,20 @@ export function sayWay(
     id,
     description:
       counts !== null || lines.length > 0 ? (
-        <MessageWords
-          phase={way.phase}
-          lines={lines}
-          holdMs={counts}
-          heard={
-            counts === null ? null : (way.moving ? movingIn : bookingIn)(Math.ceil(counts / 1000))
-          }
-        />
+        <>
+          <MessageWords
+            phase={way.phase}
+            lines={lines}
+            holdMs={counts}
+            heard={
+              counts === null ? null : (way.moving ? movingIn : bookingIn)(Math.ceil(counts / 1000))
+            }
+          />
+          {noLink === null ? null : <WhileNoLink booking={noLink} onOver={away} />}
+        </>
       ) : undefined,
-    action: actionOf(message, acts, counts),
+    // "Open in Outlook" opens in a new tab: here, its message has done its work.
+    action: actionOf(message, { ...acts, outlook: away }, counts),
     // The hold keeps its own time: a toast's own timer stops while it is pointed at.
     duration: message.stays ? Infinity : undefined,
     dismissible: message.letsGo,

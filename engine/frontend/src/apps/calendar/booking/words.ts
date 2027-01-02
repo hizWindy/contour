@@ -122,6 +122,16 @@ export function placeWords({
   return typed ? typed : PLACE_WORDS[kind]
 }
 
+/** The same in the brief, which also says whose office: "Their office: Level 3, 1 Sample Street". */
+export function briefWhere(booking: Pick<Booking, 'place_kind' | 'place' | 'online_with'>): string {
+  const { place_kind: kind, place, online_with: platform } = booking
+  if (kind === 'online' && platform) return placeWords(booking)
+  return [PLACE_WORDS[kind], place?.trim()].filter(Boolean).join(': ')
+}
+
+/** In the brief of a booking that Outlook gave no Teams link (choice 23). */
+export const NO_TEAMS_LINK = 'Outlook gave no Teams link. You can add one in Outlook.'
+
 // --- What it's about (PLAN-V41 T2-8, choice 20) ---------------------------------------------------
 
 export const ABOUT = "What it's about"

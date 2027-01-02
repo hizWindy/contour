@@ -11,6 +11,7 @@ import {
   alreadyBooked,
   BOOKED_ALONE,
   BOOKED_AND_INVITED,
+  BOOKED_NO_TEAMS_LINK,
   bookingWhat,
   CHECKING_TIME,
   FINISH,
@@ -18,13 +19,16 @@ import {
   HUBSPOT_TITLE,
   MOVED_ALONE,
   MOVED_AND_TOLD,
+  MOVED_NO_TEAMS_LINK,
   moveWasNotSent,
   movingWhat,
+  NO_TEAMS_LINK,
   NOT_BOOKED_YET,
   NOT_CONFIRMED_YET,
   NOT_MOVED_YET,
   OPEN,
   OPEN_CALENDAR,
+  OPEN_IN_OUTLOOK,
   SENDING_IT,
   TRY_AGAIN,
   UNDO,
@@ -33,7 +37,7 @@ import {
 } from './words'
 
 /** Its one button. */
-export type Act = 'undo' | 'again' | 'finish' | 'open' | 'calendar'
+export type Act = 'undo' | 'again' | 'finish' | 'open' | 'calendar' | 'outlook'
 
 const ACT_WORDS: Readonly<Record<Act, string>> = {
   undo: UNDO,
@@ -41,6 +45,7 @@ const ACT_WORDS: Readonly<Record<Act, string>> = {
   finish: FINISH,
   open: OPEN,
   calendar: OPEN_CALENDAR,
+  outlook: OPEN_IN_OUTLOOK,
 }
 
 export function labelOf(act: Act): string {
@@ -55,6 +60,8 @@ export interface Message {
   lines: string[]
   /** Null: it has no button. */
   act: Act | null
+  /** Where "Open in Outlook" leads, in a new tab: the meeting's own page there. */
+  href?: string
   /** It stays until it is used, or until the booking moves on. False: it goes by itself. */
   stays: boolean
   /** A swipe may take it away: nothing is lost with it. */
@@ -81,6 +88,24 @@ function whoAndWhen(way: OnItsWay): string | null {
 function doneWords(moving: boolean, guest: boolean): string {
   if (moving) return guest ? MOVED_AND_TOLD : MOVED_ALONE
   return guest ? BOOKED_AND_INVITED : BOOKED_ALONE
+}
+
+/**
+ * The same, for one that Outlook gave no Teams link (PLAN-V41 T2-8, choice 23): it waits, with the
+ * way to add one. With nothing to press it goes by itself, and the brief says it too.
+ */
+function withoutLink(done: Message, { booking, moving, repeated }: OnItsWay): Message {
+  const href = booking?.outlook_link ?? undefined
+  const act = href === undefined ? done.act : 'outlook'
+  return {
+    ...done,
+    tone: 'warning',
+    title: repeated ? done.title : moving ? MOVED_NO_TEAMS_LINK : BOOKED_NO_TEAMS_LINK,
+    lines: repeated ? [NO_TEAMS_LINK] : done.lines,
+    act,
+    href,
+    stays: act !== null,
+  }
 }
 
 /** `onCalendar`: the page under it is Calendar already, so it needs no way there. */
@@ -136,7 +161,7 @@ export function messageOf(way: OnItsWay, onCalendar: boolean): Message {
       const { booking } = way
       // The same key again: it was booked the first time, and nothing new went out.
       const before = way.repeated && booking !== null ? alreadyBooked(booking) : null
-      return {
+      const done: Message = {
         tone: 'success',
         title: before ?? doneWords(moving, Boolean(booking?.contact)),
         // A clash that came late may have shown for only a moment: it stays to the end.
@@ -145,6 +170,7 @@ export function messageOf(way: OnItsWay, onCalendar: boolean): Message {
         stays: false,
         letsGo: true,
       }
+      return booking?.link_missing ? withoutLink(done, way) : done
     }
   }
 }

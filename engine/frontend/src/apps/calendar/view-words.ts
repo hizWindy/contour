@@ -126,6 +126,8 @@ export function meetingName({
 
 /** Opens a client meeting, as the Meetings page's own button says. */
 export const OPEN = 'Open'
+/** Opens my own online meeting itself (`join-link.tsx`). */
+export const JOIN = 'Join'
 
 /** "Client meeting with Northwind", or "Client meeting" while nobody knows the company. */
 export function clientMeeting(company: string | null): string {
