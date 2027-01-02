@@ -17,7 +17,7 @@ This plan makes the pages people open every day faster and clearer, then adds a 
 - **Status:** planned on 2 Jan 2027, at the laptop. Al-khair said to implement it the same day, and a cloud session is building Stage A. Nothing is merged.
 - **Built by:** one Claude Code session, one stage at a time. Best in a cloud session (claude.ai/code), as PLAN-V31 to PLAN-V38 and PLAN-V40 were, with the laptop for the merge, the paid checks and the deploy. It can also be built at the laptop, in the one folder. **Signed off by:** Al-khair, for the code and every screen.
 - **Last updated:** 2 Jan 2027.
-- **Progress:** Stage A: before the build 1 of 2, Parts 1 to 3 0 of 26, M1 to M4 0 of 4. Stage B: Parts 4 to 7 0 of 24, M5 to M8 0 of 4.
+- **Progress:** Stage A: before the build 1 of 2, Parts 1 to 3 7 of 26, M1 to M4 0 of 4. Stage B: Parts 4 to 7 1 of 24, M5 to M8 0 of 4. The build is going on.
 - **Sources:**
   - Al-khair's list of 1 Jan 2027. Its first screenshot shows a real company and staff, so the file stays off GitHub. Its asks are copied below.
   - The chat of 2 Jan 2027 (see "Decided in chat"). The AI Brain holds the same decisions, with the links to the pages read for ideas. This plan holds all that a build needs, so a cloud session doesn't need the AI Brain.
@@ -674,7 +674,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
 
 ### Part 1: Quick fixes
 
-- [ ] **T1-1. The glitch beside the menu.** (F `shell/app-sidebar.tsx`, F `components/ui/sidebar.tsx`, `engine/frontend/scripts/menu-gaps.js`.) Choice 1.
+- [x] **T1-1. The glitch beside the menu.** (F `shell/app-sidebar.tsx`, F `components/ui/sidebar.tsx`, `engine/frontend/scripts/menu-gaps.js`.) Choice 1.
   - Take `<SidebarRail />` out of the menu, and `SidebarRail` out of `sidebar.tsx`: nothing else uses it.
   - `menu-gaps.js` skips the strip today (lines 220 and 228), and runs only at 1440 wide. Take those lines out, and run it at 1280 and 1024 too. Add one check: nothing inside the menu reaches past the menu's edge, with the menu open and folded.
   - If the flicker still shows on Al-khair's own screen, look next at: the fade between two pages, the blur under the top bar, and Chrome's hardware drawing. Write what you find in the Log.
@@ -714,7 +714,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - The card asks for the free times as it opens, not after the first check.
   - **Done when:** with an Outlook that takes 2 seconds, the card is ready within 0.3 seconds, and a new time or place doesn't lock "Book it". A test proves that one person's events can't answer another person's question. Another proves that a booking, a move, a cancel, a finish, a disconnect and Sync each empty that person's list.
 
-- [ ] **T1-4. No tall empty boxes in Today.** (B `apps/companies/today.py`, `meeting_store.py` and `assistant_schemas.py`; F `apps/assistant/today/index.tsx`, `your-day.tsx`, `next-up.tsx`, `tasks-tile.tsx`, `waiting.tsx`, `tile.tsx`, `rows.ts` and `words.ts`; `engine/frontend/scripts/today-page.js`; `engine/DESIGN.md`.) Choice 8.
+- [x] **T1-4. No tall empty boxes in Today.** (B `apps/companies/today.py`, `meeting_store.py` and `assistant_schemas.py`; F `apps/assistant/today/index.tsx`, `your-day.tsx`, `next-up.tsx`, `tasks-tile.tsx`, `waiting.tsx`, `tile.tsx`, `rows.ts` and `words.ts`; `engine/frontend/scripts/today-page.js`; `engine/DESIGN.md`.) Choice 8.
   - Today's answer gets one more part: your next client meeting after today, up to 14 days ahead. It comes from our own tables: Today reads your meetings 15 days ahead instead of 3 (`MEETING_DAYS_READ`). No new HubSpot request. Pre-reads typed by hand are read as far ahead for Today. On the Meetings page they stay at 7 days. Someone whose account isn't linked to HubSpot yet sees only "No meetings today.", because we don't know which meetings are theirs.
   - With no meeting today, "Your day" is one line across the page, and Next up takes the width. People with the Calendar tick get "Book a meeting" on that line.
   - With one or two meetings, tomorrow's show under them without a click.
@@ -723,7 +723,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - `today-page.js` gains a check of each tile's height and its blank space, on four made-up days: busy, one meeting, no meetings, and nothing at all.
   - **Done when:** at 1280 by 800 and 1440 by 900, "Your day" with no meetings is at most 72px tall (it was 780px), and no tile has more than about 80px of blank space at its foot. The phone's order doesn't change. Built, waiting for a look.
 
-- [ ] **T1-5. Stage A's tables and switches, all off.** (B `core/db/migrations/versions/0058_v41_calendar_assistant.py`; B `apps/calendar/tables.py`; B `apps/companies/helper_models.py`, `tables.py`, `data_tables.py`, `ai_tasks.py` and `app.py`; B `core/hubspot/models.py`, `core/ai_notes.py`, `core/ai_work.py`, `core/config.py` and `core/prefs/service.py`; B `demo/reset.py`; B `scripts/schema_map.py`; B `tests/e2e/perf_seed.py`; F `apps/lead-finder/admin/settings-groups.ts` and `components/ai-working/words.ts`.) Choices 9 and 29.
+- [x] **T1-5. Stage A's tables and switches, all off.** (B `core/db/migrations/versions/0058_v41_calendar_assistant.py`; B `apps/calendar/tables.py`; B `apps/companies/helper_models.py`, `tables.py`, `data_tables.py`, `ai_tasks.py` and `app.py`; B `core/hubspot/models.py`, `core/ai_notes.py`, `core/ai_work.py`, `core/config.py` and `core/prefs/service.py`; B `demo/reset.py`; B `scripts/schema_map.py`; B `tests/e2e/perf_seed.py`; F `apps/lead-finder/admin/settings-groups.ts` and `components/ai-working/words.ts`.) Choices 9 and 29.
   - **New columns:**
     - `calendar.bookings`: `about`, `about_in_invite` (off), `online_with` (`teams`, `zoom`, `meet` or empty) and `join_url`.
     - `calendar.connections`: `teams_ok` and `teams_checked_at` (choice 23).
@@ -870,7 +870,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
 
 ### Part 3: The Assistant
 
-- [ ] **T3-1. Try again (no AI).** (B new `apps/companies/try_again.py` and `api_try_again.py`; B `apps/companies/api.py`; F `apps/companies/call-logs/index.tsx`, `params.ts`, `prefetch.ts` and `words.ts`; new F `apps/companies/call-logs/try-again.tsx`.) Choices 31 to 33.
+- [x] **T3-1. Try again (no AI).** (B new `apps/companies/try_again.py` and `api_try_again.py`; B `apps/companies/api.py`; F `apps/companies/call-logs/index.tsx`, `params.ts`, `prefetch.ts` and `words.ts`; new F `apps/companies/call-logs/try-again.tsx`.) Choices 31 to 33.
   - A new tab in Call logs, `?tab=try-again`, with a count. It's always your own calls. Someone with no HubSpot user sees the app's usual words for that.
   - **The rules are pure functions:** who is on the list, how many tries in a row, which parts of the day were tried, the next part to try, and the order. Each has a table of test cases.
   - **The client's city** comes from the company's city in HubSpot, or else from its state. `CITIES` in B `core/claude/place.py` has each capital's time zone. A small new table turns a state, like VIC, into its capital. Without either, it's Melbourne time, and the row says so.
@@ -914,7 +914,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - **The buttons:** "Copy the email" and "Make it a task". The guest's address isn't shown or copied, as on a deal's email.
   - **Done when:** tests show each banned kind of line taken out, a changed draft kept, and no draft for a no-show. Deals' email works as before. Built, waiting for a look.
 
-- [ ] **T3-5. Plan my day.** (B new `apps/companies/day_plan.py`, `day_plan.md`, `day_plan_store.py`, `day_plan_job.py` and `api_day_plan.py`; B `apps/companies/api.py`, `app.py`, `ai_tasks.py` and `ai_work.py`; B `core/hubspot/tasks.py`, used as it is; B `core/own_bookings.py` and `apps/calendar/own_bookings.py`; B `demo/claude.py`, `demo/jobs.py` and `demo/guard.py`; F new `apps/assistant/tasks/plan-my-day.tsx`; F `apps/assistant/tasks/index.tsx`.) Choices 37 and 41.
+- [x] **T3-5. Plan my day.** (B new `apps/companies/day_plan.py`, `day_plan.md`, `day_plan_store.py`, `day_plan_job.py` and `api_day_plan.py`; B `apps/companies/api.py`, `app.py`, `ai_tasks.py` and `ai_work.py`; B `core/hubspot/tasks.py`, used as it is; B `core/own_bookings.py` and `apps/calendar/own_bookings.py`; B `demo/claude.py`, `demo/jobs.py` and `demo/guard.py`; F new `apps/assistant/tasks/plan-my-day.tsx`; F `apps/assistant/tasks/index.tsx`.) Choices 37 and 41.
   - **Your tasks come straight from HubSpot,** because we keep no copy of them: the ones that are late or due today, 15 at most, in the page's own order. First calls' 10-second limit holds here too. If HubSpot doesn't answer, the plan shows your meetings and the gaps, and says that the tasks are missing.
   - **Code finds the gaps** between your meetings, in your working hours (Calendar's own settings). Travel time counts, as in free times. This part is pure and tested.
   - **When you're busy** comes from Calendar through its hook: only the start and the end of each event, never its title. Without Outlook, it uses your HubSpot meetings.
@@ -946,7 +946,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - It needs 2 sent reports or more. It says how many: "From 7 of 9 reports."
   - **Done when:** tests show an unsent report never read, a made-up number thrown out, and someone without the BD pipeline tick refused. The Monday email is the same as before. Built, waiting for a look.
 
-- [ ] **T3-8. Call tips.** (B new `apps/companies/call_tips.py`, `call_tips.md`, `call_tips_job.py` and `api_call_tips.py`; B `apps/companies/api.py`, `app.py` and `ai_tasks.py`; B `demo/claude.py`, `demo/jobs.py` and `demo/guard.py`; new F `apps/companies/call-logs/my-tips.tsx`; F `apps/companies/call-logs/history.tsx` and `words.ts`.) Choices 40 and 41.
+- [x] **T3-8. Call tips.** (B new `apps/companies/call_tips.py`, `call_tips.md`, `call_tips_job.py` and `api_call_tips.py`; B `apps/companies/api.py`, `app.py` and `ai_tasks.py`; B `demo/claude.py`, `demo/jobs.py` and `demo/guard.py`; new F `apps/companies/call-logs/my-tips.tsx`; F `apps/companies/call-logs/history.tsx` and `words.ts`.) Choices 40 and 41.
   - **Code picks the best calls:** connected, with a note, and followed by a meeting with that company within 21 days, or by a deal there that reached an open or a won stage within 30 days (`stage_entered_at`). HubSpot marks won and lost deals alike as closed, so B `core/hubspot/deal_stages.py` says which are won. A lost deal never makes a "best call".
   - **AI names up to 3 habits** that the best calls share, each with the ids of the calls that show it. Code checks that each id is one of yours, counts them, and writes the number itself.
   - It's one folded line at the top of History: "What your best calls share". A fifth tab would crowd a phone.
@@ -995,7 +995,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
 
 ### Part 4: News, its look and its ground
 
-- [ ] **T4-1. The clickable mockup. Then stop.** (New `design/prototypes/news/`, with a `README.md`. No app code.) Choices 44 and 47 to 54.
+- [x] **T4-1. The clickable mockup. Then stop.** (New `design/prototypes/news/`, with a `README.md`. No app code.) Choices 44 and 47 to 54.
   - Make the branch `plan-v41-news` ("How to work this plan" says from where).
   - One page that opens in a browser on its own, with made-up names, drawn covers and free-licence pictures (the README lists each one's licence). It uses the app's real colours, fonts, spacing and buttons, so it looks like Contour HQ.
   - **It shows:**
@@ -1329,3 +1329,49 @@ The build doesn't wait for these. Each step uses the answer that's there when it
     - A call that names nobody is a row for the company. It goes once I ring a named person there.
     - "Stop trying" lasts until I ring them again and nobody answers.
   - **Its speed:** 48 ms in the middle and 179 ms at most, for 9 made-up people with 100 to 128 people on their list, on the big made-up database. The limit is 0.3 seconds.
+- 2 Jan 2027, the same cloud session: **T1-1. The glitch beside the menu** (`261f5e1`). Built, waiting for a look.
+  - **The flicker was seen and measured.** With the pointer up to 6px outside the menu, the invisible strip drew a second line beside the menu's edge, over 844 of the window's 900 rows. Now no pixel changes.
+  - `node scripts/menu-gaps.js` passes on 25 pages at 1440, 1280 and 1024 wide, with the menu open and folded: 411 checks. The old code fails 51 of them. The top bar's button and Ctrl+B still fold the menu.
+  - **Not confirmed yet:** Chrome's hardware drawing, because this cloud has no graphics card. Al-khair's own screen has the last word.
+- 2 Jan 2027, the same cloud session: **T1-4. No tall empty boxes in Today** (`cd6e4fa` to `83c5f6c`). Built, waiting for a look.
+  - **Measured at 1440 by 900,** before and after, as the height of "Your day" and the biggest blank space at a tile's foot:
+
+    | The day | Before | After |
+    |---|---|---|
+    | No meetings | 883px, 810px blank | 62px, 13px blank |
+    | One meeting | 780px, 492px blank | 429px, 27px blank |
+    | Busy | 883px, 315px blank | 593px, 27px blank |
+    | Nothing at all | 339px, 265px blank | 62px, 13px blank |
+
+  - At 1280 by 800 it's the same after, within 18px. The most blank space in any tile is 32px on a laptop, 49px on a tablet and 42px on a phone. On a second visit nothing jumps.
+  - Today's answer takes 50 ms with 6,000 made-up meetings (48 ms before), and asks HubSpot for nothing new.
+  - **For the look:** "No meetings today." is in the serif voice. The next meeting reads "Next: tomorrow, 10:00 am, Northwind." Tomorrow's meetings are one click away on that line. On a phone, Tasks and Waiting on you stay side by side, and the shorter one has a gap under it.
+  - The browser keeps the sizes of the last visit's layout, with the account's id and no names. The first visit still moves once.
+- 2 Jan 2027, the same cloud session: **T1-5. Stage A's tables and switches** (`0586946`, `19fe01f`, `c9d0e70`, `93fbcf8`, `3ec54c2`).
+  - The migration `0058` runs up, down and up again. `engine/schema/SCHEMA-0058.md` is made. The seven switches are in Settings, all off.
+  - The big made-up database has 9 people with 26 weeks of calls, meetings, deals and weekly reports.
+  - **Found, not fixed:** in `engine/scripts/heavy.sh`, a job that takes over 45 minutes deletes the lock of the job after it.
+- 2 Jan 2027, the same cloud session: **T2-1. Your client meetings for any days** (`6fd57c5`, `244c88a`).
+  - The step of a meeting is one pure function (B `apps/companies/meeting_step.py`) with its table of cases. Each meeting comes once, also when HubSpot and Contour both know it.
+  - A cancel tells the other projects now, and the message says which of the three it was.
+  - Its time on the big made-up database comes with T2-11.
+- 2 Jan 2027, the same cloud session: **T3-1's website** (`d9b425d`, and `eb77e59` for the demo site). Built, waiting for a look. The Try again tab has its count, and each row has Log a call, Prep, Later and Stop trying.
+- 2 Jan 2027, the same cloud session: **T3-5. Plan my day** (`f665a69`, `2c4bac9`). Built, waiting for a look. What the plan left open, and what I chose:
+  - It reads 25 tasks and keeps the 15 that are due last, with today's always in. The page says how many late ones are left out.
+  - AI isn't asked when there are fewer than two tasks or no gap. So a quiet day costs nothing.
+  - An all-day event takes the whole day. When Outlook doesn't answer, the plan keeps clear of client meetings only, and says so.
+  - "Plan the rest of my day" works 6 times a day. A press that couldn't read the tasks doesn't count.
+  - While names are hidden from AI, a task with no company goes to AI without its words.
+  - It shows on Mine only, above the filters. It opens by itself the first time each day. After that it's folded, with "Next: 9:00 am, …" and how many are left.
+  - Meetings in the plan don't link to their page yet. That waits for Calendar's new address (T2-2).
+  - About US$0.025 for a person a day (**TBC**).
+- 2 Jan 2027, the same cloud session: **T3-8. Call tips** (`72bf85e`, `98dc5d3`). Built, waiting for a look. What the plan left open, and what I chose:
+  - It needs 20 connected calls with notes, and 2 best calls. AI reads the newest 30 best calls and 20 others.
+  - Each person gets new tips once 27 days have passed, so they stay on a Monday. If AI fails, the earlier tips stay.
+  - Each tip has "Show the 6 calls": the day, the company, the person and your own note, with a link to HubSpot.
+  - When the tips can't be read, nothing shows, because History itself says what's wrong.
+  - About US$0.05 for a person each time (**TBC**).
+- 2 Jan 2027, the same cloud session: **T4-1. The News mockup** (`60ca78a`, `70df631`, `42c404e`), on `plan-v41-news`. Open `design/prototypes/news/index.html` in a browser.
+  - Every button does something you can see, and it passed `design-review`. Its five questions for Al-khair are in its `README.md`: the big story A or B, the 56px headline, where News sits in the menu, the five designs, and the covers with contour lines.
+  - **Stage B stops here,** until Al-khair has looked and says `implement v41 news`.
+- **A test that failed on `master` too:** `tests/core/test_newsletters_list.py` still expected both newsletters to be off. They were switched on in the list on 8 Dec (`e0db5e24`), so the test now expects that.
