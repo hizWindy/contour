@@ -153,9 +153,13 @@ async def test_a_token_is_renewed_once_when_it_runs_out(cal: Cal) -> None:
         await cal.connect(browser)
         before = await cal.row(jo)
         cal.world.clock.advance(minutes=58)  # under 5 minutes left
-        first, second = await asyncio.gather(browser.get(f"{API}/week"), browser.get(f"{API}/week"))
+        # Two different reads: the same week asked twice at once is one read (PLAN-V41 T1-3).
+        first, second = await asyncio.gather(
+            browser.get(f"{API}/week"), browser.get(f"{API}/free-times")
+        )
         assert first.status_code == 200 and second.status_code == 200
-        assert first.json()["state"] == "connected"
+        assert first.json()["state"] == second.json()["state"] == "connected"
+        assert cal.fake.count("GET /v1.0/me/calendarView") == 2
     assert cal.fake.refresh_count == 1  # two requests, one renewal
     after = await cal.row(jo)
     assert before is not None and after is not None

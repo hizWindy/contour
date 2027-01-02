@@ -3,7 +3,13 @@
 The service between the routes (`api_times.py`) and the pure rules (`free_times.py`): it reads
 the person's Outlook events through `Outlook`, marks the ones booked here, and answers what the
 screens show. A person who isn't connected gets a plain state ("connect first"), not an error.
-Free: no Claude, and one read of Outlook a call.
+
+**Kept for 30 seconds** (PLAN-V41 T1-3, `kept_events.py`): the week view and the clash check read
+whole weeks and share what they read. So trying three times in one week reads Outlook once, and a
+time picked on the week is checked at once. Free times are read from Outlook each time and never
+kept: they are offered to a client, so they must be free now, not 30 seconds ago.
+
+Free: no Claude, and at most one read of Outlook a call.
 """
 
 import uuid
@@ -13,7 +19,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.calendar import booking_store, free_times
+from apps.calendar import booking_store, bookings, free_times
 from apps.calendar.connect import (
     CONNECT_FIRST,
     OFF_WORDS,
@@ -39,6 +45,7 @@ from apps.calendar.schemas import (
 from core.config import Settings
 
 DEFAULT_ZONE: Final = "Australia/Melbourne"
+DAY: Final = timedelta(days=1)
 WEEK: Final = timedelta(days=7)
 NOT_BUSY: Final = free_times.NOT_BUSY
 
@@ -55,6 +62,12 @@ def _hours(settings: Settings) -> Hours:
     return Hours.of(settings.calendar_day_start, settings.calendar_day_end)
 
 
+def outside_hours(start: datetime, end: datetime, zone: ZoneInfo, settings: Settings) -> bool:
+    """Whether a meeting falls outside the working day of Calendar's settings. By code only, so
+    the booking card's draft says it without asking Outlook."""
+    return free_times.outside_hours(start, end, zone, _hours(settings))
+
+
 async def _events(
     session: AsyncSession,
     settings: Settings,
@@ -68,6 +81,29 @@ async def _events(
         return await client.events(access, start, end)
 
     return await outlook.call(session, settings, user_id, now, read)
+
+
+async def _kept_events(
+    session: AsyncSession,
+    settings: Settings,
+    outlook: Outlook,
+    user_id: uuid.UUID,
+    now: datetime,
+    begins: datetime,
+    ends: datetime,
+) -> tuple[Event, ...]:
+    """The person's events from `begins` to `ends` and a day either side, at most 30 seconds old:
+    the ones kept, else read from Outlook and kept. A meeting near either end needs the day past
+    it: its travel time and its own end can cross midnight, and an all-day event's midnights are
+    UTC's, not the person's. Our own table is read first, each time, so nothing kept answers for
+    someone who isn't connected, or for an account they no longer use."""
+    sign_in = await outlook.sign_in_of(session, settings, user_id)
+
+    async def read() -> list[Event]:
+        return await _events(session, settings, outlook, user_id, now, begins - DAY, ends + DAY)
+
+    await session.commit()  # no connection is held while Outlook answers, whoever asked it
+    return await outlook.kept.get(user_id, (sign_in, begins, ends), now, read)
 
 
 async def best(
@@ -122,10 +158,13 @@ async def best(
     )
 
 
-def week_window(now: datetime, zone: ZoneInfo, start: date | None) -> tuple[datetime, datetime]:
-    """Seven days from `start` (a day in the person's time zone), else from this week's Monday."""
-    today = now.astimezone(zone).date()
-    first = start or today - timedelta(days=today.weekday())
+def week_window(
+    moment: datetime, zone: ZoneInfo, start: date | None = None
+) -> tuple[datetime, datetime]:
+    """Seven days from `start` (a day in the person's time zone), else from the Monday of the
+    week that holds `moment`."""
+    day = moment.astimezone(zone).date()
+    first = start or day - timedelta(days=day.weekday())
     begins = datetime.combine(first, time.min, tzinfo=zone).astimezone(UTC)
     ends = datetime.combine(first + WEEK, time.min, tzinfo=zone).astimezone(UTC)
     return begins, ends
@@ -138,16 +177,16 @@ def all_day_days(event: Event) -> tuple[date, date]:
     return first, max(after, first + timedelta(days=1))
 
 
-def in_week(event: Event, first: date) -> bool:
-    """Whether an event Outlook sent belongs to the 7 days from `first`. A timed event does:
-    Outlook sends only the ones that touch the window. An all-day event belongs to its own
-    days: Outlook also sends the one of the day before the week (east of UTC, the week starts
-    while that day's midnight-to-midnight UTC is still going), or of the day after it (west of
-    UTC), and those are left out."""
-    if not event.all_day:
-        return True
-    starts, after = all_day_days(event)
-    return starts < first + WEEK and after > first
+def in_week(event: Event, begins: datetime, ends: datetime, zone: ZoneInfo) -> bool:
+    """Whether an event belongs to the days from `begins` to `ends`, two midnights in the
+    person's time zone. What was read holds a day more either side. A timed event belongs when it
+    starts in them, or is still going as they begin. An all-day event belongs to its own days: as
+    midnight-to-midnight UTC, the one of the day before is still going when the week starts east
+    of UTC, and the one of the day after has begun when it ends west of UTC."""
+    if event.all_day:
+        starts, after = all_day_days(event)
+        return starts < ends.astimezone(zone).date() and after > begins.astimezone(zone).date()
+    return event.start < ends and (event.start >= begins or event.end > begins)
 
 
 async def week(
@@ -158,9 +197,11 @@ async def week(
     now: datetime,
     *,
     start: date | None = None,
+    fresh: bool = False,
 ) -> WeekOut:
     """The week's events for the week view: the person's own Outlook events, each with only
-    its start, end, title and place, and whether it is a client meeting booked here."""
+    its start, end, title and place, and whether it is a client meeting booked here. `fresh`
+    (Sync) empties what is kept of this person's events first, so it reads Outlook again."""
     zone_name = await outlook.time_zone(session, user_id) if outlook is not None else DEFAULT_ZONE
     zone = ZoneInfo(zone_name)
     begins, ends = week_window(now, zone, start)
@@ -179,13 +220,16 @@ async def week(
 
     if outlook is None:
         return answer("off", [], OFF_WORDS)
+    if fresh:
+        outlook.kept.drop(user_id)
     try:
-        events = await _events(session, settings, outlook, user_id, now, begins, ends)
+        found = await _kept_events(session, settings, outlook, user_id, now, begins, ends)
     except (CalendarOff, NotConnected, NeedsReconnect) as error:
         state, words = _state(error)
         return answer(state, [], words)
-    first_day = begins.astimezone(zone).date()
-    events = [event for event in events if not event.cancelled and in_week(event, first_day)]
+    events = [
+        event for event in found if not event.cancelled and in_week(event, begins, ends, zone)
+    ]
     booked = await booking_store.by_events(session, user_id, [event.id for event in events])
     shown: list[WeekEvent] = []
     for event in events:
@@ -210,6 +254,15 @@ async def week(
     return answer("connected", shown, None)
 
 
+async def _event_of(
+    session: AsyncSession, user_id: uuid.UUID, booking_id: uuid.UUID | None
+) -> str | None:
+    """Outlook's id for the event of my own booking. None for one that isn't mine or isn't there:
+    the check then answers as it does without a booking, and says nothing about it."""
+    row = await bookings.one(session, user_id, booking_id) if booking_id is not None else None
+    return row.outlook_event_id if row is not None else None
+
+
 async def clash(
     session: AsyncSession,
     settings: Settings,
@@ -219,7 +272,8 @@ async def clash(
     body: ClashIn,
 ) -> ClashOut:
     """Whether one time is free: what it would clash with (an event, or an event's travel
-    time), and whether it is outside the working day or in the past."""
+    time), and whether it is outside the working day or in the past. It looks in the whole week
+    that holds the time, kept for 30 seconds. A booking being moved never clashes with itself."""
     start, end = body.starts_at.astimezone(UTC), body.ends_at.astimezone(UTC)
     in_past = start < now
     if outlook is None:
@@ -227,19 +281,20 @@ async def clash(
             state="off", clashes=[], outside_hours=False, in_past=in_past, error=OFF_WORDS
         )
     zone = ZoneInfo(await outlook.time_zone(session, user_id))
-    outside = free_times.outside_hours(start, end, zone, _hours(settings))
-    travel = timedelta(minutes=settings.calendar_travel_minutes)
-    # All-day events come back with the window they touch, so a day either side is enough.
+    outside = outside_hours(start, end, zone, settings)
+    moving = await _event_of(session, user_id, body.booking_id)
+    begins, ends = week_window(start, zone)
     try:
-        events = await _events(
-            session, settings, outlook, user_id, now, start - travel - WEEK / 7, end + travel
+        events = await _kept_events(
+            session, settings, outlook, user_id, now, begins, max(ends, end)
         )
     except (CalendarOff, NotConnected, NeedsReconnect) as error:
         state, words = _state(error)
         return ClashOut(
             state=state, clashes=[], outside_hours=outside, in_past=in_past, error=words
         )
-    blocks = free_times.busy_blocks(events, zone, settings.calendar_office_words)
+    others = [event for event in events if event.id != moving]
+    blocks = free_times.busy_blocks(others, zone, settings.calendar_office_words)
     found = free_times.clashes(
         start,
         end,

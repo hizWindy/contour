@@ -31,6 +31,8 @@ note's meeting card and the Calendar tab. A caller builds a `Context` and calls 
 **Move** and **cancel** change Outlook first (Outlook tells the guest), then HubSpot, the same
 way, each under its own key (`last_change_key`): a second click of one changes nothing. A move
 asks "How did it go?" afresh, after the new time, and tells the pre-read's project the new time.
+One Outlook never confirmed is kept (`pending_change`) until Outlook does, or the meeting is gone
+from there: a retry that is refused doesn't show that the first one never landed.
 
 A new meeting, or a move, to a time that has passed is refused, and so is a meeting longer than
 8 hours. A booking with a contact and no company takes the contact's own company from our copy,
@@ -452,7 +454,7 @@ async def _send(ctx: Context, row: Booking, guest: Guest | None, *, fresh: bool)
         return await create_once(client, access, new, look_first=not fresh, attempt=attempt)
 
     try:
-        event = await ctx.outlook.call(session, ctx.settings, ctx.user_id, ctx.now, make)
+        event = await ctx.outlook.change(session, ctx.settings, ctx.user_id, ctx.now, make)
     except MicrosoftUncertain:
         await _save(ctx, row, status="sending", error=UNSURE_WORDS)
         log.warning("calendar_booking_unsure", extra={"booking_id": str(row.id)})
@@ -666,7 +668,7 @@ async def move(ctx: Context, booking_id: uuid.UUID, body: MoveIn) -> Booking:
         return await move_once(client, access, event_id, start, end, shown, look_first=before)
 
     try:
-        await ctx.outlook.call(ctx.session, ctx.settings, ctx.user_id, ctx.now, change)
+        await ctx.outlook.change(ctx.session, ctx.settings, ctx.user_id, ctx.now, change)
     except MicrosoftUncertain:
         await _save(ctx, row, error=CHANGE_UNSURE_WORDS)
         return row
@@ -674,7 +676,7 @@ async def move(ctx: Context, booking_id: uuid.UUID, body: MoveIn) -> Booking:
         await _save(ctx, row, pending_change=None, error=GONE_WORDS)
         raise
     except (MicrosoftError, CalendarOff, NotConnected, NeedsReconnect) as error:
-        await _save(ctx, row, pending_change=None, error=_words(error))
+        await _save(ctx, row, pending_change=pending if before else None, error=_words(error))
         raise
     await _save(
         ctx,
@@ -703,19 +705,21 @@ async def cancel(ctx: Context, booking_id: uuid.UUID, body: CancelIn) -> Booking
         return await _after_outlook(ctx, row)
     if row.status not in store.LIVE or not row.outlook_event_id:
         raise not_changeable(row)
-    await _save(ctx, row, pending_change={"key": body.change_key, "kind": "cancel"})
+    before = (row.pending_change or {}).get("key") == body.change_key
+    pending = {"key": body.change_key, "kind": "cancel"}
+    await _save(ctx, row, pending_change=pending)
     event_id = row.outlook_event_id
 
     async def change(client: Microsoft, access: str) -> None:
         await cancel_once(client, access, event_id, CANCEL_COMMENT)
 
     try:
-        await ctx.outlook.call(ctx.session, ctx.settings, ctx.user_id, ctx.now, change)
+        await ctx.outlook.change(ctx.session, ctx.settings, ctx.user_id, ctx.now, change)
     except MicrosoftUncertain:
         await _save(ctx, row, error=CHANGE_UNSURE_WORDS)
         return row
     except (MicrosoftError, CalendarOff, NotConnected, NeedsReconnect) as error:
-        await _save(ctx, row, pending_change=None, error=_words(error))
+        await _save(ctx, row, pending_change=pending if before else None, error=_words(error))
         raise
     await _save(
         ctx,
@@ -734,8 +738,10 @@ async def cancel(ctx: Context, booking_id: uuid.UUID, body: CancelIn) -> Booking
 async def finish(ctx: Context, booking_id: uuid.UUID) -> Booking:
     """Finishes a booking left half-way, doing only what is missing: Outlook's half when
     Outlook never answered (it looks first, so there is never a second invite), a move or a
-    cancel that was on its way, then HubSpot's half and the pre-read."""
+    cancel that was on its way, then HubSpot's half and the pre-read. The person's kept events go
+    even when only HubSpot's half is missing: what Outlook has was in doubt."""
     row = await _mine(ctx, booking_id)
+    ctx.outlook.kept.drop(ctx.user_id)
     if row.status in UNSENT:
         return await send_again(ctx, row)
     pending = row.pending_change or {}
