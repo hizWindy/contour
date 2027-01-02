@@ -122,6 +122,8 @@ function Meeting({ one, zone }: { one: SummaryMeeting; zone: string }) {
         {actions ? (
           <Link
             to={actions.hrefOf(meeting)}
+            // Its panel opens over this page, which stays where it was.
+            preventScrollReset
             className="inline-flex min-w-0 items-center justify-self-start rounded-sm font-semibold text-foreground underline decoration-input underline-offset-4 hover:decoration-current touch:min-h-11"
           >
             <span className="min-w-0 break-words">{name}</span>

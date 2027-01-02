@@ -20,11 +20,29 @@ import { whereWords } from './view-words'
 /** How long a meeting with no end time counts as: the server's own rule (`meeting_step.py`). */
 const NO_END_MS = 60 * 60_000
 
-/** A start and a title as one word, so two of them can be compared. Null for an unreadable start. */
-function startAndTitle(startsAt: string, title: string): string | null {
-  const at = Date.parse(startsAt)
-  if (Number.isNaN(at)) return null
-  return `${String(Math.floor(at / 60_000))} ${title.trim().replaceAll(/\s+/g, ' ').toLowerCase()}`
+/** The same minute. Never for a start that can't be read. */
+function sameStart(one: string, other: string): boolean {
+  const minute = (at: string): number => Math.floor(Date.parse(at) / 60_000)
+  return minute(one) === minute(other)
+}
+
+/** A title as words to compare: no capitals, and one space between them. */
+const plain = (title: string): string => title.trim().replaceAll(/\s+/g, ' ').toLowerCase()
+
+// What our copy of HubSpot has in place of a contact detail (`core/scrub.py`, with its patterns).
+const EMAIL = /[\w.+'-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,10}/g
+const PHONE = /(?<!\w)\+?\(?\d[\d\s()./-]{6,}\d(?!\w)/g
+const withoutContacts = (title: string): string =>
+  title
+    .replaceAll(EMAIL, '[email left out]')
+    .replaceAll(PHONE, (found) =>
+      found.replaceAll(/\D/g, '').length >= 8 ? '[number left out]' : found,
+    )
+
+/** The same title. Ours never holds an email address or a phone number, and Outlook's may. */
+function sameTitle(outlooks: string, ours: string): boolean {
+  const kept = plain(ours)
+  return plain(outlooks) === kept || plain(withoutContacts(outlooks)) === kept
 }
 
 /** When a meeting ends: its own end, or an hour after it starts. */
@@ -96,14 +114,13 @@ export function withClientMeetings(
   const cancelled = left.filter((item) => item.step === 'cancelled')
   const alone: MeetingRangeItem[] = []
   for (const item of [...live, ...cancelled]) {
-    const same = startAndTitle(item.starts_at, item.title)
     const event = events.find(
       (at) =>
         !at.all_day &&
         !found.has(at) &&
         (at.booking_id === null || item.booking_id === null) &&
-        same !== null &&
-        startAndTitle(at.starts_at, at.title) === same,
+        sameStart(at.starts_at, item.starts_at) &&
+        sameTitle(at.title, item.title),
     )
     if (event) found.set(event, item)
     else if (item.step !== 'cancelled') alone.push(item)

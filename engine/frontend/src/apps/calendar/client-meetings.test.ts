@@ -62,6 +62,28 @@ describe('the same meeting', () => {
     expect(ids(withClientMeetings([other], [item]))).toEqual(['e-other', item.key])
   })
 
+  it.each([
+    ['Call Jo on 0400 000 000', 'Call Jo on [number left out]'],
+    ['Priya (+61 8 9000 0000), site talk', 'Priya ([number left out]), site talk'],
+    ['Sample Logistics, jo@sample.example', 'Sample Logistics, [email left out]'],
+    // A date has 8 digits too, and our copy keeps it.
+    ['Lease of 31-03-2028, level 3', 'Lease of 31-03-2028, level 3'],
+  ])('is one box for "%s", which our copy has as "%s"', (theirs, ours) => {
+    const item = clientMeeting({ ...LOGISTICS_WEDNESDAY, title: ours })
+    const inOutlook = event({
+      id: 'e-one',
+      title: theirs,
+      starts_at: item.starts_at,
+      ends_at: item.ends_at ?? '',
+    })
+    const shown = withClientMeetings([inOutlook], [item])
+    expect(ids(shown)).toEqual(['e-one'])
+    expect(shown[0]?.title).toBe(theirs) // Outlook's own words stay
+    // A number that isn't there is another title.
+    const other = { ...inOutlook, title: 'Call Sam on Friday' }
+    expect(withClientMeetings([other], [item])).toHaveLength(2)
+  })
+
   it('two with the same start and title are two boxes, one each', () => {
     const twin = clientMeeting({ ...LOGISTICS_WEDNESDAY, key: 'meeting:9105' })
     const inOutlook = event({
