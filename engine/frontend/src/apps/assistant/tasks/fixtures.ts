@@ -235,7 +235,7 @@ export function dayPlan(change: Partial<MyDayPlan> = {}): MyDayPlan {
       stretch('09:25', '10:00', { kind: 'gap' }),
       stretch('10:00', '11:00', {
         kind: 'meeting',
-        meeting: { key: 'm1', company_key: NORTHWIND.key, company_name: NORTHWIND.name },
+        meeting: { key: 'meeting:9001', company_key: NORTHWIND.key, company_name: NORTHWIND.name },
       }),
       stretch('11:30', '12:00', { kind: 'busy' }),
     ],

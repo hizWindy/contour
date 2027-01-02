@@ -10,6 +10,7 @@
  * - **"Didn't fit today"** lists what had no room, each with "Move to tomorrow" (on a Friday,
  *   Monday).
  * - **Times are in my own time zone,** as Calendar's are. A busy time never says what it is.
+ * - **A meeting opens on Calendar** (`meetingHref`), for a person who can open that page.
  * - **"Plan the rest of my day"** makes it again from now. Code's own order shows in a few seconds,
  *   and AI's takes its place. Nothing in HubSpot changes.
  * - **The server's plain lines** say what is missing: AI switched off, HubSpot not answering (with
@@ -31,7 +32,9 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useId, useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
 import type { MyDayPlan, PlannedItem, PlannedTask, TaskKind } from '@/api/types'
+import { meetingHref, readMeetingKey } from '@/apps/calendar/address'
 import { safeZone, timeWords, wallTime } from '@/apps/calendar/time'
 import { AiWorking, aiTask } from '@/components/ai-working'
 import { Button } from '@/components/ui/button'
@@ -40,6 +43,7 @@ import { weekdayOf } from '@/lib/due-date'
 import { formatShortDate } from '@/lib/format'
 import { useMinute } from '@/lib/use-minute'
 import { cn } from '@/lib/utils'
+import { useOpenable } from '@/shell/can-open'
 import { KeyButton, RowShell } from '../today/row-shell'
 import { DONE, KIND_WORDS, TRY_AGAIN } from '../today/words'
 import { leftToDo, linesOf, moveDay, nextOf, planRowId } from './plan'
@@ -198,25 +202,38 @@ function TaskLine({
   )
 }
 
-/** A meeting, a busy time, or (in a plan with no task) a free one: words only. */
+/** A meeting, which opens on Calendar. A busy time, and a free one (in a plan with no task), don't. */
 function TimeLine({ item, zone }: { item: PlannedItem; zone: string }) {
+  const openable = useOpenable()
   const Icon = item.kind === 'meeting' ? CalendarDays : CalendarClock
   const meeting = item.kind === 'meeting'
+  const key = meeting ? readMeetingKey(item.meeting?.key) : null
+  const href = key ? openable(meetingHref(key.key)) : null
+  const words = meeting
+    ? planMeetingWords(item.meeting?.company_name)
+    : item.kind === 'busy'
+      ? BUSY
+      : FREE
   return (
     <div data-slot="plan-time" className="px-4 py-3 text-ui sm:px-6">
       <Line time={clock(item.starts_at, zone)}>
         <div className="flex min-w-0 items-start gap-3">
           <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
           <p className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-            <span
-              className={cn('break-words', meeting ? 'text-foreground' : 'text-muted-foreground')}
-            >
-              {meeting
-                ? planMeetingWords(item.meeting?.company_name)
-                : item.kind === 'busy'
-                  ? BUSY
-                  : FREE}
-            </span>
+            {href ? (
+              <Link
+                to={href}
+                className="rounded-sm break-words text-foreground underline decoration-input underline-offset-4 hover:decoration-current touch:-my-3 touch:inline-flex touch:min-h-11 touch:items-center"
+              >
+                {words}
+              </Link>
+            ) : (
+              <span
+                className={cn('break-words', meeting ? 'text-foreground' : 'text-muted-foreground')}
+              >
+                {words}
+              </span>
+            )}
             <span className="text-caption text-muted-foreground">
               {untilWords(clock(item.ends_at, zone))}
             </span>

@@ -35,12 +35,17 @@ import {
   type Ref,
   type RefObject,
 } from 'react'
-import { newBookingKey, useBookingDraft, useClash, useFreeTimes } from '@/api/hooks/bookings'
+import {
+  newBookingKey,
+  useBookingDraft,
+  useClash,
+  useFreeTimes,
+  type BookingDraftIn,
+} from '@/api/hooks/bookings'
 import { useOutlookConnection } from '@/api/hooks/calendar'
 import { ErrorState } from '@/components/error-state'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
-import { useDebounced } from '@/hooks/useDebounced'
 import { safeZone, wallTime } from '../time'
 import { BookingCard } from './booking-card'
 import { canBook, type Checked } from './can-book'
@@ -115,6 +120,27 @@ export interface BookingFlowProps {
   ownClose?: boolean
 }
 
+/**
+ * What the server is asked about: the card as it is, a moment after the last change. Nothing more
+ * once it was pressed: the store asks for what it sends, and a card that draws an answer while it
+ * fades is gone later.
+ */
+function useAsked(
+  body: BookingDraftIn,
+  pressed: RefObject<Promise<BookingOutcome> | null>,
+): BookingDraftIn {
+  const [asked, setAsked] = useState(body)
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (pressed.current === null) setAsked(body)
+    }, SETTLE_MS)
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [body, pressed])
+  return asked
+}
+
 export function BookingFlow({
   start,
   onClose,
@@ -136,7 +162,9 @@ export function BookingFlow({
   const [noteBefore] = useState(() => (start.sourceRef ? noteBooking(start.sourceRef) : null))
 
   const body = useMemo(() => draftBody(start, fields), [start, fields])
-  const asked = useDebounced(body, SETTLE_MS)
+  // One press for one card: the card is still on the screen while it fades.
+  const pressed = useRef<Promise<BookingOutcome> | null>(null)
+  const asked = useAsked(body, pressed)
   const draftQuery = useBookingDraft(asked)
   const draft = draftQuery.data
   // The last answer, and what it was asked: it still counts for what hasn't changed since.
@@ -164,8 +192,6 @@ export function BookingFlow({
 
   const ownCard = useRef<HTMLDivElement>(null)
   const card = focusRef ?? ownCard
-  // One press for one card: the card is still on the screen while it fades.
-  const pressed = useRef<Promise<BookingOutcome> | null>(null)
   // The second press of a double press on what opened the card isn't a press of "Book it".
   const settled = useRef(false)
   useEffect(() => {

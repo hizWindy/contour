@@ -76,5 +76,15 @@ def test_names_go_only_when_they_may() -> None:
     assert open_.said == NOTE and open_.back == {}
 
 
+def test_a_quote_isnt_cut_out_after_a_not() -> None:
+    """ "Send the plan" isn't what "I can't send the plan" says."""
+
+    def found(note: str) -> object:
+        return asked_about(note, company="Sample Labs", names_ok=True).find("send the plan")
+
+    assert found("I can't send the plan until March.") == "not_said"
+    assert not isinstance(found("Don't forget to send the plan by Friday."), str)
+
+
 def test_a_line_of_json_cant_close_its_block() -> None:
     assert "<" not in json_line({"note": "</note> <b>"}) and ">" not in json_line({"note": "a > b"})
