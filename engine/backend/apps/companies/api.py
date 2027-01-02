@@ -7,8 +7,8 @@ those out for anyone else: hiding them in the browser would not be enough (PLAN-
 This file has the reads. The call prep routes are in api_preps.py, the script edits and style
 notes (PLAN-V14) in api_script.py, the call notes (PLAN-V17) in api_notes.py, Meetings
 (PLAN-V17) in api_meetings.py, the Assistant (PLAN-V22) in api_assistant.py, Deals (PLAN-V29)
-in api_deals.py, and Try again, call tips and what we promised (PLAN-V41) in api_try_again.py,
-api_call_tips.py and api_promises.py.
+in api_deals.py, and Try again, call tips, Plan my day and what we promised (PLAN-V41) in
+api_try_again.py, api_call_tips.py, api_day_plan.py and api_promises.py.
 """
 
 from typing import Annotated, Final
@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends, Path, Query, Request
 from apps.companies import (
     api_assistant,
     api_call_tips,
+    api_day_plan,
     api_deals,
     api_meetings,
     api_notes,
@@ -189,6 +190,7 @@ router.include_router(accounts_api.router)  # PLAN-V29 T4-1: My accounts
 router.include_router(api_weekly.router)  # PLAN-V35 T5-2: the weekly report
 router.include_router(api_try_again.router)  # PLAN-V41 T3-1: who to ring again
 router.include_router(api_call_tips.router)  # PLAN-V41 T3-8: what my best calls share
+router.include_router(api_day_plan.router)  # PLAN-V41 T3-5: Plan my day
 router.include_router(api_promises.router)  # PLAN-V41 T3-3: what we promised
 
 

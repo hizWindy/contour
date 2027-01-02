@@ -17,6 +17,8 @@ from apps.companies.call_tips_job import JOBS as CALL_TIPS_JOBS
 from apps.companies.call_tips_job import stop_call_tips
 from apps.companies.dashboard_facts import DASHBOARD_FACTS
 from apps.companies.data_tables import DATA_TABLES
+from apps.companies.day_plan_job import JOBS as DAY_PLAN_JOBS
+from apps.companies.day_plan_job import stop_day_plans
 from apps.companies.deals.ahead import stop_reviews_ahead
 from apps.companies.deals.checks import load_rules as load_deal_rules
 from apps.companies.deals.fills import check_fills
@@ -124,8 +126,8 @@ async def stop_ai_helpers(app: FastAPI) -> None:
     """Stops the AI helpers' work (PLAN-V35 Part 5): the weekly report's jobs start nothing more,
     and a draft being written fails in plain words, with its spend kept on its row. The first
     calls job stops too: the list it was on keeps code's three. So does the call tips job: the
-    person it was on keeps the tips from before. And no more notes are read for what we promised:
-    the one being read is free to be read again."""
+    person it was on keeps the tips from before. Each day plan being made keeps code's order. And
+    no more notes are read for what we promised: the one being read is free to be read again."""
     try:
         await stop_weekly_jobs(app)
     finally:
@@ -138,7 +140,10 @@ async def stop_ai_helpers(app: FastAPI) -> None:
                 try:
                     await stop_call_tips(app)
                 finally:
-                    await stop_promises(app)
+                    try:
+                        await stop_day_plans(app)
+                    finally:
+                        await stop_promises(app)
 
 
 async def stop_background(app: FastAPI) -> None:
@@ -197,7 +202,14 @@ APP = AppSpec(
     data_tables=DATA_TABLES,  # Admin's Data tab (PLAN-V26 Part 4)
     # The morning search ahead (PLAN-V10 D5), My accounts' scan (PLAN-V29), and the AI helpers'
     # jobs (PLAN-V35 Part 5), all off until switched on
-    jobs=(*JOBS, *WEEKLY_JOBS, *FIRST_CALLS_JOBS, *CALL_TIPS_JOBS, *PROMISES_JOBS),
+    jobs=(
+        *JOBS,
+        *WEEKLY_JOBS,
+        *FIRST_CALLS_JOBS,
+        *CALL_TIPS_JOBS,
+        *DAY_PLAN_JOBS,
+        *PROMISES_JOBS,
+    ),
     on_shutdown=stop_background,  # running preps, reviews and sorts stop and log their spend
     schemas=LIVE_VOICE_MESSAGES,  # live voice's socket messages, for the website (PLAN-V28)
     # A research's report is filled when its run ends, with nobody watching (PLAN-V29 T3-1)

@@ -27,10 +27,10 @@ from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
-from apps.companies import meeting_form, notes, prep, weekly_report
+from apps.companies import day_plan_job, meeting_form, notes, prep, weekly_report
 from apps.companies.deals import review
 from apps.companies.deals.models import DealReview
-from apps.companies.helper_models import WeeklyReport
+from apps.companies.helper_models import DayPlan, WeeklyReport
 from apps.companies.meeting_store import FORM_STEPS, form_stage
 from apps.companies.research.models import ResearchReport
 from apps.companies.tables import CallNote, MeetingForm, Prep
@@ -468,6 +468,57 @@ async def weekly_reports(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
     return _kept(items)
 
 
+async def day_plans(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
+    """The day plans the person asked for with "Plan the rest of my day", being made now or ended
+    since `ask.since` (PLAN-V41 T3-5). Never the morning job's. The subject is the day."""
+    if ask.user_id is None:
+        return []  # sign-in is off: nobody has a plan
+    running = _running(ask.app, "day_plan_runner")
+    rows = await session.execute(
+        select(
+            DayPlan.id,
+            DayPlan.day,
+            DayPlan.status,
+            DayPlan.stage,
+            DayPlan.error,
+            DayPlan.started_at,
+            DayPlan.finished_at,
+            DayPlan.made_by,
+        )
+        .where(
+            DayPlan.trigger == "person",
+            _mine(DayPlan.made_by, ask),
+            or_(DayPlan.status == "drafting", DayPlan.finished_at >= ask.since),
+        )
+        .order_by(DayPlan.day.desc())
+        .limit(MOST)
+    )
+    items: list[WorkItem | None] = []
+    for row in rows.all():
+        subject = f"{row.day:%A} {row.day.day} {row.day:%B}"
+        task = _Task(
+            "day_plan", row.id, subject, row.started_at, day_plan_job.PAGE_LINK, row.made_by
+        )
+        steps = day_plan_job.STEPS
+        if row.status == "drafting":
+            minutes = int(day_plan_job.STUCK.total_seconds() // 60)
+            stuck = _stuck_at(running(row.id), row.started_at, minutes, ask.now)
+            error = day_plan_job.STUCK_WORDS
+            items.append(
+                task.running(row.stage, steps)
+                if stuck is None
+                else task.ended(ask, "failed", stuck, stage=row.stage, steps=steps, error=error)
+            )
+        else:
+            status: AiStatus = "failed" if row.status == "failed" else "ready"
+            items.append(
+                task.ended(
+                    ask, status, row.finished_at, stage=row.stage, steps=steps, error=row.error
+                )
+            )
+    return _kept(items)
+
+
 AI_WORK: Final = (
     AiWorkPart(kind="deal_review", ticks=("companies.deals",), read=deal_reviews),
     AiWorkPart(kind="call_prep", ticks=("companies.call_prep",), read=call_preps),
@@ -480,4 +531,5 @@ AI_WORK: Final = (
         read=research,
     ),
     AiWorkPart(kind="weekly_report", ticks=("companies.call_logs",), read=weekly_reports),
+    AiWorkPart(kind="day_plan", ticks=day_plan_job.TICKS, read=day_plans),
 )

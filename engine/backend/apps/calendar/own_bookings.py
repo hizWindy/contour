@@ -20,6 +20,11 @@ days, picked by code) and `booking.book` (Outlook, then HubSpot, then the pre-re
 key, so a second click books nothing new). Both check Calendar's own rule first: the person may
 book (`connect.may_book`). What went wrong comes back in Calendar's own plain words, never
 Microsoft's or HubSpot's. Never a token, and never the guest's email.
+
+**When a person is busy** (PLAN-V41 T3-5): Plan my day asks for one day of their own Outlook
+calendar, and gets the start and the end of each event, and whether it takes travel. It reads the
+events as the week view does, kept for 30 seconds, and a booking empties what is kept: so a plan
+made right after a booking keeps clear of it.
 """
 
 import asyncio
@@ -54,6 +59,8 @@ from core.hubspot.connection import open_hubspot
 from core.own_bookings import (
     BookAsk,
     Booked,
+    BusyTime,
+    BusyTimes,
     CanBook,
     FreeSlot,
     FreeTimes,
@@ -235,4 +242,35 @@ async def book(
     )
 
 
-DESK = OwnBookings(can_book=can_book, upcoming=upcoming, free_times=free_times, book=book)
+# --- When a person is busy, for Plan my day (PLAN-V41 T3-5) --------------------------------------
+
+
+async def busy(
+    session: AsyncSession,
+    app: FastAPI,
+    settings: Settings,
+    user_id: uuid.UUID,
+    now: datetime,
+    begins: datetime,
+    ends: datetime,
+) -> BusyTimes:
+    """When this person is busy between two moments, by their own Outlook calendar. Someone who
+    may not use Calendar (any more) counts as not connected: their calendar isn't read."""
+    if not await _allowed(session, user_id, now):
+        return BusyTimes("not_connected", NOT_ALLOWED_WORDS)
+    outlook = outlook_of_app(app, settings)
+    try:
+        found = await times.busy(session, settings, outlook, user_id, now, begins, ends)
+    except (CalendarOff, NotConnected, NeedsReconnect) as error:
+        return BusyTimes(*times.state_of(error))
+    except MicrosoftError as error:
+        return BusyTimes("failed", f"{error.title}. {error.detail}")
+    return BusyTimes(
+        "connected",
+        times=tuple(BusyTime(block.start, block.end, block.elsewhere) for block in found),
+    )
+
+
+DESK = OwnBookings(
+    can_book=can_book, upcoming=upcoming, free_times=free_times, book=book, busy=busy
+)

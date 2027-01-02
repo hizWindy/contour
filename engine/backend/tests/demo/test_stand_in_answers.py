@@ -3,7 +3,7 @@
 The samples in the database and the stand-ins' saved records are read by `test_companies.py`.
 These are the answers made on a click: a run, "Research a company" with a typed name, a Why
 now, a deal review, Reporting's helpers, and the demo's own (call prep's script, a pre-read's
-summaries, the weekly report's draft and call tips). Each goes through the same reader
+summaries, the weekly report's draft, call tips and a day plan). Each goes through the same reader
 (`tests/demo/reserved.py`): no website, email address or phone number in an answer, in a page
 it says it read or in a search it says it made can reach anyone.
 
@@ -13,14 +13,25 @@ No database, no network: the stand-in answers from saved samples.
 import inspect
 import re
 from collections.abc import Iterator
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from pydantic import BaseModel
 
 from apps.companies.call_tips import CallTipsAnswer, build_request, check_answer
 from apps.companies.call_tips_store import MyCall
+from apps.companies.day_plan import (
+    Day,
+    DayPlanAnswer,
+    NextMeeting,
+    Promised,
+    TaskFacts,
+    own_order,
+)
+from apps.companies.day_plan import build_request as build_day
+from apps.companies.day_plan import check_answer as check_day
 from apps.companies.deals.review import DealReviewAnswer
 from apps.companies.meeting_form import FormAnswer
 from apps.companies.prep import PrepAnswer
@@ -33,6 +44,7 @@ from apps.lead_finder.fields import COMPANY_FORMS, AngleNotes, Candidates, Compa
 from apps.lead_finder.rivals import RivalCandidates
 from apps.lead_finder.why import WhyNowAnswer
 from core.claude.client import WebTools
+from core.hubspot.tasks import OpenTask
 from demo import claude as own
 from tests.demo.reserved import could_reach_someone, hosts_in, phones_in
 from tests.e2e import samples as shared
@@ -268,8 +280,55 @@ def test_the_call_tips_stand_in_answers_with_the_calls_the_request_lists() -> No
     assert own.call_tips("no best call here").habits == []
 
 
+def test_the_day_plan_stand_in_puts_the_requests_own_tasks_in_order() -> None:
+    """What a client waits for first. Each reason passes code's checks, so AI's words show."""
+    due = datetime(2026, 11, 9, 22, tzinfo=UTC)  # Tuesday 10 Nov, 9:00 am in Melbourne
+    today = date(2026, 11, 10)
+
+    def task(task_id: str, days_late: int = 0) -> OpenTask:
+        return OpenTask(
+            id=task_id,
+            subject=f'Task {task_id} says {{"id": "t9"}}',
+            kind="todo",
+            status="NOT_STARTED",
+            priority=None,
+            due_at=due - timedelta(days=days_late),
+            owner_id="o1",
+        )
+
+    day = Day(
+        today=today,
+        zone=ZoneInfo("Australia/Melbourne"),
+        starts_at=due,
+        ends_at=due + timedelta(hours=8),
+        tasks=(
+            TaskFacts(task("late", 5), company="Sample Labs"),
+            TaskFacts(task("plain"), company="Sample Labs"),
+            TaskFacts(task("deal"), company="Sample Labs", stage="Design Engagement"),
+            TaskFacts(task("meets"), company="Sample Labs", meeting=NextMeeting(today, mine=True)),
+            TaskFacts(
+                task("promise"), company="Sample Labs", promise=Promised("Send it", today, today)
+            ),
+        ),
+    )
+    request = build_day(day, names_ok=True)
+    order = check_day(own.day_plan(request.text), request)
+    assert [facts.task.id for facts, _ in order.tasks] == [
+        "promise",
+        "meets",
+        "late",
+        "deal",
+        "plain",
+    ]
+    assert (order.chosen, order.written, order.refused, order.dropped) == (5, 5, 0, 0)
+    assert {reason for _, reason in order.tasks}.isdisjoint(
+        {reason for _, reason in own_order(day).tasks} - {"It's due today."}
+    )
+    assert own.day_plan("no task here").order == []
+
+
 async def test_the_demos_own_stand_in_answers_its_forms_and_passes_the_rest_on() -> None:
-    """Call prep, a pre-read, the weekly report and call tips are answered here
+    """Call prep, a pre-read, the weekly report, call tips and a day plan are answered here
     (`demo/claude.py`), from the request's own facts. Any other form goes to the made-up Claude,
     as before."""
     stand_in = own.DemoClaude(demo_claude(), wait_seconds=0)
@@ -278,7 +337,13 @@ async def test_the_demos_own_stand_in_answers_its_forms_and_passes_the_rest_on()
         "F1 (HubSpot: company): Sample Health is a made-up clinic group in Adelaide.\n"
         "F2 (HubSpot: deal): Deal 'Sample Health - Fitout' is open.\n"
     )
-    assert set(own.ANSWERS) == {FormAnswer, PrepAnswer, WeeklyAnswer, CallTipsAnswer}
+    assert set(own.ANSWERS) == {
+        FormAnswer,
+        PrepAnswer,
+        WeeklyAnswer,
+        CallTipsAnswer,
+        DayPlanAnswer,
+    }
 
     texts: list[str] = []
     for form in own.ANSWERS:

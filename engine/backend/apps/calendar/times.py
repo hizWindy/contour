@@ -51,7 +51,8 @@ MOST_DAYS: Final = 42  # a month on the screen: six weeks (PLAN-V41 T2-1)
 NOT_BUSY: Final = free_times.NOT_BUSY
 
 
-def _state(error: Exception) -> tuple[ConnectionState, str]:
+def state_of(error: Exception) -> tuple[ConnectionState, str]:
+    """Why a person's calendar can't be read: the state, and it in plain words."""
     if isinstance(error, CalendarOff):
         return "off", OFF_WORDS
     if isinstance(error, NeedsReconnect):
@@ -130,7 +131,7 @@ async def best(
     try:
         events = await _events(session, settings, outlook, user_id, now, start, end)
     except (CalendarOff, NotConnected, NeedsReconnect) as error:
-        state, words = _state(error)
+        state, words = state_of(error)
         return FreeTimesOut(state=state, time_zone=zone_name, minutes=length, slots=[], error=words)
     blocks = free_times.busy_blocks(events, zone, settings.calendar_office_words)
     slots = free_times.best_slots(
@@ -157,6 +158,27 @@ async def best(
         ],
         error=None,
     )
+
+
+async def busy(
+    session: AsyncSession,
+    settings: Settings,
+    outlook: Outlook | None,
+    user_id: uuid.UUID,
+    now: datetime,
+    begins: datetime,
+    ends: datetime,
+) -> list[free_times.Block]:
+    """The stretches between two moments that are taken in the person's own calendar, as free
+    times count them, the earliest first (PLAN-V41 T3-5). Raises `CalendarOff`, `NotConnected` or
+    `NeedsReconnect` when there is no calendar to read, and a `MicrosoftError` when Outlook can't
+    be read."""
+    if outlook is None:
+        raise CalendarOff
+    zone = ZoneInfo(await outlook.time_zone(session, user_id))
+    events = await _kept_events(session, settings, outlook, user_id, now, begins, ends)
+    blocks = free_times.busy_blocks(events, zone, settings.calendar_office_words)
+    return [block for block in blocks if block.start < ends and block.end > begins]
 
 
 def week_window(
@@ -229,7 +251,7 @@ async def week(
     try:
         found = await _kept_events(session, settings, outlook, user_id, now, begins, ends)
     except (CalendarOff, NotConnected, NeedsReconnect) as error:
-        state, words = _state(error)
+        state, words = state_of(error)
         return answer(state, [], words)
     events = [
         event for event in found if not event.cancelled and in_week(event, begins, ends, zone)
@@ -293,7 +315,7 @@ async def clash(
             session, settings, outlook, user_id, now, begins, max(ends, end)
         )
     except (CalendarOff, NotConnected, NeedsReconnect) as error:
-        state, words = _state(error)
+        state, words = state_of(error)
         return ClashOut(
             state=state, clashes=[], outside_hours=outside, in_past=in_past, error=words
         )

@@ -307,6 +307,9 @@ ROUTES = [
     ("POST", f"{API}/companies/try-again/stops"),
     ("DELETE", f"{API}/companies/try-again/stops/{{stop_id}}"),
     ("GET", f"{API}/companies/call-tips"),  # PLAN-V41 T3-8: only the person's own
+    # Plan my day (PLAN-V41 T3-5): the person's own, and "Plan the rest of my day".
+    ("GET", f"{API}/companies/day-plan"),
+    ("POST", f"{API}/companies/day-plan"),
     # What we promised (PLAN-V41 T3-3): a company's open promises, a person's word, and its task.
     ("GET", f"{API}/companies/promises"),
     ("PATCH", f"{API}/companies/promises/{{promise_id}}"),
