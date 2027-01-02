@@ -32,6 +32,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { Textarea } from '@/components/ui/textarea'
 import { melbourneDate } from '@/lib/format'
 import { isMac } from '@/lib/platform'
+import { toastsAbove } from '@/lib/toasts-above'
 import { cn } from '@/lib/utils'
 import { draftOwner } from '../call-notes/draft'
 import {
@@ -285,13 +286,19 @@ function TranscriptView({ item, onPhone, onSaved }: TranscriptViewProps) {
         </div>
       </div>
       {onPhone ? (
-        <div className="border-t bg-popover p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div
+          ref={toastsAbove}
+          className="border-t bg-popover p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+        >
           <Button type="button" size="lg" className="w-full" disabled={saving} onClick={save}>
             {saving ? SAVING_NOTES : SAVE_NOTES}
           </Button>
         </div>
       ) : (
-        <div className="flex items-center justify-end gap-3 border-t bg-popover px-5 py-3">
+        <div
+          ref={toastsAbove}
+          className="flex items-center justify-end gap-3 border-t bg-popover px-5 py-3"
+        >
           <KbdGroup aria-hidden="true" className="touch:hidden">
             <Kbd>{mac ? 'Cmd' : 'Ctrl'}</Kbd>
             <Kbd>Enter</Kbd>

@@ -19,6 +19,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { preReadHref } from '@/apps/companies/meetings/params'
 import { renderWithProviders } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
+import { atTheFoot, toastRoom } from '@/test/toast-room'
 import { outlookDown, refused, sentTo, WEEK_PATH } from '../fake-server'
 import { event, NORTHWIND, NOW, weekOut } from '../fixtures'
 import CalendarPage from '../index'
@@ -705,6 +706,16 @@ describe('"How did it go?" after a meeting', () => {
     })
     return { box, user, router }
   }
+
+  it('keeps a message off "Send to HubSpot" while the card is open (PLAN-V41 T1-6)', async () => {
+    atTheFoot({ 'Send to HubSpot': 69 })
+    const { user } = await sorted()
+    expect(toastRoom()).toBe('85px')
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(toastRoom()).toBe('')
+    })
+  })
 
   it('turns the answer into one card: how it went, the notes, the tasks and the next step', async () => {
     const { box } = await sorted()

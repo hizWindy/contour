@@ -1557,6 +1557,73 @@ async function fromCallPrep(browser) {
   await closeAll(page)
 }
 
+/** The names of the visible buttons and links in `row` that something lies over. */
+async function coveredIn(row) {
+  const covered = []
+  for (const one of await row.locator('button, a').all()) {
+    if ((await one.isVisible()) && !(await isFree(one))) covered.push(await one.innerText())
+  }
+  return covered.map((name) => name.replace(/\s+/g, ' ').trim())
+}
+
+/**
+ * Right after a booking from call prep a rep logs the call. The message lies over none of the
+ * panel's own buttons, in call prep or in the Log call view that follows, from the press until long
+ * after "Booked.", on a laptop and on a phone.
+ */
+async function thenLogTheCall(browser) {
+  for (const [size, touch] of [
+    [LAPTOP, false],
+    [{ width: 1280, height: 800 }, false],
+    [{ width: 1024, height: 768 }, true],
+    [PHONE, true],
+    [{ width: 375, height: 667 }, true],
+  ]) {
+    const at = `call prep at ${String(size.width)} by ${String(size.height)}`
+    const press = (one) => (touch ? one.tap(LONG) : one.click(LONG))
+    const page = await newPage(browser, size, {
+      phone: touch,
+      state: newState({ me: ME_WITH_ALL }),
+    })
+    const box = await openPrep(page)
+    await press(box.getByRole('button', { name: 'Book Thu 10 Dec, 2:00 pm' }))
+    const card = await cardReady(page)
+    await followMessages(page, 1200)
+    await press(bookIt(card))
+    await undoOf(page).waitFor()
+    const places = await page.evaluate(() => window.__places)
+    check(
+      places.length === 1,
+      `${at}: the message comes up in one place as the card leaves (${places.join(', ')}px)`,
+    )
+    const panel = page.getByRole('dialog')
+    const foot = panel.locator('div.border-t', {
+      has: page.getByRole('button', { name: 'Copy script' }),
+    })
+    const logCall = foot.last().getByRole('button', { name: /^Log call/ })
+    const name = `prep-${String(size.width)}`
+    await shot(page, `${name}-log-call`)
+    const covered = await coveredIn(foot.last())
+    check(
+      (await logCall.isVisible()) && covered.length === 0,
+      `${at}: while it counts, the message covers none of the panel's buttons (${covered.join(', ') || 'none'})`,
+    )
+    await press(logCall)
+    const save = panel.getByRole('button', { name: /^Save and next/ })
+    await save.waitFor(LONG)
+    await page.waitForTimeout(700)
+    await shot(page, `${name}-save-and-next`)
+    check(
+      (await undoOf(page).isVisible()) && (await isFree(save)),
+      `${at}: nor "Save and next", in the Log call view that opens`,
+    )
+    await toastOf(page, BOOKED).waitFor(ENDED)
+    await page.waitForTimeout(400)
+    check(await isFree(save), `${at}: nor does "Booked."`)
+    await closeAll(page)
+  }
+}
+
 // --- The brief, and "How did it go?" ------------------------------------------------------------
 
 async function thePanels(browser) {
@@ -3221,7 +3288,10 @@ const PARTS = {
   ends: theEnds,
   tabs: theTabs,
   outlook: whatOutlookSays,
-  prep: fromCallPrep,
+  prep: async (browser) => {
+    await fromCallPrep(browser)
+    await thenLogTheCall(browser)
+  },
   moves: nothingMoves,
   panels: thePanels,
   online: onlineMeetings,

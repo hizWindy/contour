@@ -22,6 +22,7 @@ import { useState, type ReactNode } from 'react'
 import { BottomSheet } from '@/components/bottom-sheet'
 import { useAfterStep } from '@/components/bottom-sheet/after-step'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { toastsAbove } from '@/lib/toasts-above'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
 import { PanelCloseContext } from './close'
@@ -154,7 +155,11 @@ export function PanelFrame({
           <div className="min-h-0 flex-1 overflow-y-auto p-5">
             <PanelCloseContext value={onClose}>{children}</PanelCloseContext>
           </div>
-          {foot ? <div className="border-t px-5 py-4">{foot}</div> : null}
+          {foot ? (
+            <div ref={toastsAbove} className="border-t px-5 py-4">
+              {foot}
+            </div>
+          ) : null}
         </div>
       </SheetContent>
     </Sheet>

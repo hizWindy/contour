@@ -58,6 +58,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { melbourneDate } from '@/lib/format'
 import { HOLD_MS } from '@/lib/hold'
 import { toastProblem } from '@/lib/problems'
+import { toastsAbove } from '@/lib/toasts-above'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
 import { HoldUndo } from './hold-undo'
@@ -373,6 +374,7 @@ function CardToCheck({
       ) : null}
 
       <div
+        ref={toastsAbove}
         // In view while the card scrolls under it, covering the panel's own padding below and
         // beside it (`--card-pad-*`, from `panel-shell.tsx`), as the booking card's row does.
         className="sticky -bottom-(--card-pad-b) z-20 -mx-(--card-pad-x) -mb-(--card-pad-b) flex flex-col gap-3 border-t bg-popover px-(--card-pad-x) pt-3 pb-(--card-pad-b)"

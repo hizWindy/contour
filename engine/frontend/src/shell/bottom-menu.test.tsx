@@ -453,14 +453,18 @@ describe('toasts on a phone (choice 38)', () => {
         expect(found).not.toBeNull()
         return found as HTMLElement
       })
-      // Sonner's phone layout (up to 600px) and its own (601 to 639px) both read --toast-bottom,
-      // and fall back to Sonner's own numbers from 640px up.
+      // Sonner's phone layout (up to 600px) and its own both read --toast-bottom. The number after
+      // it is Sonner's own, for a page without our CSS.
       expect(toaster.style.getPropertyValue('--mobile-offset-bottom')).toBe(
         'var(--toast-bottom, 16px)',
       )
       expect(toaster.style.getPropertyValue('--offset-bottom')).toBe('var(--toast-bottom, 24px)')
-      // Under 640px, --toast-bottom is the bottom's room and the safe area, or the room of an open
-      // card's own buttons when those are higher up (PLAN-V41 T1-6).
+      // At every width they start above an open box's own buttons, and otherwise at Sonner's 24px
+      // (PLAN-V41 T1-6).
+      expect(css).toMatch(
+        /\n {2}:root \{\s*--toast-bottom: max\(24px, var\(--toast-room, 0px\)\);\s*\}/,
+      )
+      // Under 640px also above what is at the foot of the page, and the safe area.
       expect(css).toMatch(
         /@media \(max-width: 639px\) \{\s*:root \{\s*--toast-bottom: max\(\s*calc\(var\(--bottom-bar, 0px\) \+ max\(1rem, env\(safe-area-inset-bottom\)\)\),\s*var\(--toast-room, 0px\)\s*\);/,
       )

@@ -14,10 +14,14 @@ import {
   shows a still clock, because nothing may loop. Its buttons (Undo, Open) are 32px with a mouse
   and 44px on a touch screen, like every other button (PLAN-V23 T4-5).
 
-  On a phone, toasts sit above the Menu at the bottom and any bar a page pins there, and above an
-  open card's own buttons ("Book it", `lib/toasts-above.ts`), so they never cover a button (PLAN-V33
-  choice 38, PLAN-V41 T1-6): `--toast-bottom` (index.css) is set under 640px only, and Sonner keeps
-  its own 24px (16px in its phone layout, up to 600px) without it.
+  Where they start from the bottom edge is `--toast-bottom` (index.css), at every width, so that
+  they never cover a button that is needed now (PLAN-V33 choice 38, PLAN-V41 T1-6):
+  - Above the row of buttons of an open box, which has `ref={toastsAbove}` (`lib/toasts-above.ts`):
+    a panel's foot, like "Log call" in call prep, and a card's "Book it". Only when they would
+    meet, and only while the box is open.
+  - On a phone, above the Menu at the bottom and any bar that a page pins there too.
+  - Otherwise at Sonner's own 24px. The numbers under `offset` and `mobileOffset` are Sonner's own,
+    for a page without our CSS.
 
   A toast can be tapped while a modal sheet or dialog is open: the modal turns taps off for the
   whole page (`pointer-events: none` on the body), so the toaster turns them back on for itself.
