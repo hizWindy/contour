@@ -174,6 +174,8 @@ export interface TaskDraft extends Base {
   dueChoices?: readonly string[]
   /** No subject was said: `subject` is a suggestion, and the card asks "Use it" or "Type it". */
   subjectSuggested?: boolean
+  /** The promise to a client it is for (PLAN-V41 T3-3): told its task once HubSpot has it. */
+  promiseId?: string
 }
 
 export interface EmailDraft extends Base {
