@@ -4,7 +4,7 @@
  * for the open page when the browser blocks storage.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { forgetReport, forgetText, keepText, keptAnswer } from './kept'
+import { forgetReport, forgetText, keepText, keptAnswer, onSavedElsewhere } from './kept'
 
 const KEY = 'assistant.weekly-report-unsaved'
 
@@ -92,5 +92,29 @@ describe('words kept until the server has them', () => {
     expect(keptText('r1', 'wins')).toBe('Still here.')
     forgetText('r1', 'wins')
     expect(keptText('r1', 'wins')).toBeNull()
+  })
+})
+
+describe('another tab of this browser', () => {
+  const two = JSON.stringify({
+    r1: { wins: { text: 'A', from: '' }, help: { text: 'B', from: '' } },
+  })
+  const one = JSON.stringify({ r1: { help: { text: 'B', from: '' } } })
+
+  it.each([
+    ['saved one of two answers', KEY, two, one, 1],
+    ['saved the last one', KEY, one, null, 1],
+    ['typed the first words of an answer', KEY, one, two, 0],
+    ['typed on', KEY, one, one.replace('B', 'Be'), 0],
+    ['changed something else', 'lead-finder-theme', two, null, 0],
+    ['left something that is not ours', KEY, 'junk', null, 0],
+  ])('%s', (_, key, oldValue, newValue, times) => {
+    const look = vi.fn()
+    const stop = onSavedElsewhere(look)
+    window.dispatchEvent(new StorageEvent('storage', { key, oldValue, newValue }))
+    expect(look).toHaveBeenCalledTimes(times)
+    stop()
+    window.dispatchEvent(new StorageEvent('storage', { key: KEY, oldValue: two, newValue: null }))
+    expect(look).toHaveBeenCalledTimes(times)
   })
 })

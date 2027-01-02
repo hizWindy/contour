@@ -29,6 +29,10 @@
  *   written in the report on screen as Send was pressed. If it wrote since, the server refuses and
  *   says why, and the page shows the new line.
  *
+ * **Open in two tabs, or on a phone too** (PLAN-V41 T3-9): the boxes take the newer words when this
+ * window gets the focus back (`index.tsx`, `use-answer.ts`), and words changed somewhere else are
+ * never sent unseen, in the same way as AI's (`editedAtToSend`).
+ *
  * A week with no report yet says so in the serif voice, with its numbers so far, and "Draft it
  * now" where the server would start one. Under it, one line says what the draft will hold: AI's
  * three answers, or with AI drafting switched off (`ai_enabled`), code's numbers only, with the
@@ -67,7 +71,15 @@ import { formatNumber } from '@/lib/format'
 import { toastProblem } from '@/lib/problems'
 import { AnswerField, AnswerPending, AnswerText } from './answer-field'
 import { forgetReport } from './kept'
-import { draftOf, hasAiWords, sendBlockOf, sentEarly, type WeekEntry } from './rules'
+import {
+  draftOf,
+  editedAtToSend,
+  hasAiWords,
+  sendBlockOf,
+  sentEarly,
+  type AskedReport,
+  type WeekEntry,
+} from './rules'
 import { useAnswer, type AnswerBox } from './use-answer'
 import {
   addedTodayWords,
@@ -304,11 +316,14 @@ export function Report({ entry, data, focusTitle = false }: ReportProps) {
   const draft = useDraftWeeklyReport()
   const send = useSendWeeklyReport()
   const [confirming, setConfirming] = useState(false)
-  // As Send was pressed: whether the week was still on, and when AI had last written in the report
-  // on screen. A save may bring a newer line back behind the question, and nobody has seen that one.
-  const [asked, setAsked] = useState<{ early: boolean; aiAt: string | null }>({
+  // As Send was pressed: whether the week was still on, when AI had last written in the report on
+  // screen, and its words with when they last changed. A save may bring a newer line back behind
+  // the question, or words from another tab, and nobody has seen those.
+  const [asked, setAsked] = useState<AskedReport & { early: boolean; aiAt: string | null }>({
     early: false,
     aiAt: null,
+    editedAt: null,
+    answers: [],
   })
   const [sending, setSending] = useState(false)
   // One question sends once. The first press takes it, so a second click or Enter starts nothing,
@@ -354,8 +369,13 @@ export function Report({ entry, data, focusTitle = false }: ReportProps) {
         stop()
         return
       }
+      const editedAt = editedAtToSend(asked, {
+        wins: boxes.wins.lastSave(),
+        help: boxes.help.lastSave(),
+        focus: boxes.focus.lastSave(),
+      })
       send.mutate(
-        { reportId: report.id, aiAt: asked.aiAt },
+        { reportId: report.id, aiAt: asked.aiAt, editedAt },
         {
           onSuccess: () => {
             forgetReport(report.id)
@@ -523,7 +543,12 @@ export function Report({ entry, data, focusTitle = false }: ReportProps) {
             aria-describedby={block ? blockId : undefined}
             onClick={() => {
               setSendProblem(null)
-              setAsked({ early: sentEarly(report), aiAt: report.ai_at ?? null })
+              setAsked({
+                early: sentEarly(report),
+                aiAt: report.ai_at ?? null,
+                editedAt: report.edited_at,
+                answers: report.answers,
+              })
               maySend.current = true
               setConfirming(true)
             }}

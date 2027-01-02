@@ -11,6 +11,8 @@
  *   beside the box instead of being lost.
  * - **Gone once saved:** the entry is dropped when the server keeps the words, and the whole
  *   report's when it is sent.
+ * - **Another tab hears of it** (`onSavedElsewhere`, PLAN-V41 T3-9): an entry that goes is an answer
+ *   the server has, so the same report open in two tabs reads it again.
  * - **Small:** the newest 8 reports. A browser that blocks storage keeps the words only while the
  *   page is open (every read and write is in try/catch).
  */
@@ -98,6 +100,30 @@ export function forgetText(reportId: string, key: WeeklyAnswerKey): void {
   if (!before || !(key in before)) return
   const { [key]: _gone, ...answers } = before
   write({ ...kept, [reportId]: answers })
+}
+
+/** How many answers a stored value holds. */
+function countOf(raw: string | null): number {
+  try {
+    const kept: unknown = JSON.parse(raw ?? '{}')
+    return Object.values(kept as Kept).reduce((sum, one) => sum + Object.keys(one).length, 0)
+  } catch {
+    return 0 // not ours, or cut short
+  }
+}
+
+/**
+ * Runs `look` once another tab of this browser has saved an answer: fewer are kept than before.
+ * A word typed there isn't news yet. The browser never tells the tab that wrote.
+ */
+export function onSavedElsewhere(look: () => void): () => void {
+  const onStorage = (event: StorageEvent): void => {
+    if (event.key === STORAGE_KEY && countOf(event.newValue) < countOf(event.oldValue)) look()
+  }
+  window.addEventListener('storage', onStorage)
+  return () => {
+    window.removeEventListener('storage', onStorage)
+  }
 }
 
 /** The report is sent: nothing of it is kept. */

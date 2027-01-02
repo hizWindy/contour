@@ -5,8 +5,8 @@
  * words and says so), Send (once, after a real question), a sent report (read-only, with when),
  * past weeks, not on the list, loading, an error, no access and a Viewer. Then the comparison with
  * the week before (PLAN-V41 T3-2), and a report that AI fills in during the week (T3-6): a box
- * typed in on Tuesday, one cleared on purpose, "Draft it now" and Send before Friday at noon.
- * Made-up names only.
+ * typed in on Tuesday, one cleared on purpose, "Draft it now" and Send before Friday at noon. Last,
+ * the same report open in two tabs (T3-9). Made-up names only.
  */
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { useLocation } from 'react-router'
@@ -14,7 +14,12 @@ import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
 import { todayKey } from '@/api/hooks/assistant'
-import type { WeeklyReport, WeeklyReports, WeekNumbersNow } from '@/api/hooks/weekly-reports'
+import {
+  weeklyReportsKey,
+  type WeeklyReport,
+  type WeeklyReports,
+  type WeekNumbersNow,
+} from '@/api/hooks/weekly-reports'
 import { queryKeys } from '@/api/query'
 import type { Feature } from '@/auth/can'
 import { followAiWork } from '@/test/ai-work'
@@ -79,6 +84,11 @@ function refusal(status: number, code: string, title = "That didn't work"): Resp
   return Response.json({ title, status, detail: 'Try again.', code }, { status })
 }
 
+/** When the fake server took its nth save: a second after the one before. */
+function savedAt(nth: number): string {
+  return `2026-12-11T03:10:${String(nth).padStart(2, '0')}Z`
+}
+
 interface ServerOptions {
   /** What "Draft it now" answers with, for the week asked for. */
   onDraft?: (weekStart: string) => WeeklyReport | Response
@@ -98,11 +108,13 @@ interface ServerOptions {
  * list again never undoes them on screen. It tidies a saved answer as the real one does (trims).
  * It keeps the real one's two rules on AI's daily lines: one written after the page was read waits
  * beside the box of the next save, and is never sent unseen. A waiting line that is in the words
- * now stops waiting.
+ * now stops waiting. And on two tabs (PLAN-V41 T3-9): each save moves `edited_at` on, a send of
+ * words that were changed since is refused, and a sent report takes no more words.
  */
 function server(start: WeeklyReports, options: ServerOptions = {}) {
   let list = start
   let { aiWrites } = options
+  let saves = 0
   const reads = [...(options.reads ?? [])]
   const put = (next: WeeklyReport): WeeklyReport => {
     const had = list.reports.some((one) => one.id === next.id)
@@ -135,7 +147,11 @@ function server(start: WeeklyReports, options: ServerOptions = {}) {
       const weekStart = (call.body as { week_start?: string }).week_start ?? THIS_WEEK
       const answer = options.onDraft?.(weekStart) ?? draftingReport({ week_start: weekStart })
       if (answer instanceof Response) return answer
-      return Response.json(put(answer), { status: answer.status === 'drafting' ? 202 : 200 })
+      // A draft never changes when the person last saved words of their own.
+      const edited_at = answer.edited_at ?? find(answer.id)?.edited_at ?? null
+      return Response.json(put({ ...answer, edited_at }), {
+        status: answer.status === 'drafting' ? 202 : 200,
+      })
     },
   }
   for (const id of [...start.reports.map((one) => one.id), ID, reportId(LAST_WEEK)]) {
@@ -148,11 +164,15 @@ function server(start: WeeklyReports, options: ServerOptions = {}) {
       }
       const own = options.onSave?.(call)
       if (own) return own
+      if (now.status === 'sent') {
+        return refusal(409, 'weekly_report_sent', 'This report is already sent')
+      }
       const body = call.body as { answers: { key: string; text: string; based_on: string }[] }
+      saves += 1
       return Response.json(
         put({
           ...now,
-          edited_at: '2026-12-11T03:10:00Z',
+          edited_at: savedAt(saves),
           answers: now.answers.map((answer) => {
             const edit = body.answers.find((one) => one.key === answer.key)
             if (!edit) return answer
@@ -173,8 +193,13 @@ function server(start: WeeklyReports, options: ServerOptions = {}) {
       if (own) return own
       const now = find(id)
       if (!now) return refusal(404, 'weekly_report_not_found')
-      if ((call.body as { ai_at: string | null }).ai_at !== (now.ai_at ?? null)) {
+      if (now.status === 'sent') return Response.json(now)
+      const shown = call.body as { ai_at: string | null; edited_at?: string | null }
+      if (shown.ai_at !== (now.ai_at ?? null)) {
         return refusal(409, 'weekly_report_ai_added', 'AI added to your report')
+      }
+      if (shown.edited_at !== undefined && (now.edited_at ?? '') > (shown.edited_at ?? '')) {
+        return refusal(409, 'weekly_report_changed', 'Your report was changed')
       }
       return Response.json(
         put({
@@ -191,6 +216,17 @@ function server(start: WeeklyReports, options: ServerOptions = {}) {
     }
   }
   return routes
+}
+
+/** The same report in another tab, or on a phone: it saves and sends on the same fake server. */
+function otherTab(routes: Record<string, unknown>, id = ID) {
+  const ask = (method: string, path: string, body: unknown): Response =>
+    (routes[path] as (call: Call) => Response)({ method, path, search: '', body })
+  return {
+    save: (key: keyof typeof QUESTIONS, text: string) =>
+      ask('PATCH', `${LIST}/${id}`, { answers: [{ key, text, based_on: '' }] }),
+    send: () => ask('POST', `${LIST}/${id}/send`, { ai_at: report().ai_at }),
+  }
 }
 
 function Where() {
@@ -732,6 +768,8 @@ describe('the weekly report: Send my report', () => {
     expect(writes[0]?.body).toEqual({
       answers: [{ key: 'wins', text: 'Last words.', based_on: '' }],
     })
+    // This page's own save is what the send says it showed, not another tab's.
+    expect(writes[1]?.body).toEqual({ ai_at: null, edited_at: savedAt(1) })
     expect(screen.getByText('Last words.')).toBeInTheDocument()
   })
 
@@ -1258,7 +1296,7 @@ describe('the weekly report: AI fills it in during the week (PLAN-V41 T3-6)', ()
     // One question, and the send says when AI had last written in what was on screen.
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(sent('POST', `${LIST}/${ID}/send`).map((call) => call.body)).toEqual([
-      { ai_at: '2026-12-09T06:00:20Z' },
+      { ai_at: '2026-12-09T06:00:20Z', edited_at: '2026-12-08T03:00:00Z' },
     ])
   })
 
@@ -1285,8 +1323,8 @@ describe('the weekly report: AI fills it in during the week (PLAN-V41 T3-6)', ()
     await press()
     await screen.findByText(/^Sent 11 Dec 2026/)
     expect(sent('POST', `${LIST}/${ID}/send`).map((call) => call.body)).toEqual([
-      { ai_at: '2026-12-09T06:00:20Z' },
-      { ai_at: later.ai_at },
+      { ai_at: '2026-12-09T06:00:20Z', edited_at: '2026-12-08T03:00:00Z' },
+      { ai_at: later.ai_at, edited_at: '2026-12-08T03:00:00Z' },
     ])
   })
 
@@ -1305,7 +1343,7 @@ describe('the weekly report: AI fills it in during the week (PLAN-V41 T3-6)', ()
     await user.click(within(dialog).getByRole('button', { name: 'Send my report' }))
     expect(await screen.findByText('AI added to your report')).toBeInTheDocument()
     expect(sent('POST', `${LIST}/${ID}/send`).map((call) => call.body)).toEqual([
-      { ai_at: '2026-12-09T06:00:20Z' },
+      { ai_at: '2026-12-09T06:00:20Z', edited_at: '2026-12-08T03:00:00Z' },
     ])
     expect(screen.getByRole('button', { name: 'Send my report' })).toBeInTheDocument()
   })
@@ -1335,5 +1373,192 @@ describe('the weekly report: AI fills it in during the week (PLAN-V41 T3-6)', ()
     expect(await screen.findByText(/^Sent 11 Dec 2026/)).toBeInTheDocument()
     expect(screen.queryByText(/^AI added/)).not.toBeInTheDocument()
     expect(screen.queryByText('Not in your answer yet.')).not.toBeInTheDocument()
+  })
+})
+
+describe('the weekly report: open in two tabs, or on a phone too (PLAN-V41 T3-9)', () => {
+  const open = (start: WeeklyReports = weeks(), routes = server(start)) => ({
+    ...openPage({ routes }),
+    routes,
+    other: otherTab(routes),
+  })
+  /** The window gets the focus back. A tab that is opened again hears both. */
+  const comeBack = (): void => {
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
+    window.dispatchEvent(new Event('focus'))
+  }
+  const pressSend = async (user: ReturnType<typeof openPage>['user']): Promise<void> => {
+    await user.click(await screen.findByRole('button', { name: 'Send my report' }))
+    const dialog = await screen.findByRole('alertdialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Send my report' }))
+  }
+
+  it('takes the newer words when its window gets the focus back, with the cursor in the box too', async () => {
+    const { user, sent, other } = open()
+    await user.click(await screen.findByRole('textbox', { name: QUESTIONS.wins }))
+    other.save('wins', 'From the other tab.')
+    other.save('help', 'This one too.')
+    expect(box('wins')).toHaveValue(AI_LINES.wins.join('\n'))
+
+    comeBack()
+    await waitFor(() => {
+      expect(box('wins')).toHaveValue('From the other tab.')
+    })
+    expect(box('help')).toHaveValue('This one too.')
+    expect(box('wins')).toHaveFocus()
+    // The two events of one switch are one read.
+    expect(sent('GET', LIST)).toHaveLength(2)
+
+    // What is typed next goes on from the newer words, and says so to the server.
+    await user.type(box('wins'), ' And here.')
+    await user.tab()
+    await waitFor(() => {
+      expect(sent('PATCH', `${LIST}/${ID}`).map((call) => call.body)).toEqual([
+        {
+          answers: [
+            {
+              key: 'wins',
+              text: 'From the other tab. And here.',
+              based_on: 'From the other tab.',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  it('no longer says "Saved." under words that came from the other tab', async () => {
+    const { user, other } = open()
+    await user.type(await screen.findByRole('textbox', { name: QUESTIONS.help }), ' Thanks.')
+    await user.tab()
+    await screen.findByText('Saved.')
+    other.save('help', 'Changed on my phone.')
+    comeBack()
+    await waitFor(() => {
+      expect(box('help')).toHaveValue('Changed on my phone.')
+    })
+    expect(screen.queryByText('Saved.')).not.toBeInTheDocument()
+  })
+
+  it("words typed here that aren't saved yet stay, and the other boxes take the newer ones", async () => {
+    const { user, sent, other } = open()
+    const wins = await screen.findByRole('textbox', { name: QUESTIONS.wins })
+    await user.clear(wins)
+    await user.type(wins, 'Typed here.')
+    other.save('wins', 'From the other tab.')
+    other.save('help', 'This one too.')
+    comeBack()
+    await waitFor(() => {
+      expect(box('help')).toHaveValue('This one too.')
+    })
+    // The read brought them, not the answer to a save.
+    expect(sent('PATCH', `${LIST}/${ID}`)).toHaveLength(0)
+    expect(wins).toHaveValue('Typed here.')
+    await user.tab()
+    await waitFor(() => {
+      expect(sent('PATCH', `${LIST}/${ID}`)[0]?.body).toMatchObject({
+        answers: [{ key: 'wins', text: 'Typed here.' }],
+      })
+    })
+  })
+
+  it('keeps what was typed here in the box while its tidied copy comes back', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { user } = open()
+    const help = await screen.findByRole('textbox', { name: QUESTIONS.help })
+    await user.clear(help)
+    await user.type(help, 'Mine. ')
+    await tick(SAVE_AFTER_MS + 50)
+    await screen.findByText('Saved.')
+    // The server dropped the space at the end. The box has it until it is left.
+    comeBack()
+    await tick(50)
+    expect(help).toHaveValue('Mine. ')
+    await user.tab()
+    expect(help).toHaveValue('Mine.')
+  })
+
+  it('a slow read never puts older words back over a save', async () => {
+    const routes = server(weeks())
+    const list = routes[LIST] as (call: Call) => Response
+    let release: () => void = () => undefined
+    let slow = false
+    routes[LIST] = (call: Call) => {
+      const answer = list(call)
+      if (!slow) return answer
+      // Read now, and on its way for a while.
+      return new Promise<Response>((resolve) => {
+        release = () => {
+          resolve(answer)
+        }
+      })
+    }
+    const { user, queryClient } = open(weeks(), routes)
+    const help = await screen.findByRole('textbox', { name: QUESTIONS.help })
+    slow = true
+    comeBack()
+    await user.type(help, ' Thanks.')
+    await user.tab()
+    await screen.findByText('Saved.')
+    release()
+    await waitFor(() => {
+      expect(queryClient.isFetching({ queryKey: weeklyReportsKey() })).toBe(0)
+    })
+    expect(help).toHaveValue(`${AI_LINES.help.join('\n')} Thanks.`)
+  })
+
+  it('reads it again when another tab here has saved, and not for each key typed there', async () => {
+    const { sent, other } = open()
+    await screen.findByRole('textbox', { name: QUESTIONS.help })
+    const KEPT = 'assistant.weekly-report-unsaved'
+    const typed = JSON.stringify({ [ID]: { help: { text: 'From there.', from: '' } } })
+    const heard = (oldValue: string | null, newValue: string | null): void => {
+      window.dispatchEvent(new StorageEvent('storage', { key: KEPT, oldValue, newValue }))
+    }
+    heard(null, typed)
+    expect(sent('GET', LIST)).toHaveLength(1)
+    other.save('help', 'From there.')
+    heard(typed, null)
+    await waitFor(() => {
+      expect(box('help')).toHaveValue('From there.')
+    })
+    expect(sent('GET', LIST)).toHaveLength(2)
+  })
+
+  it('never sends words changed in another tab: it says so, shows them, and sends the next time', async () => {
+    const { user, sent, other } = open()
+    await screen.findByRole('textbox', { name: QUESTIONS.help })
+    other.save('help', 'Changed on my phone.')
+    await pressSend(user)
+    expect(await screen.findByText('Your report was changed')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(box('help')).toHaveValue('Changed on my phone.')
+    })
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Send my report' })).toHaveFocus()
+    })
+
+    await pressSend(user)
+    await screen.findByText(/^Sent 11 Dec 2026/)
+    expect(sent('POST', `${LIST}/${ID}/send`).map((call) => call.body)).toEqual([
+      { ai_at: report().ai_at, edited_at: null },
+      { ai_at: report().ai_at, edited_at: savedAt(1) },
+    ])
+  })
+
+  it("a save that brings the other tab's words back behind the question doesn't count as having seen them", async () => {
+    const { user, sent, other } = open()
+    await user.type(await screen.findByRole('textbox', { name: QUESTIONS.help }), ' Thanks.')
+    other.save('focus', 'Changed on my phone.')
+    // Pressing Send leaves the box, which saves it: the answer has the other tab's words too.
+    await pressSend(user)
+    expect(await screen.findByText('Your report was changed')).toBeInTheDocument()
+    expect(sent('PATCH', `${LIST}/${ID}`)).toHaveLength(1)
+    expect(sent('POST', `${LIST}/${ID}/send`).map((call) => call.body)).toEqual([
+      { ai_at: report().ai_at, edited_at: null },
+    ])
+    expect(box('focus')).toHaveValue('Changed on my phone.')
+    expect(box('help')).toHaveValue(`${AI_LINES.help.join('\n')} Thanks.`)
   })
 })
