@@ -134,6 +134,15 @@ export function placeIn(
   return period.first
 }
 
+/**
+ * The week that Summary sums up (PLAN-V41 T2-7), by its Monday: this week while today is on the
+ * screen, else the week on the screen, or a month's first one.
+ */
+export function weekToSumUp(period: Period, today: string): string {
+  if (period.hasToday) return mondayOf(today)
+  return firstOf('week', placeIn(period, 'week', { today: null, last: null }))
+}
+
 /** "Tuesday 8 December 2026", "7 to 13 December 2026" or "December 2026". */
 export function periodWords({ span, first }: Pick<Period, 'span' | 'first'>): string {
   return span === 'day' ? fullDay(first) : span === 'week' ? weekWords(first) : monthWords(first)

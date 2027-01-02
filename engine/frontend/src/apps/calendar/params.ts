@@ -10,7 +10,8 @@
  *   that week, whatever this browser kept.
  * - **A plain address** opens on the last choice kept in the browser (`remember.ts`).
  */
-import { monthOf, readDay } from './time'
+import { SUMMARY_PARAM } from './address'
+import { mondayOf, monthOf, readDay } from './time'
 import {
   FIRST_CHOICE,
   firstOf,
@@ -94,6 +95,12 @@ export function withDaysOnly(
   const next = new URLSearchParams(params)
   withDays(next, span, at)
   return next
+}
+
+/** The week whose Summary is open, by its Monday, or null. Any of its days opens it. */
+export function summaryFrom(params: URLSearchParams): string | null {
+  const day = readDay(params.get(SUMMARY_PARAM))
+  return day === null ? null : mondayOf(day)
 }
 
 /**

@@ -4,6 +4,9 @@ built by code from saved data only.
 Nothing here asks Claude, HubSpot, Outlook or a website: every part is read from our own
 tables, so Today can build it each time it opens.
 
+- **The meeting itself** (`booking`): with what it's about, in the rep's own words, and for an
+  online one its platform and the link to join (PLAN-V41 T2-8). The brief is only for the person
+  who booked it, so the link is too.
 - **Who's coming:** the guest, by name and job title, from our copy of HubSpot. Never their
   email or phone number.
 - **The last contact and what was said:** the newest of the company's calls and past meetings
@@ -50,6 +53,7 @@ from core.hubspot.models import (
 from core.scrub import scrub
 
 SAID_CHARS: Final = 300
+ABOUT_CHARS: Final = 120  # of "What it's about", in the one line
 NEWS_MOST: Final = 3
 NEWS_DAYS: Final = 31  # with no last contact, the news of this many days
 NEWS_DAYS_MOST: Final = 180  # news is never read further back than this
@@ -178,11 +182,16 @@ def line_of(
     deal: BookingBriefDeal | None,
     news: list[BookingBriefNews],
     zone: ZoneInfo,
+    about: str | None = None,
 ) -> str:
-    """The brief in one line, for Today: who, the last contact, the deal, then the news."""
+    """The brief in one line, for Today: who, what it's about, the last contact, the deal, then the
+    news."""
     parts: list[str] = []
     if who:
         parts.append(f"With {who[0].name}.")
+    said = cut(about, ABOUT_CHARS)
+    if said:
+        parts.append(f"About: {said if said.endswith(('.', '?', '!')) else f'{said}.'}")
     if talk is not None:
         what = "a call" if talk.kind == "call" else "a meeting"
         parts.append(f"Last contact {day_words(talk.at, zone)}, {what}.")
@@ -218,5 +227,5 @@ async def build(
         news=news,
         news_since=since,
         meeting_form_id=row.meeting_form_id,
-        line=line_of(who, talk, deal, news, zone),
+        line=line_of(who, talk, deal, news, zone, row.about),
     )

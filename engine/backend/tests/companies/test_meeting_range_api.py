@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from apps.calendar.tables import Booking, Connection
 from apps.companies import api_meetings
@@ -29,6 +29,7 @@ from core.hubspot.models import (
 from core.hubspot.people import NO_NAME
 from tests.calendar.microsoft_fake import MS_SETTINGS
 from tests.calendar.world import Cal, build_cal
+from tests.companies.test_today_tiles import counted
 from tests.core.auth_world import FAST, GOOD
 
 pytestmark = pytest.mark.integration
@@ -890,3 +891,29 @@ async def test_the_answer_is_the_same_for_two_people_but_for_what_is_theirs(cal:
     assert {k: v for k, v in jos.items() if k not in theirs} == {
         k: v for k, v in sams.items() if k not in theirs
     }
+
+
+async def test_the_number_of_queries_doesnt_grow_with_the_number_of_meetings(
+    cal: Cal, engine: AsyncEngine
+) -> None:
+    people = await a_copy(cal)
+    await ask(cal)  # the first look also keeps the session's own time
+
+    async def one_of_each(n: int) -> None:
+        at = TODAY_10AM + n * HOUR
+        await add(
+            cal,
+            HubSpotContact(hubspot_id=f"5{n:02}", hubspot_company_id=LABS, name=f"Ana {n}"),
+            meeting(f"6{n:02}", at, title=f"HubSpot {n}", contact_ids=[f"5{n:02}"]),
+            booking(people["jo"], at, title=f"Booked {n}", hubspot_meeting_id=f"7{n:02}"),
+            pre_read(at, by=people["jo"], title=f"Typed {n}"),
+            note(f"6{n:02}", people["jo"]),
+        )
+
+    await one_of_each(0)
+    few, first = await counted(engine, lambda: ask(cal, who="all"))
+    for n in range(1, 12):
+        await one_of_each(n)
+    many, all_of_them = await counted(engine, lambda: ask(cal, who="all"))
+    assert (len(first["items"]), len(all_of_them["items"])) == (3, 36)
+    assert many == few

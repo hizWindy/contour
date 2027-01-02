@@ -6,6 +6,9 @@
  *
  * - **By report and answer.** A report is one person's, so on a shared browser nobody is shown
  *   another person's words.
+ * - **With what the box showed before them** (`from`, PLAN-V41 T3-6). AI may add a line to the box
+ *   while these words wait here. The save then says what the person had seen, so that line waits
+ *   beside the box instead of being lost.
  * - **Gone once saved:** the entry is dropped when the server keeps the words, and the whole
  *   report's when it is sent.
  * - **Small:** the newest 8 reports. A browser that blocks storage keeps the words only while the
@@ -16,7 +19,15 @@ import type { WeeklyAnswerKey } from '@/api/hooks/weekly-reports'
 const STORAGE_KEY = 'assistant.weekly-report-unsaved'
 const MOST_REPORTS = 8
 
-type Kept = Record<string, Partial<Record<WeeklyAnswerKey, string>>>
+/** An answer's words, and what its box showed before them. */
+export interface KeptAnswer {
+  text: string
+  from: string
+}
+
+/** An answer kept before PLAN-V41 is its words alone. */
+type Saved = KeptAnswer | string
+type Kept = Record<string, Partial<Record<WeeklyAnswerKey, Saved>>>
 
 /**
  * This page's own copy, used only while the browser's storage can't be read or written. While
@@ -65,17 +76,19 @@ function write(kept: Kept): void {
   }
 }
 
-/** The words kept for an answer, or null: the server has everything. */
-export function keptText(reportId: string, key: WeeklyAnswerKey): string | null {
-  const text = read()[reportId]?.[key]
-  return typeof text === 'string' ? text : null
+/** What is kept for an answer, or null: the server has everything. */
+export function keptAnswer(reportId: string, key: WeeklyAnswerKey): KeptAnswer | null {
+  const saved = read()[reportId]?.[key]
+  // Words alone: what their box showed isn't known, so none of AI's lines count as seen.
+  if (typeof saved === 'string') return { text: saved, from: '' }
+  return typeof saved?.text === 'string' && typeof saved.from === 'string' ? saved : null
 }
 
-/** Keeps the words of an answer until the server has them. */
-export function keepText(reportId: string, key: WeeklyAnswerKey, text: string): void {
+/** Keeps the words of an answer until the server has them. `from`: what its box showed before. */
+export function keepText(reportId: string, key: WeeklyAnswerKey, text: string, from: string): void {
   const kept = read()
   const { [reportId]: before, ...others } = kept
-  write({ ...others, [reportId]: { ...before, [key]: text } })
+  write({ ...others, [reportId]: { ...before, [key]: { text, from } } })
 }
 
 /** The server has this answer: nothing is kept for it. */

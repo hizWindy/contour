@@ -134,6 +134,8 @@ PROJECTS: Final[tuple[DemoProject, ...]] = (
             "/try-again",
             "/call-tips",
             "/day-plan",
+            "/promises",
+            "/week-summary",
         ),
         pages=("/assistant",),
     ),

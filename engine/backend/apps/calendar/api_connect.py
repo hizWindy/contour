@@ -2,7 +2,9 @@
 
 For a person with the "Book meetings in Outlook" tick:
 
-- `GET /connection`: my connection (off, not connected, connected, reconnect). Never a token.
+- `GET /connection`: my connection (off, not connected, connected, reconnect), and whether my
+  account can make Teams meetings. Never a token. Once a day, Outlook is asked that again in the
+  background (PLAN-V41 T2-8): the answer here never waits for it.
 - `POST /connect/start`: begins the sign-in and answers Microsoft's address to send the browser
   to. It also gives the browser a short-lived cookie, so the sign-in can only be finished in the
   browser that started it.
@@ -44,6 +46,7 @@ from core.api.signin import AdminDep, AuthSettingsDep, MaybeAuthDep, NowDep, cli
 from core.auth import audit, cookies, sessions
 from core.auth.models import User
 from core.auth.sessions import AuthContext, Limits
+from core.db.engine import get_sessionmaker
 
 log = logging.getLogger(__name__)
 
@@ -87,6 +90,7 @@ def _out(status: Status) -> ConnectionOut:
         time_zone=status.time_zone,
         error=status.error,
         saved=status.saved,
+        teams_ok=status.teams_ok,
     )
 
 
@@ -104,12 +108,17 @@ def _me(auth: AuthContext | None) -> User:
     description=(
         "Whether my own Outlook calendar is connected: `off` (Calendar isn't set up on this "
         "server, or sign-in is off), `not_connected`, `connected` or `reconnect` (Microsoft "
-        "refused the saved sign-in). Never a token. 403 without the Book meetings tick."
+        "refused the saved sign-in). `teams_ok` says whether the account can make Teams meetings, "
+        "as Outlook last said. Never a token. 403 without the Book meetings tick."
     ),
     dependencies=[Depends(need(BOOK))],
 )
 async def my_connection(
-    session: SessionDep, settings: SettingsDep, auth: MaybeAuthDep
+    request: Request,
+    session: SessionDep,
+    settings: SettingsDep,
+    auth: MaybeAuthDep,
+    now: NowDep,
 ) -> ConnectionOut:
     if auth is None:
         return ConnectionOut(
@@ -122,7 +131,12 @@ async def my_connection(
             ),
             saved=False,
         )
-    return _out(await connect.status_for(session, settings, auth.user.id))
+    status = await connect.status_for(session, settings, auth.user.id)
+    outlook = outlook_of(request, settings)
+    if outlook is not None:
+        factory = getattr(request.app.state, "session_factory", None) or get_sessionmaker()
+        outlook.keep_teams_fresh(factory, settings, auth.user.id, status, now)
+    return _out(status)
 
 
 @router.post(

@@ -4,8 +4,11 @@
 Calendar tells every project once a meeting is booked. Companies starts the pre-read's draft
 here and answers its id, which Calendar keeps on the booking. Neither project imports the other.
 
-- **A cancelled meeting** (`BookedMeeting.what`, PLAN-V41 T2-1) starts nothing and changes
-  nothing: it needs no pre-read, and one it has stays as it was.
+- **The week's summary first** (PLAN-V41 T2-6): a meeting booked, moved or cancelled changes the
+  week of the person who booked it, whatever happens to its pre-read. Their summary is looked at
+  in the background (`week_summary_job.meetings_changed`), and nothing here waits for it.
+- **A cancelled meeting** (`BookedMeeting.what`, PLAN-V41 T2-1) starts no pre-read and changes
+  none: it needs none, and one it has stays as it was.
 - **Only while pre-reads are on** (`meeting_forms_enabled`) and the meeting has a HubSpot
   company. Else nothing starts, and the booking stands as it is.
 - **One pre-read a meeting.** With the booking's HubSpot meeting in our copy, the pre-read is
@@ -15,6 +18,9 @@ here and answers its id, which Calendar keeps on the booking. Neither project im
 - **Told again** (`BookedMeeting.form_id`), when the meeting moved or its HubSpot meeting
   arrived later: the pre-read keeps the new time and place, and takes the HubSpot meeting as
   its own unless another pre-read has it. Nothing is drafted again.
+- **What it's about, and the platform** (PLAN-V41 T2-8) aren't told here: each draft reads them
+  from the booking itself (`meeting_form.booking_of`), so a pre-read drafted again, or started
+  later by someone else, has them too.
 - **Cost.** A new pre-read is one Claude request, under the pre-read's own cap and the daily
   limit, like one started from Meetings. Its maker is the person who booked.
 - **A failure never changes the booking.** What goes wrong here is answered as None, or raised
@@ -35,6 +41,7 @@ from apps.companies import meeting_form, meeting_store
 from apps.companies.meeting_job import _runner, _source
 from apps.companies.schemas import MeetingFormStart
 from apps.companies.tables import MeetingForm
+from apps.companies.week_summary_job import meetings_changed
 from core.api.errors import Problem
 from core.booked_meetings import BookedMeeting
 from core.hubspot.meetings import MeetingWhere
@@ -87,9 +94,10 @@ async def meeting_booked(
     app: FastAPI, session: AsyncSession, booked: BookedMeeting
 ) -> uuid.UUID | None:
     """Starts the booked meeting's pre-read and answers its id, or None when none starts."""
+    settings = await effective_settings(session)
+    meetings_changed(app, settings, booked.user_id, booked.starts_at)
     if booked.what == "cancelled":
         return None
-    settings = await effective_settings(session)
     if not settings.meeting_forms_enabled or booked.company_id is None:
         return None
     if booked.form_id is not None:

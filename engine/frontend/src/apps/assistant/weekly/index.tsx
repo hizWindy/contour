@@ -5,8 +5,8 @@
  *
  * - **The page:** the report of one week (`report.tsx`), and beside it "Your weeks"
  *   (`weeks-list.tsx`), under it on a phone. Today's item and Monday's email link here.
- * - **The week on screen** is the one in the address (`?week=`), else the newest of this week and
- *   last week whose report isn't sent, else this week (`pickWeek`). It is picked once a visit: a
+ * - **The week on screen** is the one in the address (`?week=`), else last week's while its report
+ *   isn't sent, else this week (`pickWeek`, the server's `opens_on`). It is picked once a visit: a
  *   report that is sent stays on screen, and the page never moves to another week by itself.
  * - **Not on the list** (the weekly report is switched off for this person, or they have no
  *   HubSpot user): the server's own sentence says why. Reports they already have still show.
@@ -86,7 +86,7 @@ function WeeklyReportBody() {
   if (beyond && limit < WEEKS_MOST) setLimit(WEEKS_MOST)
   if (beyond && list.isPlaceholderData) return <ReportPending />
 
-  const entry = pickWeek(entries, asked ?? pinned)
+  const entry = pickWeek(entries, asked ?? pinned, data.opens_on)
   if (entry && asked === null && pinned !== entry.start) setPinned(entry.start)
 
   const notice = data.gets_report ? null : (

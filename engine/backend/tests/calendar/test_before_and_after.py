@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
+from fastapi import APIRouter
 from sqlalchemy import select, update
 
 from apps.calendar import brief, follow_up, today
@@ -32,13 +33,15 @@ from apps.calendar.follow_up import (
 )
 from apps.calendar.tables import Booking
 from core.ai_tasks import tasks_of
-from core.apps import load_apps
+from core.apps import AppSpec, load_apps
 from core.auth.models import User
+from core.booked_meetings import CALENDAR, MeetingWent, follow_up_subject, held_words
 from core.claude.client import ClaudeError
 from core.claude.forms import form_size
 from core.coresignal.models import CoreSignalChange
 from core.hubspot.client import HubSpotUnavailable
 from core.hubspot.models import HubSpotCall, HubSpotDeal, HubSpotMeeting
+from core.hubspot.written_notes import notes_by_subject
 from core.searches.models import SearchLog
 from core.today_items import TodayAsk
 from tests.calendar.microsoft_fake import MS_SETTINGS
@@ -458,6 +461,77 @@ async def test_a_send_that_lands_part_way_is_finished_without_writing_twice(cal:
     [meeting] = fake.meetings.values()
     assert meeting.properties["hs_meeting_outcome"] == "NO_SHOW"
     assert await items_for(cal, person) == []
+
+
+def listening(cal: Cal) -> list[MeetingWent]:
+    """What a project with the hook is told, in order."""
+    told: list[MeetingWent] = []
+    spy = AppSpec(
+        name="spy",
+        title="Spy",
+        route_prefix="/spy",
+        db_schema="spy",
+        router=APIRouter(),
+        check_rules=lambda: None,
+        meeting_went=lambda app, went: told.append(went),
+    )
+    cal.world.app.state.apps = (spy,)
+    return told
+
+
+async def test_the_other_projects_hear_how_it_went_once_when_hubspot_has_all_of_it(
+    cal: Cal,
+) -> None:
+    """PLAN-V41 T3-3: Companies reads what we promised in the words, and drafts the thank-you email.
+    Calendar hands them over through the core's hook, and not before HubSpot has the answer."""
+    told = listening(cal)
+    user = await cal.person()
+    fake = await seed(cal)
+    made, start = await ended(cal)
+    one = f"{BOOKINGS}/{made['id']}"
+    body = {
+        "went": "held",
+        "notes": f"Pat liked it. I'll send the plan to {GUEST}.",
+        "tasks": [{"subject": "Send the plan", "due": "2026-11-12", "kind": "email"}],
+        "next_step": "Site  walk",
+    }
+    fake.fail["create_notes"] = [HubSpotUnavailable("HubSpot had a problem", "It answered 502.")]
+    async with cal.signed_in() as browser:
+        part = await browser.post(f"{one}/follow-up/send", json=body)
+        assert part.json()["status"] in ("partial", "failed") and told == []
+        for _ in range(2):  # a second click tells nobody again
+            sent = await browser.post(f"{one}/follow-up/send", json=body)
+            assert sent.json()["status"] == "done", sent.text
+    [went] = told
+    assert (went.booking_id, went.user_id, went.went) == (uuid.UUID(made["id"]), user.id, "held")
+    assert (went.starts_at, went.ends_at) == (start, start + timedelta(hours=1))
+    assert (went.company_id, went.company_name) == (COMPANY, "Sample Logistics Pty Ltd")
+    row = await the_booking(cal, made["id"])
+    assert row.contact_name is not None
+    assert (went.contact_id, went.contact_name) == (PAT, row.contact_name)
+    assert went.hubspot_meeting_id == made["hubspot_meeting_id"]
+    assert went.notes.startswith("Pat liked it. I'll send the plan to")
+    assert went.next_step == "Site walk"
+    assert not EMAIL.search(str(vars(went)))  # the guest's address isn't in it
+
+    # The note it left in HubSpot has the same words, under the subject the core names.
+    async with cal.factory() as db:
+        subject = follow_up_subject(went.booking_id)
+        note = (await notes_by_subject(db, CALENDAR, [subject]))[subject]
+    assert held_words(note.text) == f"{went.notes}\nNext step: Site walk"
+
+
+async def test_a_no_show_is_told_as_one(cal: Cal) -> None:
+    told = listening(cal)
+    await cal.person()
+    await seed(cal)
+    made, _ = await ended(cal)
+    async with cal.signed_in() as browser:
+        sent = await browser.post(
+            f"{BOOKINGS}/{made['id']}/follow-up/send", json={"went": "no_show", "notes": ""}
+        )
+        assert sent.json()["status"] == "done", sent.text
+    assert [(one.went, one.notes, one.next_step) for one in told] == [("no_show", "", None)]
 
 
 async def test_with_the_ai_off_or_failing_the_card_is_the_reps_own_words(cal: Cal) -> None:

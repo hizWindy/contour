@@ -111,6 +111,9 @@ export function stepNote({
   return STEP_NOTES[step]
 }
 
+/** The header's button for what this week's client meetings are about (`week-summary.tsx`). */
+export const SUMMARY = 'Summary'
+
 /** Opens a client meeting, as the Meetings page's own button says. */
 export const OPEN = 'Open'
 

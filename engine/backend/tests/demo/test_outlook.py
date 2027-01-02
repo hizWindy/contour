@@ -11,7 +11,7 @@ on the Calendar tab, connected to the made-up account and its fortnight.
 Integration: the test database and the memory model.
 """
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
@@ -19,9 +19,11 @@ import httpx
 import pytest
 
 from apps.calendar.links import RETURN_PATH
+from apps.calendar.microsoft import NewEvent
 from demo import outlook, reset
 from tests.core.auth_world import GOOD
 from tests.demo.conftest import ADMIN_EMAIL, API, Site, open_browser, sign_in
+from tests.e2e.samples import DEMO_ACCESS
 
 pytestmark = pytest.mark.integration
 
@@ -156,3 +158,25 @@ def test_the_address_is_this_sites_own_return_address() -> None:
     assert address.startswith(f"{RETURN_PATH}?code=")
     assert MICROSOFT not in address and "//" not in address
     assert parse_qs(urlsplit(address).query)["state"] == ["s" * 43]
+
+
+async def test_a_teams_meeting_on_the_demo_gets_a_made_up_link() -> None:
+    """PLAN-V41 T2-8: the made-up account can make Teams meetings, so the booking card, Join and
+    the brief work on the demo too. The link opens no real meeting."""
+    client = outlook.OnSiteMicrosoft(outlook.made_up_microsoft(reset.today_of(reset.utc_now())))
+    start = reset.utc_now().replace(microsecond=0)
+    meeting = NewEvent(
+        transaction_id="made-up-booking",
+        title="Northwind and Contour",
+        start=start,
+        end=start + timedelta(hours=1),
+        body="Made-up invite text.",
+        place="Microsoft Teams",
+        teams=True,
+    )
+    try:
+        assert await client.makes_teams(DEMO_ACCESS) is True
+        made = await client.create_event(DEMO_ACCESS, meeting)
+    finally:
+        await client.aclose()
+    assert made.online and made.join_url is not None and "/made-up-" in made.join_url

@@ -160,7 +160,7 @@ describe('without Outlook', () => {
     })
     await logistics()
     expect(line()).toHaveTextContent('Connect Outlook to see the rest of your week.')
-    expect(buttonNames()).toEqual(['Connect Outlook'])
+    expect(buttonNames()).toEqual(['Summary', 'Connect Outlook'])
     expect(boxes()).toEqual([
       'Lease dates',
       'Sample Health site meeting',
@@ -196,7 +196,7 @@ describe('without Outlook', () => {
     expect(line()).toHaveTextContent(
       'Microsoft no longer accepts the saved sign-in. Connect Outlook to see the rest of your week.',
     )
-    expect(buttonNames()).toEqual(['Connect Outlook'])
+    expect(buttonNames()).toEqual(['Summary', 'Connect Outlook'])
   })
 
   it('Contour’s Microsoft app isn’t there yet: the page works, with no button', async () => {
@@ -205,7 +205,7 @@ describe('without Outlook', () => {
     expect(line()).toHaveTextContent(
       "Only client meetings show here until an admin adds Contour's Microsoft app.",
     )
-    expect(buttonNames()).toEqual([])
+    expect(buttonNames()).toEqual(['Summary'])
     expect(screen.queryByRole('button', { name: /^(Connect|Book)\b/ })).toBeNull()
     expect(screen.queryByText("Calendar isn't set up yet.")).toBeNull()
   })
@@ -216,7 +216,7 @@ describe('without Outlook', () => {
     expect(line()).toHaveTextContent(
       'Connect Outlook to see the rest of your week. Viewers can look but not change things. Ask Pat Sample if you need more.',
     )
-    expect(buttonNames()).toEqual([])
+    expect(buttonNames()).toEqual(['Summary'])
     // Nothing to draft for them, and the meeting still opens.
     const card = await screen.findByRole('dialog')
     expect(within(card).queryByRole('button')).toBeNull()
@@ -253,7 +253,7 @@ describe('when a read fails', () => {
     expect(line()).toHaveTextContent("Outlook didn't answer, so only client meetings show.")
     expect(boxes()).not.toContain('Team stand-up')
     // Booking is still there: the card says what Outlook says.
-    expect(buttonNames()).toEqual(['Book a meetingN'])
+    expect(buttonNames()).toEqual(['Summary', 'Book a meetingN'])
 
     server.set({ week: weekOut() })
     await user.click(screen.getByRole('button', { name: 'Try again' }))

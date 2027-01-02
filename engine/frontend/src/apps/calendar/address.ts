@@ -15,6 +15,7 @@
  *
  * Two more addresses are older, and open what they always did: `?booking=<id>` the brief before a
  * meeting I booked, and `?follow_up=<id>` "How did it go?" after it (PLAN-V35 T6-7 and T6-8).
+ * And `?summary=<a week's Monday>` opens that week's Summary (T2-7), as the top bar's sign does.
  *
  * No screen, no hooks and no other file but the page's words, so any page can import this.
  */
@@ -27,9 +28,18 @@ export const MEETING_DAY_PARAM = 'on'
 export const BRIEF_PARAM = 'booking'
 /** "How did it go?", as Today's item opens it. */
 export const FOLLOW_UP_PARAM = 'follow_up'
+/** A week's Summary, by its Monday (`params.ts` reads it). */
+export const SUMMARY_PARAM = 'summary'
 
 /** Everything the address can have open over the page. One is open at a time. */
-const OPEN_PARAMS = [MEETING_PARAM, MEETING_DAY_PARAM, BRIEF_PARAM, FOLLOW_UP_PARAM, BOOK_PARAM]
+const OPEN_PARAMS = [
+  MEETING_PARAM,
+  MEETING_DAY_PARAM,
+  BRIEF_PARAM,
+  FOLLOW_UP_PARAM,
+  SUMMARY_PARAM,
+  BOOK_PARAM,
+]
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 const BOOKING_ID = new RegExp(`^${UUID}$`, 'i')

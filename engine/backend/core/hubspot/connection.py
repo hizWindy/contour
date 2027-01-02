@@ -127,8 +127,9 @@ def meetings_refresher(app: FastAPI) -> MeetingsRefresher:
         sessions = get_sessionmaker()
 
         async def after(now: datetime) -> None:
-            # Each loaded project's `meetings_refreshed` hook (Calendar's "How did it go?").
-            await after_refresh(sessions, getattr(app.state, "apps", ()), now)
+            # Each loaded project's `meetings_refreshed` hook (Calendar's "How did it go?", and
+            # Companies' summary of the week).
+            await after_refresh(app, sessions, getattr(app.state, "apps", ()), now)
 
         refresher = MeetingsRefresher(
             sessions=sessions, hubspot=lambda: hubspot_provider(app)(), after=after

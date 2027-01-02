@@ -142,6 +142,14 @@ export function meetingRangesKey() {
   return [...queryKeys.companies.meetings(), 'range'] as const
 }
 
+/**
+ * Every week's summary in the cache (`week-summary.ts`, PLAN-V41 T2-7). It shows client meetings
+ * with their buttons, so it is asked for again whenever the ranges are.
+ */
+export function weekSummariesKey() {
+  return [...queryKeys.companies.meetings(), 'week-summary'] as const
+}
+
 /** The cache key of one range, by its days and whose they are. */
 export function meetingRangeKey(query: MeetingRangeQuery) {
   return [...meetingRangesKey(), query] as const
@@ -191,9 +199,10 @@ export function useMeetingRange(
   })
 }
 
-/** The ranges on screen ask again now, and the others when they are shown. */
+/** The ranges on screen ask again now, and the others when they are shown. So do the summaries. */
 export function refreshMeetingRanges(client: QueryClient): void {
   void client.invalidateQueries({ queryKey: meetingRangesKey() })
+  void client.invalidateQueries({ queryKey: weekSummariesKey() })
 }
 
 /**
@@ -307,7 +316,11 @@ export function putFormOnRows(
       : page,
   )
   putDraftingOnRanges(client, short, meetingId)
-  for (const queryKey of [queryKeys.companies.meetingLists(), meetingRangesKey()]) {
+  for (const queryKey of [
+    queryKeys.companies.meetingLists(),
+    meetingRangesKey(),
+    weekSummariesKey(),
+  ]) {
     void client.invalidateQueries({ queryKey, refetchType: 'none' })
   }
   // Marking asks nothing now, so the pre-read's page may do this on each answer.

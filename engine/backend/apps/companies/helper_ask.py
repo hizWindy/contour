@@ -11,6 +11,7 @@ form, its checks and where the words go.
 - **No database connection is held** while Claude answers.
 - **The caller's gate comes first** (`core/ai_notes.may_ask`), and its `left_usd` is the budget.
   Past it, `BudgetSpent` is raised before a request is sent.
+- **What stopped it** is a code (`what_stopped`), and each helper has its own plain words for it.
 """
 
 import hashlib
@@ -24,10 +25,11 @@ from typing import Final
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from apps.companies.prep import claude_words
 from core import work
 from core.ai_tasks import AITask, ai_task_settings
-from core.claude.budget import Budget
-from core.claude.client import Claude, Reply, SecondTry, after_cut_off
+from core.claude.budget import Budget, BudgetSpent
+from core.claude.client import Claude, ClaudeError, Reply, SecondTry, after_cut_off
 from core.config import Settings
 from core.searches.service import log_reply
 
@@ -98,3 +100,12 @@ async def ask_twice[Form: BaseModel](
         again = after_cut_off(reply)
         reply = await ask(text if again is not None else text + FORM_MISS, again)
     return reply.parsed
+
+
+def what_stopped(error: BudgetSpent | ClaudeError) -> str:
+    """What stopped a request: `cap` (the helper's own limit for the day), `daily_limit` (all of
+    Contour's), or one of the codes of `prep.claude_words`, like `claude_busy`."""
+    if isinstance(error, BudgetSpent):
+        return "daily_limit" if isinstance(error, ClaudeError) else "cap"
+    code, _ = claude_words(error)
+    return code

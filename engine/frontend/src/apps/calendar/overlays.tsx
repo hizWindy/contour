@@ -1,12 +1,12 @@
 /**
  * What opens over the Calendar tab (PLAN-V35 T6-4, T6-7 and T6-8; a meeting's panel since PLAN-V41
  * T2-2), each part loaded only when it is first opened: the booking card, "Cancel this meeting?",
- * the brief before a meeting, "How did it go?" after it, a client meeting's own panel, and Log
- * meeting.
+ * the brief before a meeting, "How did it go?" after it, a client meeting's own panel, the week's
+ * Summary (T2-7), and Log meeting.
  *
- * - **The address opens them** (`address.ts`): `?book=1`, `?booking=`, `?follow_up=` and `?meeting=`.
- *   One is open at a time. Closing one cleans the address, so a reload doesn't open it again, and
- *   the look and the days stay.
+ * - **The address opens them** (`address.ts`): `?book=1`, `?booking=`, `?follow_up=`, `?meeting=` and
+ *   `?summary=`. One is open at a time. Closing one cleans the address, so a reload doesn't open it
+ *   again, and the look and the days stay.
  * - **The focus goes back** to what opened it: the event a Move or a Cancel was about, else what was
  *   focused on the page last, else the page's own button or heading (a pasted link opened it, so
  *   nothing on this page did).
@@ -27,6 +27,7 @@ import {
   linkDay,
   MEETING_DAY_PARAM,
   meetingFrom,
+  SUMMARY_PARAM,
   withMeeting,
   withOpen,
 } from './address'
@@ -35,8 +36,9 @@ import { BookingDialog, BriefPanel, CancelDialog, FollowUpPanel } from './bookin
 import { openAgain, wayOf } from './booking/on-its-way'
 import type { BookingStart } from './booking/start'
 import { isUnderway, offWords, type OnItsWay } from './booking/way'
-import { LogMeetingSheet, MeetingPanel } from './late'
+import { LogMeetingSheet, MeetingPanel, WeekSummaryPanel } from './late'
 import type { MeetingActions } from './meeting-actions'
+import { summaryFrom } from './params'
 import { wallTime } from './time'
 import { BOOK_PARAM, CALENDAR_PATH } from './words'
 
@@ -45,6 +47,8 @@ const QUIETLY = { replace: true, preventScrollReset: true } as const
 /** Where the page puts the focus when nothing on it opened the box. */
 export interface PageFocus {
   bookButton: RefObject<HTMLButtonElement | null>
+  /** Summary's own button: what opens it, also for a link. */
+  summaryButton: RefObject<HTMLButtonElement | null>
   heading: RefObject<HTMLHeadingElement | null>
 }
 
@@ -60,7 +64,7 @@ export function useOverlays({
   now,
   ways,
   known,
-  focus: { bookButton, heading },
+  focus: { bookButton, summaryButton, heading },
 }: {
   zone: string
   now: Date
@@ -91,6 +95,7 @@ export function useOverlays({
   const briefId = allowed ? bookingIdFrom(params, BRIEF_PARAM) : null
   const followUpId = allowed ? bookingIdFrom(params, FOLLOW_UP_PARAM) : null
   const meeting = allowed ? meetingFrom(params) : null
+  const summary = allowed ? summaryFrom(params) : null
 
   const open = useCallback(
     (what: { name: string; value: string } | null): void => {
@@ -118,6 +123,7 @@ export function useOverlays({
     brief: useOnce(briefId !== null),
     followUp: useOnce(followUpId !== null),
     meeting: useOnce(meeting !== null),
+    summary: useOnce(summary !== null),
     log: useOnce(logging !== null),
   }
 
@@ -244,6 +250,14 @@ export function useOverlays({
           onClose={close}
         />
       ) : null}
+      {want.summary ? (
+        <WeekSummaryPanel
+          week={summary}
+          zone={zone}
+          returnFocus={() => summaryButton.current ?? focusOnPage()}
+          onClose={close}
+        />
+      ) : null}
       {want.log ? (
         <LogMeetingSheet
           target={logging}
@@ -265,6 +279,10 @@ export function useOverlays({
     book: () => {
       lastEvent.current = null
       open({ name: BOOK_PARAM, value: '1' })
+    },
+    /** Opens the Summary of this week, by its Monday. */
+    sumUp: (week: string) => {
+      open({ name: SUMMARY_PARAM, value: week })
     },
     /** For the page's own box: remembers what was focused on it last. */
     onFocus: (event: FocusEvent<HTMLElement>): void => {

@@ -14,6 +14,11 @@ Claude request, for a client meeting from HubSpot or one typed in ("New pre-read
   with their own mark ({person 1}), and the names go back into the summaries afterwards.
   "Talks so far" rests on the logged calls, the past meetings' notes and, while Claude may read
   call notes (`call_notes_ai_enabled`, Levi's OK), the rep's own notes on the company.
+- **Booked in Calendar** (PLAN-V41 T2-8): each draft looks for the meeting's booking
+  (`booking_of`), for what it's about in the rep's own words, and for the platform of an online one
+  ("Zoom"). The words are kept on the form (`about`) and are one more fact for Claude, so a
+  redraft, the morning job and a pre-read started later all have them. They aren't one of the
+  facts the form lists. The booking's link to join is never read here.
 - **Never by AI:** the ideal next step and who is going. The answer form has no place for them.
 - **The rep's edits stay.** A summary the rep changed is `by: person`, and a redraft leaves it.
 - **A failure** leaves the form `failed` with one plain sentence, and nothing is lost.
@@ -68,6 +73,7 @@ from core.ai_tasks import AITaskSettings, ai_task_settings
 from core.api.errors import Problem
 from core.auth.models import User
 from core.auth.sessions import AuthContext
+from core.booked_meetings import AskBookings, BookingRow, BookingsAsk
 from core.claude.budget import Budget, BudgetSpent
 from core.claude.client import (
     Claude,
@@ -103,6 +109,7 @@ STUCK_MINUTES = 5  # a form still "drafting" after this, with no task behind it,
 EM_DASH = chr(0x2014)  # the website shows no em dashes (DESIGN.md)
 EN_DASH = chr(0x2013)
 TITLE_CHARS = 300
+ABOUT_LABEL = "What the meeting is about, from its booking"
 
 # --- The words (PLAN-V15 "Words for errors") ---------------------------------------------------
 
@@ -295,6 +302,52 @@ def where_words(where: str, location: str | None, *, place: bool = True) -> str 
     return None
 
 
+# A booking's platform, in words `where_words` reads.
+BOOKED_ON: Final = {"teams": "Microsoft Teams", "zoom": "Zoom", "meet": "Google Meet"}
+
+
+def _location(meeting: Meeting | None, booking: BookingRow | None) -> str | None:
+    """What says where the meeting is: HubSpot's own words, else the platform it was booked on."""
+    if meeting is not None and (meeting.location or "").strip():
+        return meeting.location
+    return BOOKED_ON.get(booking.online_with or "") if booking is not None else None
+
+
+async def booking_of(
+    session: AsyncSession, form: MeetingForm, ask: AskBookings
+) -> BookingRow | None:
+    """The Calendar booking this pre-read is for, or None. It is the one with the same HubSpot
+    meeting or with this pre-read. Else it is the one the pre-read's maker booked with this company
+    for this very minute: a booking's first draft starts before the booking knows its pre-read."""
+    minute = form.starts_at.replace(second=0, microsecond=0)
+    mine = [form.made_by] if form.made_by is not None else []
+    rows = await ask(
+        session,
+        BookingsAsk(
+            windows=[(minute, minute + timedelta(minutes=1))],
+            user_ids=mine,
+            meeting_ids=[form.meeting_id] if form.meeting_id else [],
+            form_ids=[form.id],
+        ),
+    )
+
+    def sure(row: BookingRow) -> bool:
+        same_meeting = form.meeting_id is not None and row.hubspot_meeting_id == form.meeting_id
+        return same_meeting or row.form_id == form.id
+
+    found = [
+        row
+        for row in rows
+        if sure(row) or (row.user_id in mine and row.company_id == form.company_key)
+    ]
+    # Cancelled and booked again at the same time: the one that stands.
+    return min(
+        found,
+        key=lambda row: (not sure(row), row.what == "cancelled", row.title != form.title),
+        default=None,
+    )
+
+
 @dataclass(frozen=True)
 class Attendee:
     name: str
@@ -310,12 +363,13 @@ def form_facts(
     attendees: Sequence[Attendee],
     contour: Sequence[str],
     company: CompanyDetail,
+    booking: BookingRow | None = None,
 ) -> list[FormFact]:
     """What the pre-read shows before any AI, each with its source. A fact we don't have is
     left out, except when."""
     told = "HubSpot meeting" if meeting is not None else "Typed in"
     facts = [FormFact(label="When", value=when_words(form.starts_at, form.ends_at), source=told)]
-    place = where_words(form.where, meeting.location if meeting else None)
+    place = where_words(form.where, _location(meeting, booking))
     if place is not None:
         facts.append(FormFact(label="Where", value=place, source=told))
     if attendees:
@@ -384,10 +438,14 @@ async def contour_people(
 
 
 def add_meeting(
-    pack: FactsPack, form: MeetingForm, meeting: Meeting | None, attendees: Sequence[Attendee]
+    pack: FactsPack,
+    form: MeetingForm,
+    meeting: Meeting | None,
+    attendees: Sequence[Attendee],
+    booking: BookingRow | None = None,
 ) -> None:
-    """The meeting and who we meet, as facts with ids."""
-    where = where_words(form.where, meeting.location if meeting else None, place=False)
+    """The meeting, what it's about when the booking said so, and who we meet, as facts with ids."""
+    where = where_words(form.where, _location(meeting, booking), place=False)
     title = _cut(form.title, TEXT_CHARS)
     held = f" ({where})" if where else ""
     text = f"The meeting: '{title}', on {when_words(form.starts_at, form.ends_at)}{held}."
@@ -395,6 +453,9 @@ def add_meeting(
         pack.add(text, "hubspot", "HubSpot meeting", url=meeting.hubspot_url)
     else:
         pack.add(text, "call", "The meeting, as the rep typed it")
+    about = " ".join((form.about or "").split())
+    if about:
+        pack.add(f"What this meeting is about, as the rep wrote it: {about}", "call", ABOUT_LABEL)
     for attendee in attendees:
         pack.add(f"{attendee.words()} is on the meeting.", "hubspot", "HubSpot: meeting contacts")
 
@@ -542,12 +603,14 @@ class MeetingFormRunner:
         sessions: async_sessionmaker[AsyncSession],
         claude: ClaudeSource,
         meetings: MeetingSource,
+        bookings: AskBookings | None = None,
         settings: SettingsSource = effective_settings,
         clock: Clock = _utc_now,
     ) -> None:
         self.sessions = sessions
         self._claude = claude
         self.meetings = meetings
+        self._bookings = bookings  # None: no Calendar to ask
         self._settings = settings
         self._clock = clock
         self._tasks: dict[uuid.UUID, asyncio.Task[str | None]] = {}
@@ -645,14 +708,21 @@ class MeetingFormRunner:
                 form.title = _cut(scrub(meeting.title), TITLE_CHARS) or form.title
                 form.starts_at, form.ends_at = meeting.starts_at, meeting.ends_at
                 form.where = meeting.where
+            booking = (
+                await booking_of(session, form, self._bookings)
+                if self._bookings is not None
+                else None
+            )
+            if booking is not None:
+                form.about = booking.about
             pack = await build_facts(session, form.company_key, None, hooks, now)
             if pack is None:
                 raise _Plain(COMPANY_GONE, code="company_gone")
             attendees = await attendees_of(session, meeting)
             contour = await contour_people(session, meeting, form)
-            facts = form_facts(form, meeting, attendees, contour, pack.company)
+            facts = form_facts(form, meeting, attendees, contour, pack.company, booking)
             form.facts = [fact.model_dump(mode="json") for fact in facts]
-            add_meeting(pack, form, meeting, attendees)
+            add_meeting(pack, form, meeting, attendees, booking)
             if pack.company.source == "hubspot":
                 add_past_meetings(
                     pack, await self.meetings.for_company(session, form.company_key), now
@@ -664,6 +734,7 @@ class MeetingFormRunner:
                 [
                     *(person.name for person in pack.company.people),
                     *(attendee.name for attendee in attendees),
+                    booking.contact_name if booking is not None else None,
                     *(call.person for call in pack.company.calls),
                 ]
             )

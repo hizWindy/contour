@@ -10,19 +10,22 @@
  *
  * Client meetings (PLAN-V41 T2-2) come from `meetings`, everyone's, for someone with the Meetings
  * tick: `calendarServer({ features: WITH_MEETINGS })`. Without the tick it refuses, as the route
- * does.
+ * does. So does the week's Summary (T2-7), from `summary`.
  */
 import { vi } from 'vitest'
 import type { CalendarWeek, OutlookConnection } from '@/api/hooks/calendar'
 import type { MeetingRange, MeetingRangeItem } from '@/api/hooks/meetings'
+import type { MyWeekSummary } from '@/api/hooks/week-summary'
 import { SAMPLE_USER } from '@/test/fake-auth'
 import { connectionOut, MICROSOFT_ADDRESS, NOT_CONNECTED, THIS_MONDAY, weekOut } from './fixtures'
 import { MEETINGS, rangeOf, type RangeAsked } from './fixtures-meetings'
+import { noMeetings, summaryOut } from './fixtures-summary'
 
 export const CONNECTION_PATH = '/api/v1/calendar/connection'
 export const WEEK_PATH = '/api/v1/calendar/week'
 export const RANGE_PATH = '/api/v1/companies/meetings/range'
 export const MEETINGS_SYNC_PATH = '/api/v1/companies/meetings/sync'
+export const SUMMARY_PATH = '/api/v1/companies/week-summary'
 /** The ticks of someone who has client meetings on Calendar too. */
 export const WITH_MEETINGS = ['calendar.book', 'companies.companies', 'companies.meetings']
 export const START_PATH = '/api/v1/calendar/connect/start'
@@ -52,6 +55,8 @@ export interface CalendarServerOptions {
   meetings?: MeetingRangeItem[]
   /** What a request for client meetings answers, when it isn't just that. */
   range?: (asked: RangeAsked, answer: MeetingRange) => MeetingRange | Response
+  /** The week's summary, for its Monday. Default: this week's from AI, and nothing in any other. */
+  summary?: (week: string) => MyWeekSummary | Response
   /** What `POST /connect/start` answers. */
   start?: () => Response
   /** Each person's connection, for an Admin, by their id. */
@@ -191,6 +196,15 @@ export function calendarServer(options: CalendarServerOptions = {}): CalendarSer
         }
         const answer = rangeOf(state.meetings ?? MEETINGS, asked)
         const said = state.range ? state.range(asked, answer) : answer
+        return said instanceof Response ? said : Response.json(said)
+      }
+      if (path === SUMMARY_PATH && method === 'GET') {
+        if (!(state.features ?? []).includes('companies.meetings')) {
+          return refused(403, 'no_access', 'Not open to you', "You don't have access to Meetings.")
+        }
+        const week = search.get('week_start') ?? THIS_MONDAY
+        const own = (): MyWeekSummary => (week === THIS_MONDAY ? summaryOut() : noMeetings(week))
+        const said = state.summary ? state.summary(week) : own()
         return said instanceof Response ? said : Response.json(said)
       }
       if (path === START_PATH && method === 'POST') {

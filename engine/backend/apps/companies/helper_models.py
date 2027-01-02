@@ -28,9 +28,11 @@ a second click never pays twice.
                                               still holds these words, or is empty with null here
                           "waiting": [...]},  lines kept beside a box the person changed ("Add")
                  "help": {...}, "focus": {...}},
-       "read": ["call:123", ...],             the ids of the notes it has read
+       "read": ["call:123", ...],             the ids of the notes AI has read: `contour:` and our
+                                              own id for a call note, else `call:` or `meeting:`
+                                              and HubSpot's
        "added": {"day": "2027-01-05", "lines": 2},  "AI added 2 lines today."
-       "prompt": "1"}                         the instructions' version
+       "prompt": "weekly-fill-..."}           the instructions' version
 
 `companies.call_picks`: one row a person and day (Melbourne time), the morning's first calls.
 
@@ -67,8 +69,8 @@ Calendar.
 
 - **A read** is one note AI has read, or is reading, so no note is read twice. `source` and
   `source_id` are HubSpot's own: a `call`, a `meeting`, or a `note` (the words of "How did it
-  go?"). A call sent from Contour is in two of our tables, and has one id in HubSpot. A note
-  that never reached HubSpot goes under our own id, as `contour:<id>`.
+  go?", or a meeting logged in Contour HQ). A call sent from Contour is in two of our tables, and
+  has one id in HubSpot. A note is read once it is in HubSpot, never before.
 - **A promise** is one thing Contour said it would do: its words (160 letters), the words in the
   note that show it (`quote`), the day it names if it names one (`due_on`, worked out by code), when
   it was said, and whose it is: `owner_id` in HubSpot, and `user_id` when they have an account.
@@ -103,7 +105,9 @@ Calendar.
 - **`lines`** has three parts, wins, help and focus: `{"wins": [{"text", "reports": [ids]}], ...}`.
 - **`report_ids`** are the sent reports it read, and `reports_due` how many people were due one:
   "From 7 of 9 reports." A sent report that isn't in the list came late, so it is written again, an
-  hour after `written_at` at the soonest.
+  hour after Claude was last asked (`facts.asked_at`) at the soonest.
+- **Fewer than 2 sent:** the row is there with no lines, and `error` says why. So the next report
+  that is sent writes the first summary.
 
 `companies.call_tips` (T3-8, choice 40): one row a person, the tips that show now. **Only that
 person may read them.** Admin → Data shows who and when, never the words.
@@ -383,7 +387,7 @@ class PromiseRead(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     source: Mapped[str] = mapped_column(String(8))  # PROMISE_SOURCES
-    source_id: Mapped[str] = mapped_column(String(64))  # HubSpot's own id, or contour:<our id>
+    source_id: Mapped[str] = mapped_column(String(64))  # HubSpot's own id
     company_key: Mapped[str] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(8), server_default="reading")
     tries: Mapped[int] = mapped_column(SmallInteger, server_default=text("1"))
