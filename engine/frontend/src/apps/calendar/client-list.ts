@@ -1,0 +1,52 @@
+/**
+ * What Table and Board share (PLAN-V41 T2-3 and T2-4): what the page gives each, and what a list with
+ * nothing in it says. Plain functions with no screen.
+ *
+ * Nothing here says "No client meetings" while that isn't known: with HubSpot not read yet, an
+ * account that isn't linked, or days our copy of HubSpot doesn't hold, the list says that instead.
+ */
+import type { ReactNode } from 'react'
+import type { MeetingRange } from '@/api/hooks/meetings'
+import type { MeetingWho } from '@/api/types'
+import type { Period } from './view'
+import { HELD_LINE, NO_CLIENT_MEETINGS, NO_MEETINGS_YET } from './view-words'
+
+export interface ClientListProps {
+  /** The days on the screen. */
+  period: Period
+  /** The person's own time zone. */
+  zone: string
+  who: MeetingWho
+  /** The answer for these days and these people. Undefined: on its way, or it failed. */
+  range: MeetingRange | undefined
+  /** Why there is none, when it failed. */
+  failed: { error: unknown; again: () => void } | null
+  /** The switch for whose meetings, in its place before the look's own controls. */
+  whose: ReactNode
+  /** "Book a meeting", or "Connect Outlook", for a list with nothing in it. Null: neither. */
+  book: ReactNode
+}
+
+/** True when our copy of HubSpot doesn't hold every one of these days. */
+export function isOutside(
+  { held_from: from, held_to: to }: Pick<MeetingRange, 'held_from' | 'held_to'>,
+  { first, days }: Pick<Period, 'first' | 'days'>,
+): boolean {
+  return first < from || (days.at(-1) ?? first) > to
+}
+
+export interface EmptyList {
+  title: string
+  /** The server's own sentence: why it can't show them. */
+  why: string | null
+  /** A booking would put something here. */
+  book: boolean
+}
+
+/** What these days say with no meeting on them. */
+export function emptyList(range: MeetingRange, period: Period): EmptyList {
+  const why = range.sentence?.trim() || null
+  if (why !== null) return { title: NO_MEETINGS_YET, why, book: range.who === 'mine' }
+  if (isOutside(range, period)) return { title: HELD_LINE, why: null, book: false }
+  return { title: NO_CLIENT_MEETINGS[period.span], why: null, book: true }
+}

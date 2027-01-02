@@ -16,12 +16,14 @@ import {
 } from '@/api/hooks/calendar'
 import { meetingRangeQueryOptions } from '@/api/hooks/meetings'
 import { queryKeys } from '@/api/query'
+import type { MeetingWho } from '@/api/types'
 import { canUse } from '@/auth/can'
 import type { PrefetchArgs } from '@/shell/crumbs'
-import { viewFrom } from './params'
+import { viewFrom, whoFrom } from './params'
 import { keptChoice } from './remember'
 import { browserZone, nowIn, safeZone } from './time'
 import { FIRST_CHOICE, periodOf, rangeQuery, startOf } from './view'
+import { warmLook } from './warm-looks'
 
 function can(client: QueryClient, feature: 'calendar.book' | 'companies.meetings'): boolean {
   return canUse(client.getQueryData<SignIn>(queryKeys.auth.me()), feature)
@@ -37,7 +39,11 @@ export function prefetchCalendar({ client, search }: PrefetchArgs): void {
   const start = startOf(period, today)
   void client.prefetchQuery(weekQueryOptions(start, period.asked))
   if (can(client, 'companies.meetings')) {
-    void client.prefetchQuery(meetingRangeQueryOptions(rangeQuery(start, period.asked)))
+    warmLook(view.look)
+    // Mine are always asked for, and my team's or everyone's when the address asks for them.
+    for (const who of new Set<MeetingWho>(['mine', whoFrom(search)])) {
+      void client.prefetchQuery(meetingRangeQueryOptions(rangeQuery(start, period.asked, who)))
+    }
   }
 }
 

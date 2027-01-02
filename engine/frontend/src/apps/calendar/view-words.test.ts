@@ -5,7 +5,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   connectLine,
+  filteredEmpty,
   FOLLOW_UP_WORDS,
+  followUpWords,
+  meetingCount,
+  meetingName,
   peopleWords,
   preReadWords,
   reconnectLine,
@@ -96,5 +100,42 @@ describe('without Outlook', () => {
     expect(reconnectLine('week')).toBe(
       'Microsoft no longer accepts the saved sign-in. Connect Outlook to see the rest of your week.',
     )
+  })
+})
+
+describe('in Table', () => {
+  it.each([
+    ['to_prepare', 'not_yet', 'Not yet'],
+    ['ready', 'not_yet', 'Not yet'],
+    // Typed by hand: it isn't in HubSpot, so it needs none.
+    ['ready', 'none', 'None needed'],
+    ['needs_follow_up', 'waiting', 'Needs follow-up'],
+    ['done', 'notes', 'Done, notes logged'],
+    ['done', 'answered', 'Done, answered'],
+    ['done', 'held', 'Done, held'],
+    ['done', 'no_show', 'Done, no-show'],
+    ['done', 'skipped', 'Done, skipped'],
+    ['done', 'none', 'Done'],
+    ['no_notes', 'missed', 'No notes'],
+    ['cancelled', 'none', 'Cancelled'],
+  ] as const)('the follow-up of one that is %s, %s: %s', (step, followUp, words) => {
+    expect(followUpWords({ step, follow_up: followUp })).toBe(words)
+  })
+
+  it('calls a meeting by its company, or its title while nobody knows that', () => {
+    expect(meetingName({ company_name: 'Northwind', title: 'Coffee' })).toBe('Northwind')
+    expect(meetingName({ company_name: ' ', title: 'Coffee' })).toBe('Coffee')
+    expect(meetingName({ company_name: null, title: 'Coffee' })).toBe('Coffee')
+  })
+
+  it('counts its rows, and says what a filter didn’t find', () => {
+    expect([0, 1, 6].map(meetingCount)).toEqual([
+      '0 client meetings',
+      '1 client meeting',
+      '6 client meetings',
+    ])
+    expect(filteredEmpty('needs_pre_read', 'week')).toBe('No pre-reads missing this week.')
+    expect(filteredEmpty('needs_follow_up', 'month')).toBe('No follow-ups waiting this month.')
+    expect(filteredEmpty('cancelled', 'day')).toBe('No cancelled meetings on this day.')
   })
 })
