@@ -42,6 +42,11 @@ export interface ApiProblemFields {
   request_id?: string | null
   /** The person a problem names, like the deleted person on Add person's 409 (PLAN-V37). */
   person_id?: string | null
+  /**
+   * The booking the server kept although Outlook refused it, on a 503 `outlook_unavailable` of
+   * `POST /calendar/bookings` (PLAN-V41 T1-2). Left out: the server kept nothing.
+   */
+  booking_id?: string | null
 }
 
 /**
@@ -52,6 +57,8 @@ export interface ApiProblemFields {
  * `reason` and `retry_after_seconds` come with the sign-in's answers (PLAN-V6 B3, B4) and a 503.
  * `request_id` is the code to send to an admin, and `at` is when it happened. `person_id` names
  * the person a problem is about, like Add person's deleted person to restore (PLAN-V37).
+ * `booking_id` names the booking the server kept, when Outlook refused it: it waits in Calendar
+ * (PLAN-V41).
  */
 export class ApiProblem extends Error {
   readonly title: string
@@ -64,6 +71,7 @@ export class ApiProblem extends Error {
   readonly retry_after_seconds: number | null
   readonly request_id: string | null
   readonly person_id: string | null
+  readonly booking_id: string | null
   readonly at: Date
 
   constructor(fields: ApiProblemFields) {
@@ -79,6 +87,7 @@ export class ApiProblem extends Error {
     this.retry_after_seconds = fields.retry_after_seconds ?? null
     this.request_id = fields.request_id ?? null
     this.person_id = fields.person_id ?? null
+    this.booking_id = fields.booking_id ?? null
     this.at = new Date()
   }
 }
@@ -209,6 +218,7 @@ export function problemFromResponse(response: Response, body?: unknown): ApiProb
     retry_after_seconds: retryAfter,
     request_id: requestId,
     person_id: asText(record.person_id),
+    booking_id: asText(record.booking_id),
   })
 }
 
