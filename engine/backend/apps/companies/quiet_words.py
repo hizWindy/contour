@@ -128,7 +128,7 @@ _SMALL: Final = frozenset(
 _UNTIL: Final = re.compile(r"\b(?:until|till|before|unless|because|in\s+case)\b.*", re.DOTALL)
 
 NEAR: Final = 200  # a transcript can have no full stops: no more letters than this on each side
-_SENTENCE_END: Final = re.compile(r"[.!?]+(?=\s|$)|\n")
+_SENTENCE_END: Final = re.compile(r"(?<![.!?])[.!?]+(?=\s|$)|\n")
 _MARKS: Final = re.compile(r"[,;:()\[\]*\u2013\u2014]|\s-+\s")  # between the parts of a sentence
 _POINTS_BACK: Final = re.compile(r"\b(?:that|that's|it|it's|yet)\b", re.IGNORECASE)
 _POINTS_ON: Final = re.compile(r"\bthis\b", re.IGNORECASE)
@@ -245,7 +245,7 @@ _NOT_TO_MENTION: Final = re.compile(
     r"|talk(?:ing)?\s+about|say(?:ing)?\s+anything\s+about)"
     r"(?:\s+to\s+(?:the\s+)?\S+)?|tell(?:ing)?\s+(?:\S+\s+){0,2}?\S+(?=\s+(?:about|that)\b)"
     rf"|tell(?:ing)?\s+{_THEM})"
-    rf"|(?:(?:^|[.!?\n])[\s*-]*|\b(?:we|i|we've|i've)\s+){_NOT_YET}"
+    rf"|(?:(?:^|[.!?\n])[\s*-]{{0,9}}|\b(?:we|i|we've|i've)\s+){_NOT_YET}"
     rf"(?:mention(?:ed)?|(?:told|tell)\s+{_THEM}|said\s+anything(?=\s+about\b))"
     r"|\b(?:they|client|staff|team)\s+(?:don't|doesn't|do\s+not|does\s+not)\s+know"
     r"(?=\s+(?:about|that)\b))"

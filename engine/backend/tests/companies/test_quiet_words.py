@@ -184,12 +184,19 @@ def test_what_a_note_says_not_to_mention(said: str, things: set[str]) -> None:
 
 
 def test_a_transcript_with_no_full_stops() -> None:
-    """One "don't tell them" far away says nothing of these words, and a long one isn't slow."""
+    """One "don't tell them" far away says nothing of these words."""
     far = " and so on" * 40
     assert not is_quiet(f"don't tell them yet{far} {LIFT}{far} don't tell them yet")
+
+
+@pytest.mark.parametrize(
+    "filler",
+    ["\n", "\n ", ".", "!", "-", "--- ", "(", "don't tell a ", "until it it ", "we met and "],
+)
+def test_a_long_odd_note_isnt_slow(filler: str) -> None:
+    """Empty lines made it take a minute and a half, before how far it looks was limited."""
     began = time.perf_counter()
-    for filler in ("don't tell a ", "--- ", "until it it it ", "(", "we met and "):
-        said = f"{filler * 5_000}{LIFT} {filler * 5_000}"
-        is_quiet(said)
-        not_to_mention(said)
-    assert time.perf_counter() - began < 5
+    said = f"{filler * (30_000 // len(filler))}{LIFT} {filler * (30_000 // len(filler))}"
+    is_quiet(said)
+    not_to_mention(said)
+    assert time.perf_counter() - began < 3
