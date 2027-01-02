@@ -3,12 +3,12 @@
 The made-up Claude (`tests/lead_finder/samples.py`) answers a run, a Research, a deal review and
 Why now, and Reporting's helpers have their own stand-in. Three more features ask Claude when a
 person presses a button, and the demo switches them on (`guard.RUNNER_ENV`): call prep's script,
-a pre-read's summaries and the weekly report's draft. The made-up Claude has no answer in their
-forms, so each one failed.
+a pre-read's summaries and the weekly report's draft. So does Call tips, when its job runs
+(PLAN-V41 T3-8). The made-up Claude has no answer in their forms, so each one failed.
 
-`DemoClaude` stands in front of the made-up Claude and answers those three forms. Each answer is
-made from the request's own facts, so every line names the fact it rests on, as each feature's
-checks ask:
+`DemoClaude` stands in front of the made-up Claude and answers those forms. Each answer is made
+from the request's own facts, so every line names the fact it rests on, as each feature's checks
+ask:
 
 - **A pre-read's summaries** restate facts of the pack: the company's, its offices' and deals',
   and the calls, meetings and notes so far.
@@ -16,6 +16,8 @@ checks ask:
   each resting on a fact of the pack. It reads no web page: no news, and "still there" unknown.
 - **A weekly report's draft** is three short answers with no number, day or name in them, so
   the number check keeps them.
+- **Call tips** are two habits, each with ids of best calls the request lists, so code finds the
+  calls and counts them.
 
 Any other form goes to the made-up Claude as before. No request leaves this process.
 
@@ -40,6 +42,7 @@ from typing import Any, Final
 from pydantic import BaseModel
 from sqlalchemy import select
 
+from apps.companies.call_tips import CallTipsAnswer, HabitAnswer
 from apps.companies.meeting_form import FormAnswer, FormSentence, MeetingFormRunner
 from apps.companies.meeting_store import MeetingSource
 from apps.companies.prep import (
@@ -186,16 +189,34 @@ def weekly_report(prompt: str) -> WeeklyAnswer:
     )
 
 
+BEST_CALL: Final = re.compile(r'^\{"id": "(b\d+)"', re.MULTILINE)  # a best call in the request
+
+
+def call_tips(prompt: str) -> CallTipsAnswer:
+    """Two habits of the best calls the request lists: one that most of them show, and one that
+    every other call shows. With fewer than two listed there is nothing to share."""
+    ids = BEST_CALL.findall(prompt)
+    if len(ids) < 2:
+        return CallTipsAnswer(habits=[])
+    return CallTipsAnswer(
+        habits=[
+            HabitAnswer(habit="You asked when their lease ends", calls=ids[: max(2, len(ids) - 1)]),
+            HabitAnswer(habit="You agreed on the next step before you hung up", calls=ids[::2]),
+        ]
+    )
+
+
 ANSWERS: Final[dict[type[BaseModel], Callable[[str], BaseModel]]] = {
     FormAnswer: pre_read,
     PrepAnswer: call_script,
     WeeklyAnswer: weekly_report,
+    CallTipsAnswer: call_tips,
 }
 
 
 class DemoClaude:
-    """In front of the made-up Claude: it answers the three forms of `ANSWERS`, and passes
-    every other request on."""
+    """In front of the made-up Claude: it answers the forms of `ANSWERS`, and passes every other
+    request on."""
 
     def __init__(self, inner: Any, *, wait_seconds: float = WAIT_SECONDS) -> None:
         self.inner = inner  # the made-up Claude: every other form is its to answer

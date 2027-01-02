@@ -175,6 +175,7 @@ class Called:
     contact_id: str | None
     company_key: str | None
     mine: bool = True
+    note_id: str | None = None  # my own note of it, when I logged it in Contour
 
     @property
     def who(self) -> str | None:
@@ -267,13 +268,14 @@ async def my_calls(
             CopiedCall(row.hubspot_id, row.company, owner, row.called_at, row.hubspot_contact_id)
         )
     calls, _ = merge_calls(copied, logged, {user_id: owner}, now)
+    my_note = {one.hubspot_call_id: one.id for one in logged if one.hubspot_call_id}
     merged = []
     for one in calls:
         source, _, key = one.key.partition(":")
-        company, outcome = (
-            (one.company_id, outcomes.get(key)) if source == "hubspot" else of_note[key]
-        )
-        merged.append(Called(one.key, one.at, outcome, one.contact_id, company))
+        copy = source == "hubspot"
+        company, outcome = (one.company_id, outcomes.get(key)) if copy else of_note[key]
+        note_id = my_note.get(key) if copy else key
+        merged.append(Called(one.key, one.at, outcome, one.contact_id, company, note_id=note_id))
     return merged, names
 
 

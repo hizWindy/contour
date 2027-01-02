@@ -1934,24 +1934,63 @@ HELPER_DRAFT = (
     ("focus", ("Send Sample Engineering their pre-read.", "Follow up Sample Dental Group.")),
 )
 HELPER_NUMBERS = ((6, 2, 1, 1), (9, 1, 2, 0), (4, 1, 0, 1))  # the newest week first
+# What each rep wrote about the Dashboards' made-up calls (PLAN-V41 T3-8), so a tip has words to
+# point at: (the call, the note).
+TIP_NOTES = (
+    ("990000401", "Asked when their lease ends: the middle of next year. No plan to move yet."),
+    ("990000402", "Asked who else decides: their practice manager. They may stay and redo it."),
+    ("990000404", "Asked when their lease ends. We agreed to meet and walk the floor."),
+    ("990000406", "Their team has grown. Asked who else decides, and agreed on a first meeting."),
+    ("990000407", "Asked when their lease ends. I send a sample layout, then we talk again."),
+    (
+        "990000409",
+        "They liked the meeting. Asked when their lease ends, and agreed on a next call.",
+    ),
+    ("990000403", "Asked about the lease before I talked about us. They want to meet."),
+    ("990000405", "Asked about the lease first. They have two floors and want one. We set a time."),
+)
+# Each account's call tips: (how many best calls, (the habit, the calls that show it)).
+HELPER_TIPS: dict[str, tuple[int, tuple[tuple[str, tuple[str, ...]], ...]]] = {
+    PAT: (
+        6,
+        (
+            (
+                "You asked when their lease ends",
+                ("990000407", "990000409", "990000404", "990000401"),
+            ),
+            (
+                "You agreed on the next step before you hung up",
+                ("990000409", "990000404", "990000406"),
+            ),
+            ("You asked who else decides", ("990000402", "990000406")),
+        ),
+    ),
+    JO: (
+        2,
+        (("You asked about the lease before you talked about us", ("990000403", "990000405")),),
+    ),
+}
+TIPS_AGE = timedelta(days=5)  # so they are due again in about three weeks
 
 
 async def add_sample_helpers(session: Any, now: datetime, admin_email: str | None = None) -> str:
     """The AI helpers' made-up rows in the e2e database, for the demo Admin (with --auth) and for
     Jo Sample's account: three weekly reports each (the demo Admin's newest is ready to check,
-    the rest are sent) and today's three first calls. Written afresh on every start. No Claude
-    request: every word here is made up."""
+    the rest are sent), today's three first calls, and what their best calls share. Written
+    afresh on every start. No Claude request: every word here is made up."""
     from typing import cast
 
-    from sqlalchemy import delete, select
+    from sqlalchemy import delete, select, update
 
+    from apps.companies.call_tips import Tip
     from apps.companies.first_calls import Candidate, Kind, Pick, Reason, as_json
-    from apps.companies.helper_models import CallPicks, WeeklyReport
+    from apps.companies.helper_models import CallPicks, CallTips, WeeklyReport
     from apps.companies.weekly_jobs import draft_week
     from apps.companies.weekly_report import questions_of
     from apps.companies.weekly_week import WeekNumbers
     from apps.dashboards.words import melbourne_day
     from core.auth.models import User
+    from core.hubspot.models import HubSpotCall
     from core.prefs.service import effective_settings
 
     people = (
@@ -1964,6 +2003,11 @@ async def add_sample_helpers(session: Any, now: datetime, admin_email: str | Non
     ids = [user.id for user in people]
     await session.execute(delete(WeeklyReport).where(WeeklyReport.user_id.in_(ids)))
     await session.execute(delete(CallPicks).where(CallPicks.user_id.in_(ids)))
+    await session.execute(delete(CallTips).where(CallTips.user_id.in_(ids)))
+    for call, note in TIP_NOTES:
+        await session.execute(
+            update(HubSpotCall).where(HubSpotCall.hubspot_id == call).values(note=note)
+        )
     questions = questions_of(await effective_settings(session))
     answers = [{"key": key, "text": "\n".join(lines)} for key, lines in HELPER_DRAFT]
     draft = [{"key": key, "lines": list(lines)} for key, lines in HELPER_DRAFT]
@@ -2031,10 +2075,28 @@ async def add_sample_helpers(session: Any, now: datetime, admin_email: str | Non
                     finished_at=now,
                 )
             )
+        best_calls, habits = HELPER_TIPS.get(user.hubspot_owner_id or "", (0, ()))
+        if habits:
+            tips = [
+                Tip(text=habit, times=len(calls), call_ids=[f"hubspot:{call}" for call in calls])
+                for habit, calls in habits
+            ]
+            session.add(
+                CallTips(
+                    user_id=user.id,
+                    status="ready",
+                    tips=[tip.model_dump() for tip in tips],
+                    best_calls=best_calls,
+                    facts={"sample": True},
+                    written_at=now - TIPS_AGE,
+                    finished_at=now - TIPS_AGE,
+                    copied_at=now - TIPS_AGE,
+                )
+            )
     await session.commit()
     return (
-        f"Added the AI helpers' made-up rows: {reports} weekly reports and today's first calls "
-        f"for {len(people)} {'person' if len(people) == 1 else 'people'}."
+        f"Added the AI helpers' made-up rows: {reports} weekly reports, today's first calls and "
+        f"call tips for {len(people)} {'person' if len(people) == 1 else 'people'}."
     )
 
 

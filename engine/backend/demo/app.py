@@ -5,7 +5,8 @@ guard's `building()` (so the settings, the database and the block on outside hos
 passed in this process), then gives it the fake backend's stand-ins:
 
 - **Claude:** a made-up answer for a run, a Research, a deal review, Why now and Reporting's
-  helpers, and the demo's own for call prep, a pre-read and the weekly report (`demo/claude.py`).
+  helpers, and the demo's own for call prep, a pre-read, the weekly report and call tips
+  (`demo/claude.py`).
 - **HubSpot:** a made-up HubSpot that takes reads and writes. The client's export is never
   loaded into it (choice 9). It holds the made-up companies the samples put in our copy. A
   sync and a read of the meetings change nothing (`demo/hubspot.py`): the samples are the copy.
@@ -53,7 +54,7 @@ def wire(app: Any, today: date) -> None:
     delay: float | None = app.state.demo_claude_delay
     claude = fake_claude(today) if delay is None else fake_claude(today, delay)
     wire_fakes(app, claude, export=False, made_up=True, today=today)
-    demo_claude.wire(app, claude, wait_seconds=delay)  # call prep, pre-reads, the weekly report
+    demo_claude.wire(app, claude, wait_seconds=delay)  # call prep, pre-reads and two helpers
     hubspot.wire(app)
     outlook.wire(app, today)
     jobs.wire(app)
