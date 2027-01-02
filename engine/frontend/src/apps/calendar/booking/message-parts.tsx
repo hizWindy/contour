@@ -2,7 +2,7 @@
  * What is inside a booking's message (PLAN-V41 T1-2, `message.tsx`): its words with the bar that
  * empties, and its one button with the seconds beside it.
  */
-import { TriangleAlert } from 'lucide-react'
+import { ExternalLink, TriangleAlert } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { CountdownBar } from '@/components/countdown'
 import { Button } from '@/components/ui/button'
@@ -43,13 +43,34 @@ export function UndoAct({ holdMs, onUndo }: { holdMs: number | null; onUndo: () 
   )
 }
 
-/** Any other button: Try again, Finish, Open and Open Calendar. */
-export function OneAct({ label, onPress }: { label: string; onPress: () => void }) {
+/**
+ * Any other button: Try again, Finish, Open, Open Calendar and Open in Outlook. The last one leaves
+ * Contour (`href`), so it is a link that opens in a new tab.
+ */
+export function OneAct({
+  label,
+  href,
+  onPress,
+}: {
+  label: string
+  href?: string
+  onPress: () => void
+}) {
   return (
     <Acts>
-      <Button type="button" size="sm" onClick={onPress}>
-        {label}
-      </Button>
+      {href === undefined ? (
+        <Button type="button" size="sm" onClick={onPress}>
+          {label}
+        </Button>
+      ) : (
+        <Button asChild size="sm">
+          <a href={href} target="_blank" rel="noreferrer" onClick={onPress}>
+            <ExternalLink aria-hidden="true" />
+            {label}
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
+        </Button>
+      )}
     </Acts>
   )
 }

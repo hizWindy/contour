@@ -59,6 +59,9 @@ describe('safeHref', () => {
     expect(long.length).toBe(500)
     expect(safeHref(long)).toBe(long)
     expect(safeHref(`${long}a`)).toBeNull()
+    // Unless its own route takes longer ones, like the link that joins a meeting.
+    expect(safeHref(`${long}a`, { longest: 501 })).toBe(`${long}a`)
+    expect(safeHref(`${long}aa`, { longest: 501 })).toBeNull()
   })
 
   it('refuses a value that is not text', () => {

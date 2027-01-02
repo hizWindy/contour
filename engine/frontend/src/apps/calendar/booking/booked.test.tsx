@@ -34,9 +34,12 @@ import {
   draftOut,
   followUpCard,
   FORM_ID,
+  NO_TEAMS_LINK,
   NORTHWIND_BOOKING,
+  ON_TEAMS,
   PAST_BOOKING,
   PAST_BOOKING_ID,
+  TEAMS_LINK,
   THU_2,
   THU_3,
   THU_LABEL,
@@ -396,6 +399,59 @@ describe('the brief before a meeting', () => {
     expect(paths.filter((path) => path.endsWith('/brief'))).toHaveLength(1)
     expect(paths.some((path) => path.includes('/ai/'))).toBe(false)
     expect(server.sent.every((call) => call.method === 'GET')).toBe(true)
+  })
+
+  it('of an online meeting says its platform, has Join, and what it’s about for my team only', async () => {
+    const about = 'Show the two test fits.\nAsk about the lease.'
+    server.set({
+      brief: briefOut({ booking: { ...NORTHWIND_BOOKING, ...ON_TEAMS, about } }),
+    })
+    renderCalendar(`/calendar?booking=${BOOKING_ID}`)
+    const brief = await panel()
+    expect(await within(brief).findByText('Microsoft Teams')).toBeVisible()
+    const join = within(brief).getByRole('link', { name: /^Join: Northwind fit-out meeting/ })
+    expect(join).toHaveAttribute('href', TEAMS_LINK)
+    expect(join).toHaveAttribute('target', '_blank')
+    const part = within(brief).getByRole('heading', { level: 3, name: "What it's about" })
+    expect(part.closest('section')).toHaveTextContent(
+      "What it's aboutShow the two test fits. Ask about the lease.Only your team sees this.",
+    )
+    expect(brief).not.toHaveTextContent('no Teams link')
+  })
+
+  it('says when the guest has what it’s about too, and leaves it out when nothing was typed', async () => {
+    server.set({
+      brief: briefOut({
+        booking: { ...NORTHWIND_BOOKING, about: 'The two test fits.', about_in_invite: true },
+      }),
+    })
+    const { unmount } = renderCalendar(`/calendar?booking=${BOOKING_ID}`)
+    expect(
+      await within(await panel()).findByText('The guest sees this in the invite.'),
+    ).toBeVisible()
+    expect(within(await panel()).queryByRole('link', { name: /^Join/ })).toBeNull()
+    unmount()
+
+    server.set({ brief: briefOut({ booking: { ...NORTHWIND_BOOKING, about: ' ' } }) })
+    renderCalendar(`/calendar?booking=${BOOKING_ID}`)
+    const brief = await panel()
+    await within(brief).findByText('Northwind fit-out meeting')
+    expect(within(brief).queryByRole('heading', { name: "What it's about" })).toBeNull()
+  })
+
+  it('says when Outlook gave no Teams link, with the way to add one', async () => {
+    server.set({
+      brief: briefOut({
+        booking: { ...NORTHWIND_BOOKING, ...NO_TEAMS_LINK },
+      }),
+    })
+    renderCalendar(`/calendar?booking=${BOOKING_ID}`)
+    const brief = await panel()
+    expect(
+      await within(brief).findByText('Outlook gave no Teams link. You can add one in Outlook.'),
+    ).toBeVisible()
+    expect(within(brief).queryByRole('link', { name: /^Join/ })).toBeNull()
+    expect(within(brief).getByRole('link', { name: /^Open in Outlook/ })).toBeVisible()
   })
 
   it.each([

@@ -22,6 +22,8 @@ import {
   draftFor,
   MEET_LINK,
   NORTHWIND_BOOKING,
+  ON_TEAMS,
+  ON_ZOOM,
   TEAMS_LINK,
   THU_2,
   THU_3,
@@ -62,14 +64,6 @@ function meetingIs(changes: Partial<Booking>): void {
   meeting = { ...NORTHWIND_BOOKING, starts_at: THU_2, ends_at: THU_3, ...changes }
   server = bookingServer({ draft: (body) => answers(body), bookings: [meeting] })
 }
-
-const ON_TEAMS = {
-  place_kind: 'online',
-  place: null,
-  online_with: 'teams',
-  join_url: TEAMS_LINK,
-} as const
-const ON_ZOOM = { ...ON_TEAMS, online_with: 'zoom', join_url: ZOOM_LINK } as const
 
 /** The card, with its first check, from a button on a page. */
 async function openCard(start: BookingStart = NEW) {

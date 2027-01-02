@@ -1,7 +1,8 @@
 /**
  * Table on a phone (PLAN-V41 T2-3): a card for each meeting, in the same order, with everything a
- * row has. The whole card is one link to the meeting's panel. A screen reader hears the company and
- * when it is, then the rest. In a window this narrow on a laptop, J and K move here too.
+ * row has. The whole card is one link to the meeting's panel, but for "Join" at its corner on my own
+ * online meeting (T2-8). A screen reader hears the company and when it is, then the rest. In a window
+ * this narrow on a laptop, J and K move here too.
  */
 import { useId } from 'react'
 import { Link } from 'react-router'
@@ -9,6 +10,8 @@ import type { MeetingRangeItem } from '@/api/hooks/meetings'
 import { Pending } from '@/components/skeletons'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
+import { joinMeeting } from './join'
+import { JoinLink } from './join-link'
 import { useEventKeys } from './page-keys'
 import { FollowUpMark, PreReadMark } from './status-marks'
 import {
@@ -33,11 +36,12 @@ function MeetingCard({
   href: string
 }) {
   const id = useId()
+  const join = joinMeeting(item)
   const rest = [peopleWords(item), whereWords(item), withWhose ? whoseWords(item) : null]
     .filter((part) => part !== null)
     .join(' · ')
   return (
-    <li data-row-id={item.key}>
+    <li data-row-id={item.key} className="relative">
       <Link
         to={href}
         preventScrollReset
@@ -47,7 +51,7 @@ function MeetingCard({
         aria-describedby={`${id}-rest`}
         className="flex scroll-my-4 flex-col gap-2.5 rounded-lg border bg-card p-3.5 transition-colors active:bg-muted"
       >
-        <span className="flex flex-col gap-0.5">
+        <span className={cn('flex flex-col gap-0.5', join !== null && 'pr-22')}>
           <span id={`${id}-when`} className="text-caption text-muted-foreground tabular-nums">
             {when}
           </span>
@@ -71,6 +75,11 @@ function MeetingCard({
           </span>
         </span>
       </Link>
+      <JoinLink
+        href={join}
+        context={`${meetingName(item)}, ${when}`}
+        className="absolute top-3.5 right-3.5"
+      />
     </li>
   )
 }

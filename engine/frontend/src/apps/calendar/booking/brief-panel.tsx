@@ -4,7 +4,8 @@
  * small card opens it at any time.
  *
  * It is built by code from saved data, with no AI, and says so. Top to bottom, in the order a
- * rep reads it on the way in: when and where, who is coming, the last contact and what was said,
+ * rep reads it on the way in: when and where, with "Join" for an online one, what it's about
+ * (PLAN-V41 T2-8, both in `brief-parts.tsx`), who is coming, the last contact and what was said,
  * what we promised (PLAN-V41 T3-3, the one part AI found), the deal, and the news since. Then the
  * pre-read, when one has started.
  *
@@ -17,7 +18,6 @@
  *   words, and a failed read with Try again.
  */
 import { CalendarCheck, ExternalLink, TriangleAlert } from 'lucide-react'
-import { useId, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { isMissing } from '@/api/client'
 import {
@@ -36,6 +36,7 @@ import { Button } from '@/components/ui/button'
 import { formatMoney } from '@/lib/money'
 import { toastProblem } from '@/lib/problems'
 import { shortDay, wallTime } from '../time'
+import { AboutInBrief, Part, WhereInBrief } from './brief-parts'
 import { PanelShell } from './panel-shell'
 import { SourceButton } from './source-button'
 import {
@@ -59,7 +60,6 @@ import {
   OPEN_IN_OUTLOOK,
   OPEN_PRE_READ,
   outcomeWords,
-  PLACE_WORDS,
   startsIn,
   TALK_KIND,
   THE_DEAL,
@@ -77,18 +77,6 @@ export interface BriefPanelProps {
   onCancel?: (booking: Booking) => void
   /** What Move says while it is off: "Moving…". Null: it is on. */
   off?: string | null
-}
-
-function Part({ title, children }: { title: string; children: ReactNode }) {
-  const id = useId()
-  return (
-    <section aria-labelledby={id} className="flex flex-col gap-1.5">
-      <h3 id={id} className="text-ui font-semibold text-foreground">
-        {title}
-      </h3>
-      {children}
-    </section>
-  )
 }
 
 /** A moment's day in the booking's zone: "Wed 2 Dec". */
@@ -115,7 +103,6 @@ function Brief({
   const finish = useFinishBooking()
   const cancelled = booking.status === 'cancelled'
   const live = !cancelled && brief.starts_in_minutes !== null
-  const where = [PLACE_WORDS[booking.place_kind], booking.place?.trim()].filter(Boolean).join(': ')
   const dealFacts = deal
     ? [
         deal.stage,
@@ -168,8 +155,10 @@ function Brief({
             </span>
           )}
         </p>
-        {where ? <p className="break-words text-muted-foreground">{where}</p> : null}
+        <WhereInBrief booking={booking} />
       </div>
+
+      <AboutInBrief booking={booking} />
 
       <Part title={WHO_IS_COMING}>
         {who.length === 0 ? (

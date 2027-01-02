@@ -13,8 +13,9 @@
  *   one line.
  * - **Outlook's words are only ever text.** A title or a place is never read as a link or as code.
  * - **A meeting booked here** has its brief, Move and Cancel in its card (`BookedActions`), and in
- *   its row of the day list, where there is no card. Any other client meeting has "Open". Each has
- *   its next step first, while there is something to do ("Draft it", "How did it go?").
+ *   its row of the day list, where there is no card. An online one has "Join" too (T2-8). Any other
+ *   client meeting has "Open". Each has its next step first, while there is something to do
+ *   ("Draft it", "How did it go?").
  * - **One on its way** (PLAN-V41 T1-2) has the accent's tint too, with a dashed edge and "Booking…"
  *   or "Moving…": it isn't in Outlook yet. Its Move and Cancel are off until it is.
  */
@@ -34,6 +35,8 @@ import { cn } from '@/lib/utils'
 import { useEventActions } from './booking/event-actions'
 import { SourceButton } from './booking/source-button'
 import { eventName, eventSummary, whenWords } from './event-words'
+import { joinMeeting } from './join'
+import { JoinLink } from './join-link'
 import { isClient, MARKS, marksOf, type WeekEvent } from './marks'
 import { useMeetingActions } from './meeting-actions'
 import { NextStep } from './next-step'
@@ -42,9 +45,10 @@ import { clientMeeting, OPEN, stepNote } from './view-words'
 import { BOOKED_HERE, BRIEF, CANCEL_MEETING, MOVE } from './words'
 
 /**
- * A booked meeting's buttons (PLAN-V35 T6-4 and T6-7): its brief, and Move and Cancel while it is
- * still to come, for someone who may change bookings. Each of the two asks once, in a box the
- * Calendar tab holds. Nothing without a booking, or where no tab provides the actions.
+ * A booked meeting's buttons (PLAN-V35 T6-4 and T6-7): its brief, "Join" for an online one, and
+ * Move and Cancel while it is still to come, for someone who may change bookings. Each of the two
+ * asks once, in a box the Calendar tab holds. Nothing without a booking, or where no tab provides
+ * the actions.
  */
 export function BookedActions({
   event,
@@ -71,6 +75,9 @@ export function BookedActions({
           {heard}
         </Link>
       </Button>
+      {event.client ? (
+        <JoinLink href={joinMeeting(event.client)} context={event.title} onPress={onPress} />
+      ) : null}
       {actions.canWrite && ahead ? (
         <>
           <SourceButton
@@ -145,7 +152,8 @@ export function EventButtons({
     <div data-slot="event-buttons" className={cn('flex flex-wrap gap-2 empty:hidden', className)}>
       <ClientStep item={client} onPress={onPress} />
       {client.booking_id === null ? <OpenMeeting item={client} onPress={onPress} /> : null}
-      <BookedActions event={event} onPress={onPress} />
+      {/* On the same lines as the rest, so the small card isn't a button taller. */}
+      <BookedActions event={event} onPress={onPress} className="contents" />
     </div>
   )
 }
