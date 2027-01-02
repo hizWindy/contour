@@ -12,9 +12,9 @@ Contour HQ emails no client.
   is about the same thing, and it holds no number, day or name that they don't have. So a made-up
   fact is taken out, and so is what follows words in a note that talk to the AI.
 - **What the client must not read** is taken out, a line at a time, whatever the note says: price
-  talk, another client, a competitor and our view of them (`not_for_clients.py`), and what a note
-  says to keep quiet (`quiet_words.py`). The instructions ask Claude for the same, and the person
-  checks last.
+  talk, another client, a competitor and our view of them (`not_for_clients.py`), and what any note
+  of the meeting says to keep quiet (`quiet_words.py`). The instructions ask Claude for the same,
+  and the person checks last.
 - **A day gets its date** (`note_words.with_dates`): "by Friday" is "by Friday 8 January", worked
   out from the note's own words, because the email can go out a day or two later.
 - **What Claude sees:** the notes of this one meeting, with every email address and phone number
@@ -43,7 +43,7 @@ from apps.companies.not_for_clients import NotForThem, not_for_them
 from apps.companies.note_words import about, cut, date_words, with_dates
 from apps.companies.other_clients import Client, written_as_names
 from apps.companies.promises_store import Note
-from apps.companies.quiet_words import kept_quiet, not_to_mention
+from apps.companies.quiet_words import kept_quiet, not_to_mention, private_facts, tells_it
 from core.ai_notes import MELBOURNE, strip_contacts
 
 PROMPT_FILE: Final = Path(__file__).with_name("thank_you.md")
@@ -137,6 +137,7 @@ class Request:
     parts: tuple[AskedPart, ...]
     client: Client
     unsaid: frozenset[str] = field(default=frozenset(), repr=False)  # things not to mention
+    private: frozenset[frozenset[str]] = field(default=frozenset(), repr=False)  # `private_facts`
 
 
 def build_request(
@@ -151,6 +152,7 @@ def build_request(
     can name by their whole name. `also_people` are the ones that are only never a company's name:
     our own, and first names on their own."""
     first, named = notes[0], named or CompanyNames()
+    somebody = frozenset(people) | frozenset(also_people)
     parts: list[AskedPart] = []
     lines: list[str] = []
     left = NOTES_CHARS
@@ -174,10 +176,14 @@ def build_request(
             first.company_key,
             first.company_name,
             named,
-            people=frozenset(people) | frozenset(also_people),
+            people=somebody,
             written=written_as_names(note.text for note in notes),
         ),
-        unsaid=frozenset[str]().union(*(not_to_mention(part.note.said) for part in parts)),
+        # From all of the notes, also past what Claude gets of them.
+        unsaid=frozenset[str]().union(*(not_to_mention(note.text) for note in notes)),
+        private=frozenset[frozenset[str]]().union(
+            *(private_facts(note.text, somebody) for note in notes)
+        ),
     )
 
 
@@ -247,8 +253,11 @@ def check_line(line: EmailLine, request: Request) -> Line | Why:
     if why is not None:
         return why
     said = part.note.said
-    about_it = about(f"{text} {said[found.start : found.end]}").every
-    if kept_quiet(said, found.start, found.end) or not request.unsaid.isdisjoint(about_it):
+    if (
+        kept_quiet(said, found.start, found.end)
+        or not request.unsaid.isdisjoint(about(f"{text} {quote}").every)
+        or tells_it(text, request.private)
+    ):
         return "private"
     dated = with_dates(text, found.words, said, part.counted_from)
     if dated is None:

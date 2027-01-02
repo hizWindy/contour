@@ -16,6 +16,7 @@ from apps.companies.thank_you import (
     BODY_MAX,
     LINE_CHARS,
     MOST_LINES,
+    NOTES_CHARS,
     Draft,
     EmailLine,
     Line,
@@ -257,6 +258,29 @@ def test_what_one_note_keeps_quiet_stays_out_of_the_others() -> None:
     assert check_line(LIFT_LINE, both) == "private"
     other = asked(f"A good talk, and {LIFT}.", "We haven't told them about the stairs.")
     assert check_line(LIFT_LINE, other) == Line("The lift comes in May.", LIFT)
+
+
+@pytest.mark.parametrize(
+    "private", ["Off the record, {}.", "{}. Don't tell them.", "Internal: {}."]
+)
+def test_a_private_sentence_covers_the_meetings_other_notes(private: str) -> None:
+    """Private in what Sam typed, and said out loud in the transcript (T3-9)."""
+    both = asked(
+        private.format("they're leaving Collins Street in March"),
+        "We're leaving Collins Street in March. We want two options.",
+    )
+    leaving = line("You're leaving Collins Street", "We're leaving Collins Street in March")
+    assert check_line(leaving, both) == "private"
+    options = line("You'd like two options", "We want two options")
+    assert check_line(options, both) == Line("You'd like two options.", "We want two options")
+
+
+def test_private_words_past_what_claude_gets_count_too() -> None:
+    """A long transcript is cut, and code still reads the end of it."""
+    long = "They want two desks. " * (NOTES_CHARS // 20)
+    request = asked(f"A good talk, and {LIFT}.", f"{long}\nOff the record, {LIFT}.")
+    assert "Off the record" not in request.text
+    assert check_line(LIFT_LINE, request) == "private"
 
 
 def test_a_line_from_words_that_a_note_says_are_not_so() -> None:

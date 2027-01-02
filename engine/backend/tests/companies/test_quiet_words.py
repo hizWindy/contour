@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from apps.companies.quiet_words import kept_quiet, not_to_mention
+from apps.companies.quiet_words import kept_quiet, not_to_mention, private_facts, tells_it
 
 LIFT = "the lift comes in May"
 
@@ -18,6 +18,8 @@ IN_ITS_SENTENCE = (
     f"Off the record, {LIFT}.",
     f"Between us: {LIFT}.",
     f"So {LIFT} (confidential).",
+    f"It's confidential and work starts soon, so {LIFT}.",
+    f"This stays in the room: {LIFT}.",
     f"So {LIFT}, but keep it between us.",
     f"So {LIFT} (don't tell them).",
     f"So {LIFT} (not public yet).",
@@ -265,6 +267,8 @@ NOT_QUIET = (
     f"Their staff don't know where to sit. So {LIFT}.",
     f"They'll discuss it internally, and {LIFT}.",
     f"They want a room for confidential calls, and {LIFT}.",
+    f"They want a confidential HR room, and {LIFT}.",
+    f"The long table stays in the room, and {LIFT}.",
     f"They'd like a private office. So {LIFT}.",
     f"Private offices: {LIFT}.",
     f"Private offices - 3 of them, and {LIFT}.",
@@ -387,6 +391,70 @@ def test_what_a_note_says_not_to_mention(said: str, things: set[str]) -> None:
     assert not_to_mention(said) == things
 
 
+# (a note that keeps something quiet, lines that tell it, lines that don't)
+LEAVING = (
+    "You're leaving Collins Street in March",
+    "You leave Collins Street",
+    "We'll send you the plan for Collins Street",  # a line too few is fine
+)
+OTHERS = ("You'd like two options", "We'll send you the plan for level 4 by Friday")
+MEETING = (
+    ("Off the record, they're leaving Collins Street in March.", LEAVING, OTHERS),
+    (
+        "They want two options. They're leaving Collins Street. Don't tell them yet.",
+        LEAVING,
+        OTHERS,
+    ),
+    ("Jo told me in confidence. They're leaving Collins Street.", LEAVING, OTHERS),
+    ("Internal only: they're leaving Collins Street in March.", LEAVING, OTHERS),
+    (
+        "Internal:\n- a good talk\n- leaving Collins Street\n\nThey want two options.",
+        LEAVING,
+        OTHERS,
+    ),
+    ("They're leaving Collins Street (not for Jo).", LEAVING, OTHERS),
+    (
+        "Between us, they're leaving Collins Street because Jo hates the lift and the light.",
+        (*LEAVING, "Jo hates the lift"),
+        (*OTHERS, "You'd like more light"),
+    ),
+    ("Confidential: redundancies.", ("You're planning redundancies",), OTHERS),
+    (
+        "Confidential - merger with Sample Labs next year.\n\nThey want two options.",
+        ("You're merging with Sample Labs", "The merger is next year"),
+        OTHERS,
+    ),
+    (
+        "This stays in the room: their CEO doesn't like the new building.",
+        ("Your CEO dislikes the new building",),
+        ("Your CEO will join the next meeting", *OTHERS),
+    ),
+    (
+        "Don't tell anyone: the board is selling the company.",
+        ("You're selling the company",),
+        ("We'll send the plan to your board", *OTHERS),
+    ),
+    # A person's name isn't what it says, and a company's is.
+    (
+        "Off the record, Jo thinks Sam is too slow. Internal: it's Priya who decides.",
+        ("Jo thinks Sam is slow", "Priya decides"),
+        ("Sam will ring Jo", "We'll send Jo and Priya the plan", *OTHERS),
+    ),
+    # It keeps nothing quiet.
+    ("They're leaving Collins Street in March. FYI the lift is out.", (), (*LEAVING, *OTHERS)),
+    ("They want a confidential printing room.", (), ("You'd like a printing room", *OTHERS)),
+)
+
+
+@pytest.mark.parametrize(("note", "told", "fine"), MEETING)
+def test_a_line_tells_what_a_private_sentence_is_about(
+    note: str, told: tuple[str, ...], fine: tuple[str, ...]
+) -> None:
+    """Wherever else in the meeting's notes the plain fact stands (T3-9)."""
+    facts = private_facts(note, ["Jo Sample", "Sam", "Priya"])
+    assert [line for line in (*told, *fine) if tells_it(line, facts)] == list(told)
+
+
 def test_a_transcript_with_no_full_stops() -> None:
     """One "don't tell them" far away says nothing of these words."""
     far = " and so on" * 40
@@ -418,4 +486,5 @@ def test_a_long_odd_note_isnt_slow(filler: str) -> None:
     said = f"{filler * (30_000 // len(filler))}{LIFT} {filler * (30_000 // len(filler))}"
     is_quiet(said)
     not_to_mention(said)
+    tells_it(LIFT, private_facts(said))
     assert time.perf_counter() - began < 3

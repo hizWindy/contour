@@ -11,8 +11,14 @@ line comes from (`kept_quiet`). They are kept quiet when:
 - **a heading** above them does: "Internal:", "Not for the client:", "Note to self:". An empty line
   ends that, and so does the next heading.
 
-And a thing that a note says not to mention stays out, wherever the meeting's notes name it
-(`not_to_mention`): with "Don't mention the delay", no line is about the delay.
+What one note keeps quiet stays out of every other note of that meeting too:
+
+- **a thing it says not to mention** (`not_to_mention`): with "Don't mention the delay", no line is
+  about the delay.
+- **what a private sentence says** (`private_facts`, `tells_it`): with "Off the record, they're
+  leaving Collins Street" in one note, no line says so, also when the transcript has the plain fact.
+  A line says so when it has most of that sentence's words, or is mostly made of them. A person's
+  name doesn't count as one. So the same fact in quite other words isn't seen (a limit).
 
 A line too few is fine in an email, and a line too many isn't. These are the usual ways to say it,
 not every way, so the person checks last. "FYI only" is one of them, and "FYI" alone isn't. Each has
@@ -21,9 +27,11 @@ its case in `tests/companies/test_quiet_words.py`, beside the everyday words tha
 """
 
 import re
+from collections.abc import Iterable, Set
 from itertools import pairwise
 from typing import Final
 
+from apps.companies.line_and_quote import says_what
 from apps.companies.note_words import CURLY, about, words_in
 from core.hidden_names import LABEL
 from core.said_when import MONTHS, WEEKDAYS
@@ -34,10 +42,12 @@ def any_of(*words: str) -> str:
     return rf"\b(?:{'|'.join(words)})\b"
 
 
-# A room for these is what they want, and nothing that we keep from them.
+# A room for these is what they want, and nothing that we keep from them: "a confidential printing
+# room".
 CONFIDENTIAL: Final = (
-    r"confidential(?:ly)?(?!\s+(?:areas?|bins?|calls?|chats?|conversations?|documents?|files?"
-    r"|meetings?|papers?|rooms?|spaces?|talks?|waste|work)\b)"
+    r"confidential(?:ly)?(?!\s+(?:(?!(?:and|as|because|but|for|if|in|on|so|that|the|till|until|we"
+    r"|with)\b)\w+\s+)?(?:areas?|bins?|calls?|chats?|conversations?|documents?|files?|interviews?"
+    r"|meetings?|papers?|pods?|rooms?|spaces?|storage|talks?|waste|work)\b)"
 )
 
 _IT: Final = (
@@ -146,6 +156,7 @@ _QUIET: Final = re.compile(
         r"(?:stays?\s+)?between\s+(?:us|ourselves|you,?\s+(?:and\s+)?(?:me|i)"
         r"(?:\s+and\s+the\s+\w*post)?)",
         r"(?:stays?\s+in|(?:doesn't|mustn't|can't|shouldn't|never)\s+leaves?)\s+this\s+room",
+        rf"{_IT}\s+(?:stays?\s+in|(?:doesn't|mustn't|can't|never)\s+leaves?)\s+the\s+room",
         rf"{_IT}\s+goes\s+no\s+further",
         CONFIDENTIAL,
         r"in\s+(?:(?:the\s+)?(?:full|strict|strictest|total)\s+)?confidence",
@@ -303,16 +314,22 @@ def _is_private(heading: str) -> bool:
     return _says_so(heading) or _OUR_HEADING.match(heading) is not None or _says_only_that(heading)
 
 
+def _still_private(line: str, private: bool) -> bool:
+    """Whether this line stands after "Internal:", on its line or under it. `private`: whether the
+    line before it does. An empty line ends that, and so does a heading of its own line, or one
+    that is for them."""
+    heading = _HEADING.match(line) or _HEADING_ALONE.match(line)
+    if heading is not None and _is_private(heading["words"]):
+        return True
+    return private and not (
+        not line.strip() or line.rstrip().endswith(":") or _OPEN_HEADING.match(line)
+    )
+
+
 def _under_a_private_heading(said: str, end: int) -> bool:
-    """Whether the words that end here stand after "Internal:", on its line or under it. An empty
-    line ends that, and so does a heading of its own line, or one that is for them."""
     private = False
     for line in said[:end].split("\n"):
-        heading = _HEADING.match(line) or _HEADING_ALONE.match(line)
-        if heading is not None and _is_private(heading["words"]):
-            private = True
-        elif not line.strip() or line.rstrip().endswith(":") or _OPEN_HEADING.match(line):
-            private = False
+        private = _still_private(line, private)
     return private
 
 
@@ -345,6 +362,80 @@ def kept_quiet(said: str, start: int, end: int) -> bool:
         )
         or _under_a_private_heading(said, end)
     )
+
+
+# --- What is kept quiet in the meeting's other notes ----------------------------------------------
+
+_WORD: Final = re.compile(r"\w+(?:'\w+)*")
+_NAME: Final = re.compile(r"\b[A-Z]\w*(?:\s+[A-Z]\w*)*")  # "Jo Sample", and "Collins Street"
+_PIECES: Final = re.compile(
+    r"[,;:()\[\]\u2013\u2014]|\s-+\s|\b(?:and|as|because|but|so|which|while)\b", re.IGNORECASE
+)
+
+
+def _private_lines(said: str) -> list[tuple[int, bool]]:
+    """Where each line ends, and whether it stands under a private heading."""
+    found: list[tuple[int, bool]] = []
+    private, at = False, 0
+    for line in said.split("\n"):
+        private = _still_private(line, private)
+        at += len(line) + 1
+        found.append((at, private))
+    return found
+
+
+def _facts_of(text: str, names: Set[str]) -> set[frozenset[str]]:
+    """What a private sentence says: all of it, and each piece of it that says enough on its own."""
+
+    def no_person(found: re.Match[str]) -> str:
+        return " " if {word.text for word in words_in(found[0])} <= names else found[0]
+
+    text = _QUIET_ALONE.sub(" ", _QUIET.sub(" ", _NO_MARK.sub(r"\1n't", text)))
+    text = _WORD.sub(
+        lambda word: " " if word[0].casefold() in _SMALL else word[0], _NAME.sub(no_person, text)
+    )
+    pieces = {says_what(piece) for piece in _PIECES.split(text)}
+    return {says_what(text), *(piece for piece in pieces if len(piece) > 2)} - {frozenset()}
+
+
+def private_facts(said: str, people: Iterable[str] = ()) -> frozenset[frozenset[str]]:
+    """What the private sentences of a note say, as the words of each (see the module text).
+    `people`: the names that somebody in it can have, whole or not."""
+    names = {word.text for name in people for word in words_in(name)}
+    said = said.replace(CURLY, "'")
+    sentences = _sentences(said)
+    only_that = [_says_only_that(said[first:last]) for first, last in sentences]
+    lines = iter(_private_lines(said))
+    line_end, headed = next(lines)
+    facts: set[frozenset[str]] = set()
+    for n, (first, last) in enumerate(sentences):
+        while line_end < last and (line := next(lines, None)) is not None:
+            line_end, headed = line
+        if only_that[n]:
+            continue
+        text = said[first:last]
+        if (
+            headed
+            or any(only_that[n + 1 : n + 2])
+            or (n > 0 and only_that[n - 1] and _keeps_the_next_quiet(said, *sentences[n - 1]))
+            or any(_says_only_that(part) for part in _MARKS.split(text))
+        ):
+            facts |= _facts_of(text, names)
+            continue
+        for found in _QUIET.finditer(_NO_MARK.sub(r"\1n't", text)):
+            facts |= _facts_of(text[max(0, found.start() - NEAR) : found.end() + NEAR], names)
+    return frozenset(facts)
+
+
+def tells_it(line: str, facts: frozenset[frozenset[str]]) -> bool:
+    """Whether a line says one of these: it has most of its words, or is mostly made of them. Two
+    words at least, or the only one there is."""
+    says = says_what(line)
+    for fact in facts:
+        shared = len(says & fact)
+        if shared == len(fact) or (shared > 1 and 2 * shared > min(len(says), len(fact))):
+            return True
+    return False
 
 
 # What a note says not to mention: "the delay" in "Don't mention the delay on level 4", and in "We

@@ -122,6 +122,11 @@ def _words(text: str) -> _Words:
     return _Words(frozenset(every), what=frozenset(every - how), how=bool(every & how))
 
 
+def says_what(text: str) -> frozenset[str]:
+    """The words of a text that say what it is about, each in one form: "leave" for "leaving"."""
+    return _words(text).what
+
+
 def _shares_enough(line: str, quote: str) -> bool:
     """Whether a line is about what the quoted words are (see the module text)."""
     mine, theirs = _words(line), _words(quote)
