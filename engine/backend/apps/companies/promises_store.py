@@ -639,6 +639,17 @@ async def to_check(
     )
 
 
+async def kept_by(session: AsyncSession, task_id: str) -> list[Promise]:
+    """The open promises that this HubSpot task keeps, whoever's they are."""
+    return list(
+        await session.scalars(
+            select(Promise)
+            .where(Promise.hubspot_task_id == task_id, Promise.state == "open")
+            .order_by(Promise.id)
+        )
+    )
+
+
 async def save_task(
     session: AsyncSession,
     promise_id: uuid.UUID,
