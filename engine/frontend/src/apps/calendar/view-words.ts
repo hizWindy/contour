@@ -200,7 +200,10 @@ export function plusMore(count: number): string {
   return `+${String(count)} more`
 }
 
-/** After "+2 more", for a screen reader: "on Tuesday 8 December". */
+/** In a day's heading, and with the time on an empty half hour: "Book 10:30 am" (T2-10). */
+export const BOOK = 'Book'
+
+/** After "+2 more" and "Book", for a screen reader: "on Tuesday 8 December". */
 export function onDay(day: string): string {
   return `on ${day}`
 }

@@ -19,9 +19,9 @@
  *    in the next week (nothing on the page moves); the page with no scroll of its own; nothing
  *    sideways or cut off; and the words on an event, on the day marked today and on the page
  *    readable against what is behind them (4.5 to 1);
- * 2. by keyboard, at 1440 by 900: Tab reaches the week's buttons, the grid, then each event in
- *    order, with a ring to see where it is; J and K move between events; Enter opens an event's
- *    card and Escape closes it, back on the event; the arrow keys scroll the grid;
+ * 2. by keyboard, at 1440 by 900: Tab reaches the week's buttons, the grid, each day's "Book", then
+ *    each event in order, with a ring to see where it is; J and K move between events; Enter opens
+ *    an event's card and Escape closes it, back on the event; the arrow keys scroll the grid;
  * 3. on a phone (390 by 844), in light and in dark: a list a day and no grid, every word on
  *    screen, nothing sideways or cut off, every button at least 44px each way;
  * 4. each state, on a laptop and on a phone: not connected (the Connect prompt, one Navy button),
@@ -584,6 +584,13 @@ async function keyboard(page) {
     'Next week',
     'Sync',
     'Week of 7 to 13 December 2026, hour by hour',
+    // Each day's own button, from today on (T2-10).
+    'Book on Tuesday 8 December',
+    'Book on Wednesday 9 December',
+    'Book on Thursday 10 December',
+    'Book on Friday 11 December',
+    'Book on Saturday 12 December',
+    'Book on Sunday 13 December',
     'Site visit day',
     'Team stand-up',
     'Northwind fit-out meeting',
@@ -596,7 +603,7 @@ async function keyboard(page) {
   const reached = order.every((name, index) => (names[index] ?? '').startsWith(name))
   check(
     reached && names.length === order.length,
-    `${at}: Tab reaches the page's buttons, the grid, then each event in order (${names.map((name) => name.split(',')[0]).join(' > ')})`,
+    `${at}: Tab reaches the page's buttons, the grid, each day's Book, then each event in order (${names.map((name) => name.split(',')[0]).join(' > ')})`,
   )
   check(ringed, `${at}: each event shows a ring while it has the focus`)
 

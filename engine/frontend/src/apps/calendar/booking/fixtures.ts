@@ -90,6 +90,7 @@ export const BOOKING_WORDS = {
   noEmail: 'Jo Sample has no email in HubSpot. Add one in HubSpot, or pick someone else.',
   whichOne: 'More than one person matches. Pick who to invite.',
   noTime: 'Pick a time.',
+  timeMissing: 'What time? Pick the time.',
   inPast: 'That time has passed. Pick a later one.',
   timedOut: "Outlook didn't answer in time. Press Finish to check and send what is missing.",
   hubspotMissing: "HubSpot didn't take the meeting. Press Finish to send it again.",
@@ -215,7 +216,10 @@ function whereFor(body: BookingDraftIn, was?: Where): Where {
   const kind = body.place_kind ?? (body.online_with ? 'online' : null)
   const typed = body.place ?? null
   if (kind === null) {
-    return was ?? { place_kind: 'their_office', place: typed ?? 'Level 3, 1 Sample Street' }
+    if (!was) return { place_kind: 'their_office', place: typed ?? 'Level 3, 1 Sample Street' }
+    // Only where it is: a whole booking would put its old time in the draft too.
+    const { place_kind, place, online_with, join_url } = was
+    return { place_kind, place, online_with, join_url }
   }
   if (kind !== 'online') {
     const place = typed ?? (kind === 'their_office' ? 'Level 3, 1 Sample Street' : null)
@@ -294,16 +298,19 @@ export function draftFor(
     warnings.push({ code: 'contact_left_out', words: BOOKING_WORDS.contactLeftOut })
   }
   const inInvite = about !== null && body.about_in_invite === true
+  // A day alone: the server never picks a time.
+  const noTime = Boolean(body.day) && !body.time && !body.starts_at
+  if (noTime) problems.push({ code: 'time_missing', words: BOOKING_WORDS.timeMissing })
   return draftOut({
     ready: problems.length === 0,
     problems,
     warnings,
     teams_ok: teamsOk,
     contact: [SAM, PAT].find((one) => one.id === body.contact_id) ?? JO,
-    starts_at: starts,
-    ends_at: iso(Date.parse(starts) + minutes * 60_000),
+    starts_at: noTime ? null : starts,
+    ends_at: noTime ? null : iso(Date.parse(starts) + minutes * 60_000),
     minutes,
-    when_label: whenLabel(starts),
+    when_label: noTime ? null : whenLabel(starts),
     ...where,
     about,
     about_in_invite: inInvite,

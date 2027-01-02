@@ -48,8 +48,8 @@
  * Meetings tick: what this week's client meetings are about, written before anyone asks
  * (`week-summary.tsx`). On another week it opens that one.
  *
- * **Room for what comes next:** a click on an empty time opens the booking form (T2-10, `week.tsx`
- * and `month.tsx`).
+ * **A click on an empty time** opens the booking form on it, and each day has its own "Book" (T2-10,
+ * `empty-times.tsx`), once the days are known.
  */
 import { useQueryClient } from '@tanstack/react-query'
 import { AlignLeft, CalendarDays, CalendarPlus } from 'lucide-react'
@@ -466,6 +466,8 @@ function Calendar() {
         outlook={without === null && !outlookFailed}
         toToday={toToday}
         onOpenDay={view.openDay}
+        // Only what Outlook has read is known to be empty.
+        onBook={showBook && !pending && !outlookFailed ? over.bookAt : null}
       />
     )
   }

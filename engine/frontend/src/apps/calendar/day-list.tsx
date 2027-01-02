@@ -8,12 +8,16 @@
  * - **A day with nothing** says so in a day or a week. A month leaves those days out, so it stays
  *   short.
  * - **Today** is marked with the word. "Today" and T bring its heading to the top of the screen.
+ * - **Each day from today on has "Book"** at the end of its heading (T2-10): a list has no empty
+ *   times to press.
  * - **By keyboard:** J and K move through the rows, and Enter opens the one they are on.
  */
 import { useEffect, useRef, type KeyboardEvent } from 'react'
 import { EmptyState } from '@/components/empty-state'
 import { useAfterActive } from '@/lib/use-after'
 import { cn } from '@/lib/utils'
+import type { BookAt } from './book-time'
+import { BookDay } from './empty-times'
 import { EventButtons, MarkLine } from './event-box'
 import { eventName, eventSummary, pieceWords } from './event-words'
 import { dayLists, eventCount, type DayList as Day, type WeekLayout } from './layout'
@@ -85,25 +89,42 @@ function ListRow({ when, event, zone }: { when: string; event: WeekEvent; zone: 
   )
 }
 
-function DayRows({ day, zone, isToday }: { day: Day; zone: string; isToday: boolean }) {
+function DayRows({
+  day,
+  zone,
+  isToday,
+  onBook,
+}: {
+  day: Day
+  zone: string
+  isToday: boolean
+  /** Null: nothing can be booked on this day. */
+  onBook: BookAt | null
+}) {
   const headId = listHeadId(day.day)
   return (
     <li className="flex flex-col gap-2">
-      <h3
-        id={headId}
-        tabIndex={-1}
-        className="flex scroll-mt-20 flex-wrap items-baseline gap-x-2 rounded-sm text-ui font-semibold"
-      >
-        <span className="text-foreground">{longDay(day.day)}</span>
-        {isToday ? (
-          <span
-            data-today=""
-            className="rounded-md bg-accent-soft px-1.5 text-caption text-accent-ink"
-          >
-            {TODAY}
-          </span>
+      <div className="flex items-center justify-between gap-3">
+        <h3
+          id={headId}
+          tabIndex={-1}
+          className="flex min-w-0 scroll-mt-20 flex-wrap items-baseline gap-x-2 rounded-sm text-ui font-semibold"
+        >
+          <span className="text-foreground">{longDay(day.day)}</span>
+          {isToday ? (
+            <span
+              data-today=""
+              className="rounded-md bg-accent-soft px-1.5 text-caption text-accent-ink"
+            >
+              {TODAY}
+            </span>
+          ) : null}
+        </h3>
+        {/* Its room comes out of the gaps round it, so the list is no longer for it. */}
+        {onBook ? (
+          <BookDay day={day.day} onBook={onBook} size="sm" className="-my-1.5 -mr-3 touch:-my-3" />
         ) : null}
-      </h3>
+      </div>
       {day.allDay.length + day.timed.length === 0 ? (
         <p className="text-ui text-muted-foreground">Nothing on {weekdayWord(day.day)}.</p>
       ) : (
@@ -138,6 +159,8 @@ export interface DayListProps {
   pending: boolean
   /** How often "Today" was pressed: each press brings today's heading to the top. */
   toToday: number
+  /** Opens the booking form on a day. Null: this person can't book now. */
+  onBook: BookAt | null
 }
 
 export function DayList({
@@ -149,6 +172,7 @@ export function DayList({
   label,
   pending,
   toToday,
+  onBook,
 }: DayListProps) {
   const blocks = useAfterActive(pending)
   const brought = useRef(toToday)
@@ -184,7 +208,13 @@ export function DayList({
   return (
     <ol aria-label={label} data-slot="week-list" className="flex flex-col gap-6">
       {days.map((day) => (
-        <DayRows key={day.day} day={day} zone={zone} isToday={day.day === today} />
+        <DayRows
+          key={day.day}
+          day={day}
+          zone={zone}
+          isToday={day.day === today}
+          onBook={day.day >= today ? onBook : null}
+        />
       ))}
     </ol>
   )

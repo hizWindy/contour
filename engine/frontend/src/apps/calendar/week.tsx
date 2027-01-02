@@ -17,12 +17,14 @@
  *   reader hears one line.
  * - **A meeting on its way** to Outlook is among them, marked "Booking…" or "Moving…" (PLAN-V41
  *   T1-2, `booking/on-the-week.ts`).
- * - **An empty time does nothing yet.** T2-10 opens the booking form from a click on one, and puts
- *   a "Book" button in each day's heading (`DayHead`) for the keyboard.
+ * - **A click on an empty time** opens the booking form on it, and each day's heading has "Book" for
+ *   the keyboard (`empty-times.tsx`, PLAN-V41 T2-10).
  */
 import { useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { useAfterActive } from '@/lib/use-after'
 import { cn } from '@/lib/utils'
+import type { BookAt } from './book-time'
+import { BookDay, EmptyTimes } from './empty-times'
 import { AllDayBox, EventBox } from './event-box'
 import { pieceWords } from './event-words'
 import type { PlacedPiece, WeekLayout } from './layout'
@@ -77,6 +79,8 @@ export interface WeekGridProps {
   pending: boolean
   /** The days in words, for a screen reader: "7 to 13 December 2026". */
   label: string
+  /** Opens the booking form on a day, or a time of it. Null: this person can't book now. */
+  onBook: BookAt | null
   /** The box's height, the same as the month's. */
   className: string
 }
@@ -101,9 +105,19 @@ function isWorkingDay(day: string): boolean {
   return weekdayOf(day) <= 5
 }
 
-function DayHead({ day, today, id }: { day: string; today: boolean; id: string }) {
+function DayHead({
+  day,
+  today,
+  id,
+  onBook,
+}: {
+  day: string
+  today: boolean
+  id: string
+  onBook: BookAt | null
+}) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5 border-l px-2 py-2">
+    <div className="group/day relative flex min-w-0 flex-col gap-0.5 border-l px-2 py-2">
       <h3 id={id} className="flex min-w-0 flex-col gap-0.5 font-normal">
         <span aria-hidden="true" className="truncate text-caption text-muted-foreground">
           {shortWeekday(day)}
@@ -124,6 +138,14 @@ function DayHead({ day, today, id }: { day: string; today: boolean; id: string }
           {today ? `, ${TODAY.toLowerCase()}` : ''}
         </span>
       </h3>
+      {onBook ? (
+        <BookDay
+          day={day}
+          onBook={onBook}
+          // Beside the date, and out of its way: no day's heading is wider or taller for it.
+          className="absolute bottom-2.5 left-10 opacity-0 transition-opacity group-hover/day:opacity-100 focus-visible:opacity-100 touch:bottom-0 touch:h-11 touch:min-w-11 touch:opacity-100"
+        />
+      ) : null}
     </div>
   )
 }
@@ -138,6 +160,7 @@ export function WeekGrid({
   nowMinutes,
   pending,
   label,
+  onBook,
   className,
 }: WeekGridProps) {
   const scroller = useRef<HTMLDivElement>(null)
@@ -170,7 +193,13 @@ export function WeekGrid({
         <div className={columns}>
           <span />
           {layout.days.map((day) => (
-            <DayHead key={day} day={day} today={day === today} id={`calendar-day-${day}`} />
+            <DayHead
+              key={day}
+              day={day}
+              today={day === today}
+              id={`calendar-day-${day}`}
+              onBook={day >= today ? onBook : null}
+            />
           ))}
         </div>
         <div className={cn(columns, 'border-t')}>
@@ -270,6 +299,14 @@ export function WeekGrid({
                       ))
                   : null}
               </div>
+              {onBook ? (
+                <EmptyTimes
+                  day={day}
+                  hourPx={HOUR_PX}
+                  now={{ today, nowMinutes }}
+                  onBook={onBook}
+                />
+              ) : null}
               {/* The line for now runs under the events, so it never strikes through their words. */}
               {day === today ? (
                 <span
@@ -279,7 +316,11 @@ export function WeekGrid({
                   style={{ top: px(nowMinutes) }}
                 />
               ) : null}
-              <ol aria-labelledby={`calendar-day-${day}`} className="absolute inset-0">
+              {/* The list itself takes no press: what is between the events is empty time. */}
+              <ol
+                aria-labelledby={`calendar-day-${day}`}
+                className="pointer-events-none absolute inset-0 *:pointer-events-auto"
+              >
                 {(layout.timed[day] ?? []).map((piece) => (
                   <EventBox
                     key={piece.event.id}

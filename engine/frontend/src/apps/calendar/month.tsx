@@ -10,15 +10,17 @@
  * - **The days around the month** are there, a shade darker, with their events.
  * - **Today** has its date in the accent's tint, and the word for a screen reader.
  * - **By keyboard:** Tab, or J and K, goes through the events and each "+2 more", a day at a time.
- * - **A day's empty room** does nothing yet: a click there will open the booking form on that day
- *   (T2-10).
+ * - **A click on a day's empty room** opens the booking form on that day (`use-empty-click.ts`,
+ *   PLAN-V41 T2-10).
  */
 import { useAfterActive } from '@/lib/use-after'
 import { cn } from '@/lib/utils'
+import type { BookAt } from './book-time'
 import { EventButton, NameLine } from './event-box'
 import { dayLists, monthLines, type DayList, type WeekLayout } from './layout'
 import { dateNumber, longDay, shortDay, shortTimeWords, shortWeekday } from './time'
-import { gridLabel, LOADING, onDay, plusMore } from './view-words'
+import { useEmptyDay } from './use-empty-click'
+import { BOOK, gridLabel, LOADING, onDay, plusMore } from './view-words'
 import { TODAY } from './words'
 
 /** One line of words in a day. */
@@ -34,6 +36,7 @@ function MonthCell({
   isToday,
   grey,
   onOpenDay,
+  onBook,
 }: {
   day: DayList
   zone: string
@@ -42,18 +45,23 @@ function MonthCell({
   /** Still loading, with a grey line to show. */
   grey: boolean
   onOpenDay: (day: string) => void
+  /** Null: nothing can be booked on this day. */
+  onBook: BookAt | null
 }) {
   const { lines, more } = monthLines(day)
   const headId = `calendar-month-${day.day}`
   const first = day.day.endsWith('-01')
+  const empty = useEmptyDay(day.day, onBook)
   return (
     <li
       data-day={day.day}
       data-outside={inMonth ? undefined : ''}
       className={cn(
-        'flex min-h-28 min-w-0 flex-col gap-px border-t border-l px-1 pt-1 pb-1.5 nth-[-n+7]:border-t-0 nth-[7n+1]:border-l-0',
+        'group/day flex min-h-28 min-w-0 flex-col gap-px border-t border-l px-1 pt-1 pb-1.5 nth-[-n+7]:border-t-0 nth-[7n+1]:border-l-0',
         inMonth ? undefined : 'bg-background',
+        onBook && 'cursor-pointer',
       )}
+      {...empty}
     >
       <h3 id={headId} className="flex h-6 items-center px-1 text-caption font-normal">
         <span
@@ -73,6 +81,16 @@ function MonthCell({
           {longDay(day.day)}
           {isToday ? `, ${TODAY.toLowerCase()}` : ''}
         </span>
+        {onBook ? (
+          // What a click on the room under it does. An event under the pointer has its own.
+          <span
+            aria-hidden="true"
+            data-slot="empty-day"
+            className="ml-auto hidden text-foreground group-[:hover:not(:has(button:hover))]/day:inline touch:hidden"
+          >
+            {BOOK}
+          </span>
+        ) : null}
       </h3>
       {grey ? (
         <span
@@ -126,6 +144,8 @@ export interface MonthGridProps {
   /** The month in words, for a screen reader: "December 2026". */
   label: string
   onOpenDay: (day: string) => void
+  /** Opens the booking form on a day. Null: this person can't book now. */
+  onBook: BookAt | null
   /** The box's height, the same as the week's. */
   className: string
 }
@@ -138,6 +158,7 @@ export function MonthGrid({
   pending,
   label,
   onOpenDay,
+  onBook,
   className,
 }: MonthGridProps) {
   const blocks = useAfterActive(pending)
@@ -173,6 +194,7 @@ export function MonthGrid({
             isToday={day.day === today}
             grey={blocks && PENDING_CELLS.has(index)}
             onOpenDay={onOpenDay}
+            onBook={day.day >= today ? onBook : null}
           />
         ))}
       </ol>
