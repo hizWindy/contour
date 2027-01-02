@@ -1109,6 +1109,35 @@ async def test_two_companies_we_meet_soon_have_what_we_promised_them(
 
 
 @pytest.mark.integration
+async def test_the_demo_admin_has_people_to_ring_again_every_working_day(
+    session: AsyncSession,
+) -> None:
+    """PLAN-V41 T3-1: two people who didn't pick up, one of them tried twice, whatever working day
+    the samples go in."""
+    from apps.companies.try_again_store import try_again
+    from core.auth.models import User
+    from core.config import Settings
+    from tests.e2e.samples import add_sample_dashboards, add_sample_helpers
+    from tests.e2e.serve import make_demo_admin
+
+    await make_demo_admin(demo_password())
+    settings = Settings(_env_file=None)
+    monday = DASH_NOW - timedelta(days=DASH_NOW.astimezone(MELBOURNE).weekday())
+    for day in range(5):
+        now = monday + timedelta(days=day)
+        await add_sample_dashboards(session, now)
+        await add_sample_helpers(session, now, DEMO_EMAIL)
+        demo = await session.scalar(select(User).where(User.email == DEMO_EMAIL))
+        mine = await try_again(
+            session, user=demo, specs=(), settings=settings, now=now, limit=25, offset=0
+        )
+        assert {(one.person_name, one.company_name, one.tries) for one in mine.items} == {
+            ("Sam Sample", "Sample Dental Group", 2),
+            ("Priya Sample", "Sample Accounting", 1),
+        }, now
+
+
+@pytest.mark.integration
 async def test_the_demo_admins_week_has_a_summary(
     session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:

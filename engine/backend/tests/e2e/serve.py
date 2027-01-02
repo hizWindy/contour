@@ -116,6 +116,7 @@ from tests.e2e.samples import (
     SAMPLE_OWNERS,
     HelperClaude,
     add_day_tasks,
+    add_missed_people,
     add_promise_tasks,
     add_sample_hubspot,
     add_strategy_tasks,
@@ -366,6 +367,7 @@ def fake_hubspot(export: bool = True, *, made_up: bool = False, today: date | No
     add_strategy_tasks(fake, day)  # PLAN-V38: the last meeting's tasks
     add_day_tasks(fake, day)  # PLAN-V41: the demo Admin's tasks for today
     add_promise_tasks(fake, day)  # and a task that kept a promise
+    add_missed_people(fake)  # and who didn't pick up
     if made_up:
         from tests.e2e.companies import add_made_up_hubspot
 

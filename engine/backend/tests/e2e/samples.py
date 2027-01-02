@@ -2010,6 +2010,62 @@ def add_day_tasks(fake: Any, today: date) -> None:
         )
 
 
+# Who the demo Admin rang and nobody picked up (PLAN-V41 T3-1), so Try again has someone to ring:
+# the people, and each call (its id, the person, working days ago, when in Melbourne, HubSpot's
+# outcome). Their companies last picked up before these calls (`DASH_CALLS`).
+MISSED_PEOPLE = (
+    ("990000611", "990000202", "Sam Sample", "Office Manager"),
+    ("990000612", "990000207", "Priya Sample", "Operations Manager"),
+)
+MISSED_CALLS = (
+    ("990000411", "990000611", 3, time(10, 20), "No answer"),
+    ("990000412", "990000611", 2, time(15, 10), "Left voicemail"),
+    ("990000413", "990000612", 2, time(11, 40), "No answer"),
+)
+
+
+def add_missed_people(fake: Any) -> None:
+    """Who didn't pick up, in the fake HubSpot, so "Later" can put a task on them."""
+    for person, company, name, title in MISSED_PEOPLE:
+        first, _, last = name.partition(" ")
+        fake.add_contact(
+            person, firstname=first, lastname=last, jobtitle=title, associatedcompanyid=company
+        )
+
+
+async def add_missed_calls(session: Any, now: datetime) -> None:
+    """The calls of `MISSED_CALLS` in our copy, written afresh, with the people they were to."""
+    from sqlalchemy import delete
+
+    from core.ai_notes import MELBOURNE
+    from core.hubspot.models import HubSpotCall, HubSpotContact
+
+    calls = [call for call, *_ in MISSED_CALLS]
+    people = [person for person, *_ in MISSED_PEOPLE]
+    await session.execute(delete(HubSpotCall).where(HubSpotCall.hubspot_id.in_(calls)))
+    await session.execute(delete(HubSpotContact).where(HubSpotContact.hubspot_id.in_(people)))
+    session.add_all(
+        HubSpotContact(hubspot_id=person, hubspot_company_id=company, name=name, job_title=title)
+        for person, company, name, title in MISSED_PEOPLE
+    )
+    companies = {person: company for person, company, *_ in MISSED_PEOPLE}
+    for call, person, ago, at, outcome in MISSED_CALLS:
+        day = now.astimezone(MELBOURNE).date()
+        for _ in range(ago):  # back over the weekend
+            day -= timedelta(days=3 if day.weekday() == 0 else max(1, day.weekday() - 4))
+        session.add(
+            HubSpotCall(
+                hubspot_id=call,
+                hubspot_company_id=companies[person],
+                hubspot_contact_id=person,
+                called_at=datetime.combine(day, at, tzinfo=MELBOURNE),
+                outcome=outcome,
+                owner=next(name for owner, name, *_ in DASH_OWNERS if owner == DEMO_OWNER),
+                owner_id=DEMO_OWNER,
+            )
+        )
+
+
 # What we promised in those calls (PLAN-V41 T3-3), to two companies with a meeting in the next days:
 # (the call, what, the note's words that show it, the words in them that say by when, its task in
 # the fake HubSpot, and that task's state). One is in HubSpot's tasks, one is late, one looks done,
@@ -2201,9 +2257,9 @@ async def add_sample_helpers(session: Any, now: datetime, admin_email: str | Non
     """The AI helpers' made-up rows in the e2e database, for the demo Admin (with --auth) and for
     Jo Sample's account: three weekly reports each (the demo Admin's newest is ready to check,
     the rest are sent), today's three first calls, and what their best calls share. The demo Admin
-    has a plan for today too, and a thank-you email from a past meeting. And two companies with a
-    meeting soon have what we promised them, for everyone to see. Written afresh on every start. No
-    Claude request: every word here is made up."""
+    has a plan for today too, a thank-you email from a past meeting, and two people who didn't pick
+    up. And two companies with a meeting soon have what we promised them, for everyone to see.
+    Written afresh on every start. No Claude request: every word here is made up."""
     from typing import cast
 
     from sqlalchemy import delete, select, update
@@ -2244,6 +2300,7 @@ async def add_sample_helpers(session: Any, now: datetime, admin_email: str | Non
         await session.execute(
             update(HubSpotCall).where(HubSpotCall.hubspot_id == call).values(note=note)
         )
+    await add_missed_calls(session, now)
     # Each note once, and its promises go with it.
     calls_read = sorted({call for call, *_ in HELPER_PROMISES})
     await session.execute(delete(PromiseRead).where(PromiseRead.source_id.in_(calls_read)))
