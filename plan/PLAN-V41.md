@@ -17,7 +17,7 @@ This plan makes the pages people open every day faster and clearer, then adds a 
 - **Status:** planned on 2 Jan 2027, at the laptop. Al-khair said to implement it the same day, and a cloud session is building Stage A. Nothing is merged.
 - **Built by:** one Claude Code session, one stage at a time. Best in a cloud session (claude.ai/code), as PLAN-V31 to PLAN-V38 and PLAN-V40 were, with the laptop for the merge, the paid checks and the deploy. It can also be built at the laptop, in the one folder. **Signed off by:** Al-khair, for the code and every screen.
 - **Last updated:** 2 Jan 2027.
-- **Progress:** Stage A: before the build 1 of 2, Parts 1 to 3 24 of 26, M1 to M4 0 of 4. Stage B: Parts 4 to 7 1 of 24, M5 to M8 0 of 4. The build is going on.
+- **Progress:** Stage A: before the build 1 of 2, Parts 1 to 3 25 of 26, M1 to M4 0 of 4. Stage B: Parts 4 to 7 1 of 24, M5 to M8 0 of 4. The build is going on.
 - **Sources:**
   - Al-khair's list of 1 Jan 2027. Its first screenshot shows a real company and staff, so the file stays off GitHub. Its asks are copied below.
   - The chat of 2 Jan 2027 (see "Decided in chat"). The AI Brain holds the same decisions, with the links to the pages read for ideas. This plan holds all that a build needs, so a cloud session doesn't need the AI Brain.
@@ -863,7 +863,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - The top line gets its fifth fact, for people with the Deals tick (choice 17).
   - **Done when:** tests show a deal leaves the list as soon as its meeting is booked. The list asks Outlook once at most. Built, waiting for a look.
 
-- [ ] **T2-11. Part 2's check.**
+- [x] **T2-11. Part 2's check.**
   - `review-agent`: `flow-trace` on the three looks and on a booking with each platform; `security-check` on join links, on "What it's about" (it must not reach the client while the switch is off) and on the summary's instructions.
   - `simulator-agent`: a BD rep's Monday, a manager looking at the team, someone with no Meetings tick, someone with no Outlook, and a phone.
   - New script `engine/frontend/scripts/calendar-views.js`: each look and time at each screen size, in light and dark, with a screenshot.
@@ -1479,3 +1479,37 @@ The build doesn't wait for these. Each step uses the answer that's there when it
   - "By phone" is an online meeting with no platform. So "call Jo on Tuesday" gets no Teams link.
   - While the words are read, "Book it" is off. So is it while a question like "Which Jo?" is open. The mic can never send.
   - The demo site has no "Speak it", because it has no stand-in for the Assistant's commands.
+- 2 Jan 2027, the same cloud session: **T2-11. Part 2's check.** One review and one browser run, by two helpers that built none of it. They found 9 and 15 things. All are fixed but the ones at the end.
+  - **The worst ones:**
+    - After a move, the pre-read's email and HubSpot's note still had the old day and place. Now a move says both again, by code.
+    - A meeting moved in Outlook itself showed at two times. Now its booking moves with it. HubSpot gets the new time when you press "Finish", because reading a calendar never writes to HubSpot.
+    - "Write it again" on the Summary looked dead for 12 to 15 seconds, and a second press paid twice. Now it says "Working it out" at once.
+    - A second press on "Draft it" left the page. Now it doesn't.
+    - Turning the phone emptied a booking card. Now the words stay.
+  - **Also fixed:**
+    - A Teams link that comes late is kept, so "Join" shows.
+    - A call on another service, like Webex, has "Join", and its link stays out of HubSpot.
+    - A free time says "Free in your Outlook", because a client meeting that is only in HubSpot isn't seen there.
+    - A form opened on a day offers that day's own times first (`4be4a0b`). It offered this week's, whatever the day.
+    - On a Monday, Table's "Needs follow-up" holds last week's too, as Board does.
+    - "Make it a task" on a thank-you email says "Add task", then "Task added". It looked like sending the email.
+    - Back closes a panel, and a closed panel leaves no step behind.
+    - The first switch to Table or Board is as fast as the next ones: 33 to 51 ms on a quiet computer. It took about 360.
+    - Each line of the Summary opens its source.
+    - The Summary, a meeting's panel and the brief keep their words until they have closed.
+  - **A short second look,** by both helpers, once all of it was joined. They found 6 and 7 small things, and none of them stops a release. All are fixed but one:
+    - On a phone, Back after a link shows the panel before it, and the page no longer jumps to its top.
+    - On a phone, Back in "Log meeting" closes only that. It used to leave the page.
+    - "At their office", when you say it, keeps the address you typed.
+    - Words you speak don't go in the client's invite unread. "Add it to the invite" goes off.
+    - A call on WhatsApp, FaceTime or Skype says "Online", never "In person". The invite says "Online, by phone".
+    - After Undo, the card offers the picked day's free times again.
+    - The pre-read says who you meet, also when the meeting isn't in HubSpot.
+    - When your client meetings take every free time, the card says so.
+  - **Left as they are, each with its reason:**
+    - "Book Jo on Friday", with no company picked, asks "Jo Sample at Sample Dental Group?", not "Which Jo?". The Assistant says its best guess first, since PLAN-V25. Nothing is filled in until you press a name.
+    - On a phone, the controls take most of the first screen, so the first meeting starts low. Table has one row fewer now. Taking a choice away is Al-khair's to decide, at the look.
+    - Home's "Book a meeting" shows before Outlook is set up, as it has since PLAN-V35. Calendar then says what is missing.
+    - A meeting deleted in Outlook itself still shows, because the event may only be in another week.
+    - In Month, Table also shows a meeting older than 7 days whose notes still wait. Board and the line at the top don't count it.
+    - Rows in two lists are 32px tall on touch. That is older than this plan.
