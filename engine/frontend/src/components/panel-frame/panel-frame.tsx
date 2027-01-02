@@ -12,17 +12,15 @@
  * - Esc, the close button and (on a phone) Back close it. The focus goes back to `returnFocus`.
  *   Inside a form marked `data-holds-escape` (a Key project's Edit, or its handover note), Esc is
  *   the form's: it leaves the form, and the panel stays, on a phone too.
- * - **On a phone the sheet's history step goes first,** then the page hears that it closed. A page
- *   keeps the open panel in the address (`?claim=`, `?project=`), and takes it out as the panel
- *   closes: done while the step was still there, that would change the step and leave the panel in
- *   the entry under it, so Back would open it again. A part inside closes it the same way
- *   (`useClosePanel`).
+ * - **On a phone the sheet's history step goes first,** then the page hears that it closed, and
+ *   takes the panel out of the address (`?claim=`, `?project=`). Why: `bottom-sheet/after-step.ts`.
+ *   A part inside closes it the same way (`useClosePanel`).
  * - **Its parts:** the title and one plain sentence under it; over the title an `eyebrow` (a Key
  *   project's group and section); and a `foot`, always in sight on a laptop (the ways out).
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { BottomSheet } from '@/components/bottom-sheet'
-import { onSheetStep } from '@/components/bottom-sheet/back-step'
+import { useAfterStep } from '@/components/bottom-sheet/after-step'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
@@ -34,9 +32,6 @@ function holdEscape(event: KeyboardEvent): void {
     event.preventDefault()
   }
 }
-
-/** The longest the page waits for the sheet's history step to go before it hears of the close. */
-const STEP_WAIT_MS = 500
 
 /** 576px from a tablet up, as a task's panel. */
 const SIDE_PANEL =
@@ -82,45 +77,16 @@ export function PanelFrame({
   const onPhone = useMediaQuery(PHONE)
   // The sheet is shut and its history step is going: the page hears of it once the step is gone.
   const [held, setHeld] = useState(false)
-  const waiting = useRef<(() => void) | null>(null)
-  const closed = useRef(onClose)
-  useEffect(() => {
-    closed.current = onClose
-  })
-  useEffect(
-    () => () => {
-      waiting.current?.()
-    },
-    [],
-  )
+  const afterStep = useAfterStep(onClose)
   // The page has closed it: the next time it opens, it shows.
   if (held && !open) setHeld(false)
 
   if (onPhone) {
     const close = (): void => {
-      // Back took the step away already: nothing to wait for.
-      if (!onSheetStep()) {
-        onClose()
-        return
-      }
-      if (waiting.current) return
-      const done = (): void => {
-        window.removeEventListener('popstate', done)
-        clearTimeout(timer)
-        waiting.current = null
-        // The sheet stays shut until the page has taken the panel out of the address (below):
-        // the router changes the address a moment after it is asked to, and a sheet let open
-        // again meanwhile would add a new step.
-        closed.current()
-      }
-      const timer = setTimeout(done, STEP_WAIT_MS)
-      window.addEventListener('popstate', done)
-      waiting.current = () => {
-        window.removeEventListener('popstate', done)
-        clearTimeout(timer)
-        waiting.current = null
-      }
-      setHeld(true)
+      // The sheet stays shut until the page has taken the panel out of the address (above): the
+      // router changes the address a moment after it is asked to, and a sheet let open again
+      // meanwhile would add a new step.
+      if (afterStep()) setHeld(true)
     }
     return (
       <BottomSheet

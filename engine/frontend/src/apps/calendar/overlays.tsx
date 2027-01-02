@@ -12,12 +12,16 @@
  *   nothing on this page did).
  * - **They stay the same boxes** while the page under them changes, so an open card keeps its fields,
  *   its key and the focus.
+ * - **On a phone a box shuts first,** and leaves the address once its step in the browser's history is
+ *   gone (`bottom-sheet/after-step.ts`), so Back never opens it again (T1-6). What it leads to, like
+ *   the brief's Move, opens after that.
  */
 import { Suspense, useCallback, useMemo, useRef, useState, type FocusEvent } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import type { MeetingRangeItem } from '@/api/hooks/meetings'
 import type { MeetingToLog } from '@/apps/companies/meetings/log-meeting'
 import { useCan, useCanWrite } from '@/auth/can'
+import { useAfterStep } from '@/components/bottom-sheet/after-step'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import {
   bookingIdFrom,
@@ -108,9 +112,16 @@ export function useOverlays({
     },
     [change],
   )
-  const close = useCallback((): void => {
+  // On a phone, from the close until the box has left the address: nothing is open.
+  const [shut, setShut] = useState(false)
+  if (shut && (booking ?? briefId ?? followUpId ?? meeting ?? summary) === null) setShut(false)
+  const shown = <T,>(what: T): T | null => (shut ? null : what)
+  const afterStep = useAfterStep(() => {
     open(null)
-  }, [open])
+  })
+  const close = useCallback((): void => {
+    if (afterStep()) setShut(true)
+  }, [afterStep])
 
   // One start per opening, so the card keeps its key, fields and draft while the page redraws.
   const start = useMemo<BookingStart | null>(
@@ -207,7 +218,7 @@ export function useOverlays({
     <Suspense fallback={null}>
       {want.card ? (
         <BookingDialog
-          start={start}
+          start={shown(start)}
           returnFocus={focusOnEvent}
           onClose={() => {
             if (moving) setMoving(null)
@@ -217,7 +228,7 @@ export function useOverlays({
       ) : null}
       {want.cancel ? (
         <CancelDialog
-          bookingId={cancelling?.bookingId ?? null}
+          bookingId={shown(cancelling?.bookingId ?? null)}
           returnFocus={focusOnEvent}
           onClose={() => {
             setCancelling(null)
@@ -226,7 +237,7 @@ export function useOverlays({
       ) : null}
       {want.brief ? (
         <BriefPanel
-          bookingId={briefId}
+          bookingId={shown(briefId)}
           returnFocus={focusOnPage}
           onClose={close}
           onMove={(booked) => {
@@ -242,11 +253,11 @@ export function useOverlays({
         />
       ) : null}
       {want.followUp ? (
-        <FollowUpPanel bookingId={followUpId} returnFocus={focusOnPage} onClose={close} />
+        <FollowUpPanel bookingId={shown(followUpId)} returnFocus={focusOnPage} onClose={close} />
       ) : null}
       {want.meeting ? (
         <MeetingPanel
-          meeting={meeting}
+          meeting={shown(meeting)}
           on={params.get(MEETING_DAY_PARAM)}
           zone={zone}
           known={known}
@@ -256,7 +267,7 @@ export function useOverlays({
       ) : null}
       {want.summary ? (
         <WeekSummaryPanel
-          week={summary}
+          week={shown(summary)}
           zone={zone}
           returnFocus={() => summaryButton.current ?? focusOnPage()}
           onClose={close}
@@ -264,7 +275,7 @@ export function useOverlays({
       ) : null}
       {want.log ? (
         <LogMeetingSheet
-          target={logging}
+          target={shown(logging)}
           onPhone={onPhone}
           returnFocus={focusOnPage}
           onClose={() => {

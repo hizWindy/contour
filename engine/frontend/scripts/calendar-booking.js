@@ -146,6 +146,7 @@ const site = BUILT
 const base = site.resolvedUrls?.local[0] ?? 'http://127.0.0.1:5261/'
 const fx = await source.ssrLoadModule('/src/apps/calendar/fixtures.ts')
 const bx = await source.ssrLoadModule('/src/apps/calendar/booking/fixtures.ts')
+const mx = await source.ssrLoadModule('/src/apps/calendar/fixtures-meetings.ts')
 const cardFx = await source.ssrLoadModule('/src/apps/assistant/card/fixtures.ts')
 const companyFx = await source.ssrLoadModule('/src/apps/companies/guide-fixtures.ts')
 const { ALL_FEATURES } = await source.ssrLoadModule('/src/auth/can.ts')
@@ -232,7 +233,8 @@ const COMPANY = companyFx.detail({
  * (`state.takes`, in ms), how many bookings' answers are lost on their way back (`state.lose`),
  * which write never arrives at all (`state.drops`), whether this account can make Teams meetings,
  * and what Outlook adds to a booking (`state.made`). `state.weeks` has what each read of the week
- * asked. As the real one, it takes one guest at one time once, whatever the key.
+ * asked. `state.meetings` has the client meetings, for the checks that need them. As the real one,
+ * it takes one guest at one time once, whatever the key.
  */
 function newState(changes = {}) {
   return {
@@ -249,6 +251,7 @@ function newState(changes = {}) {
     weeks: [],
     teamsOk: true,
     made: {},
+    meetings: null,
     /** For the Assistant's checks: who is signed in, the call notes' switches, the command. */
     me: null,
     options: cardFx.options(),
@@ -375,6 +378,16 @@ function answerWith(state) {
       if (start !== null && start !== fx.THIS_MONDAY) return json(fx.weekOut([], {}, start))
       return json(weekOf(state))
     }
+    if (path === '/companies/meetings/range' && state.meetings) {
+      const asked = url.searchParams
+      return json(
+        mx.rangeOf(state.meetings, {
+          start: asked.get('start'),
+          days: Number(asked.get('days') ?? 7),
+          who: asked.get('who') ?? 'mine',
+        }),
+      )
+    }
     if (path === '/calendar/free-times') {
       await wait(state.takes.times)
       return json(bx.freeTimesOut())
@@ -455,6 +468,11 @@ function answerWith(state) {
       return json(cancelled)
     }
     if (what === 'follow-up/sort') return json(bx.followUpCard({ booking_id: id }))
+    if (what === 'follow-up/skip') {
+      const skipped = { ...booking, follow_up: 'skipped' }
+      state.bookings.set(id, skipped)
+      return json(skipped)
+    }
     if (what === 'follow-up/send') {
       const done = { ...booking, follow_up: 'done' }
       state.bookings.set(id, done)
@@ -2314,6 +2332,167 @@ async function byTouch(browser) {
   await closeAll(panel)
 }
 
+// --- Back, on a phone ---------------------------------------------------------------------------
+
+/**
+ * On a phone a box over Calendar is a step in the browser's history, and the address says which box
+ * is open. So after every way one closes, one Back goes to the page before, and never opens the box
+ * again, or an empty one (T1-6).
+ */
+async function backOnAPhone(browser) {
+  const at = 'Back on a phone'
+  const close = (page) =>
+    page.locator('[data-slot=bottom-sheet]').getByRole('button', { name: 'Close' }).last().tap()
+  const aTapAbove = (page) => page.touchscreen.tap(PHONE.width / 2, 20)
+  const openBrief = async (page) => {
+    const brief = page.getByRole('dialog', { name: /^Before the meeting/ })
+    await brief.getByText('Built from saved data. No AI wrote this.').waitFor(LONG)
+    await page.waitForTimeout(500)
+    return brief
+  }
+  const friday = mx.LABS_LAST_FRIDAY
+  const ways = [
+    {
+      name: 'the booking card, after "Book it"',
+      to: '?book=1',
+      does: async (page) => {
+        const card = await cardReady(page)
+        await watchFrom(page, 'gone')
+        await bookIt(card).tap()
+        const { leaves, gone } = await watched(page)
+        // It never waits for the step. (The limits of a quiet computer are in the speed part.)
+        check(
+          gone <= GONE_MAX + 100,
+          `${at}: the card starts to leave after ${seconds(leaves)} s, and is gone after ${seconds(gone)} s`,
+        )
+        check(
+          await undoOf(page).isVisible(),
+          `${at}: and the 5 seconds run, with Undo in the message`,
+        )
+      },
+    },
+    { name: 'its X', to: '?book=1', does: async (page) => (await cardReady(page), close(page)) },
+    {
+      name: 'its Esc',
+      to: '?book=1',
+      does: async (page) => (await cardReady(page), page.keyboard.press('Escape')),
+    },
+    {
+      name: 'a tap above it',
+      to: '?book=1',
+      does: async (page) => (await cardReady(page), aTapAbove(page)),
+    },
+    {
+      name: '"Book a meeting" on the page, then "Book it"',
+      to: '',
+      does: async (page) => {
+        await page.getByText('Northwind fit-out meeting').first().waitFor(LONG)
+        await opener(page).tap()
+        await bookIt(await cardReady(page)).tap()
+      },
+    },
+    {
+      name: 'the brief, its Move, and the card that opens',
+      to: `?booking=${bx.BOOKING_ID}`,
+      does: async (page) => {
+        const brief = await openBrief(page)
+        await brief.getByRole('button', { name: 'Move' }).tap()
+        await cardReady(page, /^Move the meeting/, /^Move it/)
+        await page.waitForTimeout(600)
+        check(
+          (await page.getByRole('dialog').count()) === 1 && (await focused(page)) === 'the card',
+          `${at}: Move in the brief closes the brief, and opens the card with the focus on it (${await focused(page)})`,
+        )
+        await close(page)
+      },
+    },
+    {
+      name: 'the brief, its Cancel, and "Keep it"',
+      to: `?booking=${bx.BOOKING_ID}`,
+      does: async (page) => {
+        const brief = await openBrief(page)
+        await brief.getByRole('button', { name: 'Cancel' }).tap()
+        const keep = page.getByRole('button', { name: 'Keep it' })
+        await keep.waitFor(LONG)
+        await page.waitForTimeout(600)
+        await keep.tap()
+      },
+    },
+    {
+      name: '"How did it go?", skipped',
+      to: `?follow_up=${bx.PAST_BOOKING_ID}`,
+      does: async (page) => {
+        const follow = page.getByRole('dialog', { name: /^How did it go\?/ })
+        await follow.getByLabel('What happened, in your own words').waitFor(LONG)
+        await page.waitForTimeout(500)
+        await follow.getByRole('button', { name: "Don't ask again" }).tap()
+        await toastOf(page, 'Closed. Nothing was sent to HubSpot.').waitFor(ENDED)
+      },
+    },
+    {
+      name: '"How did it go?", sent',
+      to: `?follow_up=${bx.PAST_BOOKING_ID}`,
+      does: async (page) => {
+        const follow = page.getByRole('dialog', { name: /^How did it go\?/ })
+        const answer = follow.getByLabel('What happened, in your own words')
+        await answer.waitFor(LONG)
+        await page.waitForTimeout(500)
+        await answer.fill('Went well, they want a proposal by Friday.')
+        await follow.getByRole('button', { name: 'Sort it' }).tap()
+        await follow.locator('[data-slot=follow-up-card]').waitFor(LONG)
+        await follow.getByRole('button', { name: /^Send to HubSpot/ }).tap()
+        await toastOf(page, 'Follow-up sent to HubSpot.').waitFor(ENDED)
+      },
+    },
+    {
+      name: "a meeting's panel, its Log meeting, and that panel's X",
+      to: `?meeting=${friday.key}&on=2026-12-04`,
+      does: async (page) => {
+        const panel = page.getByRole('dialog', { name: friday.company_name })
+        const log = panel.getByRole('button', { name: /^Log meeting/ })
+        await log.waitFor(LONG)
+        await page.waitForTimeout(500)
+        await log.tap()
+        const logging = page.getByRole('dialog', { name: /^Log meeting/ })
+        await logging.waitFor(LONG)
+        await page.waitForTimeout(600)
+        await logging.getByRole('button', { name: 'Close' }).tap()
+      },
+    },
+  ]
+  for (const { name, to, does } of ways) {
+    const state = newState({ me: ME_WITH_ALL, meetings: mx.MEETINGS })
+    const page = await newPage(browser, PHONE, { phone: true, state })
+    // The page before, in the same history.
+    await page.goto(`${base}companies/${COMPANY.key}`)
+    await settled(page)
+    await page.goto(`${base}calendar${to}`)
+    await settled(page)
+    await does(page)
+    await page.waitForFunction(() => !document.querySelector('[role=dialog], [role=alertdialog]'))
+    await page.waitForTimeout(700)
+    const left = new URL(page.url())
+    check(
+      left.pathname === '/calendar' && !/book=|booking=|follow_up=|meeting=/.test(left.search),
+      `${at}: ${name}: the address is Calendar's own again (${left.pathname}${left.search})`,
+    )
+    await page.goBack()
+    await page.waitForTimeout(700)
+    const now = new URL(page.url())
+    check(
+      now.pathname === `/companies/${COMPANY.key}` &&
+        (await page.locator('[role=dialog], [role=alertdialog]').count()) === 0,
+      `${at}: ${name}: one Back is the page before, with nothing open (${now.pathname}${now.search})`,
+    )
+    await closeAll(page)
+  }
+}
+
+async function onAPhone(browser) {
+  await byTouch(browser)
+  await backOnAPhone(browser)
+}
+
 // --- Every other size ---------------------------------------------------------------------------
 
 const SIZES = [
@@ -3049,7 +3228,7 @@ const PARTS = {
   empty: emptyTimes,
   dark: inDark,
   still: standingStill,
-  phone: byTouch,
+  phone: onAPhone,
   sizes: everySize,
   assistant: theAssistant,
   speed: howFast,
