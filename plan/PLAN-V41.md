@@ -14,10 +14,10 @@ This plan makes the pages people open every day faster and clearer, then adds a 
 
 **TBC** means to be confirmed.
 
-- **Status:** planned on 2 Jan 2027, at the laptop. Nothing is built. It waits for `implement v41`.
+- **Status:** planned on 2 Jan 2027, at the laptop. Al-khair said to implement it the same day, and a cloud session is building Stage A. Nothing is merged.
 - **Built by:** one Claude Code session, one stage at a time. Best in a cloud session (claude.ai/code), as PLAN-V31 to PLAN-V38 and PLAN-V40 were, with the laptop for the merge, the paid checks and the deploy. It can also be built at the laptop, in the one folder. **Signed off by:** Al-khair, for the code and every screen.
 - **Last updated:** 2 Jan 2027.
-- **Progress:** Stage A: before the build 0 of 2, Parts 1 to 3 0 of 26, M1 to M4 0 of 4. Stage B: Parts 4 to 7 0 of 24, M5 to M8 0 of 4.
+- **Progress:** Stage A: before the build 1 of 2, Parts 1 to 3 0 of 26, M1 to M4 0 of 4. Stage B: Parts 4 to 7 0 of 24, M5 to M8 0 of 4.
 - **Sources:**
   - Al-khair's list of 1 Jan 2027. Its first screenshot shows a real company and staff, so the file stays off GitHub. Its asks are copied below.
   - The chat of 2 Jan 2027 (see "Decided in chat"). The AI Brain holds the same decisions, with the links to the pages read for ideas. This plan holds all that a build needs, so a cloud session doesn't need the AI Brain.
@@ -648,12 +648,13 @@ One session builds a stage from top to bottom. It hands each step to the right a
 
 ## Before the build starts
 
-- [ ] **S0. The branch and the computer** (the session that builds).
+- [x] **S0. The branch and the computer** (the session that builds).
   - `git fetch origin`, then `git switch plan-v41`. If `master` has moved, take it in first: `git merge origin/master` (at the laptop, `git merge master`).
   - Set up the computer: `uv sync` in `engine/backend`, and `npm ci` in `engine/frontend`.
   - Check that the newest migration is still `0057_user_department`. If it isn't, move this plan's `0058` and `0059` up, and say so in the Log.
   - Run the baseline: Ruff and mypy, the fast backend tests, the website's lint, types and tests. Write the counts in the Log.
   - **Done when:** everything passes, and the Log has the counts.
+  - **Done** on 2 Jan 2027, in the cloud. The counts are in the Log.
 - [ ] **S1. At the laptop, or by email (Al-khair, any time).** The build doesn't wait for any of these. Going live does, where it says so.
   - **First, PLAN-V40's open checks** (its M1's laptop half and M2's checks), so a problem traces back to one plan.
   - **Contour's Microsoft app** (PLAN-V35's A4): register it and have the Microsoft 365 admin approve it. It has the same three permissions as before. Real bookings and Teams links wait for this. Table, Board, the summary and all of Part 3 don't.
@@ -1313,3 +1314,7 @@ The build doesn't wait for these. Each step uses the answer that's there when it
     - Going back after a deploy needs a commit of its own (M2).
   - **No test, build or server was run** on this plan's own steps. Only the measurements above were run.
   - **Nothing is built.** This plan and its line in the root `AGENTS.md` are on `plan-v41`. `master` isn't touched.
+- 2 Jan 2027, in a cloud session: **S0**, on `claude/optimistic-fermat-sr95nc`, which starts from `plan-v41` (`6969e16`). `master` was still at `12cfe1b`, and the newest migration is still `0057_user_department`, so `0058` and `0059` stand.
+  - **The baseline, before any change:** Ruff and its format check pass. mypy passes on 1,194 files. The fast backend tests: 7,340 passed, 46 skipped, 1 failed. The website's lint and types pass. Its tests: 8,176 passed, 18 failed.
+  - **The 1 backend failure is this cloud's proxy,** not our code: `tests/demo/test_block.py::test_a_blocking_web_request_is_refused_too` passes with the proxy variables unset.
+  - **The 18 website failures came with the new year.** A date of another year shows its year ("Sent 4 Dec 2026"), and these 7 files read the real clock. So they fail on `master` too since 1 Jan. They now pin the date, and all 381 tests in those files pass.

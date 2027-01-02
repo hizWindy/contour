@@ -36,6 +36,11 @@ import WeeklyReportPage from './index'
 import { keptText } from './kept'
 import { SAVE_AFTER_MS } from './use-answer'
 
+/** Today, for every test here: a date of another year shows its year, and this data is from 2026. */
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-11T03:00:00Z') })
+})
+
 const LIST = '/api/v1/companies/weekly-reports'
 const DRAFT = `${LIST}/draft`
 const EARLIER = '2026-11-16'

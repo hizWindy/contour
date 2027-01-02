@@ -6,7 +6,7 @@
  * none yet, and a read that fails. Made-up names only: Jo Sample and Pat Sample.
  */
 import { screen, waitFor, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AI_LINES,
   LAST_WEEK,
@@ -19,6 +19,11 @@ import { asLaptop, asPhone } from '@/test/screen'
 import { asked, problem } from './fake-server'
 import { BD, BD_MODULE, listOf, OVERVIEW_MODULE, SALES_MODULE } from './fixtures'
 import { ADMIN, renderAt, shown } from './test-page'
+
+/** Today, for every test here: a date of another year shows its year, and this data is from 2026. */
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-11T03:00:00Z') })
+})
 
 const ALL = listOf([OVERVIEW_MODULE, BD_MODULE, SALES_MODULE])
 const WEEKS = '/dashboards/bd/weekly-reports'

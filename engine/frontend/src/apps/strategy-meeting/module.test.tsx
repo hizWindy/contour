@@ -9,7 +9,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { Suspense } from 'react'
 import { matchRoutes, Route, Routes, useLocation } from 'react-router'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
 import type { Feature } from '@/auth/can'
 import { Command, CommandList } from '@/components/ui/command'
@@ -35,6 +35,11 @@ import {
 } from './now-fixtures'
 import KeyProjectsPage from './projects/index'
 import UpdatesPage from './updates/index'
+
+/** Today, for every test here: a date of another year shows its year, and this data is from 2026. */
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-18T03:00:00Z') })
+})
 
 const JOIN: Feature = 'strategy_meeting.join'
 const RUN: Feature = 'strategy_meeting.run'
