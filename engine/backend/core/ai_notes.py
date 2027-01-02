@@ -256,6 +256,11 @@ DAILY_LIMIT_WORDS: Final = (
 )
 
 
+def melbourne_day(moment: datetime) -> date:
+    """The day it is in Melbourne then. A call at 8:50 am on 31 Dec is still 30 Dec in UTC."""
+    return moment.astimezone(MELBOURNE).date()
+
+
 def melbourne_midnight(now: datetime) -> datetime:
     local = now.astimezone(MELBOURNE)
     return local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
