@@ -359,7 +359,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel a booking
-         * @description Cancels the meeting: Outlook first (it tells the guest, once), then HubSpot's meeting is marked cancelled. A second cancel changes nothing. A cancelled meeting gets no brief and no "How did it go?". Only for a meeting I booked myself: anyone else's answers 404. 409 `booking_not_sent`. 409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses.
+         * @description Cancels the meeting: Outlook first (it tells the guest, once), then HubSpot's meeting is marked cancelled. A second cancel changes nothing. A cancelled meeting gets no brief and no "How did it go?". Only for a meeting I booked myself: anyone else's answers 404. 409 `booking_not_sent`. 409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses. A change Outlook never confirmed is a 200 whose `needs_finish` is true. One it refuses isn't kept: the meeting stays as it was. Only a refused retry of a change Outlook never confirmed carries `booking_id`: that one still waits in Calendar.
          */
         post: operations["cancel_a_booking"];
         delete?: never;
@@ -379,7 +379,7 @@ export interface paths {
         put?: never;
         /**
          * Finish a half-sent booking
-         * @description Does only what is missing for a booking whose `needs_finish` is true: Outlook's half when Outlook never answered (it looks in the calendar first, so there is never a second invite), a move or a cancel that was on its way, then HubSpot's half and the pre-read. Safe to press twice. Only for a meeting I booked myself: anyone else's answers 404. 409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses. Any of these four carries `booking_id` only when the booking still waits in Calendar.
+         * @description Does only what is missing for a booking whose `needs_finish` is true: Outlook's half when Outlook never answered (it looks in the calendar first, so there is never a second invite), a move or a cancel that was on its way, then HubSpot's half and the pre-read. Safe to press twice. Only for a meeting I booked myself: anyone else's answers 404. 409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses. Any of these four carries `booking_id` when the booking still waits in Calendar.
          */
         post: operations["finish_a_booking"];
         delete?: never;
@@ -459,7 +459,7 @@ export interface paths {
         put?: never;
         /**
          * Move a booking
-         * @description Moves the meeting to another time: Outlook first (it tells the guest), then HubSpot. `change_key` is made by the card, once: the same key again changes nothing. "How did it go?" is asked afresh after the new time. Only for a meeting I booked myself: anyone else's answers 404. 409 `booking_cancelled`, `booking_not_sent`, `in_past` or `outlook_event_gone`. 409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses. A move Outlook refuses isn't kept: the meeting stays as it was, and there is no `booking_id` in the answer. One Outlook never confirmed is a 200 whose `needs_finish` is true.
+         * @description Moves the meeting to another time: Outlook first (it tells the guest), then HubSpot. `change_key` is made by the card, once: the same key again changes nothing. "How did it go?" is asked afresh after the new time. Only for a meeting I booked myself: anyone else's answers 404. 409 `booking_cancelled`, `booking_not_sent`, `in_past` or `outlook_event_gone`. 409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses. A change Outlook never confirmed is a 200 whose `needs_finish` is true. One it refuses isn't kept: the meeting stays as it was. Only a refused retry of a change Outlook never confirmed carries `booking_id`: that one still waits in Calendar.
          */
         post: operations["move_a_booking"];
         delete?: never;

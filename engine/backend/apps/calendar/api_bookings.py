@@ -71,6 +71,12 @@ OUTLOOK_ERRORS: Final = (
     "409 `calendar_off`, `outlook_not_connected` or `outlook_reconnect` when my calendar can't "
     "be used, and 503 `outlook_unavailable` when Outlook doesn't answer or refuses."
 )
+# What a refusal says of a move or a cancel (PLAN-V41 T1-2).
+CHANGE_REFUSED: Final = (
+    " A change Outlook never confirmed is a 200 whose `needs_finish` is true. One it refuses "
+    "isn't kept: the meeting stays as it was. Only a refused retry of a change Outlook never "
+    "confirmed carries `booking_id`: that one still waits in Calendar."
+)
 # The 503 of a booking that is sent (PLAN-V41 T1-2).
 OUTLOOK_DOWN: Final = (
     "Outlook didn't answer, or refused (`outlook_unavailable`). `booking_id` is there only when "
@@ -286,9 +292,7 @@ async def one_booking(booking_id: BookingId, session: SessionDep, auth: MaybeAut
         "Moves the meeting to another time: Outlook first (it tells the guest), then HubSpot. "
         '`change_key` is made by the card, once: the same key again changes nothing. "How did '
         'it go?" is asked afresh after the new time. ' + MINE + " 409 `booking_cancelled`, "
-        "`booking_not_sent`, `in_past` or `outlook_event_gone`. " + OUTLOOK_ERRORS + " A move "
-        "Outlook refuses isn't kept: the meeting stays as it was, and there is no `booking_id` "
-        "in the answer. One Outlook never confirmed is a 200 whose `needs_finish` is true."
+        "`booking_not_sent`, `in_past` or `outlook_event_gone`. " + OUTLOOK_ERRORS + CHANGE_REFUSED
     ),
     dependencies=WRITE,
 )
@@ -315,7 +319,11 @@ async def move_a_booking(
     description=(
         "Cancels the meeting: Outlook first (it tells the guest, once), then HubSpot's meeting "
         "is marked cancelled. A second cancel changes nothing. A cancelled meeting gets no "
-        'brief and no "How did it go?". ' + MINE + " 409 `booking_not_sent`. " + OUTLOOK_ERRORS
+        'brief and no "How did it go?". '
+        + MINE
+        + " 409 `booking_not_sent`. "
+        + OUTLOOK_ERRORS
+        + CHANGE_REFUSED
     ),
     dependencies=WRITE,
 )
@@ -345,7 +353,7 @@ async def cancel_a_booking(
         "when Outlook never answered (it looks in the calendar first, so there is never a "
         "second invite), a move or a cancel that was on its way, then HubSpot's half and the "
         "pre-read. Safe to press twice. " + MINE + " " + OUTLOOK_ERRORS + " Any of these four "
-        "carries `booking_id` only when the booking still waits in Calendar."
+        "carries `booking_id` when the booking still waits in Calendar."
     ),
     responses={503: {"description": OUTLOOK_DOWN}},
     dependencies=WRITE,

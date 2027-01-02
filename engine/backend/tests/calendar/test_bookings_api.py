@@ -639,6 +639,12 @@ async def test_a_booking_outlook_never_answered_is_finished_without_a_second_inv
 # --- A refusal says whether the booking is kept (PLAN-V41 T1-2) -----------------------------------
 
 
+def made_event(cal: Cal) -> str:
+    """Outlook's id for the one event there is."""
+    [event] = cal.fake.events.values()
+    return event.id
+
+
 def refusal(answer: httpx.Response, status: int, code: str) -> str | None:
     """Checks that Outlook's refusal is this one, and gives the `booking_id` it carries."""
     assert (answer.status_code, answer.json()["code"]) == (status, code), answer.text
@@ -730,6 +736,52 @@ async def test_a_refused_move_or_cancel_leaves_the_meeting_as_it_was(cal: Cal) -
         # The same move and the same cancel again, once Outlook takes them.
         assert (await browser.post(f"{one}/move", json=move)).json()["status"] == "moved"
         assert (await browser.post(f"{one}/cancel", json=cancel)).json()["status"] == "cancelled"
+
+
+@pytest.mark.parametrize("change", ["move", "cancel"])
+async def test_a_change_outlook_never_confirmed_is_not_forgotten_when_its_retry_is_refused(
+    cal: Cal, change: str
+) -> None:
+    """Outlook moved (or cancelled) the meeting and told the guest, but its answer never came.
+    "Try again" and Finish are refused. Contour can't know if the first one landed, so it still
+    waits in Calendar, and each answer says so. (It was forgotten before PLAN-V41: Contour showed
+    the old time while the guest had the new one.)"""
+    await cal.person()
+    await seed(cal)
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+        made = await booked(browser)
+        one = f"{BOOKINGS}/{made['id']}"
+        body: dict[str, Any] = {"change_key": "change-key-0001"}
+        if change == "move":
+            body |= {"starts_at": iso(THURSDAY), "ends_at": iso(THURSDAY + timedelta(hours=1))}
+        cal.fake.fail(change, "timeout_after")
+        cal.fake.fail("get", "timeout", "timeout", "timeout")  # the look fails too
+        unsure = await browser.post(f"{one}/{change}", json=body)
+        assert unsure.status_code == 200 and unsure.json()["needs_finish"] is True
+
+        # A move looks at the event first, and a cancel is sent again: Outlook refuses either.
+        retried = "get" if change == "move" else "cancel"
+        cal.fake.fail(retried, "403")
+        again = await browser.post(f"{one}/{change}", json=body)
+        assert refusal(again, 503, "outlook_unavailable") == made["id"]
+        cal.fake.fail(retried, "401")
+        cal.fake.fail("refresh", "refused")
+        finish = await browser.post(f"{one}/finish")
+        assert refusal(finish, 409, "outlook_reconnect") == made["id"]
+        finish = await browser.post(f"{one}/finish")  # and while nobody is connected
+        assert refusal(finish, 409, "outlook_reconnect") == made["id"]
+        assert (await browser.get(one)).json()["needs_finish"] is True
+
+        await cal.connect(browser)
+        done = await browser.post(f"{one}/finish")
+        assert done.status_code == 200, done.text
+        assert done.json()["needs_finish"] is False
+        if change == "move":
+            assert (done.json()["status"], at(done.json()["starts_at"])) == ("moved", THURSDAY)
+            assert cal.fake.count(f"PATCH /v1.0/me/events/{made_event(cal)}") == 1
+        else:
+            assert done.json()["status"] == "cancelled" and cal.fake.cancellations_sent == 1
 
 
 async def test_the_contract_has_what_the_booking_card_reads(cal: Cal) -> None:
