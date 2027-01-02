@@ -1,7 +1,8 @@
 /**
  * "Make it a task" on the thank-you email (PLAN-V41 T3-4): the Assistant's own task card, filled in
  * with the email as it stands. It is an email to send, for today, as a thank-you is worth most the
- * same day (at a weekend, the next working day). No AI writes anything here.
+ * same day (at a weekend, the next working day). No AI writes anything here. `thankYouId` goes with
+ * it, so the email says "Task added" once HubSpot has it.
  */
 import { newIdempotencyKey } from '@/api/client'
 import type { ThankYou } from '@/api/hooks/thank-you'
@@ -11,7 +12,7 @@ import { melbourneDate } from '@/lib/format'
 import type { EmailText } from './thank-you-kept'
 
 export function thankYouTask(
-  out: Pick<ThankYou, 'company_key' | 'company_name'>,
+  out: Pick<ThankYou, 'id' | 'company_key' | 'company_name'>,
   email: EmailText,
   by: string | null,
   now = new Date(),
@@ -41,5 +42,6 @@ export function thankYouTask(
     kind: 'email',
     forWhom: null,
     body: email.body.trim(),
+    thankYouId: out.id ?? undefined,
   }
 }

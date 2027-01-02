@@ -12,6 +12,7 @@
 import { vi } from 'vitest'
 import type { ThankYou, ThankYouChange } from '@/api/hooks/thank-you'
 import type { MeetingItem, MeetingPage } from '@/api/types'
+import { API, write } from '@/apps/assistant/card/fixtures'
 import { SAMPLE_USER } from '@/test/fake-auth'
 import { HEALTH, LOGISTICS, meetingWith } from '../promises/fixtures'
 
@@ -171,6 +172,9 @@ export function thankYouServer({
       return Response.json(server.draft, { status: 202 })
     }
     if (behind) return undefined
+    // Its task, from the Assistant's card.
+    if (path === API.taskPreview) return Response.json(write())
+    if (path === API.tasks && method === 'POST') return Response.json(write({ status: 'done' }))
     if (path === '/api/v1/auth/me') {
       const user = { ...SAMPLE_USER, name: 'Sam Sample', role: server.role }
       return Response.json({

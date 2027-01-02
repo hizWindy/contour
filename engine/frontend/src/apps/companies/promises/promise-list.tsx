@@ -34,12 +34,12 @@ import { AiMadeMark } from '@/components/ai-working'
 import { ListExit, ListExitItem } from '@/components/motion'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { useHandOnFocus } from '@/lib/focus'
 import { melbourneDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { ROWS_SHOWN } from '../activity-rows'
 import { ShowAll } from '../show-all'
 import { decidePromise } from './decide'
-import { useHandOnFocus } from './hand-on'
 import { promiseTask } from './rules'
 import {
   DONE,

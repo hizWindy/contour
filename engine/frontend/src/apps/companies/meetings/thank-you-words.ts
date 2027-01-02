@@ -5,6 +5,8 @@
  * his look (TBC).
  */
 import { toApiProblem } from '@/api/client'
+import { readBackDay } from '@/apps/assistant/card/draft'
+import { melbourneDate } from '@/lib/format'
 
 export const THANK_YOU = 'Thank-you email'
 export const CHECK_IT = 'Check it, then send it from Outlook.'
@@ -26,6 +28,11 @@ export const NEWER_NOTES = 'Your newest notes are going in. The email below is f
 
 /** Said once for a screen reader, when it comes while the page is open. */
 export const IT_IS_HERE = 'The thank-you email is ready.'
+
+/** Its task is in HubSpot, in place of "Make it a task": "Task added, due Mon 4 Jan" (T2-11). */
+export function taskAddedWords(due: string, today: string = melbourneDate()): string {
+  return `Task added, due ${readBackDay(due, today)}`
+}
 
 /** A box left with nothing in it. */
 export const WORDS_ARE_BACK = "It can't be empty, so the last words are back."

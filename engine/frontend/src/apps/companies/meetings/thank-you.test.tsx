@@ -4,16 +4,20 @@
  * keeps the draft between requests. It is 9:00 am on 18 Nov 2026 in Melbourne, the day after the
  * meeting. Made-up names only. Calendar's half is in `calendar/booking/thank-you-after.test.tsx`.
  */
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { THANK_YOU_POLL_MS } from '@/api/hooks/thank-you'
+import { API } from '@/apps/assistant/card/fixtures'
+import { CardHost } from '@/apps/assistant/card/host'
 import { closeCard, openedCard } from '@/apps/assistant/card/store'
+import { HOLD_MS } from '@/lib/hold'
 import { renderWithProviders } from '@/test/render'
 import { HEALTH, LOGISTICS } from '../promises/fixtures'
 import MeetingsPage from './index'
 import { ThankYouEmail } from './thank-you'
+import { readAddedAgain } from './thank-you-added'
 import {
   beingWritten,
   BODY,
@@ -33,10 +37,15 @@ beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true, now: NOW })
 })
 
-afterEach(() => {
+afterEach(async () => {
   closeCard()
   toast.dismiss()
   window.localStorage.clear()
+  readAddedAgain()
+  // The frames left over run out on this clock. One that is still waiting when it stops would hold
+  // back every frame of the tests after it, and no card would leave.
+  cleanup()
+  await vi.advanceTimersByTimeAsync(1000)
 })
 
 async function pass(ms: number): Promise<void> {
@@ -480,6 +489,48 @@ describe('its two buttons', () => {
     // Nothing has gone anywhere: the card asks first.
     expect(server.calls.some((call) => call.path.includes('/assistant/'))).toBe(false)
   })
+
+  it('says "Task added" with its day in place of the button, once HubSpot has it, and after a reload (T2-11)', async () => {
+    const server = thankYouServer()
+    const page = (
+      <>
+        <ThankYouEmail of={{ meetingId: 'm1' }} companyName={LOGISTICS.name} level={3} />
+        <CardHost times={{ guard: 0, preview: 0 }} />
+      </>
+    )
+    const { user, unmount } = renderWithProviders(page)
+    await user.click(await screen.findByRole('button', { name: 'Make it a task' }))
+    // A task for me, and nothing here looks like sending the email.
+    const card = await screen.findByRole('dialog', {
+      name: 'Add a task for you: Thank you for your time on Tuesday 17 November, due Wed 18 Nov.',
+    })
+    const when = within(card).getByRole('textbox', { name: 'When' })
+    await user.clear(when)
+    await user.type(when, '19 nov')
+    await user.click(within(card).getByRole('button', { name: 'Add task' }))
+
+    // In the 5 seconds nothing is added yet, and Undo is still there.
+    expect(await screen.findByRole('button', { name: 'Undo' })).toBeVisible()
+    const button = await screen.findByRole('button', { name: 'Make it a task' })
+    await waitFor(() => {
+      expect(button).toHaveFocus()
+    })
+    await pass(HOLD_MS)
+    const added = await screen.findByText('Task added, due Thu 19 Nov')
+    expect(added).toBeVisible()
+    expect(server.calls.filter((call) => call.path === API.tasks)[0]?.body).toMatchObject({
+      due: '2026-11-19',
+    })
+    expect(screen.queryByRole('button', { name: 'Make it a task' })).toBeNull()
+    // The focus that the button had stays in its place.
+    expect(added.parentElement).toHaveFocus()
+
+    unmount()
+    readAddedAgain()
+    renderWithProviders(page)
+    expect(await screen.findByText('Task added, due Thu 19 Nov')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Make it a task' })).toBeNull()
+  }, 20_000)
 })
 
 describe('who may', () => {

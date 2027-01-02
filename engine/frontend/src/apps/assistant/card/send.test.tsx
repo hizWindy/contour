@@ -67,10 +67,11 @@ function show(made: AssistantCommand, source: 'mic' | 'typed' = 'typed', strict 
   return { mic, of, host, ...view }
 }
 
-async function ready() {
+/** The card, with the focus on its main button: a task is added, and the others are sent. */
+async function ready(button: 'Add task' | 'Send' = 'Add task') {
   const found = await screen.findByRole('dialog')
   await waitFor(() => {
-    expect(within(found).getByRole('button', { name: 'Send' })).toHaveFocus()
+    expect(within(found).getByRole('button', { name: button })).toHaveFocus()
   })
   return found
 }
@@ -187,7 +188,7 @@ describe('the 5 second hold (choice 22)', () => {
   it('a call goes to HubSpot once, with its one id, after the 5 seconds', async () => {
     vi.useFakeTimers(CLOCK)
     const { user, of } = show(callCommand())
-    const found = await ready()
+    const found = await ready('Send')
     await within(found).findByText('Connected')
     await waitFor(() => {
       expect(within(found).getByRole('button', { name: 'Send' })).not.toHaveAttribute(
@@ -207,7 +208,7 @@ describe('the 5 second hold (choice 22)', () => {
   it('an email goes once, after the 5 seconds', async () => {
     vi.useFakeTimers(CLOCK)
     const { user, of } = show(emailCommand())
-    await ready()
+    await ready('Send')
     await user.keyboard('{Enter}')
     await screen.findByText('Sending the email')
     await wait(HOLD)
@@ -299,7 +300,7 @@ describe('"send it" (choice 23, PLAN-V33 choice 13)', () => {
     vi.useFakeTimers(CLOCK)
     const typed = show(taskCommand(), 'typed')
     const card = await screen.findByRole('dialog')
-    await within(card).findByRole('button', { name: 'Send' })
+    await within(card).findByRole('button', { name: 'Add task' })
     expect(card.querySelector('[data-slot=card-listen]')).toBeNull()
     expect(typed.mic.tools).toHaveLength(0)
   })

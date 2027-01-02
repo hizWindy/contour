@@ -279,7 +279,7 @@ describe.each([
 
     // Enter on Send, with the company still to pick, takes the suggestion.
     await waitFor(() => {
-      expect(within(found).getByRole('button', { name: 'Send' })).toHaveFocus()
+      expect(within(found).getByRole('button', { name: 'Add task' })).toHaveFocus()
     })
     await user.keyboard('{Enter}')
     expect(within(found).getByText('Sample Logistics Pty Ltd')).toBeInTheDocument()
@@ -400,7 +400,7 @@ describe.each([
     // Undo: the card asks again, and Send waits for a pick.
     await user.click(within(found).getByRole('button', { name: /^Undo/ }))
     const again = within(found).getByRole('group', { name: 'Which Sample?' })
-    await user.click(within(found).getByRole('button', { name: 'Send' }))
+    await user.click(within(found).getByRole('button', { name: 'Add task' }))
     expect(within(again).getAllByRole('button')[0]).toHaveFocus()
     expect(screen.queryByText(/^Adding the task/)).toBeNull()
   })

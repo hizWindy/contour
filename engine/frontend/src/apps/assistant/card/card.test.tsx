@@ -229,9 +229,23 @@ describe('each layout (choice 24)', () => {
     )
   })
 
+  it('a task’s button says "Add task", with no paper plane: nothing is sent to anyone (PLAN-V41 T2-11)', async () => {
+    show(typed(taskCommand()))
+    const found = await card()
+    const button = within(found).getByRole('button', { name: 'Add task' })
+    expect(button).toHaveAttribute('aria-keyshortcuts', 'Enter')
+    expect(button.querySelector('.lucide-list-plus')).not.toBeNull()
+    expect(button.querySelector('.lucide-send')).toBeNull()
+    expect(found).toHaveAccessibleName(/^Add a task for you: /)
+    expect(within(found).queryByRole('button', { name: 'Send' })).toBeNull()
+  })
+
   it('an email: to whom, the subject, and the body as text, never as HTML', async () => {
     show(typed(emailCommand()))
     const found = await card()
+    expect(
+      within(found).getByRole('button', { name: 'Send' }).querySelector('.lucide-send'),
+    ).not.toBeNull()
     expect(found).toHaveAccessibleName('Email Sam Sample: The Sample Logistics floor plan.')
     expect(within(found).getByText('Sam Sample')).toBeInTheDocument()
     expect(within(found).getByRole('textbox', { name: 'Subject' })).toHaveValue(
@@ -560,7 +574,7 @@ describe('typing in a call, and Later (PLAN-V23 T4-2)', () => {
     const what = await within(found).findByRole('textbox', { name: 'What to do' })
     expect(what).not.toHaveAttribute('aria-invalid')
     expect(within(found).getByRole('textbox', { name: 'When' })).not.toHaveAttribute('aria-invalid')
-    await user.click(within(found).getByRole('button', { name: 'Send' }))
+    await user.click(within(found).getByRole('button', { name: 'Add task' }))
     // The first box still to fill takes the focus, and the empty ones say so.
     expect(within(found).getByRole('textbox', { name: 'Find a company' })).toHaveFocus()
     expect(what).toHaveAttribute('aria-invalid', 'true')
@@ -631,7 +645,7 @@ describe('the keys (choices 19 and 20)', () => {
     const { user } = show(typed(taskCommand()))
     const found = await card()
     await waitFor(() => {
-      expect(within(found).getByRole('button', { name: 'Send' })).toHaveFocus()
+      expect(within(found).getByRole('button', { name: 'Add task' })).toHaveFocus()
     })
     await user.keyboard('j')
     await user.keyboard('k')
@@ -644,7 +658,7 @@ describe('the keys (choices 19 and 20)', () => {
     const { user } = show(typed(taskCommand()), { times: { guard: 500 } })
     const found = await card()
     await waitFor(() => {
-      expect(within(found).getByRole('button', { name: 'Send' })).toHaveFocus()
+      expect(within(found).getByRole('button', { name: 'Add task' })).toHaveFocus()
     })
     await user.keyboard('{Enter}')
     notSending()
@@ -675,7 +689,7 @@ describe('the keys (choices 19 and 20)', () => {
     )
     const found = await card()
     await waitFor(() => {
-      expect(within(found).getByRole('button', { name: 'Send' })).toHaveFocus()
+      expect(within(found).getByRole('button', { name: 'Add task' })).toHaveFocus()
     })
     await user.keyboard('{Enter}')
     expect(within(found).getByRole('textbox', { name: 'What to do' })).toHaveFocus()
@@ -691,7 +705,7 @@ describe('the keys (choices 19 and 20)', () => {
     expect(
       within(found).getByText("That day can't be read. Try tomorrow, next tue or 24 nov."),
     ).toBeInTheDocument()
-    await user.click(within(found).getByRole('button', { name: 'Send' }))
+    await user.click(within(found).getByRole('button', { name: 'Add task' }))
     expect(when).toHaveFocus()
     notSending()
   })
@@ -719,7 +733,7 @@ describe('the keys (choices 19 and 20)', () => {
     await user.type(what, ' today')
     await user.keyboard('{Escape}')
     expect(screen.getByRole('dialog')).toBeInTheDocument()
-    expect(within(found).getByRole('button', { name: 'Send' })).toHaveFocus()
+    expect(within(found).getByRole('button', { name: 'Add task' })).toHaveFocus()
     await user.keyboard('{Escape}')
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull()
@@ -741,11 +755,11 @@ describe('the keys (choices 19 and 20)', () => {
     const { user } = show(typed(taskCommand()))
     const found = await card()
     const hints = found.querySelector<HTMLElement>('[data-slot=card-hints]')
-    expect(hints).toHaveTextContent('EnterSend')
+    expect(hints).toHaveTextContent('EnterAdd task')
     expect(hints).toHaveTextContent('EscCancel')
     expect(hints).toHaveTextContent('VSpeak')
     await user.click(within(found).getByRole('textbox', { name: 'What to do' }))
-    expect(hints).toHaveTextContent('Ctrl+EnterSend')
+    expect(hints).toHaveTextContent('Ctrl+EnterAdd task')
     expect(hints).toHaveTextContent('EscLeave the box')
   })
 
@@ -932,7 +946,7 @@ describe('a change by voice (choice 19)', () => {
     const { mic, user, of } = show(typed(taskCommand()), { answers: { [API.command]: change } })
     const found = await card()
     await waitFor(() => {
-      expect(within(found).getByRole('button', { name: 'Send' })).toHaveFocus()
+      expect(within(found).getByRole('button', { name: 'Add task' })).toHaveFocus()
     })
     await speak(found, mic, 'make it send them the floor plan', user)
     await waitFor(() => {
