@@ -4,7 +4,8 @@
  * page and its late parts load it. Its keys and types live here too, so no shared file grows.
  *
  * - **Free reads.** `GET /calendar/connection` reads our own table. `GET /calendar/week` asks
- *   Outlook for the week, so it is kept for a minute, and Sync reads it again.
+ *   Outlook for the week, so it is kept for a minute. The server keeps what it read for 30 seconds
+ *   more, so only Sync (`syncWeek`, `fresh=true`) is sure to ask Outlook again (PLAN-V41 T1-3).
  * - **Not connected is an answer, not an error:** a 200 with `state` (off, not connected,
  *   reconnect) and plain words. Only Outlook not answering is an error (503
  *   `outlook_unavailable`). The server has already asked Outlook again by then, so that one is
@@ -69,6 +70,9 @@ export function useOutlookConnection(enabled = true) {
   return useQuery({ ...connectionQueryOptions(), enabled })
 }
 
+/** The weeks that Sync is reading now: Outlook's own answer, not what the server kept. */
+const syncing = new Set<string | null>()
+
 /** My week in Outlook: 7 days from `start`, or this week (Monday first) without one. */
 export function weekQueryOptions(start: string | null = null) {
   return queryOptions({
@@ -76,7 +80,12 @@ export function weekQueryOptions(start: string | null = null) {
     queryFn: async ({ signal }): Promise<CalendarWeek> =>
       unwrap(
         await api.GET('/calendar/week', {
-          params: { query: start === null ? {} : { start } },
+          params: {
+            query: {
+              ...(start === null ? {} : { start }),
+              ...(syncing.has(start) ? { fresh: true } : {}),
+            },
+          },
           signal,
         }),
       ),
@@ -87,6 +96,23 @@ export function weekQueryOptions(start: string | null = null) {
 
 export function useCalendarWeek(start: string | null = null, enabled = true) {
   return useQuery({ ...weekQueryOptions(start), enabled })
+}
+
+/**
+ * Sync: asks Outlook for the week again, whatever is kept of it. Throws what went wrong. The week
+ * on the screen stays until the answer. It is one read of the week's own query, so what the page
+ * asks for after it (a minute later, or after a booking) is a plain read again.
+ */
+export async function syncWeek(client: QueryClient, start: string | null): Promise<void> {
+  syncing.add(start)
+  try {
+    await client.refetchQueries(
+      { queryKey: calendarKeys.week(start), exact: true },
+      { throwOnError: true },
+    )
+  } finally {
+    syncing.delete(start)
+  }
 }
 
 /** After a connect or a disconnect: every Calendar read is asked again. */

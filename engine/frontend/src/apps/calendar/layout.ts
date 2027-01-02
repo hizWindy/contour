@@ -15,7 +15,7 @@
  *   all-day event of the day before the week: that one is left out here.
  * - **An event with no sense** (an end before its start, a time that can't be read) is left out.
  */
-import type { CalendarEvent } from '@/api/hooks/calendar'
+import type { WeekEvent } from './marks'
 import { addDays, DAY_MINUTES, daysBetween, utcDay, wallTime, type WallTime } from './time'
 
 /** The least a timed event is drawn: half an hour, the room for one line of words. */
@@ -23,7 +23,7 @@ export const MIN_DRAWN_MINUTES = 30
 
 /** One event on one day. */
 export interface DayPiece {
-  event: CalendarEvent
+  event: WeekEvent
   /** The day this piece is on. */
   day: string
   /** Where it starts and ends that day, in minutes since midnight. */
@@ -46,7 +46,7 @@ export interface PlacedPiece extends DayPiece {
 
 /** An all-day event over the week's days. */
 export interface AllDayBar {
-  event: CalendarEvent
+  event: WeekEvent
   /** Its first day in the week, from 0, and how many of the week's days it covers. */
   first: number
   span: number
@@ -70,7 +70,7 @@ function byText(a: string, b: string): number {
 }
 
 /** A timed event's pieces, one for each of `days` it touches. */
-export function piecesOf(event: CalendarEvent, days: readonly string[], zone: string): DayPiece[] {
+export function piecesOf(event: WeekEvent, days: readonly string[], zone: string): DayPiece[] {
   const from = wallTime(event.starts_at, zone)
   let to: WallTime | null = wallTime(event.ends_at, zone)
   if (from === null || to === null) return []
@@ -128,7 +128,7 @@ export function placeDay(pieces: readonly DayPiece[]): PlacedPiece[] {
 }
 
 /** The days an all-day event covers, its last day included, or null when they can't be read. */
-function allDaySpan(event: CalendarEvent): { first: string; last: string } | null {
+function allDaySpan(event: WeekEvent): { first: string; last: string } | null {
   const first = utcDay(event.starts_at)
   const end = utcDay(event.ends_at)
   if (first === null || end === null) return null
@@ -138,10 +138,7 @@ function allDaySpan(event: CalendarEvent): { first: string; last: string } | nul
 }
 
 /** The all-day events on the week's days, each in the first lane with room. */
-export function placeAllDay(
-  events: readonly CalendarEvent[],
-  days: readonly string[],
-): AllDayBar[] {
+export function placeAllDay(events: readonly WeekEvent[], days: readonly string[]): AllDayBar[] {
   const weekFirst = days[0]
   const weekLast = days.at(-1)
   if (weekFirst === undefined || weekLast === undefined) return []
@@ -174,7 +171,7 @@ export function placeAllDay(
 
 /** The whole week: every day's timed events in their columns, and the all-day bars. */
 export function layoutWeek(
-  events: readonly CalendarEvent[],
+  events: readonly WeekEvent[],
   days: readonly string[],
   zone: string,
 ): WeekLayout {

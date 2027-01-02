@@ -6,11 +6,16 @@
  *
  * - **The draft is a read.** `POST /calendar/bookings/draft` saves and sends nothing, so it is a
  *   query, keyed by what the card knows so far: the same card twice asks once. Only the draft
- *   carries the guest's email, and the browser never sends one back.
+ *   carries the guest's email, and the browser never sends one back. It doesn't ask Outlook, so it
+ *   answers at once (PLAN-V41 T1-3).
+ * - **Outlook is asked on its own** (PLAN-V41 T1-3): `POST /calendar/clash` says whether the time
+ *   is free, and nothing waits for it. The server keeps what it read for 30 seconds.
  * - **A booking is sent under a key the card makes once** (`send_key`). The same key again books
  *   nothing new: the server answers 200 with the first booking, and `repeated` says so here. A
  *   move and a cancel have their own key (`change_key`), for the same reason.
- * - **Outlook not answering is two things.** A draft or a list that can't be read is a 503
+ * - **Booking and moving are plain functions, not hooks** (PLAN-V41 T1-2): the card has closed by
+ *   the time they go, so the store of bookings on their way sends them (`on-its-way.ts`).
+ * - **Outlook not answering is two things.** A clash or a list that can't be read is a 503
  *   (`outlook_unavailable`). A booking Outlook never confirmed is an answer: `status` is
  *   `sending`, and Finish does only what is missing, with never a second invite.
  * - **After any change** the week, my bookings, Meetings and Today are asked again
@@ -19,10 +24,12 @@
 import {
   keepPreviousData,
   queryOptions,
+  skipToken,
   useMutation,
   useQuery,
   useQueryClient,
   type QueryClient,
+  type UseMutationOptions,
 } from '@tanstack/react-query'
 import { api, unwrap, type ApiProblem } from '../client'
 import { queryKeys, shouldRetry } from '../query'
@@ -41,6 +48,9 @@ export type BookingSource = BookingIn['source']
 export type PlaceKind = BookingDraft['place_kind']
 export type BookingWhen = 'upcoming' | 'past' | 'all'
 export type Clash = Schemas['Clash']
+export type ClashIn = Schemas['ClashIn']
+/** Whether one time is free in my Outlook, and what else is on then. */
+export type ClashCheck = Schemas['ClashOut']
 export type FreeTimes = Schemas['FreeTimesOut']
 export type FreeSlot = Schemas['Slot']
 export type BookingBrief = Schemas['BookingBriefOut']
@@ -53,16 +63,21 @@ export type FollowUpSent = Schemas['BookingFollowUpSent']
 export const bookingKeys = {
   drafts: () => [...calendarKeys.all, 'booking-draft'] as const,
   draft: (body: BookingDraftIn) => [...calendarKeys.all, 'booking-draft', body] as const,
+  clashes: () => [...calendarKeys.all, 'clash'] as const,
+  clash: (body: ClashIn | null) => [...calendarKeys.all, 'clash', body] as const,
   lists: () => [...calendarKeys.all, 'bookings'] as const,
   list: (when: BookingWhen) => [...calendarKeys.all, 'bookings', when] as const,
   one: (id: string) => [...calendarKeys.all, 'booking', id] as const,
   brief: (id: string) => [...calendarKeys.all, 'booking', id, 'brief'] as const,
+  allFreeTimes: () => [...calendarKeys.all, 'free-times'] as const,
   freeTimes: (minutes: number | null, place: PlaceKind) =>
     [...calendarKeys.all, 'free-times', minutes, place] as const,
 }
 
-/** A clash is read from Outlook, which changes outside Contour: half a minute is fresh. */
+/** People, companies and what was said of a time: half a minute is fresh. */
 const DRAFT_FRESH_MS = 30_000
+/** Outlook changes outside Contour. The server keeps what it read for as long as this. */
+const CLASH_FRESH_MS = 30_000
 /** Free times come from Outlook too. A minute, as the week's. */
 const FREE_TIMES_FRESH_MS = 60_000
 
@@ -76,7 +91,7 @@ export function newBookingKey(): string {
   return crypto.randomUUID()
 }
 
-/** The booking card, checked by code: who, when (with any clash), where, and what is missing. */
+/** The booking card, checked by code: who, when, where, and what is missing. */
 export function bookingDraftQueryOptions(body: BookingDraftIn) {
   return queryOptions({
     queryKey: bookingKeys.draft(body),
@@ -95,20 +110,51 @@ export function useBookingDraft(body: BookingDraftIn, enabled = true) {
   return useQuery({ ...bookingDraftQueryOptions(body), enabled, placeholderData: keepPreviousData })
 }
 
-/** My free times: the best 3, for a meeting of this length at this kind of place. */
+/**
+ * Whether one time is free in my Outlook: what else is on then, or that Outlook must be connected
+ * again. Nothing waits for it, and a clash never stops a booking.
+ */
+export function clashQueryOptions(body: ClashIn | null) {
+  return queryOptions({
+    queryKey: bookingKeys.clash(body),
+    queryFn:
+      body === null
+        ? skipToken
+        : async ({ signal }): Promise<ClashCheck> =>
+            unwrap(await api.POST('/calendar/clash', { body, signal })),
+    staleTime: CLASH_FRESH_MS,
+    retry: retryUnlessOutlookDown,
+  })
+}
+
+/** `body` null: there is no time to ask about yet. */
+export function useClash(body: ClashIn | null) {
+  return useQuery(clashQueryOptions(body))
+}
+
+/**
+ * My free times: the best 3, for a meeting of this length at this kind of place. `minutes` null:
+ * the length in Settings, which the answer names, so the same question with that length is answered
+ * too (the booking card that call prep's times open).
+ */
 export function freeTimesQueryOptions(
   minutes: number | null = null,
   place: PlaceKind = 'their_office',
 ) {
   return queryOptions({
     queryKey: bookingKeys.freeTimes(minutes, place),
-    queryFn: async ({ signal }): Promise<FreeTimes> =>
-      unwrap(
+    queryFn: async ({ signal, client }): Promise<FreeTimes> => {
+      const times = unwrap(
         await api.GET('/calendar/free-times', {
           params: { query: { ...(minutes === null ? {} : { minutes }), place_kind: place } },
           signal,
         }),
-      ),
+      )
+      if (minutes === null) {
+        client.setQueryData(bookingKeys.freeTimes(times.minutes, place), times)
+      }
+      return times
+    },
     staleTime: FREE_TIMES_FRESH_MS,
     retry: retryUnlessOutlookDown,
   })
@@ -184,6 +230,12 @@ export function bookingsChanged(client: QueryClient): void {
   todayItemsChanged(client)
 }
 
+/** After Sync: what the booking card read from Outlook is asked again when it is next needed. */
+export function outlookReadAgain(client: QueryClient): void {
+  void client.invalidateQueries({ queryKey: bookingKeys.clashes() })
+  void client.invalidateQueries({ queryKey: bookingKeys.allFreeTimes() })
+}
+
 function keep(client: QueryClient, booking: Booking): void {
   client.setQueryData(bookingKeys.one(booking.id), booking)
 }
@@ -200,37 +252,81 @@ export async function bookMeeting(body: BookingIn): Promise<Booked> {
   return { booking: unwrap(result), repeated: result.response.status === 200 }
 }
 
-export function useBookMeeting() {
-  const client = useQueryClient()
-  return useMutation<Booked, ApiProblem, BookingIn>({
-    mutationFn: bookMeeting,
-    onSuccess: ({ booking }) => {
-      keep(client, booking)
+async function moveMeeting(id: string, body: BookingMoveIn): Promise<Booked> {
+  const moved = unwrap(
+    await api.POST('/calendar/bookings/{booking_id}/move', {
+      params: { path: { booking_id: id } },
+      body,
+    }),
+  )
+  return { booking: moved, repeated: false }
+}
+
+/** What the booking card sends: a new meeting, or a move of one I booked. */
+export type BookingSend =
+  { kind: 'book'; body: BookingIn } | { kind: 'move'; id: string; body: BookingMoveIn }
+
+/** What every change to a booking does once it is answered, whoever sent it. */
+function changeOptions<Out, In>(client: QueryClient, bookingOf: (out: Out) => Booking) {
+  return {
+    onSuccess: (out: Out) => {
+      keep(client, bookingOf(out))
     },
     // A refusal may have saved a failed booking too, so the lists are read again either way.
     onSettled: () => {
       bookingsChanged(client)
     },
-  })
+  } satisfies UseMutationOptions<Out, ApiProblem, In>
 }
 
-export function useMoveBooking() {
-  const client = useQueryClient()
-  return useMutation<Booking, ApiProblem, { id: string; body: BookingMoveIn }>({
-    mutationFn: async ({ id, body }) =>
-      unwrap(
-        await api.POST('/calendar/bookings/{booking_id}/move', {
-          params: { path: { booking_id: id } },
-          body,
-        }),
-      ),
-    onSuccess: (booking) => {
-      keep(client, booking)
+/**
+ * Runs a change outside React, for a card that has closed. It goes through the mutation cache as a
+ * hook's does, so a session that ended and a server out of reach are noticed as everywhere else.
+ * `networkMode: 'always'`: with no connection it fails now. The library's own way is to keep it and
+ * send it when the connection is back, which could be an hour later, when nobody expects it.
+ */
+function change<Out, In>(
+  client: QueryClient,
+  options: UseMutationOptions<Out, ApiProblem, In>,
+  body: In,
+): Promise<Out> {
+  return client
+    .getMutationCache()
+    .build(client, { ...options, networkMode: 'always', retry: false })
+    .execute(body)
+}
+
+/** Sends a booking or a move, for the store of bookings on their way (PLAN-V41 T1-2). */
+export function sendBooking(client: QueryClient, send: BookingSend): Promise<Booked> {
+  return change<Booked, BookingSend>(
+    client,
+    {
+      mutationFn: (now) =>
+        now.kind === 'move' ? moveMeeting(now.id, now.body) : bookMeeting(now.body),
+      ...changeOptions<Booked, BookingSend>(client, ({ booking }) => booking),
     },
-    onSettled: () => {
-      bookingsChanged(client)
+    send,
+  )
+}
+
+async function finishMeeting(id: string): Promise<Booking> {
+  return unwrap(
+    await api.POST('/calendar/bookings/{booking_id}/finish', {
+      params: { path: { booking_id: id } },
+    }),
+  )
+}
+
+/** Finish, from the same store: only what is missing, and never a second invite. */
+export function finishBooking(client: QueryClient, id: string): Promise<Booking> {
+  return change<Booking, string>(
+    client,
+    {
+      mutationFn: finishMeeting,
+      ...changeOptions<Booking, string>(client, (booking) => booking),
     },
-  })
+    id,
+  )
 }
 
 export function useCancelBooking() {
@@ -256,18 +352,8 @@ export function useCancelBooking() {
 export function useFinishBooking() {
   const client = useQueryClient()
   return useMutation<Booking, ApiProblem, string>({
-    mutationFn: async (id) =>
-      unwrap(
-        await api.POST('/calendar/bookings/{booking_id}/finish', {
-          params: { path: { booking_id: id } },
-        }),
-      ),
-    onSuccess: (booking) => {
-      keep(client, booking)
-    },
-    onSettled: () => {
-      bookingsChanged(client)
-    },
+    mutationFn: finishMeeting,
+    ...changeOptions<Booking, string>(client, (booking) => booking),
   })
 }
 

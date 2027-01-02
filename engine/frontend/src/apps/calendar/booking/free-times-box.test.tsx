@@ -1,12 +1,13 @@
 /**
  * "Free times" in call prep (PLAN-V35 T6-5, choice 41), against the fake backend
  * (`fake-server.ts`): 3 slots for a connected person, "Connect Outlook calendar" for one who
- * isn't, and one press that opens the booking card filled with the contact being called. Then
+ * isn't, and one press that opens the booking card filled with the contact being called. While
+ * that time is being booked its button is off (PLAN-V41 T1-2), so it is never booked twice. Then
  * every other state: no tick, Calendar off, a Viewer, no free time, and Outlook not answering.
  *
  * Made-up names only: Northwind, Sample Logistics Pty Ltd, Jo Sample and Pat Sample.
  */
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '@/test/render'
@@ -14,9 +15,11 @@ import { asLaptop, asPhone } from '@/test/screen'
 import { outlookDown, refused, sentTo, START_PATH } from '../fake-server'
 import { MICROSOFT_ADDRESS, NOW } from '../fixtures'
 import { connectingDone, outside } from '../use-connect'
-import { bookingServer, FREE_TIMES_PATH } from './fake-server'
+import { bookingServer, forgetBookings, FREE_TIMES_PATH } from './fake-server'
 import { COMPANY, freeTimesOut, JO, noFreeTimes, WED_10, WED_11, WED_LABEL } from './fixtures'
 import { FreeTimesBox } from './free-times-box'
+import { UNDO_GUARD_MS } from './hold-undo'
+import { InFrame } from './in-frame'
 
 const LAZY = 5000
 
@@ -24,12 +27,14 @@ function renderBox(
   props: Partial<Parameters<typeof FreeTimesBox>[0]> = {},
 ): ReturnType<typeof renderWithProviders> {
   return renderWithProviders(
-    <FreeTimesBox
-      companyKey={COMPANY.id}
-      companyName={COMPANY.name}
-      person={{ id: JO.id, name: JO.name }}
-      {...props}
-    />,
+    <InFrame>
+      <FreeTimesBox
+        companyKey={COMPANY.id}
+        companyName={COMPANY.name}
+        person={{ id: JO.id, name: JO.name }}
+        {...props}
+      />
+    </InFrame>,
   )
 }
 
@@ -43,14 +48,22 @@ async function shown(): Promise<HTMLElement> {
   })
 }
 
+async function pass(ms: number): Promise<void> {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms)
+  })
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(NOW) })
   asLaptop()
   connectingDone()
+  forgetBookings()
 })
 
 afterEach(() => {
   connectingDone()
+  forgetBookings()
   toast.dismiss()
 })
 
@@ -102,11 +115,14 @@ describe('Free times in call prep', () => {
     ])
 
     await user.click(within(dialog).getByRole('button', { name: 'Book it' }))
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5000)
+    // The card is gone at once, and the focus is back on the time it came from.
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() => {
+      expect(box()?.contains(document.activeElement)).toBe(true)
     })
-    expect(await screen.findByText('Meeting booked.')).toBeVisible()
-    // The toast offers the Calendar tab, since the rep is still on the call's page.
+    await pass(5000)
+    expect(await screen.findByText('Booked. The invite is on its way.')).toBeVisible()
+    // The message offers the Calendar tab, since the rep is still on the call's page.
     expect(screen.getByRole('button', { name: 'Open Calendar' })).toBeVisible()
     expect(server.booked()).toHaveLength(1)
     expect(server.booked()[0]).toMatchObject({
@@ -116,17 +132,61 @@ describe('Free times in call prep', () => {
       starts_at: WED_10,
     })
     expect(Date.parse(server.booked()[0]?.ends_at ?? '')).toBe(Date.parse(WED_11))
-    // The card is gone, and the focus is back in the box.
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    })
-    await waitFor(() => {
-      expect(box()?.contains(document.activeElement)).toBe(true)
-    })
     // The times were read again after the booking.
     await waitFor(() => {
       expect(sentTo(server, 'GET', FREE_TIMES_PATH).length).toBeGreaterThan(1)
     })
+  })
+
+  it('is off and says "Booking…" until the booking ends, so a second press books nothing', async () => {
+    const server = bookingServer()
+    const { user } = renderBox()
+    const times = await shown()
+    const wednesday = (): HTMLElement =>
+      within(times).getByRole('button', { name: /Wed 9 Dec, 10:00 am$/ })
+    await user.click(wednesday())
+    const dialog = await screen.findByRole('dialog', {}, { timeout: LAZY })
+    await within(dialog).findByText(WED_LABEL)
+    await user.click(within(dialog).getByRole('button', { name: 'Book it' }))
+
+    expect(wednesday()).toHaveAttribute('aria-disabled', 'true')
+    expect(wednesday()).toHaveTextContent('Booking…')
+    await pass(UNDO_GUARD_MS)
+    await user.click(wednesday())
+    fireEvent.click(wednesday())
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    // Another time can be booked meanwhile.
+    expect(
+      within(times).getByRole('button', { name: 'Book Thu 10 Dec, 2:00 pm' }),
+    ).not.toHaveAttribute('aria-disabled')
+
+    await pass(5000)
+    await screen.findByText('Booked. The invite is on its way.')
+    expect(server.booked()).toHaveLength(1)
+  })
+
+  it('is on again after an Undo, and the card is back with that time', async () => {
+    const server = bookingServer()
+    const { user } = renderBox()
+    const times = await shown()
+    await user.click(within(times).getByRole('button', { name: 'Book Thu 10 Dec, 2:00 pm' }))
+    const dialog = await screen.findByRole('dialog', {}, { timeout: LAZY })
+    await user.click(within(dialog).getByRole('button', { name: 'Book it' }))
+    await pass(UNDO_GUARD_MS)
+    await user.click(await screen.findByRole('button', { name: 'Undo' }))
+    const back = await screen.findByRole('dialog', { name: 'Book a meeting: Northwind' })
+    await waitFor(() => {
+      expect(within(back).getByLabelText('Time')).toHaveValue('14:00')
+    })
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    const thursday = within(times).getByRole('button', { name: 'Book Thu 10 Dec, 2:00 pm' })
+    expect(thursday).not.toHaveAttribute('aria-disabled')
+    expect(thursday).toHaveFocus()
+    await pass(6000)
+    expect(server.booked()).toEqual([])
   })
 
   it('starts the card with the company only on a cold call, and with no company for a lead not in HubSpot', async () => {

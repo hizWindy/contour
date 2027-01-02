@@ -1,0 +1,942 @@
+/**
+ * The bookings on their way (PLAN-V41 T1-2, choices 2 to 6): one store above the pages that owns a
+ * booking from the press of "Book it" to its end. The card closes at the press, so nothing that
+ * happens after it can live in the card: the 5 seconds, Undo, the check, the send, what the answer
+ * meant, and what a spoken "send it" waits for. Several can be on their way at once.
+ *
+ * In order:
+ *
+ * 1. **The press** (`sendOff`). What was typed is kept in this browser with its send key
+ *    (`unsent.ts`), and the message starts its 5 seconds (`message.tsx`).
+ * 2. **The check.** Only the server's answer for exactly what was typed counts, and its times are
+ *    the ones sent. Something to fix stops it at once. Not here after the 5 seconds: it waits up to
+ *    10 more, then counts as something to fix. My calendar is read at that time too, and nothing
+ *    waits for it: a clash the card hadn't shown is said beside Undo (PLAN-V41 T1-3, choice 7).
+ * 3. **The send,** once, under the card's key. "Try again" sends the same booking again, so the
+ *    server never books it twice.
+ * 4. **The end,** one of four: booked; something to fix, so the card comes back; not confirmed;
+ *    or in Outlook without HubSpot's half.
+ *
+ * - **Undo, and something to fix, bring the card back** with everything typed and the same key.
+ *   The card is drawn by Calendar's part of the frame (`returned.tsx`), which is on every page.
+ *   Undo does it on any page. Something to fix does it only on the page of the press, with nothing
+ *   open over it and nobody typing. Anywhere else the message says it, with Open.
+ * - **Only for the person who pressed.** A sign-out stops what hasn't gone, and takes the messages
+ *   and the cards away. What was typed waits for that person to sign in again.
+ * - **A page that closes** in the 5 seconds sends nothing. The next page offers it (`watchUnsent`).
+ *
+ * The rules are plain functions in `way.ts`. This file keeps the time and the order.
+ */
+import { QueryObserver, type QueryClient } from '@tanstack/react-query'
+import { useSyncExternalStore } from 'react'
+import { toApiProblem, type ApiProblem } from '@/api/client'
+import type { SignIn } from '@/api/hooks/auth'
+import {
+  bookingDraftQueryOptions,
+  bookingKeys,
+  clashQueryOptions,
+  finishBooking,
+  sendBooking,
+  type Booking,
+  type BookingDraft,
+  type BookingSend,
+  type ClashCheck,
+} from '@/api/hooks/bookings'
+import { queryKeys } from '@/api/query'
+import { HOLD_MS, runHold, type HoldTimer } from '@/lib/hold'
+import { isTyping } from '@/lib/is-typing'
+import { MAIN_ID } from '@/shell/in-frame'
+import { safeZone } from '../time'
+import { CALENDAR_PATH } from '../words'
+import { clashAsk, clashWords, connectProblem } from './clash'
+import { sayCancelled, sayWay, unsayWay, type MessageActs } from './message'
+import { noteBooking, rememberNoteBooking, type NoteBooking } from './note-bookings'
+import { guardPresses } from './press-guard'
+import { draftBody, type BookingFields, type BookingStart } from './start'
+import {
+  dropUnsent,
+  keepUnsent,
+  onUnsentElsewhere,
+  takenElsewhere,
+  takeUnsent,
+  unsentOf,
+  type Unsent,
+} from './unsent'
+import {
+  endingOf,
+  isUnderway,
+  isWaiting,
+  keptAfter,
+  nameOf,
+  reasonOf,
+  refusalOf,
+  sendOf,
+  whyNotReady,
+  whyUnsure,
+  type OnItsWay,
+  type Phase,
+} from './way'
+import {
+  BEING_BOOKED,
+  bookedAlready,
+  CANCELLED_TITLE,
+  CANCELLED_WORDS,
+  CHECK_LATE,
+  CHECK_THE_CARD,
+  NO_ANSWER_WORDS,
+  NOT_BOOKED_YET,
+  NOT_CONFIRMED_YET,
+  NOT_MOVED_YET,
+  unfinishedWords,
+  WAITS_IN_CALENDAR,
+} from './words'
+
+/** How long a check that is late is still waited for, after the 5 seconds (choice 3). */
+export const LATE_CHECK_MS = 10_000
+/** A check that failed (no connection, say) is asked again this often while it is waited for. */
+const CHECK_AGAIN_MS = 2_000
+/** The server answers a booking within 2 minutes, or the website stops waiting (`api/client.ts`). */
+const ANSWER_MS = 130_000
+/** Another tab leaves one that waits in this tab's message alone for this long. */
+const SAID_HERE_MS = 60 * 60_000
+/** A closed tab's booking is offered this long after its moment, so a slow tab is never beaten. */
+const GRACE_MS = 2_000
+/** A booked meeting stays here this long at most, until the week itself has it. */
+const STAYS_MS = 60_000
+/** A card that came back has left the screen by then, and is let go. */
+const GONE_MS = 400
+
+/** How a press ended, for what waits to hear (a spoken "send it"). */
+export type BookingOutcome =
+  /** Booked or moved. */
+  | { kind: 'done'; booking: Booking; moved: boolean }
+  /** Undo, or the page closing in the 5 seconds: nothing was sent. */
+  | { kind: 'undone' }
+  /** It didn't go through, or not all of it. The card or the message says these words too. */
+  | { kind: 'trouble'; words: string }
+
+/** What the card hands over as "Book it" is pressed. */
+export interface Press {
+  client: QueryClient
+  start: BookingStart
+  fields: BookingFields
+  /** The card's own key, made as it opened. */
+  sendKey: string
+  /** The card's last check, for a name until the check for these very values is here. */
+  last?: BookingDraft | null
+  /** What the card said of a clash as it was pressed: it isn't said again. */
+  clashSaid?: string | null
+  /** Where the focus goes when a card that came back closes. */
+  returnFocus?: () => HTMLElement | null
+  holdMs?: number
+}
+
+/** A card that came back, for the frame to draw. */
+export interface ReturnedCard {
+  id: string
+  /** Whose it is: null when sign-in is off. */
+  by: string | null
+  start: BookingStart
+  open: boolean
+  returnFocus: () => HTMLElement | null
+}
+
+/** One booking's own workings, beside what the screen sees of it (`way`). */
+interface Run {
+  way: OnItsWay
+  client: QueryClient
+  /** Who pressed: null when sign-in is off. */
+  by: string | null
+  /** The page of the press, and what was open over it then. */
+  page: string | null
+  under: ReadonlySet<Element>
+  returnFocus: (() => HTMLElement | null) | null
+  holdMs: number
+  hold: HoldTimer | null
+  stopCheck: () => void
+  clashSaid: string | null
+  stopClash: () => void
+  /** What was sent: "Try again" sends exactly this. */
+  send: BookingSend | null
+  /** It went once, and nobody knows what became of it. */
+  inDoubt: boolean
+  message: string
+  outcome: Promise<BookingOutcome>
+  tell: (outcome: BookingOutcome) => void
+  timer: number | undefined
+}
+
+/** The page on screen, as the frame's part says it. */
+export interface Here {
+  path: string
+  navigate: (to: string) => void
+}
+
+const runs = new Map<string, Run>()
+let here: Here | null = null
+let ways: readonly OnItsWay[] = []
+let returned: readonly ReturnedCard[] = []
+let made = 0
+const listeners = new Set<() => void>()
+
+/** What keeps Esc for itself, and what a card must not cover, while it is open. */
+const OPEN_OVER = ['dialog', 'alertdialog', 'menu', 'listbox']
+  .map((role) => `[role="${role}"]:not([data-state="closed"])`)
+  .join(', ')
+
+// --- What the screen reads --------------------------------------------------------------------------
+
+function changed(): void {
+  ways = [...runs.values()].map((run) => run.way)
+  for (const listener of listeners) listener()
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+/** Every booking on its way, for the week. */
+export function useOnItsWay(): readonly OnItsWay[] {
+  return useSyncExternalStore(subscribe, () => ways)
+}
+
+/** The first one that fits, for the button it came from. */
+export function useWay(fits: (way: OnItsWay) => boolean): OnItsWay | null {
+  return useSyncExternalStore(subscribe, () => ways.find(fits) ?? null)
+}
+
+export function useReturnedCards(): readonly ReturnedCard[] {
+  return useSyncExternalStore(subscribe, () => returned)
+}
+
+/** The same, outside React, as it stands at a press. */
+export function wayOf(fits: (way: OnItsWay) => boolean): OnItsWay | null {
+  return ways.find(fits) ?? null
+}
+
+// --- Who and where ----------------------------------------------------------------------------------
+
+/** Who is signed in. Null with sign-in off, and with nobody signed in. */
+function signedInAs(client: QueryClient): string | null {
+  const signIn = client.getQueryData<SignIn>(queryKeys.auth.me())
+  return signIn?.state === 'signed_in' ? signIn.user.id : null
+}
+
+/** One page, whatever its tab or search says: as the frame counts pages (`app-frame.tsx`). */
+function pageOf(path: string): string {
+  return path.split('/').slice(0, 3).join('/')
+}
+
+/** The frame's part says which page is on screen, and how to go to another. Null: it left. */
+export function setHere(next: Here | null): void {
+  here = next
+}
+
+function onCalendar(): boolean {
+  return here !== null && pageOf(here.path) === CALENDAR_PATH
+}
+
+/** In a box with words in it: a card that opened now would take the rest of them. */
+function isWriting(): boolean {
+  const at = document.activeElement
+  if (at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement) return at.value !== ''
+  return at instanceof HTMLElement && at.isContentEditable && at.textContent !== ''
+}
+
+/** Only the page of the press, with nothing new open over it and nobody writing (choice 4). */
+function canComeBack(run: Run): boolean {
+  if (here === null || pageOf(here.path) !== run.page || isWriting()) return false
+  return ![...document.querySelectorAll(OPEN_OVER)].some(
+    (one) => !run.under.has(one) && !one.matches('[data-slot="voice-bar"]'),
+  )
+}
+
+// --- One booking ------------------------------------------------------------------------------------
+
+function isOn(run: Run): boolean {
+  return runs.get(run.way.key) === run
+}
+
+/**
+ * What a message's buttons do. Each acts only while the booking is still where its button was: a
+ * double press, or a press on a message that is just leaving, does nothing more.
+ */
+function actsOf(run: Run): MessageActs {
+  const from = (phases: readonly Phase[], act: () => void) => (): void => {
+    if (isOn(run) && phases.includes(run.way.phase)) act()
+  }
+  return {
+    undo: from(['holding', 'checking'], () => run.hold?.undo()),
+    again: from(['unsure'], () => {
+      post(run)
+    }),
+    finish: from(['finish'], () => {
+      finish(run)
+    }),
+    open: from(['fix', 'unsent'], () => {
+      comeBack(run, run.way.why)
+    }),
+    calendar: () => {
+      leaveTheMessage()
+      unsayWay(run.message)
+      here?.navigate(CALENDAR_PATH)
+    },
+    // Swiped away. A booked one stays on the week until the week itself has it.
+    gone: from(['unsure', 'finish', 'unsent'], () => {
+      letGo(run)
+    }),
+  }
+}
+
+/** Shows a booking as it is now: on the week, on its button and in its message. */
+function show(run: Run, changes: Partial<OnItsWay>): void {
+  run.way = { ...run.way, ...changes }
+  changed()
+  sayWay(run.message, run.way, {
+    acts: actsOf(run),
+    holdMs: run.holdMs,
+    onCalendar: onCalendar(),
+  })
+}
+
+/** Keeps it in this browser: other tabs leave it alone until `until`. */
+function keep(run: Run, until: number): void {
+  const { key, start, fields, name, when } = run.way
+  keepUnsent(run.by, { key, start, fields, name, when, until, sent: run.send })
+}
+
+function stopReading(run: Run): void {
+  run.stopCheck()
+  run.stopClash()
+}
+
+/** Stops what runs, and takes it and its message away. What was typed stays where it is kept. */
+function letGo(run: Run): void {
+  run.hold?.stop()
+  run.hold = null
+  stopReading(run)
+  window.clearTimeout(run.timer)
+  if (isOn(run)) runs.delete(run.way.key)
+  unsayWay(run.message)
+  // What waits to hear the end never waits for nothing. The first words told are the ones heard.
+  run.tell(
+    run.way.phase === 'sending'
+      ? { kind: 'trouble', words: NOT_CONFIRMED_YET }
+      : { kind: 'undone' },
+  )
+  changed()
+  restIfDone()
+}
+
+function begin(
+  press: Omit<Press, 'holdMs' | 'last'> & { by: string | null; holdMs: number },
+  way: Pick<OnItsWay, 'phase' | 'name' | 'when'> & { send?: BookingSend | null },
+): Run {
+  let tell: Run['tell'] = () => undefined
+  const outcome = new Promise<BookingOutcome>((resolve) => {
+    tell = resolve
+  })
+  const { client, fields, sendKey, by, holdMs } = press
+  made += 1
+  const run: Run = {
+    way: {
+      key: sendKey,
+      // Of a card that came back, only what opened it first: the rest is the new press's own.
+      start: { ...press.start, typed: null, sendKey: null, reason: null },
+      fields,
+      moving: Boolean(press.start.bookingId),
+      phase: way.phase,
+      name: way.name,
+      when: way.when,
+      check: null,
+      clash: null,
+      booking: null,
+      bookingId: press.start.bookingId ?? null,
+      kept: false,
+      repeated: false,
+      why: null,
+    },
+    client,
+    by,
+    page: here === null ? null : pageOf(here.path),
+    under: new Set(document.querySelectorAll(OPEN_OVER)),
+    returnFocus: press.returnFocus ?? null,
+    holdMs,
+    hold: null,
+    stopCheck: () => undefined,
+    clashSaid: press.clashSaid ?? null,
+    stopClash: () => undefined,
+    send: way.send ?? null,
+    inDoubt: way.phase === 'unsure',
+    message: `booking-${String(made)}`,
+    outcome,
+    tell,
+    timer: undefined,
+  }
+  // The same card again, after an Undo or a fix: its last life is over.
+  const before = runs.get(sendKey)
+  if (before) letGo(before)
+  runs.set(sendKey, run)
+  watch(client)
+  return run
+}
+
+/**
+ * "Book it" was pressed: the booking is this store's from here, and its card closes. The promise
+ * says how it ended. The second press of a double press gets the first one's.
+ */
+export function sendOff(press: Press): Promise<BookingOutcome> {
+  const { client, fields, sendKey, last = null, holdMs = HOLD_MS } = press
+  const already = runs.get(sendKey)
+  if (already && isUnderway(already.way)) return already.outcome
+  const run = begin(
+    { ...press, by: signedInAs(client), holdMs },
+    { phase: 'holding', name: nameOf(fields, last), when: null },
+  )
+  keep(run, Date.now() + holdMs)
+  show(run, {})
+  run.hold = runHold({
+    ms: holdMs,
+    send: () => {
+      run.hold = null
+      held(run)
+    },
+    onUndo: () => {
+      undone(run)
+    },
+    stillSignedIn: () => isOn(run),
+  })
+  check(run)
+  return run.outcome
+}
+
+/**
+ * Why a card that is still open can't be pressed: its meeting was booked, or is being booked,
+ * somewhere else meanwhile. A call note's meeting can be open in two tabs, each card with its own
+ * key, and the server would book both. `before`: the note's booking as the card opened. Null: go.
+ */
+export function takenBy(
+  client: QueryClient,
+  { source, sourceRef }: BookingStart,
+  sendKey: string,
+  before: NoteBooking | null,
+): string | null {
+  if (source !== 'call_note' || !sourceRef) return null
+  const booking = noteBooking(sourceRef)
+  if (booking !== null && booking.id !== before?.id) return bookedAlready(booking.when)
+  const now = Date.now()
+  const other = unsentOf(signedInAs(client)).some(
+    (one) => one.key !== sendKey && one.start.sourceRef === sourceRef && one.until > now,
+  )
+  return other ? BEING_BOOKED : null
+}
+
+/** Asks for the check of exactly what was typed. The card may have its answer already. */
+function check(run: Run): void {
+  const { start: from, fields } = run.way
+  const observer = new QueryObserver(run.client, {
+    ...bookingDraftQueryOptions(draftBody(from, fields)),
+    refetchInterval: (query) => (query.state.status === 'error' ? CHECK_AGAIN_MS : false),
+    refetchIntervalInBackground: true,
+  })
+  const look = ({ data, error }: { data: BookingDraft | undefined; error: unknown }): void => {
+    if (!isOn(run) || !isWaiting(run.way)) return
+    if (error && data === undefined) {
+      const problem = toApiProblem(error)
+      // Not found, or not allowed: asking again changes nothing.
+      if (refusalOf(problem) === 'fix') toFix(run, reasonOf(problem))
+      return
+    }
+    if (data === undefined || data === run.way.check) return
+    const words = { name: nameOf(fields, data), when: data.when_label }
+    const why = whyNotReady(data)
+    if (why !== null) {
+      // The message on another page says which meeting it is, and its time.
+      run.way = { ...run.way, ...words }
+      toFix(run, why || CHECK_THE_CARD)
+      return
+    }
+    show(run, { check: data, ...words })
+    if (run.way.phase === 'checking') {
+      run.hold?.stop()
+      run.hold = null
+      post(run)
+      return
+    }
+    lookAtCalendar(run, data)
+  }
+  const stop = observer.subscribe(look)
+  run.stopCheck = stop
+  look(observer.getCurrentResult())
+  // Settled within the look above, so nobody listens any more.
+  if (!isWaiting(run.way) || !isOn(run)) stop()
+}
+
+/**
+ * Reads my calendar at the check's own time, while it can still be undone. After the send the
+ * answer could be this very meeting. Nothing waits for it, and no answer says nothing.
+ */
+function lookAtCalendar(run: Run, check: BookingDraft): void {
+  run.stopClash()
+  const asked = draftBody(run.way.start, run.way.fields)
+  const ask = clashAsk(asked, { asked, draft: check })
+  if (ask === null) return
+  const observer = new QueryObserver(run.client, clashQueryOptions(ask))
+  const look = ({ data }: { data: ClashCheck | undefined }): void => {
+    if (data === undefined || !isOn(run) || !isWaiting(run.way)) return
+    const connect = connectProblem(data)
+    if (connect !== null) {
+      // No invite could go out, so it is said now and not after the send.
+      toFix(run, connect.words)
+      return
+    }
+    const words = clashWords(data.clashes, safeZone(check.time_zone))
+    if (words !== run.way.clash && words !== run.clashSaid) show(run, { clash: words })
+  }
+  run.stopClash = observer.subscribe(look)
+  look(observer.getCurrentResult())
+  // Settled within the look above, so nobody listens any more.
+  if (!isWaiting(run.way) || !isOn(run)) run.stopClash()
+}
+
+/** The 5 seconds are over. */
+function held(run: Run): void {
+  if (run.way.check) {
+    post(run)
+    return
+  }
+  keep(run, Date.now() + LATE_CHECK_MS)
+  show(run, { phase: 'checking' })
+  run.hold = runHold({
+    ms: LATE_CHECK_MS,
+    send: () => {
+      run.hold = null
+      toFix(run, CHECK_LATE)
+    },
+    onUndo: () => {
+      undone(run)
+    },
+    stillSignedIn: () => isOn(run),
+  })
+}
+
+/** Sends it: the first time with the check's own times, and again with the very same booking. */
+function post(run: Run): void {
+  stopReading(run)
+  // The computer slept, and another tab has offered this booking: that tab has it now.
+  if (takenElsewhere(run.by, run.way.key)) {
+    letGo(run)
+    return
+  }
+  run.send ??= run.way.check ? sendOf(run.way, run.way.check) : null
+  const { send } = run
+  if (send === null) {
+    toFix(run, CHECK_LATE)
+    return
+  }
+  // Kept with what was sent: a tab that closes now can't say whether it was booked.
+  keep(run, Date.now() + ANSWER_MS)
+  show(run, { phase: 'sending', why: null })
+  sendBooking(run.client, send).then(
+    ({ booking, repeated }) => {
+      settle(run, send, booking, repeated)
+    },
+    (error: unknown) => {
+      refused(run, toApiProblem(error))
+    },
+  )
+}
+
+/** Finish: only HubSpot's missing half goes. */
+function finish(run: Run): void {
+  const { booking } = run.way
+  if (!booking) return
+  show(run, { phase: 'sending', why: null })
+  finishBooking(run.client, booking.id).then(
+    (now) => {
+      if (!isOn(run)) return
+      if (now.status === 'cancelled') cancelled(run)
+      else if (now.needs_finish) show(run, unfinished(now))
+      else booked(run, now, false)
+    },
+    (error: unknown) => {
+      if (!isOn(run)) return
+      const problem = toApiProblem(error)
+      show(run, { phase: 'finish', why: problem.detail ?? NO_ANSWER_WORDS })
+    },
+  )
+}
+
+// --- How it ends -----------------------------------------------------------------------------------
+
+function unfinished(booking: Booking): Partial<OnItsWay> {
+  return {
+    phase: 'finish',
+    booking,
+    bookingId: booking.id,
+    when: booking.when_label,
+    kept: true,
+    why: unfinishedWords(booking),
+  }
+}
+
+function settle(run: Run, send: BookingSend, booking: Booking, repeated: boolean): void {
+  // The server has it, whoever is signed in by now: this browser needn't keep it.
+  dropUnsent(run.by, run.way.key)
+  if (!isOn(run)) return
+  switch (endingOf(send, booking)) {
+    case 'booked':
+      booked(run, booking, repeated)
+      return
+    case 'cancelled':
+      cancelled(run)
+      return
+    case 'finish': {
+      show(run, unfinished(booking))
+      remember(run, booking)
+      run.tell({ kind: 'trouble', words: unfinishedWords(booking) })
+      return
+    }
+    case 'unsure':
+      // The server's own words say "Press Finish", which is Calendar's button, not this one.
+      unsure(run, { booking, bookingId: booking.id, kept: true, why: null })
+  }
+}
+
+function refused(run: Run, problem: ApiProblem): void {
+  const how = refusalOf(problem)
+  if (how === 'signed_out') {
+    // The server took nothing this time. It is offered again to the same person, once they sign
+    // in: as one that wasn't sent, or as one that nobody knows about, when it had gone before.
+    if (!run.inDoubt) run.send = null
+    keep(run, Date.now())
+    if (isOn(run)) letGo(run)
+    return
+  }
+  if (how === 'fix') {
+    run.send = null
+    if (!isOn(run)) {
+      keep(run, Date.now())
+      return
+    }
+    // What was refused may have changed since the check: the card checks again.
+    void run.client.invalidateQueries({ queryKey: bookingKeys.drafts() })
+    toFix(run, reasonOf(problem))
+    return
+  }
+  const kept = keptAfter(problem, run.way.kept)
+  if (!isOn(run)) {
+    // Signed out meanwhile: a booking the server kept waits in Calendar, and the rest waits here.
+    if (kept) dropUnsent(run.by, run.way.key)
+    else keep(run, Date.now())
+    return
+  }
+  unsure(run, {
+    bookingId: problem.booking_id ?? run.way.bookingId,
+    kept,
+    why: whyUnsure(problem) ?? NO_ANSWER_WORDS,
+  })
+}
+
+function unsure(run: Run, changes: Partial<OnItsWay>): void {
+  run.inDoubt = true
+  show(run, { ...changes, phase: 'unsure' })
+  const { kept, why } = run.way
+  if (kept) dropUnsent(run.by, run.way.key)
+  else keep(run, Date.now() + SAID_HERE_MS)
+  run.tell({
+    kind: 'trouble',
+    words: [NOT_CONFIRMED_YET, why, kept ? WAITS_IN_CALENDAR : null].filter(Boolean).join(' '),
+  })
+}
+
+/** The note it came from knows it is booked, on this device at once. */
+function remember(run: Run, booking: Booking): void {
+  const { source, sourceRef } = run.way.start
+  if (source === 'call_note' && sourceRef) {
+    rememberNoteBooking(sourceRef, { id: booking.id, when: booking.when_label })
+  }
+}
+
+function booked(run: Run, booking: Booking, repeated: boolean): void {
+  remember(run, booking)
+  show(run, {
+    phase: 'booked',
+    booking,
+    bookingId: booking.id,
+    when: booking.when_label,
+    repeated,
+    why: null,
+  })
+  run.tell({ kind: 'done', booking, moved: run.way.moving })
+  run.timer = window.setTimeout(() => {
+    forget(run)
+  }, STAYS_MS)
+}
+
+/** Its key was used for a meeting that was cancelled since. */
+function cancelled(run: Run): void {
+  run.tell({ kind: 'trouble', words: `${CANCELLED_TITLE} ${CANCELLED_WORDS}` })
+  letGo(run)
+  sayCancelled()
+}
+
+/** The week has it by now. Its message goes by itself. */
+function forget(run: Run): void {
+  window.clearTimeout(run.timer)
+  if (!isOn(run)) return
+  runs.delete(run.way.key)
+  changed()
+  restIfDone()
+}
+
+// --- A card that comes back ------------------------------------------------------------------------
+
+function undone(run: Run): void {
+  run.tell({ kind: 'undone' })
+  comeBack(run, null)
+}
+
+/** Something to fix, and nothing was sent (choice 4). */
+function toFix(run: Run, why: string): void {
+  run.hold?.stop()
+  run.hold = null
+  stopReading(run)
+  const title = run.way.moving ? NOT_MOVED_YET : NOT_BOOKED_YET
+  run.tell({ kind: 'trouble', words: `${title} ${why}` })
+  if (canComeBack(run)) {
+    comeBack(run, why)
+    return
+  }
+  keep(run, Date.now() + SAID_HERE_MS)
+  show(run, { phase: 'fix', why })
+}
+
+/** Where the focus goes as a card that came back closes: where it was, else the page itself. */
+function focusAfter(run: Run): () => HTMLElement | null {
+  const before = document.activeElement
+  const can = (element: Element | null): element is HTMLElement =>
+    element instanceof HTMLElement &&
+    element !== document.body &&
+    element.isConnected &&
+    element.closest('[inert], [data-sonner-toaster]') === null
+  return () => {
+    const own = run.returnFocus?.() ?? null
+    return can(own) ? own : can(before) ? before : document.getElementById(MAIN_ID)
+  }
+}
+
+/**
+ * Takes the focus off the message, whose button goes now. The toaster (Sonner 2.0.8) gives it back
+ * to where it was before, and forgets that place. Left alone it does so as the card takes the
+ * focus: the card would open without it, and Enter would press what is under it.
+ */
+function leaveTheMessage(): void {
+  const at = document.activeElement
+  if (at instanceof HTMLElement && at.closest('[data-sonner-toaster]')) at.blur()
+}
+
+/** The card opens again with everything typed, under the same key. `reason`: why it came back. */
+function comeBack(run: Run, reason: string | null): void {
+  leaveTheMessage()
+  const { key, start: from, fields } = run.way
+  const card: ReturnedCard = {
+    id: run.message,
+    by: run.by,
+    start: { ...from, typed: fields, sendKey: key, reason },
+    open: true,
+    returnFocus: focusAfter(run),
+  }
+  // On the screen again, this browser needn't keep it. With nobody to draw it (the frame's part
+  // couldn't be downloaded), the next page offers it.
+  if (here !== null) dropUnsent(run.by, key)
+  else keep(run, Date.now())
+  returned = [...returned, card]
+  // The second press of a double press on Undo or Open would land beside the card, and close it.
+  guardPresses()
+  letGo(run)
+}
+
+/** Opens the card of one that waits to be fixed, from the button it came from. */
+export function openAgain(key: string): void {
+  const run = runs.get(key)
+  if (run && run.way.phase === 'fix') comeBack(run, run.way.why)
+}
+
+/** A card that came back was closed: it slides shut, then it is gone. */
+export function closeReturned(id: string): void {
+  returned = returned.map((card) => (card.id === id ? { ...card, open: false } : card))
+  window.setTimeout(() => {
+    returned = returned.filter((card) => card.id !== id)
+    changed()
+    restIfDone()
+  }, GONE_MS)
+  changed()
+}
+
+// --- What runs beside them --------------------------------------------------------------------------
+
+/** Undoes the newest one that still waits: Esc, and a spoken "cancel". False: none waits. */
+export function undoNewest(): boolean {
+  const newest = [...runs.values()].filter((run) => isWaiting(run.way)).at(-1)
+  if (!newest?.hold) return false
+  newest.hold.undo()
+  return true
+}
+
+/** Esc undoes the newest hold, as Undo does: never from a box, or under a dialog or a menu. */
+function onKey(event: KeyboardEvent): void {
+  if (event.key !== 'Escape' || event.defaultPrevented || event.repeat || isTyping(event)) return
+  if (document.querySelector(OPEN_OVER) !== null) return
+  // A form that is open keeps its own Esc (Key projects').
+  if (event.target instanceof Element && event.target.closest('[data-holds-escape]')) return
+  if (!undoNewest()) return
+  event.preventDefault()
+  event.stopPropagation()
+}
+
+/** The page is going, or hides in the browser's own memory: what hasn't gone never goes. */
+function onPageHide(): void {
+  for (const run of [...runs.values()]) {
+    if (isWaiting(run.way)) letGo(run)
+    // It waits in this tab's message. With the tab gone, the next page may offer it at once.
+    else if (run.way.phase === 'fix' || (run.way.phase === 'unsure' && !run.way.kept)) {
+      keep(run, Date.now())
+    }
+  }
+}
+
+/**
+ * Somebody else signed in, or nobody is: theirs stop, and nothing of them stays on the screen. What
+ * was typed waits for them in this browser. One that went is still followed to its end (`settle`).
+ */
+function onSignIn(client: QueryClient): void {
+  const now = signedInAs(client)
+  for (const run of [...runs.values()]) {
+    if (run.client !== client || run.by === now) continue
+    const { phase, kept } = run.way
+    if (isWaiting(run.way) || phase === 'fix' || (phase === 'unsure' && !kept)) {
+      keep(run, Date.now())
+    }
+    letGo(run)
+  }
+  if (returned.some((card) => card.by !== now)) {
+    returned = returned.filter((card) => card.by === now)
+    changed()
+    restIfDone()
+  }
+}
+
+/** A booking changed elsewhere, like Finish in "Bookings to finish", or a cancel. */
+function onBooking(booking: Booking): void {
+  for (const run of [...runs.values()]) {
+    const { phase, bookingId } = run.way
+    if (bookingId !== booking.id || booking === run.way.booking) continue
+    const over = booking.status === 'cancelled'
+    if (phase === 'booked') {
+      if (over || booking.starts_at !== run.way.booking?.starts_at) forget(run)
+    } else if (phase === 'finish' || (phase === 'unsure' && run.way.kept)) {
+      if (over || !booking.needs_finish) letGo(run)
+    }
+  }
+}
+
+let unwatch: (() => void) | null = null
+
+/** Watches who is signed in and what becomes of the bookings, while any is on its way. */
+function watch(client: QueryClient): void {
+  if (unwatch) return
+  const stop = client.getQueryCache().subscribe((event) => {
+    if (event.type !== 'updated' && event.type !== 'removed') return
+    const key = event.query.queryKey as readonly unknown[]
+    const [area, what] = key
+    if (area === 'auth' && what === 'me') {
+      onSignIn(client)
+      return
+    }
+    if (area === 'calendar' && what === 'booking' && key.length === 3) {
+      const booking = event.query.state.data as Booking | undefined
+      if (booking) onBooking(booking)
+    }
+  })
+  document.addEventListener('keydown', onKey, true)
+  // Before any hold's own, so it runs first and knows what was still counting.
+  window.addEventListener('pagehide', onPageHide)
+  unwatch = () => {
+    stop()
+    document.removeEventListener('keydown', onKey, true)
+    window.removeEventListener('pagehide', onPageHide)
+  }
+}
+
+function stopWatching(): void {
+  unwatch?.()
+  unwatch = null
+}
+
+/** Nothing on its way and no card back on the screen: there is nothing to watch. */
+function restIfDone(): void {
+  if (runs.size === 0 && returned.length === 0) stopWatching()
+}
+
+// --- A closed tab ----------------------------------------------------------------------------------
+
+/** One that a closed tab left: offered once, or asked about again when it had gone. */
+function offer(client: QueryClient, by: string | null, one: Unsent): void {
+  const run = begin(
+    { client, by, start: one.start, fields: one.fields, sendKey: one.key, holdMs: HOLD_MS },
+    { phase: one.sent ? 'unsure' : 'unsent', name: one.name, when: one.when, send: one.sent },
+  )
+  if (one.sent) {
+    keep(run, Date.now() + SAID_HERE_MS)
+    show(run, { why: NO_ANSWER_WORDS })
+  } else {
+    show(run, {})
+  }
+}
+
+/**
+ * Offers what a closed tab didn't send, once its moment is over: as a page opens, as the tab comes
+ * back into view, and as another tab writes. Only a tab that is looked at offers, and only to the
+ * person who typed it. Returns what stops it.
+ */
+export function watchUnsent(client: QueryClient): () => void {
+  let timer: number | undefined
+  const look = (): void => {
+    window.clearTimeout(timer)
+    const signIn = client.getQueryData<SignIn>(queryKeys.auth.me())
+    if (!signIn || signIn.state === 'signed_out' || document.visibilityState === 'hidden') return
+    const by = signedInAs(client)
+    const now = Date.now()
+    const due = takeUnsent(by, (one) => !runs.has(one.key) && one.until + GRACE_MS <= now)
+    for (const one of due) offer(client, by, one)
+    const next = unsentOf(by)
+      .filter((one) => !runs.has(one.key))
+      .map((one) => one.until + GRACE_MS - now)
+    if (next.length > 0) {
+      timer = window.setTimeout(look, Math.min(Math.max(0, Math.min(...next)), SAID_HERE_MS))
+    }
+  }
+  look()
+  const stop = onUnsentElsewhere(look)
+  document.addEventListener('visibilitychange', look)
+  window.addEventListener('pageshow', look)
+  return () => {
+    window.clearTimeout(timer)
+    stop()
+    document.removeEventListener('visibilitychange', look)
+    window.removeEventListener('pageshow', look)
+  }
+}
+
+/** For tests: nothing on its way, and no card that came back. */
+export function forgetOnItsWay(): void {
+  for (const run of [...runs.values()]) letGo(run)
+  returned = []
+  here = null
+  changed()
+  stopWatching()
+}

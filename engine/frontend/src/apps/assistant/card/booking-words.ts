@@ -88,6 +88,10 @@ export const CANT_CHANGE =
 
 /** What the 5 seconds say back by voice as they start. */
 export const HOLDING = 'It goes in 5 seconds. Say cancel to stop it.'
+/** A booking still on its way when live voice has to hear something (PLAN-V41 T1-2). */
+export const STILL_GOING = 'Still on its way. The message on the screen says how it ends.'
+/** "Cancel", said once the 5 seconds were over. */
+export const GONE_ALREADY = "It's too late to stop it: it has been sent."
 
 /** How it ended, said back by voice. */
 export const NOTHING: Readonly<Record<MeetingAction, string>> = {

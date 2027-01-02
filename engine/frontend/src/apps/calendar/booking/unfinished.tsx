@@ -6,12 +6,18 @@
  * Finish sends only what is missing, and never a second invite (the server looks in the calendar
  * first). It is safe to press twice. Nothing shows while there is none, so the page doesn't move
  * for most people; the list sits above the week, which keeps its own size.
+ *
+ * One that is being sent right now isn't left half-way, so it isn't here: the message at the foot
+ * of the page follows it (PLAN-V41 T1-2). Two bookings at once would else show the one in the
+ * other's list for a moment, and push the week down.
  */
 import { TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { useFinishBooking, useMyBookings, type Booking } from '@/api/hooks/bookings'
 import { Button } from '@/components/ui/button'
 import { toastProblem } from '@/lib/problems'
+import { useOnItsWay } from './on-its-way'
+import type { OnItsWay } from './way'
 import {
   BOOKED,
   bookingLine,
@@ -59,10 +65,24 @@ function Row({ booking, canWrite }: { booking: Booking; canWrite: boolean }) {
   )
 }
 
+/** This page is sending it now. One that is new has no id yet, so its time says which it is. */
+function isGoing(way: OnItsWay, booking: Booking): boolean {
+  if (way.phase !== 'sending') return false
+  if (way.bookingId !== null) return way.bookingId === booking.id
+  return (
+    booking.status === 'sending' &&
+    Date.parse(way.check?.starts_at ?? '') === Date.parse(booking.starts_at)
+  )
+}
+
 export function UnfinishedBookings({ enabled, canWrite }: { enabled: boolean; canWrite: boolean }) {
   const bookings = useMyBookings('upcoming', enabled)
+  const ways = useOnItsWay()
   const waiting = (bookings.data?.items ?? []).filter(
-    (booking) => booking.needs_finish && booking.status !== 'cancelled',
+    (booking) =>
+      booking.needs_finish &&
+      booking.status !== 'cancelled' &&
+      !ways.some((way) => isGoing(way, booking)),
   )
   if (waiting.length === 0) return null
   return (

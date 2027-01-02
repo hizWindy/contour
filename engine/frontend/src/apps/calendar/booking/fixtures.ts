@@ -7,6 +7,9 @@ import type {
   Booking,
   BookingBrief,
   BookingDraft,
+  BookingDraftIn,
+  Clash,
+  ClashCheck,
   FollowUpCard,
   FreeTimes,
 } from '@/api/hooks/bookings'
@@ -26,6 +29,14 @@ export const JO = {
   name: 'Jo Sample',
   job_title: 'Office Manager',
   email: 'jo.sample@northwind.example',
+  has_email: true,
+}
+/** Somebody else at Northwind who can be invited. */
+export const SAM = {
+  id: '7003',
+  name: 'Sam Sample',
+  job_title: 'Facilities Lead',
+  email: 'sam.sample@northwind.example',
   has_email: true,
 }
 export const PAT = {
@@ -52,6 +63,8 @@ export const THU_LABEL = 'Thu 10 Dec, 2:00 pm to 3:00 pm'
 /** The server's own words (`apps/calendar/booking.py`). */
 export const BOOKING_WORDS = {
   connectFirst: 'Connect your Outlook calendar first.',
+  connectAgain:
+    'Microsoft no longer accepts the saved sign-in. Connect your Outlook calendar again.',
   noEmail: 'Jo Sample has no email in HubSpot. Add one in HubSpot, or pick someone else.',
   whichOne: 'More than one person matches. Pick who to invite.',
   noTime: 'Pick a time.',
@@ -83,6 +96,31 @@ export function noFreeTimes(state: 'off' | 'not_connected' | 'reconnect'): FreeT
   })
 }
 
+/** What my calendar says of a time: it is free, unless a test gives what else is on. */
+export function clashOut(clashes: Clash[] = [], overrides: Partial<ClashCheck> = {}): ClashCheck {
+  return {
+    state: 'connected',
+    clashes,
+    outside_hours: false,
+    in_past: false,
+    error: null,
+    ...overrides,
+  }
+}
+
+/** Another meeting, Wednesday 9 December, 10:30 to 11:30 am. */
+export const REVIEW_CLASH: Clash = {
+  title: 'Design review',
+  starts_at: '2026-12-08T23:30:00Z',
+  ends_at: '2026-12-09T00:30:00Z',
+  travel: false,
+}
+
+/** Microsoft refused the saved sign-in while it was asked (`apps/calendar/times.py`). */
+export function reconnectFirst(): ClashCheck {
+  return clashOut([], { state: 'reconnect', error: BOOKING_WORDS.connectAgain })
+}
+
 /** A draft that is ready to book: Northwind, Jo Sample, Wednesday at 10, at their office. */
 export function draftOut(overrides: Partial<BookingDraft> = {}): BookingDraft {
   return {
@@ -108,6 +146,57 @@ export function draftOut(overrides: Partial<BookingDraft> = {}): BookingDraft {
     log_to_hubspot: true,
     ...overrides,
   }
+}
+
+/** "Thu 10 Dec, 2:30 pm", as the server writes a time. */
+export function whenLabel(at: string): string {
+  const parts = new Intl.DateTimeFormat('en-AU', {
+    timeZone: MELBOURNE,
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  }).formatToParts(new Date(at))
+  const part = (type: string): string => parts.find((one) => one.type === type)?.value ?? ''
+  const clock = `${part('hour')}:${part('minute')} ${part('dayPeriod').toLowerCase()}`
+  return `${part('weekday')} ${part('day')} ${part('month')}, ${clock}`
+}
+
+/** As the server writes a moment: no parts of a second. */
+function iso(at: number): string {
+  return new Date(at).toISOString().replace('.000Z', 'Z')
+}
+
+/** A day and a time of the clock in Melbourne, 11 hours ahead of UTC in December. */
+export function inMelbourne(day: string, time: string): string {
+  return iso(Date.parse(`${day}T${time}:00+11:00`))
+}
+
+/**
+ * The draft that says back what it was asked, as the server does: for a test that types in the
+ * card. Jo is invited unless another guest was picked.
+ */
+export function draftFor(
+  body: BookingDraftIn,
+  overrides: Partial<BookingDraft> = {},
+): BookingDraft {
+  const starts =
+    body.day && body.time ? inMelbourne(body.day, body.time) : (body.starts_at ?? WED_10)
+  const minutes = body.minutes ?? 60
+  const kind = body.place_kind ?? 'their_office'
+  return draftOut({
+    contact: [SAM, PAT].find((one) => one.id === body.contact_id) ?? JO,
+    starts_at: starts,
+    ends_at: iso(Date.parse(starts) + minutes * 60_000),
+    minutes,
+    when_label: whenLabel(starts),
+    place_kind: kind,
+    place: body.place ?? (kind === 'their_office' ? 'Level 3, 1 Sample Street' : null),
+    title: body.title ?? 'Contour and Northwind',
+    ...overrides,
+  })
 }
 
 export function bookingOut(overrides: Partial<Booking> = {}): Booking {

@@ -10,7 +10,8 @@
  * - **Times** are in the booking's own time zone, as the week view's are.
  * - **Outlook's link** is the server's: an https address on one of Outlook's own hosts, or none.
  * - **A booking that is half-done** says so here too, with Finish; a cancelled one says so.
- * - **Move and Cancel** sit at the foot for a meeting still to come, each asking once.
+ * - **Move and Cancel** sit at the foot for a meeting still to come, each asking once. Both are off
+ *   while a change to it is on its way (PLAN-V41 T1-2).
  * - **Every state:** a still skeleton after 200ms, a meeting that isn't mine or is gone in plain
  *   words, and a failed read with Try again.
  */
@@ -34,6 +35,7 @@ import { formatMoney } from '@/lib/money'
 import { toastProblem } from '@/lib/problems'
 import { shortDay, wallTime } from '../time'
 import { PanelShell } from './panel-shell'
+import { SourceButton } from './source-button'
 import {
   BRIEF_FAILED,
   BRIEF_NOTE,
@@ -72,6 +74,8 @@ export interface BriefPanelProps {
   /** Move and Cancel, for a meeting still to come. Left out: neither shows. */
   onMove?: (booking: Booking) => void
   onCancel?: (booking: Booking) => void
+  /** What Move says while it is off: "Moving…". Null: it is on. */
+  off?: string | null
 }
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
@@ -101,11 +105,8 @@ function Brief({
   brief,
   onMove,
   onCancel,
-}: {
-  brief: BookingBrief
-  onMove?: (booking: Booking) => void
-  onCancel?: (booking: Booking) => void
-}) {
+  off,
+}: Pick<BriefPanelProps, 'onMove' | 'onCancel'> & { brief: BookingBrief; off: string | null }) {
   const { booking, deal, last_contact: last, news, who } = brief
   const zone = booking.time_zone
   const canMeetings = useCan('companies.meetings')
@@ -264,28 +265,24 @@ function Brief({
           </Button>
         ) : null}
         {live && canWrite && onMove ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
+          <SourceButton
+            off={off}
             onClick={() => {
               onMove(booking)
             }}
           >
             {MOVE}
-          </Button>
+          </SourceButton>
         ) : null}
         {live && canWrite && onCancel ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
+          <SourceButton
+            off={off === null ? null : CANCEL_MEETING}
             onClick={() => {
               onCancel(booking)
             }}
           >
             {CANCEL_MEETING}
-          </Button>
+          </SourceButton>
         ) : null}
       </div>
       <p className="text-caption text-muted-foreground">{BRIEF_NOTE}</p>
@@ -299,12 +296,13 @@ export default function BriefPanel({
   returnFocus,
   onMove,
   onCancel,
+  off = null,
 }: BriefPanelProps) {
   const read = useBookingBrief(bookingId)
   const open = bookingId !== null
   const brief = open ? read.data : undefined
   const body = !open ? null : brief ? (
-    <Brief brief={brief} onMove={onMove} onCancel={onCancel} />
+    <Brief brief={brief} onMove={onMove} onCancel={onCancel} off={off} />
   ) : read.error && isMissing(read.error) ? (
     <EmptyState title={NOT_MINE_TITLE} description={NOT_MINE_WORDS} headingLevel={3} />
   ) : read.error ? (

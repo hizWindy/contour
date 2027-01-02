@@ -16,19 +16,21 @@
  *   box itself takes the focus too, so the arrow keys scroll it.
  * - **While a week loads,** the same grid shows with a few still grey blocks after 200 ms, and a
  *   screen reader hears one line.
+ * - **A meeting on its way** to Outlook is among them, marked "Booking…" or "Moving…" (PLAN-V41
+ *   T1-2, `booking/on-the-week.ts`). One that moves to another day keeps the focus it had.
  */
 import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react'
-import type { CalendarEvent } from '@/api/hooks/calendar'
 import { EmptyState } from '@/components/empty-state'
 import { Kbd } from '@/components/ui/kbd'
 import { isTyping } from '@/lib/is-typing'
 import { useAfterActive } from '@/lib/use-after'
 import { useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
+import { eventButton } from './booking/event-actions'
 import { AllDayBox, BookedActions, EventBox, MarkLine } from './event-box'
 import { pieceWords } from './event-words'
 import { dayLists, eventCount, layoutWeek, type PlacedPiece, type WeekLayout } from './layout'
-import { MARKS, marksOf, type MarkId } from './marks'
+import { MARKS, marksOf, type MarkId, type WeekEvent } from './marks'
 import {
   dateNumber,
   DAY_MINUTES,
@@ -65,8 +67,8 @@ const PENDING_BLOCKS: readonly (readonly [day: number, start: number, end: numbe
 export interface WeekViewProps {
   /** The week's seven days, Monday first. */
   days: readonly string[]
-  /** The week's events. Empty while it loads. */
-  events: readonly CalendarEvent[]
+  /** The week's events, with those on their way. Empty while it loads. */
+  events: readonly WeekEvent[]
   /** The person's Outlook time zone. */
   zone: string
   /** The working day, in minutes since midnight. Null while it isn't known. */
@@ -298,13 +300,15 @@ function WeekGrid({
 }
 
 /** One row of the day list: when, then what, where and its marks. */
-function ListRow({ when, event }: { when: string; event: CalendarEvent }) {
+function ListRow({ when, event }: { when: string; event: WeekEvent }) {
   return (
     <li
       data-booked={event.booked_here ? '' : undefined}
+      data-on-its-way={event.onItsWay}
       className={cn(
         'flex flex-col gap-1 border-l-2 border-l-transparent px-4 py-3 sm:flex-row sm:gap-3',
-        event.booked_here && 'border-l-accent-strong',
+        (event.booked_here || event.onItsWay) && 'border-l-accent-strong',
+        event.onItsWay && '[border-left-style:dashed]',
       )}
     >
       <span className="shrink-0 text-ui text-muted-foreground tabular-nums sm:w-40">{when}</span>
@@ -403,7 +407,9 @@ function UnderTheGrid({ layout, pending }: { layout: WeekLayout; pending: boolea
   for (const pieces of Object.values(layout.timed)) {
     for (const piece of pieces) for (const mark of marksOf(piece.event)) seen.add(mark)
   }
-  const marks = (['booked', 'tentative', 'free'] as const).filter((id) => seen.has(id))
+  const marks = (['booking', 'moving', 'booked', 'tentative', 'free'] as const).filter((id) =>
+    seen.has(id),
+  )
   const empty = !pending && eventCount(layout) === 0
   return (
     <div className="@container">
@@ -466,8 +472,25 @@ export function WeekView({ days, events, zone, ...rest }: WeekViewProps) {
     }
   }, [])
 
+  // An event that moves to another day is drawn again there. It keeps the focus it had.
+  const focused = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    if (focused.current === null || document.activeElement !== document.body) return
+    eventButton(focused.current)?.focus({ preventScroll: true })
+  })
+
   return (
-    <div ref={root} data-slot="week-view" className="flex flex-col gap-3">
+    <div
+      ref={root}
+      data-slot="week-view"
+      className="flex flex-col gap-3"
+      onFocus={(event) => {
+        focused.current = event.target.dataset.eventId ?? null
+      }}
+      onBlur={() => {
+        focused.current = null
+      }}
+    >
       {grid ? (
         <>
           <WeekGrid layout={layout} zone={zone} {...rest} />

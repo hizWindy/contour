@@ -175,6 +175,26 @@ describe('unwrap and ApiProblem', () => {
     expect(problem.message).toContain('Runs are busy')
   })
 
+  it('names the booking the server kept when Outlook refused it, and none when it kept nothing (PLAN-V41 T1-2)', async () => {
+    const refusal = {
+      title: "Outlook didn't take it",
+      detail: 'Try again in a minute.',
+      status: 503,
+      code: 'outlook_unavailable',
+    }
+    const id = '5f0c7d2e-1111-4a5b-9c1d-2f6e8a9b0c1d'
+    mockFetch(() => problemJson(503, { ...refusal, booking_id: id }))
+    const kept = await failure(api.GET('/health').then(unwrap))
+    expect(kept.code).toBe('outlook_unavailable')
+    expect(kept.booking_id).toBe(id)
+
+    mockFetch(() => problemJson(503, refusal))
+    expect((await failure(api.GET('/health').then(unwrap))).booking_id).toBeNull()
+    // Anything but a text is no id.
+    mockFetch(() => problemJson(503, { ...refusal, booking_id: 7 }))
+    expect((await failure(api.GET('/health').then(unwrap))).booking_id).toBeNull()
+  })
+
   it('keeps the field errors of a 422', async () => {
     mockFetch(() =>
       problemJson(422, {

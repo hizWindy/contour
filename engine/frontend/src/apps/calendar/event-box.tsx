@@ -12,11 +12,12 @@
  * - **Outlook's words are only ever text.** A title or a place is never read as a link or as code.
  * - **A meeting booked here** has its brief, Move and Cancel in its card (`BookedActions`), and in
  *   its row of the day list, where there is no card.
+ * - **One on its way** (PLAN-V41 T1-2) has the accent's tint too, with a dashed edge and "Booking…"
+ *   or "Moving…": it isn't in Outlook yet. Its Move and Cancel are off until it is.
  */
 import { Clock, MapPin } from 'lucide-react'
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import type { CalendarEvent } from '@/api/hooks/calendar'
 import { Button } from '@/components/ui/button'
 import {
   Popover,
@@ -27,8 +28,9 @@ import {
 } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 import { useEventActions } from './booking/event-actions'
+import { SourceButton } from './booking/source-button'
 import { eventSummary, whenWords } from './event-words'
-import { MARKS, marksOf } from './marks'
+import { MARKS, marksOf, type WeekEvent } from './marks'
 import { BOOKED_HERE, BRIEF, CANCEL_MEETING, MOVE } from './words'
 
 /**
@@ -41,7 +43,7 @@ export function BookedActions({
   onPress,
   className,
 }: {
-  event: CalendarEvent
+  event: WeekEvent
   /** Runs before a button's own work, like closing the small card it is in. */
   onPress?: () => void
   className?: string
@@ -51,6 +53,7 @@ export function BookedActions({
   if (!actions || !event.booked_here || !bookingId) return null
   // A meeting that has ended can't be moved or cancelled.
   const ahead = Date.parse(event.ends_at) > actions.now
+  const off = actions.offWords(bookingId)
   const heard = <span className="sr-only">: {event.title}</span>
   return (
     <div data-slot="booked-actions" className={cn('flex flex-wrap gap-2', className)}>
@@ -62,10 +65,9 @@ export function BookedActions({
       </Button>
       {actions.canWrite && ahead ? (
         <>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
+          <SourceButton
+            off={off}
+            aria-label={off === null ? undefined : `${off}: ${event.title}`}
             onClick={() => {
               onPress?.()
               actions.move(bookingId, event.id)
@@ -73,11 +75,10 @@ export function BookedActions({
           >
             {MOVE}
             {heard}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
+          </SourceButton>
+          <SourceButton
+            off={off === null ? null : CANCEL_MEETING}
+            aria-label={off === null ? undefined : `${CANCEL_MEETING}: ${event.title}`}
             onClick={() => {
               onPress?.()
               actions.cancel(bookingId, event.id)
@@ -85,7 +86,7 @@ export function BookedActions({
           >
             {CANCEL_MEETING}
             {heard}
-          </Button>
+          </SourceButton>
         </>
       ) : null}
     </div>
@@ -93,10 +94,13 @@ export function BookedActions({
 }
 
 /**
- * The box's colours: booked here, free, or a plain Outlook event; tentative dashes its edge. The
- * edge on every side comes first and the left bar after it, so the bar is kept.
+ * The box's colours: on its way, booked here, free, or a plain Outlook event; tentative dashes its
+ * edge. The edge on every side comes first and the left bar after it, so the bar is kept.
  */
-function look(event: CalendarEvent): string {
+function look(event: WeekEvent): string {
+  if (event.onItsWay) {
+    return 'border border-dashed border-accent-strong bg-accent-soft text-accent-ink hover:border-accent-ink'
+  }
   const edge = event.tentative ? 'border border-dashed border-input' : 'border border-transparent'
   if (event.booked_here) {
     return `${edge} border-l-2 border-l-accent-strong bg-accent-soft text-accent-ink hover:border-l-accent-ink`
@@ -114,7 +118,7 @@ function EventCard({
   zone,
   onClose,
 }: {
-  event: CalendarEvent
+  event: WeekEvent
   zone: string
   onClose: () => void
 }) {
@@ -146,7 +150,11 @@ function EventCard({
               <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
               <span className="min-w-0 break-words">
                 <span className="font-semibold">{label}</span>
-                {id === 'booked' && event.company_name ? ` for ${event.company_name}. ` : '. '}
+                {id === 'booked' && event.company_name
+                  ? ` for ${event.company_name}. `
+                  : event.onItsWay === id
+                    ? ' '
+                    : '. '}
                 {words}
               </span>
             </li>
@@ -165,7 +173,7 @@ function EventButton({
   className,
   children,
 }: {
-  event: CalendarEvent
+  event: WeekEvent
   zone: string
   className?: string
   children: ReactNode
@@ -180,6 +188,7 @@ function EventButton({
           data-calendar-event=""
           data-event-id={event.id}
           data-booked={event.booked_here ? '' : undefined}
+          data-on-its-way={event.onItsWay}
           data-tentative={event.tentative ? '' : undefined}
           data-free={event.busy ? undefined : ''}
           aria-label={summary}
@@ -205,7 +214,7 @@ function EventButton({
 }
 
 /** The first mark's icon, before the title. */
-function MarkIcon({ event }: { event: CalendarEvent }) {
+function MarkIcon({ event }: { event: WeekEvent }) {
   const first = marksOf(event)[0]
   if (first === undefined) return null
   const Icon = MARKS[first].icon
@@ -225,7 +234,7 @@ export function EventBox({
   heightPx,
   style,
 }: {
-  event: CalendarEvent
+  event: WeekEvent
   zone: string
   /** This day's times, like "10:00 to 11:00 am". */
   times: string
@@ -233,10 +242,13 @@ export function EventBox({
   style: CSSProperties
 }) {
   const lines = linesFor(heightPx)
-  // A booked meeting says its client before its times; any other event its times, then its place.
-  const more = event.booked_here
-    ? [event.company_name ?? BOOKED_HERE, times, event.place]
-    : [times, event.place]
+  // One on its way says so first, and a booked meeting its client. Any other event says its times,
+  // then its place.
+  const more = event.onItsWay
+    ? [MARKS[event.onItsWay].label, times, event.place]
+    : event.booked_here
+      ? [event.company_name ?? BOOKED_HERE, times, event.place]
+      : [times, event.place]
   const shown = more.filter((line): line is string => Boolean(line)).slice(0, lines - 1)
   return (
     <li className="absolute pr-0.5 pb-px" style={style}>
@@ -261,7 +273,7 @@ export function AllDayBox({
   zone,
   style,
 }: {
-  event: CalendarEvent
+  event: WeekEvent
   zone: string
   style: CSSProperties
 }) {
@@ -278,7 +290,7 @@ export function AllDayBox({
 }
 
 /** An event's marks as words with their icons, for the day list, where there is room. */
-export function MarkLine({ event }: { event: CalendarEvent }) {
+export function MarkLine({ event }: { event: WeekEvent }) {
   const marks = marksOf(event)
   if (marks.length === 0) return null
   return (
@@ -291,7 +303,7 @@ export function MarkLine({ event }: { event: CalendarEvent }) {
             <span
               className={cn(
                 'shrink-0 whitespace-nowrap',
-                id === 'booked' && 'font-semibold text-accent-ink',
+                (id === 'booked' || event.onItsWay === id) && 'font-semibold text-accent-ink',
               )}
             >
               {label}

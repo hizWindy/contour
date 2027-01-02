@@ -9,9 +9,10 @@
  * Assistant's sheet, with what the words gave it already filled in.
  *
  * - **Book and move:** who, when and where as the server's draft checked them, with a clash said
- *   and never blocking, the free times, and one button. "Book it" (or Enter, "send it") starts the
- *   5-second hold with Undo; Undo, Esc, "cancel" or closing sends nothing. A double press books
- *   once. Outlook not confirming, refusing or a time that has passed are said on the card.
+ *   and never blocking, the free times, and one button. "Book it" (or Enter, "send it") closes the
+ *   card at once (PLAN-V41 T1-2). The 5 seconds, Undo and how it ends are the message's, at the
+ *   foot of the page, as for every booking (`calendar/booking/on-its-way.ts`). Undo, or something
+ *   to fix, opens Calendar's own booking card with everything typed.
  * - **Cancel:** the meeting, what a cancel does, "Keep it" (which has the focus, so a stray Enter
  *   cancels nothing) and "Cancel the meeting". It also waits 5 seconds with Undo, as every send
  *   from an Assistant card does. "Cancel" said to this card could mean either, so it asks.
@@ -27,7 +28,8 @@
  *   open. In a long conversation the voice bar's ear reads each turn first with no AI; other words
  *   go to the command step with the card's boxes, so "make it 3 pm" or "make it Thursday" changes
  *   the time (`AssistantChange.day` and `.time`), "half an hour" the length and "online" the
- *   place. Enter does nothing for the first half second, nor while held down.
+ *   place. Enter does nothing for the first half second, nor while held down. After "send it" the
+ *   conversation still hears "cancel" while nothing has gone, and says how the booking ended.
  *
  * Its code loads late, from `card.tsx`: the review card's own chunk doesn't carry Calendar's card.
  */
@@ -50,12 +52,9 @@ import { useShownLink } from '@/auth/can'
 import { newBookingKey, useCancelBooking } from '@/api/hooks/bookings'
 import { useCallNoteOptions, voiceToolOf } from '@/api/hooks/call-note-counts'
 import type { AssistantChange, AssistantCommand } from '@/api/types'
-import {
-  BookingFlow,
-  type BookingFlowHandle,
-  type BookingOutcome,
-} from '@/apps/calendar/booking/booking-flow'
+import { BookingFlow, type BookingFlowHandle } from '@/apps/calendar/booking/booking-flow'
 import { HoldUndo } from '@/apps/calendar/booking/hold-undo'
+import { undoNewest, type BookingOutcome } from '@/apps/calendar/booking/on-its-way'
 import { hubspotIdOf } from '@/apps/calendar/booking/start'
 import {
   BOOK_IT,
@@ -100,6 +99,7 @@ import {
   CANT_CHANGE,
   CARD_CAN,
   doneWords,
+  GONE_ALREADY,
   hitDetail,
   HOLDING,
   LISTENING_SEND_IT,
@@ -112,6 +112,7 @@ import {
   SAY_TO_CANCEL,
   saySendItTouch,
   SEND_OR_KEEP,
+  STILL_GOING,
   THE_MEETING,
   TITLES,
   WHICH,
@@ -146,8 +147,16 @@ export interface MeetingCardProps {
 /** Where the card is. */
 type Kind = 'stopped' | 'none' | 'choose' | 'book' | 'cancel'
 
-/** What can be confirmed, undone and asked about from outside: the flow, or the cancel part. */
-type Handle = Pick<BookingFlowHandle, 'escape' | 'busy' | 'holding' | 'confirm'>
+/** What a cancel can be asked from outside. Its 5 seconds run on the card, as they always did. */
+interface CancelHandle {
+  /** Undoes the hold, if one runs: true when it did. */
+  escape: () => boolean
+  /** The server is answering. */
+  busy: () => boolean
+  holding: () => boolean
+  /** As its button pressed. The promise says how it ended. Null: it runs already. */
+  confirm: () => Promise<BookingOutcome> | null
+}
 
 // --- Cancel ----------------------------------------------------------------------------------------
 
@@ -155,7 +164,7 @@ interface CancelPartProps {
   hit: MeetingHit
   holdMs: number
   onClose: () => void
-  ref?: Ref<Handle>
+  ref?: Ref<CancelHandle>
   /** "Keep it", which has the focus as the part shows. */
   keepRef: RefObject<HTMLButtonElement | null>
 }
@@ -358,7 +367,7 @@ export default function MeetingCard({
   const [companyPicked, setCompanyPicked] = useState(false)
 
   const flow = useRef<BookingFlowHandle>(null)
-  const cancelPart = useRef<Handle>(null)
+  const cancelPart = useRef<CancelHandle>(null)
   const flowCard = useRef<HTMLDivElement>(null)
   const keepButton = useRef<HTMLButtonElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
@@ -378,8 +387,6 @@ export default function MeetingCard({
     }
   }, [open, t.guard])
 
-  const handle = (): Handle | null => (kind === 'book' ? flow.current : cancelPart.current)
-
   /** Where the focus belongs on the card as it stands. */
   const home = (): HTMLElement | null =>
     kind === 'book'
@@ -398,8 +405,8 @@ export default function MeetingCard({
   }, [picked, kind])
 
   const close = (): void => {
-    // While the server answers, the card stays: closing would hide what happened.
-    if (handle()?.busy()) return
+    // While the server answers a cancel, the card stays: closing would hide what happened.
+    if (cancelPart.current?.busy()) return
     onClose()
   }
 
@@ -413,18 +420,43 @@ export default function MeetingCard({
     return failed(outcome.words)
   }
 
+  /**
+   * "Book it" was pressed, or "send it" said: the card closes, and its conversation goes on. It
+   * says the 5 seconds, hears "cancel" in them, and says how the booking ended.
+   */
+  const onSent = (outcome: Promise<BookingOutcome>): void => {
+    if (!conversation) return
+    conversation.say(HOLDING)
+    const letGo = conversation.hearAfter((words) => {
+      const fixed = cardWordsOf(words)
+      // "Send it" said twice: once is enough.
+      if (fixed === 'send') return { line: HOLDING, reply: ok(STILL_GOING) }
+      if (fixed !== 'later') return null
+      return undoNewest()
+        ? { line: NOTHING[action], reply: ok(NOTHING[action]) }
+        : { line: GONE_ALREADY, reply: unsure(GONE_ALREADY) }
+    })
+    void outcome.then((ended) => {
+      letGo()
+      // In the place of its own line only: another turn may have said something since.
+      if (conversation.getSnapshot().conversation?.line === HOLDING) {
+        conversation.say(replyOf(ended).message)
+      }
+    })
+  }
+
   /** "Send it": the hold starts, as the button pressed. Null: the card can't be sent yet. */
   const confirmByVoice = (): Promise<Reply> | null => {
-    const started = handle()?.confirm() ?? null
+    const started = (kind === 'book' ? flow.current : cancelPart.current)?.confirm() ?? null
     if (!started) return null
     // The card's own mic stops here, for good: after an Undo the rep is at the screen.
     setListenOver(true)
     return started.then(replyOf)
   }
 
-  /** "Cancel": Undo in the 5 seconds, else the card closes and nothing is sent. */
+  /** "Cancel": Undo in a cancel's 5 seconds, else the card closes and nothing is sent. */
   const stopByVoice = (): void => {
-    if (handle()?.escape()) return
+    if (cancelPart.current?.escape()) return
     close()
   }
 
@@ -474,8 +506,8 @@ export default function MeetingCard({
       pick(hit)
       return { line: null, reply: ok(hitDetail(hit)) }
     }
-    const held = handle()?.holding() ?? false
     if (kind === 'cancel') {
+      const held = cancelPart.current?.holding() ?? false
       const keep = keepsIt(words) || yesOrNo(words) === 'no'
       // "Cancel" alone stops the 5 seconds; before them it could mean either, so the card asks.
       if (held && (keep || fixed === 'later')) {
@@ -495,15 +527,13 @@ export default function MeetingCard({
     if (fixed === 'send') {
       const reply = confirmByVoice()
       return reply
-        ? { line: null, reply, meanwhile: ok(HOLDING) }
+        ? { line: HOLDING, reply, meanwhile: ok(STILL_GOING) }
         : { line: NOT_READY, reply: unsure(NOT_READY) }
     }
     if (fixed === 'later') {
       stopByVoice()
       return { line: null, reply: nothing }
     }
-    // Other words in the 5 seconds, or while it is sent: the countdown on the card says it.
-    if (held || handle()?.busy()) return { line: null, reply: unsure(HOLDING) }
     return null
   }
 
@@ -635,8 +665,8 @@ export default function MeetingCard({
         if (!next) close()
       }}
       onEscapeKeyDown={(event) => {
-        // Esc in the 5 seconds undoes, as Undo does: the card stays, and nothing is sent.
-        if (handle()?.escape() || handle()?.busy()) event.preventDefault()
+        // Esc in a cancel's 5 seconds undoes, as Undo does: the card stays, and nothing is sent.
+        if (cancelPart.current?.escape() || cancelPart.current?.busy()) event.preventDefault()
       }}
       describedBy={listening ? stripId : undefined}
       onOpenAutoFocus={(event) => {
@@ -733,6 +763,7 @@ export default function MeetingCard({
               ref={flow}
               focusRef={flowCard}
               start={start}
+              onSent={onSent}
               onClose={onClose}
               holdMs={t.hold}
               ownClose

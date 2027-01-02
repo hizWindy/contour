@@ -3,7 +3,8 @@
  * clock, at a laptop's width (1440px) and a phone's (390px):
  *
  * - book: the card opens with what the words gave, the draft is asked with ids only, a clash shows
- *   and never blocks, Enter or "Book it" starts the 5-second hold, Undo sends nothing, and then
+ *   and never blocks. Enter or "Book it" closes it at once (PLAN-V41 T1-2), the message at the foot
+ *   of the page counts the 5 seconds, Undo sends nothing and brings Calendar's card, and then
  *   Calendar's own route books once (`source: assistant`);
  * - a double press, and "send it" said twice, book once;
  * - move: the booking the words named, with only the day or the time that was said;
@@ -11,7 +12,7 @@
  * - several choices: the card asks which one and sends nothing until one is picked;
  * - each `state` that can't book: the server's words, no Send;
  * - by voice: "send it" after a spoken command, and in a conversation "make it 3 pm", "send it"
- *   and "cancel", with the card's boxes in the command request;
+ *   and "cancel", with the card's boxes in the command request, and how the booking ended;
  * - the hand-over opens the card for all three actions.
  *
  * Made-up names only: Northwind, Sample Logistics Pty Ltd, Jo Sample and Pat Sample.
@@ -23,21 +24,29 @@ import { queryKeys } from '@/api/query'
 import type { AssistantCommand, Schemas } from '@/api/types'
 import { refused, type Sent } from '@/apps/calendar/fake-server'
 import { MELBOURNE, NOW } from '@/apps/calendar/fixtures'
-import { bookingServer, type BookingServer } from '@/apps/calendar/booking/fake-server'
+import {
+  bookingServer,
+  forgetBookings,
+  type BookingServer,
+} from '@/apps/calendar/booking/fake-server'
 import {
   BOOKING_ID,
   bookingOut,
+  clashOut,
   COMPANY,
+  draftFor,
   draftOut,
   JO,
   NORTHWIND_BOOKING,
   PAST_BOOKING_ID,
+  REVIEW_CLASH,
   THU_2,
   THU_3,
   WED_10,
   WED_11,
 } from '@/apps/calendar/booking/fixtures'
 import { UNDO_GUARD_MS } from '@/apps/calendar/booking/hold-undo'
+import { InFrame } from '@/apps/calendar/booking/in-frame'
 import { FakeMic } from '@/apps/companies/call-notes/mic/fake-mic'
 import { HOLD_MS } from '@/lib/hold'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
@@ -231,7 +240,9 @@ function show(made: AssistantCommand, source: 'mic' | 'typed' = 'typed') {
   const queryClient = createTestQueryClient()
   queryClient.setQueryData(queryKeys.auth.me(), { state: 'off' })
   const view = renderWithProviders(
-    <CardHost env={mic.env()} makeTool={mic.tool} times={{ guard: 0 }} />,
+    <InFrame>
+      <CardHost env={mic.env()} makeTool={mic.tool} times={{ guard: 0 }} />
+    </InFrame>,
     { queryClient },
   )
   act(() => {
@@ -265,15 +276,24 @@ async function gone(): Promise<void> {
   })
 }
 
+/** Calendar's own booking card, which an Undo brings back. */
+async function cameBack(title = 'Book a meeting: Northwind'): Promise<HTMLElement> {
+  return screen.findByRole('dialog', { name: title }, { timeout: LAZY })
+}
+
+const undoButton = (): Promise<HTMLElement> => screen.findByRole('button', { name: 'Undo' })
+
 beforeEach(() => {
   vi.useFakeTimers({ ...CLOCK, now: new Date(NOW) })
   asLaptop()
+  forgetBookings()
 })
 
 afterEach(() => {
   act(() => {
     closeVoiceBar()
     closeCard()
+    forgetBookings()
     toast.dismiss()
   })
   window.localStorage.clear()
@@ -306,14 +326,16 @@ describe.each([
     expect(JSON.stringify(server.drafts())).not.toContain('@')
 
     await user.click(within(found).getByRole('button', { name: 'Book it' }))
-    const undo = await within(found).findByRole('button', { name: 'Undo' })
-    await waitFor(() => {
-      expect(undo).toHaveFocus()
-    })
+    // The card closes at once. The message counts, with Undo, and nothing has gone.
+    expect(openedCard()).toBeNull()
+    await gone()
+    expect(
+      await screen.findByText('Booking Northwind, Wed 9 Dec, 10:00 am to 11:00 am'),
+    ).toBeVisible()
+    expect(await undoButton()).toBeVisible()
     expect(server.booked()).toEqual([])
     await wait(HOLD_MS)
-    expect(await screen.findByText('Meeting booked.')).toBeVisible()
-    await gone()
+    expect(await screen.findByText('Booked. The invite is on its way.')).toBeVisible()
     const [sent, ...more] = server.booked()
     expect(more).toEqual([])
     expect(Date.parse(sent?.ends_at ?? '')).toBe(Date.parse(WED_11))
@@ -324,7 +346,6 @@ describe.each([
       contact_id: JO.id,
       place_kind: 'their_office',
     })
-    expect(openedCard()).toBeNull()
   })
 })
 
@@ -337,26 +358,45 @@ describe('book a meeting in the Assistant', () => {
     await waitFor(() => {
       expect(found.querySelector('[data-slot="booking-flow"]')).toHaveFocus()
     })
-    await user.keyboard('{Enter}')
-    await within(found).findByRole('button', { name: 'Undo' })
+    // The press that opened the card isn't the one that books.
     await wait(UNDO_GUARD_MS)
-    await user.click(within(found).getByRole('button', { name: 'Undo' }))
+    await user.keyboard('{Enter}')
+    const undo = await undoButton()
+    await wait(UNDO_GUARD_MS)
+    await user.click(undo)
+    // Calendar's own card is back, with everything the words gave.
+    const back = await cameBack()
+    await waitFor(() => {
+      expect(within(back).getByLabelText('Time')).toHaveValue('10:00')
+    })
+    expect(within(back).getByText('Jo Sample')).toBeInTheDocument()
     await wait(HOLD_MS + 1000)
     expect(server.booked()).toEqual([])
-    expect(within(found).getByRole('button', { name: 'Book it' })).toBeEnabled()
 
-    // Esc in the hold is Undo: the card stays.
-    await user.click(within(found).getByRole('button', { name: 'Book it' }))
-    await within(found).findByRole('button', { name: 'Undo' })
+    // Esc in the 5 seconds is Undo too.
+    await user.click(within(back).getByRole('button', { name: 'Book it' }))
+    await undoButton()
+    await wait(UNDO_GUARD_MS)
     await user.keyboard('{Escape}')
+    await cameBack()
     await wait(HOLD_MS + 1000)
-    expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(server.booked()).toEqual([])
+    // Esc once more closes it, and nothing goes.
+    await user.keyboard('{Escape}')
+    await gone()
+    await wait(HOLD_MS + 1000)
+    expect(server.booked()).toEqual([])
+  })
 
-    // The card's own Cancel closes it, and nothing goes.
+  it('the card’s own Cancel closes it, and nothing goes', async () => {
+    const { server } = serverWith()
+    const { user } = show(bookCommand())
+    const found = await card()
+    await ready(found)
     await user.click(within(found).getByRole('button', { name: 'Cancel' }))
     await gone()
     await wait(HOLD_MS + 1000)
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
     expect(server.booked()).toEqual([])
   })
 
@@ -367,14 +407,16 @@ describe('book a meeting in the Assistant', () => {
     const main = await ready(found)
     const flow = found.querySelector<HTMLElement>('[data-slot="booking-flow"]')
     if (!flow) throw new Error('No card')
+    await wait(UNDO_GUARD_MS)
     fireEvent.keyDown(flow, { key: 'Enter', repeat: true })
-    expect(within(found).queryByRole('button', { name: 'Undo' })).toBeNull()
-    // A double press: the second one lands on Undo, which took the button's place.
+    expect(openedCard()).not.toBeNull()
+    // A double press: the second one lands on the card as it fades, or on the message's Undo.
     fireEvent.click(main)
-    fireEvent.click(within(found).getByRole('button', { name: 'Undo' }))
-    expect(within(found).getByRole('button', { name: 'Undo' })).toBeInTheDocument()
+    fireEvent.click(main)
+    await wait(50)
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
     await wait(HOLD_MS)
-    expect(await screen.findByText('Meeting booked.')).toBeVisible()
+    expect(await screen.findByText('Booked. The invite is on its way.')).toBeVisible()
     await wait(HOLD_MS)
     expect(server.booked()).toHaveLength(1)
   })
@@ -398,33 +440,24 @@ describe('book a meeting in the Assistant', () => {
     const flow = found.querySelector<HTMLElement>('[data-slot="booking-flow"]')
     if (!flow) throw new Error('No card')
     fireEvent.keyDown(flow, { key: 'Enter' })
-    expect(within(found).queryByRole('button', { name: 'Undo' })).toBeNull()
+    expect(openedCard()).not.toBeNull()
+    await wait(HOLD_MS + 1000)
     expect(server.booked()).toEqual([])
   })
 
   it('shows a clash and what it clashes with, and still books', async () => {
     const { server } = serverWith()
-    server.set({
-      draft: draftOut({
-        clashes: [
-          {
-            title: 'Design review',
-            starts_at: '2026-12-08T23:30:00Z',
-            ends_at: '2026-12-09T00:30:00Z',
-            travel: false,
-          },
-        ],
-      }),
-    })
+    server.set({ clash: clashOut([REVIEW_CLASH]) })
     const { user } = show(bookCommand())
     const found = await card()
     await ready(found)
-    const clash = found.querySelector<HTMLElement>('[data-slot="booking-clash"]')
-    expect(clash).toHaveTextContent('This time clashes with your calendar. You can still book it.')
-    expect(clash).toHaveTextContent('Design review, 10:30 to 11:30 am')
+    const clash = await within(found).findByText('You have another meeting at 10:30 am.')
+    expect(clash.parentElement).toHaveTextContent(
+      'You have another meeting at 10:30 am. Design review. You can still book it.',
+    )
     await user.click(within(found).getByRole('button', { name: 'Book it' }))
     await wait(HOLD_MS)
-    expect(await screen.findByText('Meeting booked.')).toBeVisible()
+    expect(await screen.findByText('Booked. The invite is on its way.')).toBeVisible()
     expect(server.booked()).toHaveLength(1)
   })
 
@@ -459,7 +492,7 @@ describe('book a meeting in the Assistant', () => {
     expect(server.booked()).toEqual([])
   })
 
-  it('says so on the card when Outlook refuses or does not confirm, and never books twice', async () => {
+  it('says so when Outlook refuses or does not confirm, and never books twice', async () => {
     const { server } = serverWith()
     server.set({
       book: () => refused(503, 'outlook_unavailable', "Outlook didn't answer", 'Try again soon.'),
@@ -468,17 +501,13 @@ describe('book a meeting in the Assistant', () => {
     const found = await card()
     await user.click(await ready(found))
     await wait(HOLD_MS)
-    const trouble = await waitFor(() => {
-      const box = found.querySelector<HTMLElement>('[data-slot="booking-trouble"]')
-      if (!box) throw new Error('No trouble yet')
-      return box
-    })
-    expect(trouble).toHaveTextContent("The meeting wasn't booked.")
-    // The card stays, with Try again under the same key, and Close.
-    expect(within(found).getByRole('button', { name: 'Close' })).toBeInTheDocument()
+    // The card has closed: the message says it, with Try again under the same key.
+    const title = await screen.findByText('Not confirmed yet.')
+    expect(title.closest('[data-sonner-toast]')).toHaveTextContent('Try again soon.')
+    await gone()
     server.set({ book: undefined })
-    await user.click(within(found).getByRole('button', { name: 'Try again' }))
-    expect(await screen.findByText('Meeting booked.')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('Booked. The invite is on its way.')).toBeVisible()
     const keys = server.booked().map((sent) => sent.send_key)
     expect(keys).toHaveLength(2)
     expect(new Set(keys).size).toBe(1)
@@ -601,16 +630,18 @@ describe('when the Assistant can’t book', () => {
 describe('move a meeting in the Assistant', () => {
   it('moves the booking the words named, once, after the 5 seconds', async () => {
     const { server } = serverWith()
+    server.set({ draft: (body) => draftFor(body) })
     const { user } = show(moveCommand())
     const found = await card(MOVE_WORDS)
     const main = await ready(found, 'Move it')
     expect(server.drafts()).toEqual([{ booking_id: BOOKING_ID, starts_at: THU_2 }])
     await user.click(main)
-    expect(await within(found).findByRole('button', { name: 'Undo' })).toBeInTheDocument()
+    await gone()
+    expect(await screen.findByText('Moving Northwind to Thu 10 Dec, 2:00 pm')).toBeVisible()
+    expect(await undoButton()).toBeInTheDocument()
     expect(server.wrote('move')).toEqual([])
     await wait(HOLD_MS)
-    expect(await screen.findByText('Meeting moved.')).toBeVisible()
-    await gone()
+    expect(await screen.findByText('Moved. Outlook told the guest.')).toBeVisible()
     const [moved, ...more] = server.wrote('move')
     expect(more).toEqual([])
     expect(moved?.path).toBe(`/api/v1/calendar/bookings/${BOOKING_ID}/move`)
@@ -634,9 +665,10 @@ describe('move a meeting in the Assistant', () => {
     show(moveCommand())
     const found = await card()
     fireEvent.click(await ready(found, 'Move it'))
-    fireEvent.click(within(found).getByRole('button', { name: 'Undo' }))
+    await wait(50)
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
     await wait(HOLD_MS)
-    expect(await screen.findByText('Meeting moved.')).toBeVisible()
+    expect(await screen.findByText('Moved. Outlook told the guest.')).toBeVisible()
     await wait(HOLD_MS)
     expect(server.wrote('move')).toHaveLength(1)
   })
@@ -747,15 +779,16 @@ describe('a move or a cancel that named no single meeting', () => {
       expect(picks[1]).toHaveTextContent(
         'Fri 11 Dec, 9:30 am · Pat Sample at Sample Logistics Pty Ltd · Online',
       )
-      // No Send, and nothing asked of Calendar: the card never guesses.
+      // No Send, and nothing sent to Calendar: the card never guesses.
       expect(within(found).queryByRole('button', { name: button })).toBeNull()
       await waitFor(() => {
         expect(picks[0]).toHaveFocus()
       })
       await user.keyboard('{Enter}')
       await wait(HOLD_MS + 1000)
+      // The draft and the clash check are reads: each saves and sends nothing.
       expect(
-        server.sent.filter((call) => call.method === 'POST' && !call.path.endsWith('/draft')),
+        server.sent.filter((call) => call.method === 'POST' && !/\/(draft|clash)$/.test(call.path)),
       ).toEqual([])
 
       // The first one had the focus, so Enter picked it: its own card, with its own button.
@@ -773,7 +806,7 @@ describe('a move or a cancel that named no single meeting', () => {
     await user.click(within(found).getByRole('button', { name: /Sample Logistics Pty Ltd/ }))
     await user.click(await ready(found, 'Move it'))
     await wait(HOLD_MS)
-    expect(await screen.findByText('Meeting moved.')).toBeVisible()
+    expect(await screen.findByText('Moved. Outlook told the guest.')).toBeVisible()
     expect(server.wrote('move').map((call) => call.path)).toEqual([
       `/api/v1/calendar/bookings/${PAST_BOOKING_ID}/move`,
     ])
@@ -821,14 +854,16 @@ describe('by voice, after a spoken command', () => {
     act(() => {
       mic.say('Looks right. Send it.')
     })
-    expect(await within(found).findByRole('button', { name: 'Undo' })).toBeInTheDocument()
-    // The card's own mic stops as the hold starts: a second "send it" has nothing to reach.
+    // The card closes, and the 5 seconds start, as a spoken task or call does.
+    await gone()
+    expect(await undoButton()).toBeInTheDocument()
+    // The card's own mic stops as it closes: a second "send it" has nothing to reach.
     await waitFor(() => {
       expect(mic.live()).toBe(0)
     })
     expect(server.booked()).toEqual([])
     await wait(HOLD_MS)
-    expect(await screen.findByText('Meeting booked.')).toBeVisible()
+    expect(await screen.findByText('Booked. The invite is on its way.')).toBeVisible()
     await wait(HOLD_MS)
     expect(server.booked()).toHaveLength(1)
   })
@@ -893,6 +928,10 @@ describe('by voice, after a spoken command', () => {
 })
 
 describe('in a conversation', () => {
+  /** What the voice bar says. */
+  const barSays = (): string | null | undefined =>
+    document.querySelector('[data-slot="voice-bar"]')?.textContent
+
   const TALK: Partial<Times> = { pause: 50, longPause: 50, quiet: 600_000, turn: 600_000 }
 
   /** The voice bar in a long conversation: the first turn's answer opens the card. */
@@ -902,10 +941,12 @@ describe('in a conversation', () => {
     const mic = new FakeMic()
     const queryClient = createTestQueryClient()
     queryClient.setQueryData(queryKeys.auth.me(), { state: 'off' })
-    renderWithProviders(<VoiceBar env={mic.env()} makeTool={mic.tool} times={TALK} />, {
-      queryClient,
-      route: '/assistant',
-    })
+    renderWithProviders(
+      <InFrame>
+        <VoiceBar env={mic.env()} makeTool={mic.tool} times={TALK} />
+      </InFrame>,
+      { queryClient, route: '/assistant' },
+    )
     const turn = async (words: string) => {
       act(() => {
         mic.say(words)
@@ -934,6 +975,7 @@ describe('in a conversation', () => {
         change: { box: 'time', value: '3 pm', day: null, time: '15:00' },
       }),
     ])
+    server.set({ draft: (body) => draftFor(body) })
     await ready(found)
     // The conversation's mic is the one mic, and its pill says what to say.
     expect(found.querySelector('[data-slot=listening-pill]')).toHaveTextContent(
@@ -960,15 +1002,55 @@ describe('in a conversation', () => {
 
     // "Send it" is read by the card with no AI, and said twice it still books once.
     await turn('Send it')
-    expect(await within(found).findByRole('button', { name: 'Undo' })).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: BOOK_WORDS })).toBeNull()
+    })
+    expect(await undoButton()).toBeInTheDocument()
+    expect(barSays()).toContain('It goes in 5 seconds. Say cancel to stop it.')
     await turn('Send it')
     expect(asked).toHaveLength(2)
     expect(server.booked()).toEqual([])
     await wait(HOLD_MS)
-    expect(await screen.findByText('Meeting booked.')).toBeVisible()
+    expect(await screen.findByText('Booked. The invite is on its way.')).toBeVisible()
+    // The voice hears how it ended, from the store.
+    await waitFor(() => {
+      expect(barSays()).toContain(
+        'Meeting booked. Wed 9 Dec, 3:00 pm. The invite went to Jo Sample.',
+      )
+    })
     await wait(HOLD_MS)
     expect(server.booked()).toHaveLength(1)
     expect(server.booked()[0]).toMatchObject({ source: 'assistant' })
+  })
+
+  it('goes on after "send it": another command is read while the booking is on its way', async () => {
+    const { server, asked, turn, found } = await talk(bookCommand(), [
+      cancelCommand({}, { read_back: CANCEL_WORDS }),
+    ])
+    await ready(found)
+    await turn('Send it')
+    await undoButton()
+    await turn('Cancel my meeting with Northwind on Tuesday')
+    // It isn't "cancel": the booking goes on, and the new card opens.
+    expect(await card(CANCEL_WORDS)).toBeInTheDocument()
+    expect(asked).toHaveLength(2)
+    await wait(HOLD_MS)
+    expect(server.booked()).toHaveLength(1)
+    expect(server.wrote('cancel')).toEqual([])
+  })
+
+  it('"cancel" once it has gone says that it is too late', async () => {
+    const { server, turn, found } = await talk(bookCommand())
+    server.set({ book: () => new Promise(() => undefined) })
+    await ready(found)
+    await turn('Send it')
+    await undoButton()
+    await wait(HOLD_MS)
+    await turn('Cancel')
+    await waitFor(() => {
+      expect(barSays()).toContain("It's too late to stop it: it has been sent.")
+    })
+    expect(server.booked()).toHaveLength(1)
   })
 
   it('a day, a length and a place said change the card too', async () => {
@@ -998,21 +1080,37 @@ describe('in a conversation', () => {
     expect(server.booked()).toEqual([])
   })
 
-  it('"cancel" in the 5 seconds undoes, and "cancel" again closes the card: nothing is booked', async () => {
-    const { server, turn, found } = await talk(bookCommand())
+  it('"cancel" in the 5 seconds undoes: Calendar’s card is back, and nothing is booked', async () => {
+    const { server, asked, turn, found } = await talk(bookCommand())
     await ready(found)
     await turn('Send it')
-    expect(await within(found).findByRole('button', { name: 'Undo' })).toBeInTheDocument()
+    expect(await undoButton()).toBeInTheDocument()
     await turn('Cancel')
+    // As Undo on the message does: the card of Calendar, which has no ear of its own.
+    const back = await cameBack()
     await waitFor(() => {
-      expect(within(found).queryByRole('button', { name: 'Undo' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
     })
-    expect(screen.getByRole('dialog', { name: BOOK_WORDS })).toBeInTheDocument()
+    await waitFor(() => {
+      expect(within(back).getByLabelText('Time')).toHaveValue('10:00')
+    })
+    expect(barSays()).toContain('Nothing was booked.')
+    // Said with no AI, and a second one changes nothing.
+    await turn('Cancel')
+    expect(asked).toHaveLength(1)
+    await wait(HOLD_MS + 1000)
+    expect(server.booked()).toEqual([])
+  })
+
+  it('"cancel" before "send it" closes the card, and nothing is booked', async () => {
+    const { server, turn, found } = await talk(bookCommand())
+    await ready(found)
     await turn('Cancel')
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: BOOK_WORDS })).toBeNull()
     })
     await wait(HOLD_MS + 1000)
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
     expect(server.booked()).toEqual([])
   })
 

@@ -24,10 +24,8 @@ export const CARD_LEAD =
 export const MOVE_TITLE = 'Move the meeting'
 export const MOVE_LEAD = 'Outlook tells the guest about the new time.'
 export const MOVE_IT = 'Move it'
-export const CLOSE = 'Close'
 /** The way out of a card that has no close button of its own: nothing is booked. */
 export const CANCEL = 'Cancel'
-export const DONE = 'Done'
 export const UNDO = 'Undo'
 export const TRY_AGAIN = 'Try again'
 export const FINISH = 'Finish'
@@ -60,7 +58,10 @@ export const TITLE_HELP = 'The guest sees it as the invite’s subject.'
 export const INVITE = 'The invite says'
 export const INVITE_NOTE = 'Private notes never go in the invite.'
 export const ALSO_LOG_HELP = 'The meeting is added to the contact, the company and the deal.'
-export const CHECKING = 'Checking your calendar.'
+/** In the guest's place and the invite's, until the first check is here. */
+export const THE_GUEST = 'The guest'
+export const CHECKING_GUEST = 'Reading their details.'
+export const CHECKING_INVITE = 'Writing the invite.'
 export const LOADING_CARD = 'Loading the booking.'
 export const DRAFT_FAILED = "The booking couldn't be checked."
 export const NOT_LINKED = (name: string): string =>
@@ -93,11 +94,23 @@ export function withCompany(title: string, company: string | null | undefined): 
   return name ? `${title}: ${name}` : title
 }
 
-// --- A clash, and the other things the card says about a time -----------------------------------
+// --- My calendar, and the other things the card says about a time (PLAN-V41 T1-3) ---------------
 
-export const CLASH_TITLE = 'This time clashes with your calendar.'
+export const CHECKING = 'Checking your calendar.'
+export const FREE_THEN = "You're free then."
+/** "You have another meeting at 10:30 am." */
+export const MEETING_THEN = (at: string | null): string =>
+  `You have another meeting ${at === null ? 'then' : `at ${at}`}.`
+/** The meeting itself is clear of this one, but the way to or from it isn't. */
+export const NO_TIME_TO_TRAVEL = (at: string | null): string =>
+  `Your meeting ${at === null ? 'near then' : `at ${at}`} leaves no time to travel.`
+export const ON_ALL_DAY = 'You have something on all day.'
+export const meetingsThen = (count: number): string =>
+  `You have ${String(count)} other meetings then.`
 export const CLASH_NOTE = 'You can still book it.'
-export const TRAVEL_ONLY = 'travel time only'
+export const NOT_CHECKED = "Outlook didn't answer, so your calendar wasn't checked."
+/** Outlook must be connected again, from a server that didn't say so in its own words. */
+export const CONNECT_AGAIN = 'Connect your Outlook calendar again.'
 export const OUTSIDE_HOURS_NOTE = 'This is outside your working hours.'
 export const PICK_A_FREE_TIME = 'Or pick a free time'
 export const NO_FREE_TIMES = 'No free times in the next 5 working days.'
@@ -105,8 +118,19 @@ export const FREE_TIMES_FAILED = "Free times couldn't be loaded."
 export const LOADING_FREE_TIMES = 'Loading your free times.'
 export const OUTLOOK_DOWN_FREE_TIMES = "Outlook didn't answer, so your free times aren't here."
 
-// --- The hold, and what happened ----------------------------------------------------------------
+// --- On its way: the message, the week and the button it came from (PLAN-V41 T1-2) --------------
 
+/** The message after the press: "Booking Northwind, Tue 5 Jan, 10:00 am". */
+export function bookingWhat(name: string | null, when: string | null): string {
+  return [`Booking ${name ?? 'a meeting'}`, when].filter(Boolean).join(', ')
+}
+
+/** "Moving Northwind to Tue 5 Jan, 10:00 am". */
+export function movingWhat(name: string | null, when: string | null): string {
+  return [`Moving ${name ?? 'a meeting'}`, when].filter(Boolean).join(' to ')
+}
+
+/** Heard once as the 5 seconds start. The message's number counts them. */
 export function bookingIn(seconds: number): string {
   return `Booking in ${String(seconds)} s. Nothing has been sent yet.`
 }
@@ -115,9 +139,48 @@ export function movingIn(seconds: number): string {
   return `Moving in ${String(seconds)} s. Nothing has been sent yet.`
 }
 
-export const BOOKING_NOW = 'Booking the meeting.'
-export const MOVING_NOW = 'Moving the meeting.'
-export const NOT_SENT = 'Nothing was sent.'
+/** The 5 seconds are over, and the server's check of the time isn't here yet. */
+export const CHECKING_TIME = 'Checking the time…'
+export const SENDING_IT = 'Sending…'
+export const OPEN = 'Open'
+
+/** How it ended. */
+export const BOOKED_AND_INVITED = 'Booked. The invite is on its way.'
+export const BOOKED_ALONE = 'Booked. Nobody was invited.'
+export const MOVED_AND_TOLD = 'Moved. Outlook told the guest.'
+export const MOVED_ALONE = 'Moved.'
+
+/** Something to fix: nothing was sent. The reason comes after it. */
+export const NOT_BOOKED_YET = 'Not booked yet.'
+export const NOT_MOVED_YET = 'Not moved yet.'
+/** The check never came, in the 5 seconds or the 10 after them. */
+export const CHECK_LATE = "The time couldn't be checked. Try again in a moment."
+/** The check said no without saying why, which only an older server would do. */
+export const CHECK_THE_CARD = 'Something is missing on the card.'
+
+/** Outlook refused it, or nobody knows yet. */
+export const NOT_CONFIRMED_YET = 'Not confirmed yet.'
+/** Only when the server kept the booking: it is in "Bookings to finish". */
+export const WAITS_IN_CALENDAR = 'It waits in Calendar.'
+export const NO_ANSWER_WORDS =
+  "Contour didn't hear back. You can try again: nothing is booked twice."
+
+/** The tab was closed in the 5 seconds: "Your booking with Northwind wasn't sent." */
+export function wasNotSent(name: string | null): string {
+  return name ? `Your booking with ${name} wasn't sent.` : "Your booking wasn't sent."
+}
+
+export function moveWasNotSent(name: string | null): string {
+  return name ? `Your new time with ${name} wasn't sent.` : "Your meeting's new time wasn't sent."
+}
+
+/** Why a card that is still open can't book: another tab was first. */
+export const BEING_BOOKED = 'This meeting is being booked in another tab.'
+export function bookedAlready(when: string): string {
+  return `This meeting is booked already: ${when}.`
+}
+
+// --- What happened ------------------------------------------------------------------------------
 
 export const BOOKED = 'Meeting booked.'
 export const MOVED = 'Meeting moved.'
@@ -146,12 +209,9 @@ export function alreadyBooked(booking: Booking): string {
 export const SENDING_TITLE = "Outlook hasn't confirmed this meeting yet."
 export const SENDING_WORDS =
   'It is saved here, and no second invite can go out. Press Finish to check Outlook and send what is missing.'
-export const FAILED_TITLE = "The meeting wasn't booked."
 export const FAILED_WORDS = 'No invite went out. Try again: the same meeting is never booked twice.'
-export const UNSURE_TITLE = "Contour didn't hear back."
-export const UNSURE_WORDS =
-  'The meeting may or may not be booked. Try again: the same meeting is never booked twice.'
 export const HUBSPOT_TITLE = 'Booked in Outlook. HubSpot is still missing it.'
+export const HUBSPOT_MOVED_TITLE = 'Moved in Outlook. HubSpot is still missing it.'
 export const CANCELLED_TITLE = 'This meeting was cancelled.'
 export const CANCELLED_WORDS = 'Book a new one from Calendar.'
 
@@ -217,9 +277,9 @@ export function saidWhen(day: string, time: string): string {
   return [day.trim(), time.trim()].filter(Boolean).join(' ')
 }
 
-/** The button, for a screen reader: "Book it: the meeting with Northwind". */
-export function bookNoteMeeting(company: string): string {
-  return `${BOOK_THIS_MEETING}: the meeting with ${company}`
+/** After the button's words, for a screen reader: "Book it: the meeting with Northwind". */
+export function theMeetingWith(company: string): string {
+  return `the meeting with ${company}`
 }
 
 // --- The brief (T6-7) ---------------------------------------------------------------------------

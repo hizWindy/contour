@@ -501,6 +501,64 @@ describe('the Calendar tab on a laptop', () => {
     expect(screen.getByRole('button', { name: 'Sync' })).toBeEnabled()
   })
 
+  it('asks Outlook itself with Sync, and only with Sync (PLAN-V41 T1-3)', async () => {
+    const server = calendarServer()
+    const { user, queryClient } = renderCalendar()
+    await weekShown()
+    // What the booking card read from Outlook a moment ago.
+    const CLASH = ['calendar', 'clash', { starts_at: 'then' }]
+    const FREE = ['calendar', 'free-times', null, 'their_office']
+    queryClient.setQueryData(CLASH, {})
+    queryClient.setQueryData(FREE, {})
+
+    await user.click(screen.getByRole('button', { name: 'Sync' }))
+    await waitFor(() => {
+      expect(sentTo(server, 'GET', WEEK_PATH)).toHaveLength(2)
+    })
+    await user.click(screen.getByRole('button', { name: 'Next week' }))
+    await waitFor(() => {
+      expect(sentTo(server, 'GET', WEEK_PATH)).toHaveLength(3)
+    })
+    await user.click(screen.getByRole('button', { name: 'Sync' }))
+    await waitFor(() => {
+      expect(sentTo(server, 'GET', WEEK_PATH)).toHaveLength(4)
+    })
+    expect(
+      sentTo(server, 'GET', WEEK_PATH).map(({ search }) => Object.fromEntries(search)),
+    ).toEqual([
+      {},
+      { fresh: 'true' },
+      { start: '2026-12-14' },
+      { start: '2026-12-14', fresh: 'true' },
+    ])
+    await waitFor(() => {
+      expect(queryClient.getQueryState(CLASH)?.isInvalidated).toBe(true)
+    })
+    expect(queryClient.getQueryState(FREE)?.isInvalidated).toBe(true)
+  })
+
+  it('a Sync that Outlook didn’t answer says so, and the week on the screen stays', async () => {
+    const server = calendarServer()
+    const { user, queryClient } = renderCalendar()
+    await weekShown()
+    server.set({ week: () => outlookDown() })
+    await user.click(screen.getByRole('button', { name: 'Sync' }))
+
+    expect(await screen.findByText(/Outlook didn't answer just now/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: NORTHWIND_LINE })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sync' })).toBeEnabled()
+    // The next read is a plain one again.
+    server.set({ week: weekOut() })
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: ['calendar', 'week'] })
+    })
+    expect(sentTo(server, 'GET', WEEK_PATH).map(({ search }) => search.get('fresh'))).toEqual([
+      null,
+      'true',
+      null,
+    ])
+  })
+
   it('says which time zone the times are in when it is not this browser’s', async () => {
     // Outlook is on Perth time; the browser is in Melbourne. 11 pm UTC is 7 am in Perth.
     calendarServer({
