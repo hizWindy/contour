@@ -136,7 +136,7 @@ def no_meeting_named() -> Problem:
     return Problem(
         422,
         "Which meeting is it?",
-        "The thank-you email belongs to one meeting, and none was given.",
+        "The thank-you email belongs to one meeting, and none was given. Open the meeting first.",
         code="thank_you_no_meeting",
     )
 
@@ -163,9 +163,9 @@ def no_retry(why: str) -> Problem:
     return Problem(409, "This email can't be written again", why, code="thank_you_no_retry")
 
 
-CHANGED: Final = "You changed it, so it stays as you left it."
-TOO_LATE: Final = "The meeting was more than 3 days ago."
-NOT_FAILED: Final = "It is here already, or it is being written now."
+CHANGED: Final = "You changed it, so it stays as you left it. You can change it again yourself."
+TOO_LATE: Final = "The meeting was more than 3 days ago. Write this one yourself."
+NOT_FAILED: Final = "It is here already, or it is being written now. Open the meeting again."
 
 
 # --- Saying one ----------------------------------------------------------------------------------
