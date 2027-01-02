@@ -5,6 +5,8 @@ the tasks and made-up meetings in place of core's reads:
   one and one after the window never show; two HubSpot requests a read;
 - my meetings today and tomorrow, each with its pre-read, my calls to confirm, and my open deals
   that need a nudge (close date passed, or no contact for `today_quiet_days`);
+- my next meeting after today, up to 14 days ahead (PLAN-V41 T1-4), while today's and tomorrow's
+  list, the Meetings page and Home's counts stay as they were;
 - the 5-minute copy: a repeat inside 5 minutes asks HubSpot nothing, and Sync at most once a
   minute;
 - no HubSpot link gives `no_owner`, a refused read `no_access`, no HubSpot `off`, and a failed
@@ -30,13 +32,14 @@ from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.companies.meeting_store import MeetingSource
+from apps.companies.tables import MeetingForm
 from core.api.deps import settings_dependency
 from core.auth.features import Feature
 from core.auth.models import User
 from core.coresignal.changes import ChangeCompany, save_change
 from core.coresignal.moves import Move
 from core.hubspot.client import HubSpotUnavailable
-from core.hubspot.meetings import Meeting, MeetingsStatus
+from core.hubspot.meetings import Meeting, MeetingsState, MeetingsStatus
 from tests.companies.helpers import API, add, company, deal
 from tests.companies.test_assistant_api import COMPANIES, account
 from tests.companies.test_call_notes_api import notes_settings
@@ -59,6 +62,13 @@ MEETINGS = [
 ]
 
 
+# Two more of mine, for the next one after today (PLAN-V41 T1-4).
+LATER = [
+    meeting("9207", "202", "o1", melbourne(18, 22, 30), title="On the 14th day"),
+    meeting("9208", "202", "o1", melbourne(19, 9), title="On the 15th day"),
+]
+
+
 def ms(moment: datetime) -> str:
     return str(int(moment.timestamp() * 1000))
 
@@ -68,6 +78,7 @@ class DayMeetings:
     """Core's meeting reads, made up: the meetings above, read from START."""
 
     meetings: list[Meeting] = field(default_factory=lambda: list(MEETINGS))
+    state: MeetingsState = "ready"
 
     def source(self) -> MeetingSource:
         return MeetingSource(upcoming=self.upcoming, past=self.past, status=self.status)
@@ -87,7 +98,7 @@ class DayMeetings:
         return [m for m in found if owner_id is None or m.owner_id == owner_id]
 
     async def status(self, session: AsyncSession) -> MeetingsStatus:
-        return MeetingsStatus(state="ready")
+        return MeetingsStatus(state=self.state)
 
 
 def a_task(fake: FakeHubSpot, task_id: str, due: datetime, **more: Any) -> None:
@@ -274,6 +285,170 @@ async def test_the_quiet_days_setting_moves_the_cut(
         found = await today(client)
     assert [deal["id"] for deal in found["deals"]] == ["701", "706"]  # 34 days is no longer quiet
     assert found["quiet_days"] == 40
+
+
+# --- My next meeting (PLAN-V41 T1-4) -------------------------------------------------------------
+
+
+def typed(made_by: uuid.UUID | None, at: datetime, title: str = "Typed visit") -> MeetingForm:
+    """A pre-read for a meeting typed in by hand, at Sample Freight."""
+    return form(
+        None,
+        "draft",
+        made_by=made_by,
+        company_key="202",
+        company_name="Sample Freight Pty Ltd",
+        title=title,
+        starts_at=at,
+    )
+
+
+def next_up(found: dict[str, Any]) -> tuple[str, str | None]:
+    """My next meeting's state, and its title."""
+    part = found["next_meeting"]
+    return part["state"], part["meeting"] and part["meeting"]["title"]
+
+
+async def test_my_next_meeting_is_the_first_after_today_up_to_14_days_ahead(
+    world: World, settings: dict[str, Any], hubspot: FakeHubSpot, meetings: DayMeetings
+) -> None:
+    """Mine only, with a client company and not cancelled, from HubSpot or typed in. The list of
+    meetings stays today's and tomorrow's, and HubSpot is asked for the tasks only, as before."""
+    await add(
+        world,
+        company("201", "Sample Logistics Pty Ltd"),
+        company("202", "Sample Freight Pty Ltd"),
+    )
+    shown: list[list[str | None]] = []
+    found: list[tuple[str, str | None]] = []
+
+    async def look(client: httpx.AsyncClient, *ids: str) -> dict[str, Any]:
+        """Today with only these of HubSpot's meetings, and what it says."""
+        meetings.meetings = [one for one in [*MEETINGS, *LATER] if one.id in ids]
+        answer = await today(client)
+        shown.append([one["id"] for one in answer["meetings"]])
+        found.append(next_up(answer))
+        return answer
+
+    async with signed_in(world, "mia", owner="o1") as (client, mia):
+        every = await look(client, *(one.id for one in [*MEETINGS, *LATER]))
+        await look(client, "9201", "9203", "9204", "9205", "9206", "9207")
+        await look(client, "9201", "9203", "9204", "9206", "9207", "9208")
+        await look(client, "9201", "9203", "9204", "9206", "9208")
+        await look(client, "9201", "9203", "9204", "9206")
+        # One I typed in counts as far ahead; one a teammate typed in isn't mine.
+        lee = await account(world, "lee", owner="o2")
+        await add(
+            world,
+            typed(mia.id, melbourne(13, 9)),
+            typed(lee.id, melbourne(6, 9), title="Lee's typed visit"),
+            typed(mia.id, melbourne(19, 9), title="On the 15th day"),
+        )
+        await look(client, "9201", "9203", "9204", "9206", "9207")
+    assert every["next_meeting"] == {
+        "state": "found",
+        "meeting": {
+            "title": "Lease review",
+            "starts_at": "2026-11-04T23:00:00Z",
+            "company": {"key": "202", "name": "Sample Freight Pty Ltd"},
+        },
+    }
+    assert shown == [["9201", "9202"], *[["9201"]] * 5]  # today's and tomorrow's, as before
+    assert found == [
+        ("found", "Lease review"),  # tomorrow's
+        ("found", "Friday"),
+        ("found", "On the 14th day"),  # late that evening
+        ("none", None),  # the 15th day is past the window
+        ("none", None),  # the cancelled one, Lee's and the one with no client company aren't it
+        ("found", "Typed visit"),
+    ]
+    assert hubspot.calls == ["search_tasks", "linked_tasks_companies", "search_tasks"]
+
+
+async def test_my_next_meeting_isnt_known_until_my_meetings_can_be_told(
+    world: World, settings: dict[str, Any], hubspot: FakeHubSpot, meetings: DayMeetings
+) -> None:
+    """Not linked to HubSpot, or HubSpot's meetings not read yet: not "none", and not the one I
+    typed in either. Without the Meetings tick, or with Meetings off, the part isn't there."""
+    not_known = {"state": "not_known", "meeting": None}
+    async with signed_in(world, "kim", owner=None) as (client, kim):
+        await a_day(world, kim)
+        not_linked = await today(client)
+    assert not_linked["next_meeting"] == not_known
+    assert [one["title"] for one in not_linked["meetings"]] == ["Typed visit"]  # still shows
+
+    async with signed_in(world, "mia", owner="o1") as (client, _):
+        meetings.state = "waiting"
+        not_read = await today(client)
+        meetings.state = "ready"
+        read = await today(client)
+        settings["meeting_forms_enabled"] = False
+        switched_off = await today(client)
+    assert (not_read["next_meeting"], next_up(read)) == (not_known, ("found", "Lease review"))
+    assert switched_off["next_meeting"] is None
+
+    settings["meeting_forms_enabled"] = True
+    async with signed_in(world, "lee", owner="o2", features=["companies.call_logs"]) as (
+        client,
+        _,
+    ):
+        assert (await today(client))["next_meeting"] is None
+
+
+async def test_with_sign_in_off_the_next_meeting_is_everyones_as_the_list_is(
+    world: World, settings: dict[str, Any], hubspot: FakeHubSpot, meetings: DayMeetings
+) -> None:
+    await add(
+        world,
+        company("201", "Sample Logistics Pty Ltd"),
+        company("202", "Sample Freight Pty Ltd"),
+        typed(None, melbourne(12, 9)),
+    )
+    world.settings(auth_required=False)
+    settings.update(auth_required=False)
+    async with world.browser() as client:
+        meetings.meetings = [one for one in MEETINGS if one.id == "9204"]
+        lees = await today(client)
+        meetings.meetings = []
+        nobodys = await today(client)
+    assert ([one["id"] for one in lees["meetings"]], next_up(lees)) == (
+        ["9204"],
+        ("found", "Lee's own"),
+    )
+    assert (nobodys["meetings"], next_up(nobodys)) == ([], ("found", "Typed visit"))
+
+
+async def test_the_meetings_page_and_homes_counts_keep_their_7_days(
+    world: World, settings: dict[str, Any], hubspot: FakeHubSpot, meetings: DayMeetings
+) -> None:
+    """Only Today looks 14 days ahead: a meeting on the 9th day is in neither, HubSpot's or
+    typed in."""
+    await add(
+        world,
+        company("201", "Sample Logistics Pty Ltd"),
+        company("202", "Sample Freight Pty Ltd"),
+    )
+    meetings.meetings = [
+        meeting("9301", "201", "o1", melbourne(10, 9), title="On the 6th day"),
+        meeting("9302", "201", "o1", melbourne(13, 9), title="On the 9th day"),
+    ]
+    async with signed_in(world, "mia", owner="o1") as (client, mia):
+        await add(
+            world,
+            typed(mia.id, melbourne(10, 10), title="Typed for the 6th day"),
+            typed(mia.id, melbourne(13, 10), title="Typed for the 9th day"),
+        )
+        mine = (await client.get(f"{API}/meetings", params={"who": "mine"})).json()
+        everyones = (await client.get(f"{API}/meetings")).json()
+        counts = (await client.get(f"{API}/meetings/summary")).json()
+        found = await today(client)
+    for page in (mine, everyones):
+        assert [one["meeting"]["title"] for one in page["items"]] == [
+            "On the 6th day",
+            "Typed for the 6th day",
+        ]
+    assert counts == {"need_pre_read": 1, "draft_ready": 1}
+    assert (found["meetings"], next_up(found)) == ([], ("found", "On the 6th day"))
 
 
 # --- The 5-minute copy -------------------------------------------------------------------------

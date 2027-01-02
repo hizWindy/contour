@@ -8,7 +8,7 @@
 import type { TodayTask } from '@/api/types'
 import { formatNumber, pluralise } from '@/lib/format'
 
-/** A meeting's day, in Home's "Needs you today" and Next up's "Then:". */
+/** A meeting's day, in Home's "Needs you today", Next up's "Then:" and over Your day's tomorrow. */
 export const TODAY_LABEL = 'Today'
 export const TOMORROW_LABEL = 'Tomorrow'
 
@@ -158,12 +158,29 @@ export const OPEN_THE_TASK = 'Open the task'
 
 /** Your day's "now" line. */
 export const NOW = 'Now'
-/** Your day with no meeting today. Tomorrow's still fold under it. */
+/**
+ * Your day with no meeting today (PLAN-V41 choice 8), as `noMeetingsLine` in `context.ts` picks
+ * them: one line, with the next client meeting up to 14 days ahead. This one alone while we don't
+ * know which meetings are mine.
+ */
 export const NO_MEETINGS_TODAY = 'No meetings today.'
+export const NO_MEETINGS_AHEAD = 'No meetings today, and none in the next 2 weeks.'
+/** "No meetings today. Next: Tue 12 Jan, 10:00 am, Northwind." */
+export function nextMeetingWords(day: string, time: string, company: string): string {
+  const name = company.trim()
+  // A name that ends with a full stop ("Sample & Co.") doesn't get a second one.
+  return `${NO_MEETINGS_TODAY} Next: ${day}, ${time}, ${name}${name.endsWith('.') ? '' : '.'}`
+}
+/** The next meeting's day when it is tomorrow's, in that line (TBC). */
+export const NEXT_TOMORROW = 'tomorrow'
 
-/** "Tomorrow: 2 more": tomorrow's meetings, folded under Your day. */
+/** "Tomorrow: 2 more": tomorrow's meetings, folded under three or more of today's. */
 export function tomorrowMoreWords(count: number): string {
   return `Tomorrow: ${String(count)} more`
+}
+/** "Tomorrow: 2 meetings": the same fold on a day with no meetings (TBC). */
+export function tomorrowMeetingsWords(count: number): string {
+  return `Tomorrow: ${pluralise(count, 'meeting')}`
 }
 
 /** A meeting's pre-read: its dot and its words, always together (choice 21). */

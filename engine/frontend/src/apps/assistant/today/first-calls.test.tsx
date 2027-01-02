@@ -96,10 +96,16 @@ function tilesInOrder(): string[] {
   )
 }
 
-/** Each tile's place in the bento: the classes of the grid's own children. */
+/** The page's rows, top to bottom: My week, Next up with the tiles around it, then the wide ones. */
+function pageRows(): Element[] {
+  return [...(document.querySelector('[data-slot="today-tiles"]')?.children ?? [])]
+}
+
+/** Each tile's place in the bento: the classes of the page's rows, and of the tiles in them. */
 function places(): string[] {
-  const grid = document.querySelector('[data-slot="today-tiles"]')
-  return [...(grid?.children ?? [])].map((one) => one.getAttribute('class') ?? '')
+  return pageRows().flatMap((row) =>
+    [row, ...row.children].map((one) => one.getAttribute('class') ?? ''),
+  )
 }
 
 function tileOf(name: string): HTMLElement {
@@ -202,9 +208,8 @@ describe('with no first calls', () => {
     expect(tilesInOrder()).toEqual(before.tiles)
     expect(tilesInOrder()).not.toContain('first-calls')
     expect(places()).toEqual(before.places)
-    // Worth a call takes the whole row under the small tiles, as it did (My week is the strip at
-    // the top since 20 Dec 2026, so two small tiles fill their row).
-    expect(tileOf('worth')).toHaveClass('@4xl/today:col-span-6')
+    // Worth a call takes the whole row under the small tiles, as it did.
+    expect(pageRows().at(-1)).toBe(tileOf('worth'))
   })
 })
 
@@ -217,13 +222,12 @@ describe('the tile', () => {
     const tiles = tilesInOrder()
     expect(tiles.slice(-2)).toEqual(['first-calls', 'worth'])
     expect(tiles).toHaveLength(7)
-    // The two small tiles fill their row, so First calls takes the next one whole.
-    expect(tileOf('first-calls')).toHaveClass('@4xl/today:col-span-6')
-    expect(tileOf('worth')).toHaveClass('@4xl/today:col-span-6')
+    // Each a row of its own, the whole width.
+    expect(pageRows().slice(-2)).toEqual([tileOf('first-calls'), tileOf('worth')])
     expect(tileOf('first-calls')).toHaveClass('@container')
   })
 
-  it('takes the whole row when Worth a call isn’t there and the small tiles fill theirs', async () => {
+  it('takes the whole row when Worth a call isn’t there', async () => {
     asLaptop()
     openToday(
       today({ first_calls: firstCalls() }),
@@ -231,7 +235,7 @@ describe('the tile', () => {
     )
     await firstCallsTile()
     expect(tilesInOrder().at(-1)).toBe('first-calls')
-    expect(tileOf('first-calls')).toHaveClass('@4xl/today:col-span-6')
+    expect(pageRows().at(-1)).toBe(tileOf('first-calls'))
   })
 
   it('shows on a phone too, after Your day and before Worth a call', async () => {

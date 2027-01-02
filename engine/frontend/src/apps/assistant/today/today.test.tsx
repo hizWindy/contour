@@ -25,6 +25,7 @@ import { onScreen, showOnScreen } from '../voice/on-screen'
 import { closeVoiceBar, isVoiceBarOpen } from '../voice/store'
 import { bentoDay, since, TEST_NOW, today, week } from './fixtures'
 import TodayPage from './index'
+import { placesOf } from './layout'
 
 const TODAY = '/api/v1/companies/assistant/today'
 const TASKS = '/api/v1/companies/assistant/tasks'
@@ -203,19 +204,33 @@ describe('the tiles, in order (choice 21)', () => {
     await tile('Next up')
     expect(tilesInOrder()).toEqual(['my-week', 'next-up', 'your-day', 'tasks', 'waiting', 'worth'])
     // My week is a strip the whole width, above every tile (Al-khair's ask, 20 Dec 2026), its
-    // title small beside its numbers.
+    // title small beside its numbers. Worth a call is as wide, and last.
     const week = screen.getByRole('region', { name: 'My week' })
-    expect(week).toHaveClass('@4xl/today:col-span-6')
     expect(within(week).getByRole('heading', { name: 'My week' })).toHaveClass('text-ui')
-    // The bento's six columns: Your day tall beside Next up and the two small tiles, Worth a call
-    // wide and last.
-    expect(document.querySelector('[data-slot="today-tiles"]')).toHaveClass(
-      '@4xl/today:grid-cols-6',
-    )
-    expect(screen.getByRole('region', { name: 'Your day' })).toHaveClass('@xl/today:row-span-2')
-    expect(screen.getByRole('region', { name: 'Worth a call this month' })).toHaveClass(
-      '@4xl/today:col-span-6',
-    )
+    const rows = [...(document.querySelector('[data-slot="today-tiles"]')?.children ?? [])]
+    expect(rows).toHaveLength(3)
+    expect(rows[0]).toBe(week)
+    expect(rows[2]).toBe(screen.getByRole('region', { name: 'Worth a call this month' }))
+  })
+
+  it('on a laptop, each tile takes its own height, in two columns that fill on their own (PLAN-V41 choice 8)', async () => {
+    asLaptop()
+    openToday({ answer: bentoDay() })
+    await tile('Next up')
+    const columns = screen.getByRole('region', { name: 'Your day' }).parentElement
+    // One meeting today and one tomorrow: Tasks goes under Next up, Waiting on you under Your day.
+    const places = placesOf('medium')
+    expect(columns).toHaveClass('flow-root')
+    expect([...(columns?.children ?? [])].map((one) => one.getAttribute('data-tile'))).toEqual([
+      null, // Next up's own box
+      'your-day',
+      'tasks',
+      'waiting',
+    ])
+    expect(screen.getByRole('region', { name: 'Next up' }).parentElement).toHaveClass(places.next)
+    expect(screen.getByRole('region', { name: 'Your day' })).toHaveClass(places.day)
+    expect(screen.getByRole('region', { name: 'Tasks' })).toHaveClass(places.tasks)
+    expect(screen.getByRole('region', { name: 'Waiting on you' })).toHaveClass(places.waiting)
   })
 
   it('on a phone (390px): Next up first, then My week and the small number tiles side by side, Your day, then Worth a call (TBC)', async () => {
@@ -227,9 +242,10 @@ describe('the tiles, in order (choice 21)', () => {
     // width of the number tiles, its title on top as big as theirs.
     const week = screen.getByRole('region', { name: 'My week' })
     expect(week).toHaveClass('col-span-2')
-    expect(week).not.toHaveClass('@4xl/today:col-span-6')
     expect(within(week).getByRole('heading', { name: 'My week' })).toHaveClass('text-section')
-    expect(week.parentElement).toBe(screen.getByRole('region', { name: 'Tasks' }).closest('.grid'))
+    expect(week.parentElement).toBe(screen.getByRole('region', { name: 'Tasks' }).parentElement)
+    // The two small tiles sit side by side, each as tall as what it holds (PLAN-V41 choice 8).
+    expect(week.parentElement).toHaveClass('grid-cols-2', 'items-start')
     // Tasks is its number there, with "See all tasks": the tasks themselves are on the Tasks tab.
     const tasks = await tile('Tasks')
     expect(document.querySelector('[data-slot="tasks-count"]')).toHaveTextContent('2 today')
@@ -327,8 +343,8 @@ describe("each tile's words", () => {
     ])
   })
 
-  it('Your day: the meetings on a timeline with the now line, who is coming, the deal and the pre-read; tomorrow folded', async () => {
-    const { user } = openToday({ answer: bentoDay() })
+  it('Your day: the meetings on a timeline with the now line, who is coming, the deal and the pre-read', async () => {
+    openToday({ answer: bentoDay() })
     const day = await tile('Your day')
     const meeting = day.getByRole('article', { name: /Vitera Pty Ltd/ })
     expect(meeting).toHaveTextContent('10:00 am')
@@ -344,20 +360,6 @@ describe("each tile's words", () => {
       'data-variant',
       'outline',
     )
-    const fold = day.getByRole('button', { name: 'Tomorrow: 1 more' })
-    expect(fold).toHaveAttribute('aria-expanded', 'false')
-    expect(day.queryByRole('article', { name: /Sample Logistics Pty Ltd/ })).toBeNull()
-    await user.click(fold)
-    expect(day.getByRole('article', { name: /Sample Logistics Pty Ltd/ })).toHaveTextContent(
-      '● Pre-read ready',
-    )
-  })
-
-  it('Your day with no meeting today says so, with tomorrow still folded under it', async () => {
-    openToday({ answer: bentoDay({ meetings: today().meetings.slice(1) }) })
-    const day = await tile('Your day')
-    expect(day.getByText('No meetings today.')).toHaveClass('font-serif')
-    expect(day.getByRole('button', { name: 'Tomorrow: 1 more' })).toBeInTheDocument()
   })
 
   it('Tasks: a big number, the overdue in words, the top 3 with a tick circle, and "See all tasks"', async () => {
@@ -374,6 +376,10 @@ describe("each tile's words", () => {
     expect(
       tasks.getByRole('button', { name: 'Done: Call Jo Sample about the quote' }),
     ).toBeVisible()
+    // Its words open its panel: a fingertip tall on a touch screen, with one short line too.
+    expect(
+      tasks.getByRole('button', { name: /^Call: Call Jo Sample about the quote/ }),
+    ).toHaveClass('touch:min-h-11')
     expect(tasks.getByRole('link', { name: /See all tasks/ })).toHaveAttribute(
       'href',
       '/assistant/tasks',
@@ -533,13 +539,15 @@ describe('the keys (choice 6)', () => {
     const { user } = openToday({ answer: bentoDay() })
     await tile('Next up')
     const seen: (string | null)[] = []
-    for (let step = 0; step < 9; step += 1) {
+    for (let step = 0; step < 10; step += 1) {
       await user.keyboard('j')
       seen.push(active())
     }
     expect(seen).toEqual([
       'next-up',
       'meeting:m1',
+      // Tomorrow's shows under the day's one meeting (PLAN-V41 choice 8).
+      'meeting:m2',
       'task:t1',
       'task:t2',
       'calls:to_confirm',
@@ -558,7 +566,7 @@ describe('the keys (choice 6)', () => {
     const { user } = openToday({ answer: bentoDay() })
     await tile('Next up')
     const seen: (string | null)[] = []
-    for (let step = 0; step < 7; step += 1) {
+    for (let step = 0; step < 8; step += 1) {
       await user.keyboard('j')
       seen.push(active())
     }
@@ -569,6 +577,7 @@ describe('the keys (choice 6)', () => {
       'count:deal_steps',
       'count:pre_reads',
       'meeting:m1',
+      'meeting:m2',
       'move:41:new_leader',
     ])
   })
@@ -606,7 +615,7 @@ describe('the keys (choice 6)', () => {
     asLaptop()
     const { posts, user } = openToday(taskServer(bentoDay()))
     await tile('Tasks')
-    await user.keyboard('jjj')
+    await user.keyboard('jjjj')
     expect(active()).toBe('task:t1')
     await user.keyboard('d')
     await waitFor(() => {
@@ -635,7 +644,7 @@ describe('the keys (choice 6)', () => {
     })
     // J and K carry on from there.
     await user.keyboard('j')
-    expect(active()).toBe('task:t1')
+    expect(active()).toBe('meeting:m2')
   })
 
   it('V on a row that names no company uses the row’s company: Next up’s, then the meeting’s', async () => {

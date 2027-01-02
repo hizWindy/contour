@@ -478,15 +478,19 @@ class Entry:
 
 
 async def typed_meetings(
-    session: AsyncSession, auth: AuthContext | None, *, upcoming: bool, now: datetime
+    session: AsyncSession,
+    auth: AuthContext | None,
+    *,
+    upcoming: bool,
+    now: datetime,
+    days: int = UPCOMING_DAYS,
 ) -> list[Entry]:
     """My own pre-reads for meetings typed in ("New pre-read"), in the same window as the list:
-    the next 7 days, or the last 30, by when the meeting starts. With sign-in off: the ones
-    nobody signed in made. Each is shown as a meeting with no HubSpot id."""
+    the next 7 days, or the last 30, by when the meeting starts. `days`: how far ahead, for
+    Today, which also says my next meeting (PLAN-V41 T1-4). With sign-in off: the ones nobody
+    signed in made. Each is shown as a meeting with no HubSpot id."""
     window = (
-        (now, now + timedelta(days=UPCOMING_DAYS))
-        if upcoming
-        else (now - timedelta(days=PAST_DAYS), now)
+        (now, now + timedelta(days=days)) if upcoming else (now - timedelta(days=PAST_DAYS), now)
     )
     maker = (
         MeetingForm.made_by == auth.user.id if auth is not None else MeetingForm.made_by.is_(None)

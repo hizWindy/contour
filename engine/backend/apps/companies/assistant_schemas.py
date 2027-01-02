@@ -950,6 +950,33 @@ class TodayMeeting(Out):
     )
 
 
+# Whether Today knows my next meeting (PLAN-V41 T1-4). found: `meeting` is it. none: I have no
+# client meeting after today in the next 14 days. not_known: my account isn't linked to HubSpot
+# yet, or HubSpot's meetings can't be read yet, so which meetings are mine can't be told.
+NextMeetingState = Literal["found", "none", "not_known"]
+
+
+class TodayMeetingAhead(Out):
+    """One client meeting after today, in short (PLAN-V41 T1-4)."""
+
+    title: str
+    starts_at: datetime
+    company: TodayCompany
+
+
+class TodayNextMeeting(Out):
+    """My next client meeting after today (PLAN-V41 T1-4), for "Your day" on a day with none."""
+
+    state: NextMeetingState = Field(
+        description="found, none (no client meeting in the next 14 days), or not_known (my "
+        "account isn't linked to HubSpot yet, or HubSpot's meetings can't be read yet: say "
+        "nothing of a next one)"
+    )
+    meeting: TodayMeetingAhead | None = Field(
+        description="The first one after today. Only when `state` is found"
+    )
+
+
 class TodayPreRead(Out):
     """A pre-read sent to me (PLAN-V23 T2-3, choice 9), with or without a HubSpot user."""
 
@@ -1257,11 +1284,18 @@ class TodayFirstCalls(Out):
 class Today(Out):
     """The Assistant's first page: my day, the most urgent first. Free: no Claude request."""
 
-    # Added in PLAN-V23 T2-3, PLAN-V29 T5-6, PLAN-V30 T2-3, PLAN-V33 T4-1 and PLAN-V35 T1-4 and
-    # T5-3: the API always sends them, and the website's types leave them optional.
+    # Added in PLAN-V23 T2-3, PLAN-V29 T5-6, PLAN-V30 T2-3, PLAN-V33 T4-1, PLAN-V35 T1-4 and T5-3,
+    # and PLAN-V41 T1-4: the API always sends them, and the website's types leave them optional.
     model_config = ConfigDict(
         json_schema_extra=optional_in_types(
-            "pre_reads", "deal_steps", "moves", "since_yesterday", "my_week", "items", "first_calls"
+            "next_meeting",
+            "pre_reads",
+            "deal_steps",
+            "moves",
+            "since_yesterday",
+            "my_week",
+            "items",
+            "first_calls",
         )
     )
 
@@ -1281,6 +1315,13 @@ class Today(Out):
     )
     meetings: list[TodayMeeting] = Field(
         description="My meetings today and tomorrow, soonest first"
+    )
+    next_meeting: TodayNextMeeting | None = Field(
+        None,
+        description="PLAN-V41 T1-4: my next client meeting after today, up to 14 days ahead "
+        "(Melbourne days; tomorrow's counts): one I own or am on, not cancelled, or one typed in "
+        "for a pre-read. From our own tables, with no HubSpot request. null: no `meetings` part",
+        json_schema_extra=no_default_in_types,
     )
     pre_reads: list[TodayPreRead] = Field(
         description="The pre-reads sent to me, for meetings from today on (Melbourne), soonest "

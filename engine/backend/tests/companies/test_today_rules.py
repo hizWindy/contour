@@ -4,15 +4,20 @@
 - Who is coming lists names only, never me, and never a name that is an address or a number.
 - A call's note becomes one line, with email addresses and phone numbers blanked.
 - My week counts calls from 00:00 on Monday and first meetings from the 1st, Melbourne time.
+- My next meeting (PLAN-V41 T1-4) is the first one after today, up to 14 days ahead, by Melbourne
+  days; while which meetings are mine can't be told, it says only that.
 
 Made-up people only (Jo Sample, Lee Sample).
 """
 
-from datetime import UTC, datetime, timedelta
+from collections.abc import Sequence
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
+from apps.companies.meeting_store import Entry
 from apps.companies.schemas import MeetingFormState
+from apps.companies.today import MEETING_DAYS_READ, day_of, next_after, next_meeting_of
 from apps.companies.today_store import PeopleNames
 from apps.companies.today_tiles import (
     app_link,
@@ -177,3 +182,63 @@ def test_a_window_from_just_before_a_moment_starts_at_it() -> None:
     first = datetime(2026, 10, 31, 13, tzinfo=UTC)  # 00:00 on Sunday 1 Nov, Melbourne time
     since = just_before(first)
     assert since < first and first - since == timedelta(microseconds=1)
+
+
+# --- My next meeting (PLAN-V41 T1-4) -------------------------------------------------------------
+
+WEDNESDAY = date(2026, 11, 4)
+
+
+def ahead(meeting_id: str, at: str) -> Entry:
+    """A client meeting at this Melbourne time, like 2026-11-05T10:00."""
+    meeting = Meeting(
+        id=meeting_id,
+        company_id="201",
+        title=f"Meeting {meeting_id}",
+        starts_at=datetime.fromisoformat(f"{at}:00+11:00").astimezone(UTC),
+    )
+    return Entry(meeting=meeting, company_name="Sample Logistics Pty Ltd")
+
+
+@pytest.mark.parametrize(
+    ("meetings", "found"),
+    [
+        ([], None),
+        ([("1", "2026-11-04T09:00"), ("2", "2026-11-04T23:59")], None),  # today's, past or not
+        ([("1", "2026-11-05T00:00")], "1"),  # tomorrow in Melbourne, still today in UTC
+        ([("1", "2026-11-09T10:00"), ("2", "2026-11-06T16:00")], "2"),  # the soonest, in any order
+        ([("1", "2026-11-04T17:00"), ("2", "2026-11-12T10:00")], "2"),  # after today's own
+        ([("2", "2026-11-06T10:00"), ("1", "2026-11-06T10:00")], "1"),  # at one time, by id
+        ([("1", "2026-11-18T23:59")], "1"),  # the 14th day, to its last minute
+        ([("1", "2026-11-19T00:00")], None),  # the 15th
+    ],
+)
+def test_my_next_meeting_is_the_first_after_today_up_to_14_days_ahead(
+    meetings: Sequence[tuple[str, str]], found: str | None
+) -> None:
+    entry = next_after([ahead(*one) for one in meetings], WEDNESDAY)
+    assert (entry.meeting.id if entry else None) == found
+
+
+def test_my_meetings_are_read_to_the_end_of_the_14th_day() -> None:
+    """From any moment of today, the days read hold the 14th day's last meeting."""
+    midnight = datetime.fromisoformat("2026-11-04T00:00:00+11:00")
+    last = datetime.fromisoformat("2026-11-18T23:59:00+11:00")
+    assert day_of(midnight) == WEDNESDAY
+    assert midnight + timedelta(days=MEETING_DAYS_READ) > last
+
+
+def test_my_next_meeting_says_found_none_or_not_known() -> None:
+    friday = ahead("9205", "2026-11-06T09:00")
+    found = next_meeting_of([friday], WEDNESDAY, known=True)
+    assert found.state == "found" and found.meeting is not None
+    assert found.meeting.model_dump() == {
+        "title": "Meeting 9205",
+        "starts_at": friday.meeting.starts_at,
+        "company": {"key": "201", "name": "Sample Logistics Pty Ltd"},
+    }
+    none = next_meeting_of([], WEDNESDAY, known=True)
+    assert (none.state, none.meeting) == ("none", None)
+    # One I typed in doesn't make it known: a sooner one in HubSpot could be missing.
+    unsure = next_meeting_of([friday], WEDNESDAY, known=False)
+    assert (unsure.state, unsure.meeting) == ("not_known", None)

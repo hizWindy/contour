@@ -13,11 +13,14 @@
  *   floor plan.'"), then the deal's value and stage ("A$250,000, Proposal"). When the last contact
  *   (an email, a meeting) is newer than the last call with a note, each has its own line, so the
  *   note is never dated by a contact it wasn't part of (TBC).
+ *
+ * And what Your day says with no meeting today (`noMeetingsLine`, PLAN-V41 choice 8).
  */
-import type { TodayContext, TodayItem } from '@/api/types'
+import type { TodayContext, TodayItem, TodayNextMeeting } from '@/api/types'
 import { agoWords } from '@/apps/companies/dates'
 import { dayText } from '@/apps/companies/meetings/words'
 import { WORTH_A_CALL_THIS_MONTH } from '@/apps/research/account-words'
+import { addDays } from '@/lib/due-date'
 import { formatTime, melbourneDate } from '@/lib/format'
 import { formatMoney, parseMoney } from '@/lib/money'
 import { itemLate, meetingNow, type NextUpItem, type TodayRow } from './rows'
@@ -33,6 +36,10 @@ import {
   lastContactLine,
   MEETING_NOW,
   meetingAtWords,
+  NEXT_TOMORROW,
+  nextMeetingWords,
+  NO_MEETINGS_AHEAD,
+  NO_MEETINGS_TODAY,
   PRE_READ_FOR_YOU,
   sentByWords,
 } from './words'
@@ -114,6 +121,25 @@ export function itemDue(
     dueDay === day ? null : dayText(dueDay, day),
     formatTime(item.due_at),
     itemLate(item, now),
+  )
+}
+
+/**
+ * Your day with no meeting today (PLAN-V41 choice 8): "No meetings today. Next: Tue 12 Jan,
+ * 10:00 am, Northwind.", in Melbourne time, or that there is none in the next 2 weeks. Only "No
+ * meetings today." while it isn't known which meetings are mine (my account isn't linked to
+ * HubSpot yet), or from a server that doesn't say.
+ */
+export function noMeetingsLine(next: TodayNextMeeting | null | undefined, day: string): string {
+  if (next?.state === 'none') return NO_MEETINGS_AHEAD
+  const meeting = next?.state === 'found' ? next.meeting : null
+  if (!meeting) return NO_MEETINGS_TODAY
+  const on = melbourneDate(meeting.starts_at)
+  return nextMeetingWords(
+    // Two weeks away at most, so never with its year, over New Year too.
+    on === addDays(day, 1) ? NEXT_TOMORROW : dayText(on, on),
+    formatTime(meeting.starts_at),
+    meeting.company.name,
   )
 }
 

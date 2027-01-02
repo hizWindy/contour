@@ -6,7 +6,8 @@
  *   My week, and Worth a call this month. A person sees only the parts the server lists for them
  *   (`parts`): Your day needs the meetings, Tasks the tasks, and Waiting on you the calls, the deals
  *   or the pre-reads sent to me.
- * - **Your day:** today's meetings by time, with tomorrow's folded (`dayMeetings`).
+ * - **Your day:** today's meetings by time, and tomorrow's: shown under one or two of today's, else
+ *   folded (`dayMeetings`, `showsTomorrow`; PLAN-V41 choice 8).
  * - **Tasks:** the tasks overdue or due today, the most overdue first, the top 3 shown (TBC).
  * - **Waiting on you:** the calls to confirm (and those that need a look), my deals' next steps and
  *   the pre-reads sent to me, each as one number with its link (`waitingRows`).
@@ -17,8 +18,8 @@
  * - **First calls** (PLAN-V35 T5-3, choice 34): who to call today, up to three, as the morning
  *   job saved them (`firstCallsOf`). None, or another day's: no tile at all.
  * - **J and K** move through every row on screen in the tiles' order (`rowsOf`): Next up's item
- *   first, then Your day's meetings (tomorrow's only while open), the Tasks tile's, Waiting on
- *   you's, First calls' and Worth a call's. My week has no rows.
+ *   first, then Your day's meetings (tomorrow's only while they show), the Tasks tile's, Waiting
+ *   on you's, First calls' and Worth a call's. My week has no rows.
  * - **A row's company,** for L (log a call) and for the voice bar's `on_page` (choice 8).
  * - **Next up's list** (PLAN-V33 T4-2, choice 22): `nextUpList`, read by Today's Next up and
  *   "Then:" (`nextUpOf`), Home's "Needs you today" (`topOfToday`) and the phone Home's big number
@@ -264,7 +265,18 @@ export function callsRows(today: Pick<Today, 'calls'>): Extract<TodayRow, { kind
 /** My deals, Off track first: where Waiting on you's deal steps go when there are more than one. */
 export const DEAL_STEPS_HREF = '/deals?sort=rating'
 
-/** Your day's meetings: today's by time, and tomorrow's (folded), by time. */
+/** Tomorrow's meetings show on their own under this many of today's at most (PLAN-V41 choice 8). */
+const TOMORROW_SHOWN_UNDER = 2
+
+/**
+ * Tomorrow's meetings show without a click under one or two of today's, so a short day's tile holds
+ * something useful. Under three or more, and on a day with none (one line), they stay folded.
+ */
+export function showsTomorrow(today: number): boolean {
+  return today > 0 && today <= TOMORROW_SHOWN_UNDER
+}
+
+/** Your day's meetings: today's by time, and tomorrow's, by time. */
 export function dayMeetings(today: Pick<Today, 'meetings' | 'parts'>): {
   today: TodayMeeting[]
   tomorrow: TodayMeeting[]
@@ -449,7 +461,7 @@ export interface RowsOptions {
    * those items out (`waitingRows`). Left out: none.
    */
   then?: readonly NextUpItem[]
-  /** Tomorrow's meetings are unfolded under Your day. */
+  /** Tomorrow's meetings are unfolded under Your day. They show on their own under one or two. */
   tomorrowOpen: boolean
   /** My companies worth a call this month, best first. */
   picks?: readonly AccountPick[]
@@ -463,7 +475,7 @@ export interface RowsOptions {
 
 /**
  * Every row on screen, in the tiles' order (choice 21): what J and K move through. Next up's item
- * first, Your day's meetings (tomorrow's while unfolded), the Tasks tile's, Waiting on you's
+ * first, Your day's meetings (tomorrow's while they show), the Tasks tile's, Waiting on you's
  * numbers, this morning's first calls (PLAN-V35 T5-3), then Worth a call this month's companies.
  * On a phone, Your day comes after the small tiles, as it shows there.
  */
@@ -480,7 +492,8 @@ export function rowsOf(
   }: RowsOptions,
 ): TodayRow[] {
   const meetings = dayMeetings(today)
-  const day: TodayRow[] = [...meetings.today, ...(tomorrowOpen ? meetings.tomorrow : [])].map(
+  const tomorrowShown = tomorrowOpen || showsTomorrow(meetings.today.length)
+  const day: TodayRow[] = [...meetings.today, ...(tomorrowShown ? meetings.tomorrow : [])].map(
     (meeting) => ({ kind: 'meeting', id: meetingRowId(meeting), meeting }),
   )
   const tasks: TodayRow[] = tasksForToday(today)
