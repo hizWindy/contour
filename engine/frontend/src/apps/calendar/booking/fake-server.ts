@@ -28,7 +28,11 @@ import {
   type CalendarServerOptions,
   type Sent,
 } from '../fake-server'
-import { bookingOut, briefOut, draftOut, followUpCard, freeTimesOut, THU_LABEL } from './fixtures'
+import { bookingOut, briefOut, draftOut, followUpCard, freeTimesOut, whenLabel } from './fixtures'
+import { forgetNoteBookings } from './note-bookings'
+import { forgetOnItsWay } from './on-its-way'
+import { endGuard } from './press-guard'
+import { forgetUnsent } from './unsent'
 
 export const BOOKINGS_PATH = '/api/v1/calendar/bookings'
 export const DRAFT_PATH = '/api/v1/calendar/bookings/draft'
@@ -51,6 +55,8 @@ export interface BookingServerOptions extends CalendarServerOptions {
   sort?: Answer<{ text: string; source: string }, FollowUpCard>
   sendFollowUp?: Answer<FollowUpSend, FollowUpSent>
   skip?: Answer<unknown, Booking>
+  /** True: the server does what was asked, and its answer never arrives. */
+  lost?: (call: Sent) => boolean
 }
 
 export interface BookingServer extends CalendarServer {
@@ -82,6 +88,17 @@ async function answer<In, Out>(
   return { response: Response.json(value, { status }), value }
 }
 
+/**
+ * For `beforeEach` and `afterEach`: no booking on its way, none kept in this browser, and no press
+ * held back. They live above the pages, so one test would hand them to the next.
+ */
+export function forgetBookings(): void {
+  forgetOnItsWay()
+  forgetUnsent()
+  forgetNoteBookings()
+  endGuard()
+}
+
 const notFound = (): Response =>
   refused(404, 'booking_not_found', 'Booking not found', "That meeting isn't one you booked here.")
 
@@ -91,6 +108,12 @@ export function bookingServer(options: BookingServerOptions = {}): BookingServer
   const byKey = new Map<string, string>()
 
   const routes = async (call: Sent): Promise<Response | undefined> => {
+    const response = await route(call)
+    if (state.lost?.(call)) throw new TypeError('Failed to fetch')
+    return response
+  }
+
+  const route = async (call: Sent): Promise<Response | undefined> => {
     const { method, path, search } = call
     if (path === FREE_TIMES_PATH && method === 'GET') {
       return (await answer(state.freeTimes, search, () => freeTimesOut())).response
@@ -130,6 +153,7 @@ export function bookingServer(options: BookingServerOptions = {}): BookingServer
             title: body.title,
             starts_at: body.starts_at,
             ends_at: body.ends_at,
+            when_label: whenLabel(body.starts_at),
             place_kind: body.place_kind,
             place: body.place ?? null,
             source: body.source,
@@ -165,7 +189,7 @@ export function bookingServer(options: BookingServerOptions = {}): BookingServer
         status: 'moved' as const,
         starts_at: body.starts_at,
         ends_at: body.ends_at,
-        when_label: THU_LABEL,
+        when_label: whenLabel(body.starts_at),
       }))
       keep(moved.value)
       return moved.response

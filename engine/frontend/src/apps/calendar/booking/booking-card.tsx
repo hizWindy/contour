@@ -1,9 +1,10 @@
 /**
  * The booking card's body (PLAN-V35 T6-4, choices 42 and 44): who, when, where, the title and the
  * invite's text, as the server's draft checked them, with what is still missing in plain words.
- * It shows and changes; it books nothing. What books is around it: Calendar's own flow
- * (`booking-flow.tsx`), and later the Assistant's review card.
+ * It shows and changes; it books nothing. What books is around it (`booking-flow.tsx`).
  *
+ * - **It is there at once** (PLAN-V41 T1-3): before the first check it shows what opened it, and
+ *   each part keeps its place while the rest comes.
  * - **Who:** the guest from our copy of HubSpot, with their email (only the draft carries it, and
  *   it is never sent back). With nobody picked, the company's people to pick from. With no company
  *   yet, a search for one.
@@ -15,20 +16,23 @@
  * - **The invite's text** is the server's, read only: the title, where, and one fixed line.
  *   Private notes have no field.
  * - **A problem sits by its part:** "Jo Sample has no email in HubSpot" under Who, "That time has
- *   passed" under When. Each is the server's own sentence.
- * - **While the next draft is on its way** the last one stays on screen and a line says the
- *   calendar is being checked.
+ *   passed" under When. Each is the server's own sentence, and one the card says at its top (why
+ *   it came back) isn't said twice.
+ * - **While the next check is on its way** nothing locks. The last one stays on screen for what
+ *   hasn't changed, and a line says that the rest is being checked.
  */
 import { CalendarClock, ChevronsUpDown, TriangleAlert } from 'lucide-react'
 import { useId, useState, type ReactNode } from 'react'
 import type {
   BookingDraft,
+  BookingDraftIn,
   BookingDraftProblem,
   BookingGuest,
   Clash,
   FreeTimes,
   PlaceKind,
 } from '@/api/hooks/bookings'
+import { useOutlookConnection } from '@/api/hooks/calendar'
 import { CompanySearch } from '@/apps/companies/company-search'
 import { Segmented } from '@/components/motion/segmented'
 import { Button } from '@/components/ui/button'
@@ -47,6 +51,7 @@ import { cn } from '@/lib/utils'
 import { ConnectButton } from '../connect'
 import { browserZone, rangeWords, safeZone, sameClock, wallTime, zoneWords } from '../time'
 import { zoneNote } from '../words'
+import { asksToConnect, partOf, sameWhen, sameWho } from './can-book'
 import { clockOf, hubspotIdOf, isClock, isDay, type BookingFields } from './start'
 import {
   ADDRESS,
@@ -57,6 +62,8 @@ import {
   CHANGE_COMPANY,
   CHANGE_PERSON,
   CHECKING,
+  CHECKING_GUEST,
+  CHECKING_INVITE,
   CLASH_NOTE,
   CLASH_TITLE,
   COMPANY,
@@ -81,6 +88,7 @@ import {
   PICK_COMPANY,
   PICK_PERSON,
   PLACE_WORDS,
+  THE_GUEST,
   TIME,
   TITLE,
   TITLE_HELP,
@@ -95,22 +103,6 @@ import {
 const TOUCH_TEXT = 'touch:text-body max-sm:text-body'
 
 const PLACES: readonly PlaceKind[] = ['their_office', 'our_office', 'online', 'other']
-
-/** Which part of the card a problem belongs to. Anything else is said at the top. */
-const WHO_CODES = new Set([
-  'contact_not_found',
-  'contact_unclear',
-  'contact_not_at_company',
-  'guest_no_email',
-])
-const WHEN_CODES = new Set([
-  'day_missing',
-  'day_unreadable',
-  'time_missing',
-  'time_unreadable',
-  'in_past',
-])
-const CONNECT_CODES = new Set(['outlook_not_connected', 'outlook_reconnect'])
 
 function Problems({ problems }: { problems: readonly BookingDraftProblem[] }) {
   if (problems.length === 0) return null
@@ -162,28 +154,33 @@ function clashWhen(clash: Clash, zone: string): string {
 }
 
 export interface BookingCardProps {
-  /** The server's draft, or undefined while the first one is on its way. */
+  /** The server's last draft, or undefined while the first one is on its way. */
   draft: BookingDraft | undefined
+  /** What that draft was asked, and what the card would ask now. */
+  asked: BookingDraftIn | null
+  body: BookingDraftIn
   /** The next draft is on its way: the one shown is the last. */
   checking: boolean
+  /** What the card says at its top: its words aren't said again by their part. */
+  said?: string | null
   fields: BookingFields
   onChange: (changes: Partial<BookingFields>) => void
   /** My free times, to pick from. Left out: none are offered. */
   freeTimes?: { data: FreeTimes | undefined; loading: boolean; failed: boolean }
   /** A move: the people stay as they are, and HubSpot's switch isn't offered. */
   moving?: boolean
-  /** Nothing can be changed: it is being sent, or it was. */
-  locked?: boolean
 }
 
 export function BookingCard({
   draft,
+  asked,
+  body,
   checking,
+  said = null,
   fields,
   onChange,
   freeTimes,
   moving = false,
-  locked = false,
 }: BookingCardProps) {
   const dayId = useId()
   const timeId = useId()
@@ -200,8 +197,16 @@ export function BookingCard({
   // A company that isn't in HubSpot was picked: said once, under the search.
   const [notLinked, setNotLinked] = useState<string | null>(null)
 
-  const zone = safeZone(draft?.time_zone)
-  const wall = draft?.starts_at ? wallTime(draft.starts_at, zone) : null
+  // My Outlook's time zone: the draft's, or before it the frame's own read (no request from here).
+  const known = useOutlookConnection(false).data?.time_zone
+  const zoneName = draft?.time_zone ?? known
+  const zone = safeZone(zoneName)
+  // The last check still says when, who and what is wrong, for the parts that haven't changed.
+  const whenHolds = asked !== null && sameWhen(asked, body)
+  const whoHolds = asked !== null && sameWho(asked, body)
+  // A free time that was pressed shows at once, before its check.
+  const startsAt = fields.startsAt ?? draft?.starts_at ?? null
+  const wall = startsAt !== null && zoneName ? wallTime(startsAt, zone) : null
   const day = isDay(fields.day) ? fields.day : (wall?.day ?? '')
   const time = isClock(fields.time) ? fields.time : wall ? clockOf(wall.minutes) : ''
   const minutes = fields.minutes ?? draft?.minutes ?? 60
@@ -211,19 +216,25 @@ export function BookingCard({
   const title = fields.title ?? draft?.title ?? ''
   const log = fields.logToHubspot ?? draft?.log_to_hubspot ?? true
 
-  const problems = draft?.problems ?? []
-  const whoProblems = problems.filter((problem) => WHO_CODES.has(problem.code))
-  const whenProblems = problems.filter((problem) => WHEN_CODES.has(problem.code))
-  const topProblems = problems.filter(
-    (problem) => !WHO_CODES.has(problem.code) && !WHEN_CODES.has(problem.code),
-  )
-  const mustConnect = problems.some((problem) => CONNECT_CODES.has(problem.code))
+  const problems = (draft?.problems ?? []).filter((problem) => {
+    const part = partOf(problem)
+    return part === 'top' || (part === 'who' ? whoHolds : whenHolds)
+  })
+  const mustConnect = problems.some(asksToConnect)
+  const toSay = problems.filter((problem) => !said?.includes(problem.words.trim()))
+  const whoProblems = toSay.filter((problem) => partOf(problem) === 'who')
+  const whenProblems = toSay.filter((problem) => partOf(problem) === 'when')
+  const topProblems = toSay.filter((problem) => partOf(problem) === 'top')
+  const guestMissing = problems.some((problem) => partOf(problem) === 'who')
 
-  const companyName = draft?.company?.name ?? fields.companyName
-  const hasCompany = Boolean(draft?.company ?? fields.companyId)
-  const guest = draft?.contact ?? null
-  const choices = draft?.contact_choices ?? []
-  const ownClock = !draft?.starts_at || sameClock(zone, browserZone(), [draft.starts_at])
+  // What was just picked shows at once: the last check is about the one before it.
+  const companyName = fields.companyName ?? draft?.company?.name ?? null
+  const hasCompany = Boolean(fields.companyId ?? draft?.company)
+  const guest = whoHolds ? (draft?.contact ?? null) : null
+  const choices = whoHolds ? (draft?.contact_choices ?? []) : []
+  /** Somebody is meant, and the check of who it is isn't here yet. */
+  const guestNamed = !whoHolds && Boolean(fields.contactId ?? fields.who)
+  const ownClock = startsAt === null || !zoneName || sameClock(zone, browserZone(), [startsAt])
   const slots = freeTimes?.data?.state === 'connected' ? freeTimes.data.slots : []
 
   const setDay = (value: string): void => {
@@ -238,7 +249,7 @@ export function BookingCard({
 
   return (
     <div data-slot="booking-card" className="flex flex-col gap-5 text-ui">
-      {topProblems.length > 0 ? (
+      {topProblems.length > 0 || mustConnect ? (
         <div className="flex flex-col gap-3 rounded-lg border border-review bg-review-soft p-3">
           <Problems problems={topProblems} />
           {mustConnect ? (
@@ -255,7 +266,7 @@ export function BookingCard({
           <span className="min-w-0 font-semibold break-words text-foreground">
             {companyName ?? NO_COMPANY_YET}
           </span>
-          {moving || locked ? null : (
+          {moving ? null : (
             <Popover open={picking} onOpenChange={setPicking}>
               <PopoverTrigger asChild>
                 <Button
@@ -294,7 +305,7 @@ export function BookingCard({
         {guest ? (
           <div className="flex items-center justify-between gap-3 rounded-lg border bg-card px-3 py-2">
             <GuestLines guest={guest} />
-            {moving || locked ? null : (
+            {moving ? null : (
               <Button
                 type="button"
                 variant="ghost"
@@ -308,7 +319,17 @@ export function BookingCard({
               </Button>
             )}
           </div>
-        ) : choices.length > 0 && !locked ? (
+        ) : guestNamed ? (
+          // The guest's own place, with what is known: their title and email come with the check.
+          <div data-slot="guest-named" className="flex rounded-lg border bg-card px-3 py-2">
+            <span className="flex min-w-0 flex-col">
+              <span className="font-semibold break-words text-foreground">
+                {fields.who ?? THE_GUEST}
+              </span>
+              <span className="text-caption text-muted-foreground">{CHECKING_GUEST}</span>
+            </span>
+          </div>
+        ) : choices.length > 0 ? (
           <div className="flex flex-col gap-1.5">
             <p className="text-caption text-muted-foreground">{PICK_PERSON}</p>
             <ul aria-label={PICK_PERSON} className="flex flex-col rounded-lg border bg-card">
@@ -327,11 +348,11 @@ export function BookingCard({
               ))}
             </ul>
           </div>
-        ) : draft && hasCompany && !moving ? (
+        ) : draft && whoHolds && hasCompany && !moving ? (
           <p className="text-muted-foreground">{NO_PEOPLE}</p>
         ) : null}
         <Problems problems={whoProblems} />
-        {draft && !guest && whoProblems.length === 0 ? (
+        {!guest && !guestNamed && !guestMissing ? (
           <p data-slot="no-guest" className="text-muted-foreground">
             {NO_GUEST}
           </p>
@@ -346,7 +367,6 @@ export function BookingCard({
               id={dayId}
               type="date"
               value={day}
-              disabled={locked}
               className={cn(TOUCH_TEXT, 'tabular-nums')}
               onChange={(event) => {
                 setDay(event.target.value)
@@ -360,7 +380,6 @@ export function BookingCard({
               type="time"
               step={300}
               value={time}
-              disabled={locked}
               className={cn(TOUCH_TEXT, 'tabular-nums')}
               onChange={(event) => {
                 setTime(event.target.value)
@@ -371,7 +390,6 @@ export function BookingCard({
             <Label htmlFor={lengthId}>{LENGTH}</Label>
             <Select
               value={String(minutes)}
-              disabled={locked}
               onValueChange={(value) => {
                 onChange({ minutes: Number(value) })
               }}
@@ -394,22 +412,22 @@ export function BookingCard({
           data-slot="booking-when"
           className="flex min-h-5 flex-wrap items-center gap-x-2 text-foreground tabular-nums"
         >
-          {draft?.when_label ? (
+          {draft?.when_label && whenHolds ? (
             <>
               <CalendarClock aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
               <span className="font-semibold">{draft.when_label}</span>
-              <span className="text-muted-foreground">{lengthWords(draft.minutes)}</span>
+              <span className="text-muted-foreground">{lengthWords(minutes)}</span>
             </>
           ) : null}
           {checking ? <span className="text-muted-foreground">{CHECKING}</span> : null}
         </p>
-        {ownClock || !draft?.starts_at ? null : (
+        {ownClock || startsAt === null ? null : (
           <p className="text-caption text-muted-foreground">
-            {zoneNote(zoneWords(zone, draft.starts_at))}
+            {zoneNote(zoneWords(zone, startsAt))}
           </p>
         )}
         <Problems problems={whenProblems} />
-        {draft && draft.clashes.length > 0 ? (
+        {draft && whenHolds && draft.clashes.length > 0 ? (
           <div
             data-slot="booking-clash"
             className="flex flex-col gap-1 rounded-lg border border-review bg-review-soft p-3 text-review-ink"
@@ -430,10 +448,10 @@ export function BookingCard({
             </ul>
           </div>
         ) : null}
-        {draft?.outside_hours ? (
+        {draft?.outside_hours && whenHolds ? (
           <p className="text-muted-foreground">{OUTSIDE_HOURS_NOTE}</p>
         ) : null}
-        {freeTimes && !locked ? (
+        {freeTimes ? (
           <div data-slot="booking-free-times" className="flex flex-col gap-1.5">
             <p className="text-caption text-muted-foreground">{PICK_A_FREE_TIME}</p>
             {freeTimes.loading ? (
@@ -455,9 +473,9 @@ export function BookingCard({
                       variant="outline"
                       size="sm"
                       aria-pressed={
-                        draft?.starts_at !== null &&
-                        draft?.starts_at !== undefined &&
-                        Date.parse(draft.starts_at) === Date.parse(slot.starts_at)
+                        startsAt !== null &&
+                        (fields.startsAt !== null || whenHolds) &&
+                        Date.parse(startsAt) === Date.parse(slot.starts_at)
                       }
                       className="tabular-nums aria-pressed:border-primary aria-pressed:bg-selected touch:h-11"
                       onClick={() => {
@@ -487,7 +505,6 @@ export function BookingCard({
           options={PLACES.map((kind) => ({
             value: kind,
             label: PLACE_WORDS[kind],
-            disabled: locked,
           }))}
           value={placeKind}
           onChange={(kind) => {
@@ -503,7 +520,6 @@ export function BookingCard({
               value={place}
               maxLength={500}
               autoComplete="off"
-              disabled={locked}
               aria-describedby={placeKind === 'their_office' ? placeHelpId : undefined}
               className={TOUCH_TEXT}
               onChange={(event) => {
@@ -526,7 +542,6 @@ export function BookingCard({
           value={title}
           maxLength={300}
           autoComplete="off"
-          disabled={locked}
           aria-describedby={titleHelpId}
           className={TOUCH_TEXT}
           onChange={(event) => {
@@ -538,13 +553,13 @@ export function BookingCard({
         </p>
       </div>
 
-      {draft?.invite_text ? (
+      {draft === undefined || draft.invite_text ? (
         <Part title={INVITE}>
           <p
             data-slot="booking-invite"
             className="rounded-lg border bg-muted/40 px-3 py-2 break-words whitespace-pre-line text-foreground"
           >
-            {draft.invite_text}
+            {draft?.invite_text ?? <span className="text-muted-foreground">{CHECKING_INVITE}</span>}
           </p>
           <p className="text-caption text-muted-foreground">{INVITE_NOTE}</p>
         </Part>
@@ -565,7 +580,6 @@ export function BookingCard({
           <Switch
             id={logId}
             checked={log}
-            disabled={locked}
             aria-labelledby={logTitleId}
             aria-describedby={logHelpId}
             onCheckedChange={(checked) => {

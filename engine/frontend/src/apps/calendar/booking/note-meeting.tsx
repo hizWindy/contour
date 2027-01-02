@@ -16,11 +16,14 @@
  * - **Cancelled:** the server says so, and "Book it" comes back, whatever this browser remembers.
  * - **Not finished** (Outlook hasn't confirmed it, or refused it): the part says so and points to
  *   Calendar, where Finish is. It offers no second booking, so the meeting is never booked twice.
+ * - **On its way** (PLAN-V41 T1-2): "Book it" closes the card at once, and this part's button is off
+ *   and says "Booking…" until it ends. A second card would have a second key, and the server would
+ *   book the meeting twice. One that waits to be fixed opens its own card again.
  *
  * The booking card loads late (`late.tsx`): Call logs doesn't carry it.
  */
 import { CalendarCheck, CalendarPlus, TriangleAlert } from 'lucide-react'
-import { Suspense, useId, useRef, useState } from 'react'
+import { Suspense, useCallback, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useMyBookings, type Booking } from '@/api/hooks/bookings'
 import type { CallNoteOut } from '@/api/types'
@@ -37,13 +40,16 @@ import {
   zoneWords,
 } from '../time'
 import { CALENDAR_PATH } from '../words'
+import { useHandFocus } from './hand-focus'
 import { BookingDialog } from './late'
-import { warmBooking } from './warm'
-import { noteBooking, rememberNoteBooking, type NoteBooking } from './note-bookings'
+import { useNoteBooking, type NoteBooking } from './note-bookings'
+import { openAgain, useWay } from './on-its-way'
+import { SourceButton } from './source-button'
 import { hubspotIdOf, type BookingStart } from './start'
+import { warmBooking } from './warm'
+import { offWords, type OnItsWay } from './way'
 import {
   BOOK_THIS_MEETING,
-  bookNoteMeeting,
   FINISH_IN_CALENDAR,
   lengthWords,
   MEETING_AGREED,
@@ -54,6 +60,7 @@ import {
   OPEN_BRIEF,
   PLACE_WORDS,
   saidWhen,
+  theMeetingWith,
 } from './words'
 
 type NoteMeetingData = NonNullable<CallNoteOut['meeting']>
@@ -128,17 +135,31 @@ export function NoteMeeting({ note, readOnly }: { note: CallNoteOut; readOnly?: 
   const heading = useRef<HTMLHeadingElement>(null)
   const [start, setStart] = useState<BookingStart | null>(null)
   const [opened, setOpened] = useState(false)
-  const [local, setLocal] = useState<NoteBooking | null>(() => noteBooking(note.id))
+  const local = useNoteBooking(note.id)
+  const way = useWay(
+    useCallback(
+      (one: OnItsWay) => one.start.source === 'call_note' && one.start.sourceRef === note.id,
+      [note.id],
+    ),
+  )
+  // "Book it" goes once it is booked: the part's title takes the focus then, if the button had it.
+  const buttonRef = useHandFocus<HTMLButtonElement>(() => heading.current, button)
   const meeting = note.meeting
   // One read for every card on the page (the same query), and only where a meeting was agreed.
   const mine = useMyBookings('all', canSee && Boolean(meeting))
   if (!meeting || !canSee) return null
   const booked = standingOf(mine.data?.items, note.id, local)
   const unfinished = booked !== null && !booked.finished
+  const off = offWords(way)
   const company = note.company_name?.trim() || null
   const line = meetingLine(meeting)
 
   const open = (): void => {
+    // It waits to be fixed: its own card opens, with what was typed and its key.
+    if (way?.phase === 'fix') {
+      openAgain(way.key)
+      return
+    }
     setOpened(true)
     setStart({
       source: 'call_note',
@@ -156,6 +177,21 @@ export function NoteMeeting({ note, readOnly }: { note: CallNoteOut; readOnly?: 
       placeKind: meeting.place_kind,
     })
   }
+
+  const bookIt = (
+    <SourceButton
+      ref={buttonRef}
+      off={off}
+      className="touch:h-11"
+      aria-label={company ? `${off ?? BOOK_THIS_MEETING}: ${theMeetingWith(company)}` : undefined}
+      aria-haspopup="dialog"
+      onPointerEnter={warmBooking}
+      onFocus={warmBooking}
+      onClick={open}
+    >
+      {BOOK_THIS_MEETING}
+    </SourceButton>
+  )
 
   return (
     <section
@@ -182,7 +218,9 @@ export function NoteMeeting({ note, readOnly }: { note: CallNoteOut; readOnly?: 
           </h3>
           <p className="tabular-nums">{booked ? booked.when : line}</p>
         </div>
-        {unfinished ? (
+        {off !== null && canBook ? (
+          bookIt
+        ) : unfinished ? (
           <Button asChild variant="outline" size="sm" className="touch:h-11">
             <Link to={CALENDAR_PATH}>{FINISH_IN_CALENDAR}</Link>
           </Button>
@@ -193,20 +231,7 @@ export function NoteMeeting({ note, readOnly }: { note: CallNoteOut; readOnly?: 
             </Link>
           </Button>
         ) : canBook ? (
-          <Button
-            ref={button}
-            type="button"
-            variant="outline"
-            size="sm"
-            className="touch:h-11"
-            aria-label={company ? bookNoteMeeting(company) : undefined}
-            aria-haspopup="dialog"
-            onPointerEnter={warmBooking}
-            onFocus={warmBooking}
-            onClick={open}
-          >
-            {BOOK_THIS_MEETING}
-          </Button>
+          bookIt
         ) : null}
       </div>
       {!booked && meeting.why ? <p className="text-muted-foreground">{meeting.why}</p> : null}
@@ -217,11 +242,6 @@ export function NoteMeeting({ note, readOnly }: { note: CallNoteOut; readOnly?: 
               start={start}
               // "Book it" is gone once it is booked: the part's title takes the focus then.
               returnFocus={() => button.current ?? heading.current}
-              onDone={(booking) => {
-                const kept = { id: booking.id, when: booking.when_label }
-                rememberNoteBooking(note.id, kept)
-                setLocal({ ...kept, at: Date.now() })
-              }}
               onClose={() => {
                 setStart(null)
               }}

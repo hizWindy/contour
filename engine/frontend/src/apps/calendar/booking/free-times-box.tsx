@@ -10,6 +10,9 @@
  * - **Its room is kept** while the times come: a title and one row, grey only after 200ms.
  * - **The focus** comes back to the time that was pressed when the card closes. When that time is
  *   gone (it was just booked), it goes to the box's title.
+ * - **A time that is being booked** is off and says "Booking…" until it ends (PLAN-V41 T1-2), so a
+ *   second press can't book it twice. The others stay on. One that waits to be fixed opens its own
+ *   card again.
  *
  * The times are read once a minute at most, and again after a booking (`bookingsChanged`). The
  * booking card itself loads late (`late.tsx`), so call prep doesn't carry it.
@@ -23,9 +26,13 @@ import { Pending } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ConnectButton } from '../connect'
+import { useHandFocus } from './hand-focus'
 import { BookingDialog } from './late'
-import { warmBooking } from './warm'
+import { openAgain, useOnItsWay } from './on-its-way'
+import { SourceButton } from './source-button'
 import { hubspotIdOf, type BookingStart } from './start'
+import { warmBooking } from './warm'
+import { offWords, type OnItsWay } from './way'
 import {
   bookSlot,
   CONNECT_FOR_FREE_TIMES,
@@ -35,6 +42,7 @@ import {
   FREE_TIMES_READ_ONLY,
   LOADING_FREE_TIMES,
   NO_FREE_TIMES,
+  NOTE_BOOKED,
   OUTLOOK_DOWN_FREE_TIMES,
   TRY_AGAIN,
 } from './words'
@@ -49,6 +57,52 @@ export interface FreeTimesBoxProps {
 
 const SLOT = 'data-free-time'
 
+/** The booking that has this time: it came from it, or its card was changed to it. */
+function wayAt(ways: readonly OnItsWay[], { starts_at }: FreeSlot): OnItsWay | null {
+  const at = Date.parse(starts_at)
+  return (
+    ways.find(
+      (way) =>
+        !way.moving &&
+        way.phase !== 'unsent' &&
+        ((way.start.source === 'call_prep' && way.start.startsAt === starts_at) ||
+          Date.parse(way.check?.starts_at ?? '') === at),
+    ) ?? null
+  )
+}
+
+/** One free time. It goes once its meeting is booked, and hands the focus to the box's title. */
+function Slot({
+  slot,
+  way,
+  onPress,
+  onGone,
+}: {
+  slot: FreeSlot
+  way: OnItsWay | null
+  onPress: () => void
+  onGone: () => HTMLElement | null
+}) {
+  const ref = useHandFocus<HTMLButtonElement>(onGone)
+  // Booked, and still in the list until the list is read again.
+  const off = way?.phase === 'booked' || way?.phase === 'finish' ? NOTE_BOOKED : offWords(way)
+  return (
+    <SourceButton
+      ref={ref}
+      off={off}
+      className="tabular-nums touch:h-11"
+      aria-label={off === null ? bookSlot(slot.label) : `${off} ${slot.label}`}
+      aria-haspopup="dialog"
+      {...{ [SLOT]: slot.starts_at }}
+      onPointerEnter={warmBooking}
+      onFocus={warmBooking}
+      onClick={onPress}
+    >
+      {slot.label}
+    </SourceButton>
+  )
+}
+
 export function FreeTimesBox({ companyKey, companyName, person }: FreeTimesBoxProps) {
   const canSee = useCan('calendar.book')
   const canBook = useCanWrite('calendar.book')
@@ -60,6 +114,7 @@ export function FreeTimesBox({ companyKey, companyName, person }: FreeTimesBoxPr
   const box = useRef<HTMLElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const title = useId()
+  const ways = useOnItsWay()
   if (!canSee) return null
   const data = times.data
   if (data?.state === 'off') return null
@@ -67,6 +122,12 @@ export function FreeTimesBox({ companyKey, companyName, person }: FreeTimesBoxPr
   if (times.isError && isMissing(times.error)) return null
 
   const book = (slot: FreeSlot): void => {
+    // This time's booking waits to be fixed: its own card opens, with what was typed and its key.
+    const way = wayAt(ways, slot)
+    if (way?.phase === 'fix') {
+      openAgain(way.key)
+      return
+    }
     pressed.current = slot.starts_at
     setOpened(true)
     setStart({
@@ -146,22 +207,14 @@ export function FreeTimesBox({ companyKey, companyName, person }: FreeTimesBoxPr
         <ul className="flex flex-wrap gap-2">
           {data.slots.map((slot) => (
             <li key={slot.starts_at}>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="tabular-nums touch:h-11"
-                aria-label={bookSlot(slot.label)}
-                aria-haspopup="dialog"
-                {...{ [SLOT]: slot.starts_at }}
-                onPointerEnter={warmBooking}
-                onFocus={warmBooking}
-                onClick={() => {
+              <Slot
+                slot={slot}
+                way={wayAt(ways, slot)}
+                onPress={() => {
                   book(slot)
                 }}
-              >
-                {slot.label}
-              </Button>
+                onGone={() => heading.current}
+              />
             </li>
           ))}
         </ul>

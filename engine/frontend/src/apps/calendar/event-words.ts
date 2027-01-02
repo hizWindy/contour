@@ -3,7 +3,9 @@
  * Plain functions with no screen. The times are the person's own (`time.ts`).
  */
 import type { CalendarEvent } from '@/api/hooks/calendar'
+import { BOOKING_MARK, MOVING_MARK } from './booking/mark-words'
 import type { DayPiece } from './layout'
+import type { WeekEvent } from './marks'
 import {
   addDays,
   DAY_MINUTES,
@@ -42,9 +44,11 @@ export function whenWords(event: CalendarEvent, zone: string): string | null {
 }
 
 /** The marks an event carries, in words: "Booked here for Northwind", "Tentative", "Free". */
-export function markWords(event: CalendarEvent): string[] {
+export function markWords(event: WeekEvent): string[] {
   const marks: string[] = []
-  if (event.booked_here) {
+  if (event.onItsWay) {
+    marks.push(event.onItsWay === 'moving' ? MOVING_MARK : BOOKING_MARK)
+  } else if (event.booked_here) {
     marks.push(event.company_name ? `${BOOKED_HERE} for ${event.company_name}` : BOOKED_HERE)
   }
   if (event.tentative) marks.push(TENTATIVE)
@@ -53,7 +57,7 @@ export function markWords(event: CalendarEvent): string[] {
 }
 
 /** The whole event in one line, for a screen reader: its title, when, where and its marks. */
-export function eventSummary(event: CalendarEvent, zone: string): string {
+export function eventSummary(event: WeekEvent, zone: string): string {
   return [event.title, whenWords(event, zone), event.place, ...markWords(event)]
     .filter((part): part is string => typeof part === 'string' && part !== '')
     .join(', ')

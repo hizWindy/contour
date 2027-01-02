@@ -34,9 +34,20 @@
  *   open it again.
  * - **Bookings to finish** (Outlook never confirmed, or HubSpot's half is missing) sit above the
  *   week until they are done.
+ * - **A booking on its way** (PLAN-V41 T1-2) is on the week from the moment the server's check has
+ *   its time, marked "Booking…". Its card has closed: the message at the foot of the page follows
+ *   it, on every page (`booking/on-its-way.ts`).
  */
 import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
-import { Suspense, useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  Suspense,
+  useCallback,
+  useDeferredValue,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { useSearchParams } from 'react-router'
 import {
   useCalendarWeek,
@@ -54,9 +65,12 @@ import { toastProblem } from '@/lib/problems'
 import { useMinute } from '@/lib/use-minute'
 import { eventButton, EventActionsContext, type EventActions } from './booking/event-actions'
 import { BookingDialog, BriefPanel, CancelDialog, FollowUpPanel } from './booking/late'
+import { openAgain, useOnItsWay, wayOf } from './booking/on-its-way'
+import { withOnItsWay } from './booking/on-the-week'
 import type { BookingStart } from './booking/start'
 import { UnfinishedBookings } from './booking/unfinished'
 import { warmBooking } from './booking/warm'
+import { isUnderway, offWords } from './booking/way'
 import { ConnectButton } from './connect'
 import { bookingIdFrom, BRIEF_PARAM, FOLLOW_UP_PARAM, WEEK_PARAM, weekFrom } from './params'
 import { ReturnNote } from './return-note'
@@ -253,10 +267,25 @@ function Calendar() {
   ) {
     setWanted(want)
   }
+  const openMove = useCallback((bookingId: string, eventId: string | null): void => {
+    lastEvent.current = eventId
+    // Its new time waits to be fixed: that card opens, with what was typed and its key.
+    const waits = wayOf((way) => way.bookingId === bookingId && way.phase === 'fix')
+    if (waits) openAgain(waits.key)
+    else setMoving({ bookingId, eventId })
+  }, [])
+  // The bookings on their way, drawn a moment after the press: the card starts to leave first.
+  const ways = useDeferredValue(useOnItsWay())
+  const offFor = useCallback(
+    (bookingId: string): string | null =>
+      offWords(ways.find((way) => way.bookingId === bookingId && isUnderway(way)) ?? null),
+    [ways],
+  )
   const actions = useMemo<EventActions>(
     () => ({
       canWrite,
       now: now.getTime(),
+      offWords: offFor,
       briefHref: (bookingId) => {
         const next = new URLSearchParams(params)
         next.delete(BOOK_PARAM)
@@ -264,16 +293,13 @@ function Calendar() {
         next.set(BRIEF_PARAM, bookingId)
         return `${CALENDAR_PATH}?${next.toString()}`
       },
-      move: (bookingId, eventId) => {
-        lastEvent.current = eventId
-        setMoving({ bookingId, eventId })
-      },
+      move: openMove,
       cancel: (bookingId, eventId) => {
         lastEvent.current = eventId
         setCancelling({ bookingId, eventId })
       },
     }),
-    [canWrite, now, params],
+    [canWrite, now, params, openMove, offFor],
   )
   // Where the focus goes after a box closes: the event it was about, else the page's own button,
   // else the week's heading (Today's link opened it, so nothing on this page did).
@@ -297,7 +323,6 @@ function Calendar() {
       {want.card ? (
         <BookingDialog
           start={start}
-          onCalendar
           returnFocus={focusOnEvent}
           onClose={() => {
             if (moving) setMoving(null)
@@ -323,14 +348,14 @@ function Calendar() {
           }}
           onMove={(booked) => {
             setParam(BRIEF_PARAM, null)
-            lastEvent.current = null
-            setMoving({ bookingId: booked.id, eventId: null })
+            openMove(booked.id, null)
           }}
           onCancel={(booked) => {
             setParam(BRIEF_PARAM, null)
             lastEvent.current = null
             setCancelling({ bookingId: booked.id, eventId: null })
           }}
+          off={briefId === null ? null : offFor(briefId)}
         />
       ) : null}
       {want.followUp ? (
@@ -408,7 +433,7 @@ function Calendar() {
     body = (
       <WeekView
         days={days}
-        events={data?.events ?? []}
+        events={data ? withOnItsWay(data.events, ways, days, zone) : []}
         zone={zone}
         dayStart={data ? clockMinutes(data.day_start) : null}
         dayEnd={data ? clockMinutes(data.day_end) : null}

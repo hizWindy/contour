@@ -1,0 +1,142 @@
+/**
+ * What the message at the foot of the page says for a booking on its way (PLAN-V41 T1-2, "Words on
+ * screen"), one row for each place it can be. Plain data, so each row has its test. The message
+ * itself is `message.tsx`.
+ *
+ * It says only what happened: "Booked" comes after the server's answer, and "It waits in Calendar"
+ * only when the server kept the booking.
+ */
+import type { OnItsWay } from './way'
+import {
+  alreadyBooked,
+  BOOKED_ALONE,
+  BOOKED_AND_INVITED,
+  bookingWhat,
+  CHECKING_TIME,
+  FINISH,
+  HUBSPOT_MOVED_TITLE,
+  HUBSPOT_TITLE,
+  MOVED_ALONE,
+  MOVED_AND_TOLD,
+  moveWasNotSent,
+  movingWhat,
+  NOT_BOOKED_YET,
+  NOT_CONFIRMED_YET,
+  NOT_MOVED_YET,
+  OPEN,
+  OPEN_CALENDAR,
+  SENDING_IT,
+  TRY_AGAIN,
+  UNDO,
+  WAITS_IN_CALENDAR,
+  wasNotSent,
+} from './words'
+
+/** Its one button. */
+export type Act = 'undo' | 'again' | 'finish' | 'open' | 'calendar'
+
+const ACT_WORDS: Readonly<Record<Act, string>> = {
+  undo: UNDO,
+  again: TRY_AGAIN,
+  finish: FINISH,
+  open: OPEN,
+  calendar: OPEN_CALENDAR,
+}
+
+export function labelOf(act: Act): string {
+  return ACT_WORDS[act]
+}
+
+export interface Message {
+  /** Good news has a tick, and a booking that isn't done yet the sign of one to look at. */
+  tone: 'plain' | 'success' | 'warning'
+  title: string
+  /** Under the title, a line each. */
+  lines: string[]
+  /** Null: it has no button. */
+  act: Act | null
+  /** It stays until it is used, or until the booking moves on. False: it goes by itself. */
+  stays: boolean
+  /** A swipe may take it away: nothing is lost with it. */
+  letsGo: boolean
+}
+
+function lines(...given: (string | null)[]): string[] {
+  return given.filter((line): line is string => Boolean(line))
+}
+
+/** "Northwind, Tue 5 Jan, 10:00 am". */
+function whoAndWhen(way: OnItsWay): string | null {
+  return lines(way.name, way.when).join(', ') || null
+}
+
+/** With a guest or without one: an invite is only ever said when one went out. */
+function doneWords(moving: boolean, guest: boolean): string {
+  if (moving) return guest ? MOVED_AND_TOLD : MOVED_ALONE
+  return guest ? BOOKED_AND_INVITED : BOOKED_ALONE
+}
+
+/** `onCalendar`: the page under it is Calendar already, so it needs no way there. */
+export function messageOf(way: OnItsWay, onCalendar: boolean): Message {
+  const { moving } = way
+  const going = {
+    tone: 'plain',
+    title: moving ? movingWhat(way.name, way.when) : bookingWhat(way.name, way.when),
+    stays: true,
+    letsGo: false,
+  } as const
+  const notDone = { tone: 'warning', stays: true } as const
+  switch (way.phase) {
+    case 'holding':
+      return { ...going, lines: [], act: 'undo' }
+    case 'checking':
+      return { ...going, lines: [CHECKING_TIME], act: 'undo' }
+    case 'sending':
+      return { ...going, lines: [SENDING_IT], act: null }
+    case 'unsure':
+      return {
+        ...notDone,
+        title: NOT_CONFIRMED_YET,
+        lines: lines(whoAndWhen(way), way.why, way.kept ? WAITS_IN_CALENDAR : null),
+        act: 'again',
+        letsGo: way.kept,
+      }
+    case 'finish':
+      return {
+        ...notDone,
+        title: moving ? HUBSPOT_MOVED_TITLE : HUBSPOT_TITLE,
+        lines: lines(whoAndWhen(way), way.why),
+        act: 'finish',
+        letsGo: true,
+      }
+    case 'fix':
+      return {
+        ...notDone,
+        title: moving ? NOT_MOVED_YET : NOT_BOOKED_YET,
+        lines: lines(whoAndWhen(way), way.why),
+        act: 'open',
+        letsGo: false,
+      }
+    case 'unsent':
+      return {
+        ...notDone,
+        title: moving ? moveWasNotSent(way.name) : wasNotSent(way.name),
+        lines: [],
+        act: 'open',
+        letsGo: true,
+      }
+    case 'booked': {
+      const { booking } = way
+      // The same key again: it was booked the first time, and nothing new went out.
+      const before = way.repeated && booking !== null ? alreadyBooked(booking) : null
+      return {
+        tone: 'success',
+        title: before ?? doneWords(moving, Boolean(booking?.contact)),
+        lines: before === null ? lines(whoAndWhen(way)) : [],
+        act: onCalendar ? null : 'calendar',
+        stays: false,
+        letsGo: true,
+      }
+    }
+  }
+}

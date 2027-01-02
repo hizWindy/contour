@@ -7,6 +7,8 @@
  *   Calendar tab opens on the Connect prompt for someone not connected, with no grid first.
  * - **It holds "Disconnect your Outlook calendar?"**, which the profile menu's row opens. The
  *   card stays while the change is on its way, so a second press sends nothing.
+ * - **It brings a booking card back** (PLAN-V41 T1-2), after an Undo or when something has to be
+ *   fixed, and offers once what a closed tab didn't send (`booking/returned.tsx`).
  */
 import { toast } from 'sonner'
 import { useDisconnectOutlook, useOutlookConnection } from '@/api/hooks/calendar'
@@ -22,6 +24,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { toastProblem } from '@/lib/problems'
+import { ReturnedBookings } from './booking/returned'
 import { closeDisconnect, useDisconnectOpen } from './disconnect-store'
 import {
   DISCONNECT,
@@ -76,5 +79,10 @@ function DisconnectMine() {
 export function CalendarFrame() {
   const allowed = useCan('calendar.book')
   useOutlookConnection(allowed)
-  return allowed ? <DisconnectMine /> : null
+  return allowed ? (
+    <>
+      <DisconnectMine />
+      <ReturnedBookings />
+    </>
+  ) : null
 }

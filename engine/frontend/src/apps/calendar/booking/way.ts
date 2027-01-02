@@ -1,0 +1,215 @@
+/**
+ * One booking on its way (PLAN-V41 T1-2): what it is from the press of "Book it" to its end, and
+ * the rules for what is sent, how an answer ends it and why. Plain functions with no screen and no
+ * clock, so each rule has its table of cases. What runs them is the store (`on-its-way.ts`).
+ */
+import type { ApiProblem } from '@/api/client'
+import type { Booking, BookingDraft, BookingSend } from '@/api/hooks/bookings'
+import { BOOKING_MARK, MOVING_MARK, UNSURE_MARK } from './mark-words'
+import type { BookingFields, BookingStart } from './start'
+
+/** Where a booking is. */
+export type Phase =
+  /** Its 5 seconds run. Nothing was sent, and Undo stops it. */
+  | 'holding'
+  /** They are over, and the server's check of the time isn't here yet. Undo still stops it. */
+  | 'checking'
+  /** It went, and nobody has answered yet. */
+  | 'sending'
+  /** Outlook refused it, or nobody knows: "Try again" sends the same booking. */
+  | 'unsure'
+  /** In Outlook, but HubSpot's half is missing: Finish. */
+  | 'finish'
+  /** Something to fix, and nothing was sent: "Open" brings the card back. */
+  | 'fix'
+  /** Its tab was closed in the 5 seconds, and nothing was sent: "Open", the same. */
+  | 'unsent'
+  /** Booked. It stays a moment, until the week itself has it. */
+  | 'booked'
+
+export interface OnItsWay {
+  /** Its send key: one card, one key, one booking. */
+  key: string
+  start: BookingStart
+  /** Everything typed in its card. */
+  fields: BookingFields
+  /** A move of a meeting booked here, not a new one. */
+  moving: boolean
+  phase: Phase
+  /** Who the meeting is with and when, for the words. Null: not known yet. */
+  name: string | null
+  when: string | null
+  /** The server's check for exactly what was typed. Null: it isn't here yet. */
+  check: BookingDraft | null
+  /** The booking, as the server last answered. */
+  booking: Booking | null
+  /** The server's id for it, once it has one. A move has it from the start. */
+  bookingId: string | null
+  /** The server kept it, so it waits in "Bookings to finish" on Calendar. */
+  kept: boolean
+  /** The key had booked it before: nothing new was sent. */
+  repeated: boolean
+  /** Why it isn't done, in plain words. */
+  why: string | null
+}
+
+/**
+ * It hasn't ended, or nobody knows how: the button it came from stays off, so there is never a
+ * second card with a second key for the same meeting.
+ */
+export function isUnderway(way: Pick<OnItsWay, 'phase'>): boolean {
+  return ['holding', 'checking', 'sending', 'unsure'].includes(way.phase)
+}
+
+/** What the button it came from says while it is off. Null: it is on. */
+export function offWords(way: Pick<OnItsWay, 'phase' | 'moving'> | null): string | null {
+  if (way === null || !isUnderway(way)) return null
+  if (way.phase === 'unsure') return UNSURE_MARK
+  return way.moving ? MOVING_MARK : BOOKING_MARK
+}
+
+/** Nothing was sent yet, and Undo still works. */
+export function isWaiting(way: Pick<OnItsWay, 'phase'>): boolean {
+  return way.phase === 'holding' || way.phase === 'checking'
+}
+
+function text(value: string | null | undefined): string | null {
+  const trimmed = value?.trim()
+  return trimmed ? trimmed : null
+}
+
+/** Who it is with: the company, else the guest. What was just picked wins over an older check. */
+export function nameOf(
+  fields: BookingFields,
+  check: BookingDraft | null | undefined,
+): string | null {
+  return (
+    text(fields.companyName) ??
+    text(check?.company?.name) ??
+    text(check?.contact?.name) ??
+    text(fields.who)
+  )
+}
+
+/**
+ * What goes to the server: the check's own times, place and people, never the words that were
+ * typed (the website works out no time by itself). Null: the check has no time, so nothing can go.
+ */
+export function sendOf(
+  way: Pick<OnItsWay, 'key' | 'start' | 'fields'>,
+  check: BookingDraft,
+): BookingSend | null {
+  const { key, start, fields } = way
+  if (!check.starts_at || !check.ends_at) return null
+  if (start.bookingId) {
+    const placeChanged = fields.placeKind !== null || fields.place !== null
+    return {
+      kind: 'move',
+      id: start.bookingId,
+      body: {
+        change_key: key,
+        starts_at: check.starts_at,
+        ends_at: check.ends_at,
+        ...(placeChanged ? { place_kind: check.place_kind, place: check.place } : {}),
+      },
+    }
+  }
+  return {
+    kind: 'book',
+    body: {
+      send_key: key,
+      source: start.source,
+      source_ref: start.sourceRef ?? null,
+      title: check.title,
+      starts_at: check.starts_at,
+      ends_at: check.ends_at,
+      place_kind: check.place_kind,
+      place: check.place,
+      company_id: check.company?.id ?? null,
+      contact_id: check.contact?.id ?? null,
+      deal_id: check.deal?.id ?? null,
+      log_to_hubspot: fields.logToHubspot,
+    },
+  }
+}
+
+/** Why a check can't be sent, in the server's own sentences. Null: it can. */
+export function whyNotReady(check: BookingDraft): string | null {
+  if (check.ready) return null
+  const words = check.problems.map((problem) => problem.words.trim()).filter(Boolean)
+  return words.length > 0 ? words.join(' ') : ''
+}
+
+/** The move the server has is the one that was sent: the same time, and the same place if asked. */
+function hasLanded(send: BookingSend, booking: Booking): boolean {
+  if (send.kind === 'book') return booking.status === 'booked' || booking.status === 'moved'
+  const { starts_at, ends_at, place_kind, place } = send.body
+  return (
+    Date.parse(booking.starts_at) === Date.parse(starts_at) &&
+    Date.parse(booking.ends_at) === Date.parse(ends_at) &&
+    (place_kind === undefined || booking.place_kind === place_kind) &&
+    (place === undefined || text(booking.place) === text(place))
+  )
+}
+
+/**
+ * How the server's answer ends it. A move that Outlook didn't confirm comes back with its old
+ * time, so only an answer with the time that was sent counts as moved.
+ */
+export function endingOf(
+  send: BookingSend,
+  booking: Booking,
+): 'booked' | 'finish' | 'unsure' | 'cancelled' {
+  if (booking.status === 'cancelled') return 'cancelled'
+  if (booking.status === 'sending' || booking.status === 'failed') return 'unsure'
+  if (!hasLanded(send, booking)) return 'unsure'
+  return booking.needs_finish ? 'finish' : 'booked'
+}
+
+/**
+ * How a refusal ends it. A 4xx means the server took nothing, so the card comes back to fix it.
+ * Anything else may have reached Outlook: nobody knows, or the server kept it (`booking_id`).
+ */
+export function refusalOf(
+  problem: Pick<ApiProblem, 'status' | 'booking_id'>,
+): 'fix' | 'unsure' | 'signed_out' {
+  if (problem.booking_id) return 'unsure'
+  if (problem.status === 401) return 'signed_out'
+  // A 408 is a proxy giving up on the answer, not the server's no.
+  return problem.status >= 400 && problem.status < 500 && problem.status !== 408 ? 'fix' : 'unsure'
+}
+
+/** The server itself said what became of this booking: not a lost answer, and not one that broke. */
+function isAnswer({ code, status }: Pick<ApiProblem, 'code' | 'status'>): boolean {
+  return code === 'outlook_unavailable' || (status >= 400 && status < 500 && status !== 408)
+}
+
+/**
+ * Whether the server keeps the booking after a send that wasn't confirmed. A lost answer changes
+ * nothing of what the server said before.
+ */
+export function keptAfter(
+  problem: Pick<ApiProblem, 'code' | 'status' | 'booking_id'>,
+  before: boolean,
+): boolean {
+  return problem.booking_id !== null || (before && !isAnswer(problem))
+}
+
+/** A refusal in words: "That time has passed. Pick a later time." */
+export function reasonOf(problem: Pick<ApiProblem, 'title' | 'detail'>): string {
+  const title = problem.title.trim().replace(/\.$/, '')
+  return [title ? `${title}.` : null, text(problem.detail)].filter(Boolean).join(' ')
+}
+
+/**
+ * Why a send isn't confirmed, in the server's words. Its detail says it all, but for one that only
+ * says to try again: "Outlook can't be reached. Try again in a minute." Null: nobody answered, so
+ * there are no words of the server's.
+ */
+export function whyUnsure(
+  problem: Pick<ApiProblem, 'code' | 'status' | 'title' | 'detail'>,
+): string | null {
+  if (!isAnswer(problem)) return null
+  const detail = text(problem.detail)
+  return detail === null || /^try again/i.test(detail) ? reasonOf(problem) : detail
+}

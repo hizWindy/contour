@@ -23,8 +23,9 @@ import { outlookDown, refused } from '../fake-server'
 import { event, NORTHWIND, NOW, weekOut } from '../fixtures'
 import CalendarPage from '../index'
 import { connectingDone } from '../use-connect'
-import { bookingServer, type BookingServer } from './fake-server'
+import { bookingServer, forgetBookings, type BookingServer } from './fake-server'
 import { UNDO_GUARD_MS } from './hold-undo'
+import { InFrame } from './in-frame'
 import {
   BOOKING_ID,
   BOOKING_WORDS,
@@ -47,7 +48,14 @@ const NORTHWIND_NAME = /^Northwind fit-out meeting, /
 function renderCalendar(path = '/calendar') {
   const router = createMemoryRouter(
     [
-      { path: '/calendar', element: <CalendarPage /> },
+      {
+        path: '/calendar',
+        element: (
+          <InFrame>
+            <CalendarPage />
+          </InFrame>
+        ),
+      },
       { path: '/', element: <h1>Home</h1> },
     ],
     { initialEntries: [path] },
@@ -83,10 +91,12 @@ const AHEAD = event({
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(NOW) })
   connectingDone()
+  forgetBookings()
 })
 
 afterEach(() => {
   connectingDone()
+  forgetBookings()
   toast.dismiss()
 })
 
@@ -144,18 +154,22 @@ describe('Move and Cancel on a booked event', () => {
 
     await user.click(await within(dialog).findByRole('button', { name: 'Fri 11 Dec, 9:30 am' }))
     await within(dialog).findByText('Fri 11 Dec, 9:30 am to 10:30 am')
-    const moveIt = within(dialog).getByRole('button', { name: 'Move it' })
-    await waitFor(() => {
-      expect(moveIt).toBeEnabled()
-    })
-    await user.click(moveIt)
-    expect(dialog.querySelector('[data-slot="booking-hold"] [aria-hidden]')).toHaveTextContent(
-      /^Moving in \d s\. Nothing has been sent yet\.$/,
-    )
+    await user.click(within(dialog).getByRole('button', { name: 'Move it' }))
+    // The card closes at once, and the message counts (PLAN-V41 T1-2).
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(
+      await screen.findByText('Moving Northwind to Fri 11 Dec, 9:30 am to 10:30 am'),
+    ).toBeVisible()
+    expect(screen.getByText('Moving in 5 s. Nothing has been sent yet.')).toBeInTheDocument()
+    // The week shows it at its new time, marked, and only there.
+    const moving = screen.getAllByRole('button', { name: NORTHWIND_NAME })
+    expect(moving).toHaveLength(1)
+    expect(moving[0]).toHaveAccessibleName(/Friday 11 December/)
+    expect(moving[0]).toHaveTextContent('Moving…')
     expect(server.wrote('move')).toEqual([])
 
     await pass(5000)
-    expect(await screen.findByText('Meeting moved.')).toBeVisible()
+    expect(await screen.findByText('Moved. Outlook told the guest.')).toBeVisible()
     const moves = server.wrote('move')
     expect(moves).toHaveLength(1)
     expect(moves[0]?.path).toBe(`/api/v1/calendar/bookings/${BOOKING_ID}/move`)
@@ -169,6 +183,28 @@ describe('Move and Cancel on a booked event', () => {
     await waitFor(() => {
       expect(screen.getByRole('button', { name: NORTHWIND_NAME })).toHaveFocus()
     })
+  })
+
+  it('takes no second Move or Cancel while the meeting is being moved', async () => {
+    const { user } = renderCalendar()
+    await user.click(within(await eventCard(user)).getByRole('button', { name: /^Move/ }))
+    const dialog = await screen.findByRole('dialog', {}, { timeout: LAZY })
+    await user.click(await within(dialog).findByRole('button', { name: 'Fri 11 Dec, 9:30 am' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Move it' }))
+    await pass(UNDO_GUARD_MS)
+
+    const actions = await eventCard(user)
+    for (const name of [/^Moving…: Northwind/, /^Cancel meeting: Northwind/]) {
+      const off = within(actions).getByRole('button', { name })
+      expect(off).toHaveAttribute('aria-disabled', 'true')
+      await user.click(off)
+    }
+    expect(screen.queryByRole('dialog', { name: 'Move the meeting' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    await pass(5000)
+    await screen.findByText('Moved. Outlook told the guest.')
+    expect(server.wrote('move')).toHaveLength(1)
+    expect(server.wrote('cancel')).toEqual([])
   })
 
   it('cancels after asking once, and "Keep it" changes nothing', async () => {

@@ -1,0 +1,328 @@
+/** The rules for a booking on its way (PLAN-V41 T1-2, `way.ts`), each with its cases. */
+import { describe, expect, it } from 'vitest'
+import type { ApiProblem } from '@/api/client'
+import type { Booking, BookingDraft, BookingSend } from '@/api/hooks/bookings'
+import {
+  BOOKING_ID,
+  bookingOut,
+  COMPANY,
+  draftOut,
+  JO,
+  NEW_BOOKING_ID,
+  NORTHWIND_BOOKING,
+  THU_2,
+  THU_3,
+  WED_10,
+  WED_11,
+} from './fixtures'
+import { fieldsFrom, type BookingFields, type BookingStart } from './start'
+import {
+  endingOf,
+  isUnderway,
+  isWaiting,
+  keptAfter,
+  nameOf,
+  offWords,
+  reasonOf,
+  refusalOf,
+  sendOf,
+  whyNotReady,
+  whyUnsure,
+  type Phase,
+} from './way'
+
+const KEY = 'key-of-this-card'
+const FROM_CALENDAR: BookingStart = { source: 'calendar' }
+const A_MOVE: BookingStart = { source: 'calendar', bookingId: BOOKING_ID }
+
+function typed(changes: Partial<BookingFields> = {}): BookingFields {
+  return { ...fieldsFrom(FROM_CALENDAR), ...changes }
+}
+
+function problem(changes: Partial<ApiProblem>): ApiProblem {
+  return {
+    title: 'Something went wrong',
+    detail: null,
+    status: 500,
+    code: null,
+    booking_id: null,
+    ...changes,
+  } as ApiProblem
+}
+
+const REFUSED: Partial<ApiProblem> = { status: 503, code: 'outlook_unavailable' }
+const RECONNECT: Partial<ApiProblem> = { status: 409, code: 'outlook_reconnect' }
+
+describe('where a booking is', () => {
+  it.each<[Phase, boolean, boolean]>([
+    // phase, its button stays off, Undo still works
+    ['holding', true, true],
+    ['checking', true, true],
+    ['sending', true, false],
+    ['unsure', true, false],
+    ['finish', false, false],
+    ['fix', false, false],
+    ['unsent', false, false],
+    ['booked', false, false],
+  ])('%s', (phase, underway, waiting) => {
+    expect(isUnderway({ phase })).toBe(underway)
+    expect(isWaiting({ phase })).toBe(waiting)
+  })
+
+  it.each<[Phase, boolean, string | null]>([
+    ['holding', false, 'Booking…'],
+    ['checking', false, 'Booking…'],
+    ['sending', false, 'Booking…'],
+    ['holding', true, 'Moving…'],
+    ['sending', true, 'Moving…'],
+    ['unsure', false, 'Not confirmed yet'],
+    ['unsure', true, 'Not confirmed yet'],
+    ['fix', false, null],
+    ['booked', false, null],
+  ])('the button of one that is %s (a move: %s) says %s', (phase, moving, words) => {
+    expect(offWords({ phase, moving })).toBe(words)
+  })
+
+  it('the button of no booking is on', () => {
+    expect(offWords(null)).toBeNull()
+  })
+})
+
+describe('who it is with', () => {
+  it.each<[string, Partial<BookingFields>, BookingDraft | null, string | null]>([
+    [
+      'the company just picked, before its check',
+      { companyName: 'Sample Labs' },
+      draftOut(),
+      'Sample Labs',
+    ],
+    ['the company the check found', {}, draftOut(), COMPANY.name],
+    ['the guest, with no company', {}, draftOut({ company: null }), JO.name],
+    ['the name as said, with no check', { who: 'Priya' }, null, 'Priya'],
+    ['nobody known', {}, null, null],
+  ])('%s', (_name, fields, check, expected) => {
+    expect(nameOf(typed(fields), check)).toBe(expected)
+  })
+})
+
+describe('what is sent', () => {
+  it('a booking: the check’s own times, place and people, under the card’s key', () => {
+    const start: BookingStart = { source: 'call_note', sourceRef: 'note-1' }
+    const fields = typed({ day: 'Tuesday', time: 'ten', who: 'Jo', logToHubspot: false })
+    expect(sendOf({ key: KEY, start, fields }, draftOut({ title: 'Floor plans' }))).toEqual({
+      kind: 'book',
+      body: {
+        send_key: KEY,
+        source: 'call_note',
+        source_ref: 'note-1',
+        title: 'Floor plans',
+        starts_at: WED_10,
+        ends_at: WED_11,
+        place_kind: 'their_office',
+        place: 'Level 3, 1 Sample Street',
+        company_id: COMPANY.id,
+        contact_id: JO.id,
+        deal_id: null,
+        log_to_hubspot: false,
+      },
+    })
+  })
+
+  it.each<[string, Partial<BookingFields>, Record<string, unknown>]>([
+    ['a move to a new time keeps its place', { day: '2026-12-10', time: '14:00' }, {}],
+    [
+      'a move to a new place sends it',
+      { placeKind: 'online' },
+      { place_kind: 'online', place: null },
+    ],
+    [
+      'a move with a new address sends it',
+      { place: '2 Sample Street' },
+      { place_kind: 'their_office', place: '2 Sample Street' },
+    ],
+  ])('%s', (_name, changes, place) => {
+    const check = draftOut({
+      starts_at: THU_2,
+      ends_at: THU_3,
+      place_kind: changes.placeKind ?? 'their_office',
+      place: changes.placeKind ? null : (changes.place ?? 'Level 3, 1 Sample Street'),
+    })
+    expect(sendOf({ key: KEY, start: A_MOVE, fields: typed(changes) }, check)).toEqual({
+      kind: 'move',
+      id: BOOKING_ID,
+      body: { change_key: KEY, starts_at: THU_2, ends_at: THU_3, ...place },
+    })
+  })
+
+  it('nothing, when the check has no time', () => {
+    const check = draftOut({ starts_at: null, ends_at: null })
+    expect(sendOf({ key: KEY, start: FROM_CALENDAR, fields: typed() }, check)).toBeNull()
+  })
+})
+
+describe('why a check can’t be sent', () => {
+  it.each<[string, BookingDraft, string | null]>([
+    ['it can', draftOut(), null],
+    [
+      'the server’s sentence',
+      draftOut({
+        ready: false,
+        problems: [{ code: 'in_past', words: 'That time has passed. Pick a later one.' }],
+      }),
+      'That time has passed. Pick a later one.',
+    ],
+    [
+      'each of them, when there are two',
+      draftOut({
+        ready: false,
+        problems: [
+          { code: 'guest_no_email', words: 'Jo Sample has no email in HubSpot.' },
+          { code: 'time_missing', words: 'Pick a time.' },
+        ],
+      }),
+      'Jo Sample has no email in HubSpot. Pick a time.',
+    ],
+    ['no reason at all', draftOut({ ready: false }), ''],
+  ])('%s', (_name, check, expected) => {
+    expect(whyNotReady(check)).toBe(expected)
+  })
+})
+
+describe('how the server’s answer ends it', () => {
+  const book: BookingSend = {
+    kind: 'book',
+    body: {
+      send_key: KEY,
+      source: 'calendar',
+      title: 'Contour and Northwind',
+      starts_at: WED_10,
+      ends_at: WED_11,
+      place_kind: 'their_office',
+    },
+  }
+  const move: BookingSend = {
+    kind: 'move',
+    id: BOOKING_ID,
+    body: { change_key: KEY, starts_at: THU_2, ends_at: THU_3 },
+  }
+  const moveToTeams: BookingSend = {
+    kind: 'move',
+    id: BOOKING_ID,
+    body: { ...move.body, place_kind: 'online', place: null },
+  }
+  const moved = { ...NORTHWIND_BOOKING, status: 'moved' as const, starts_at: THU_2, ends_at: THU_3 }
+
+  it.each<[string, BookingSend, Booking, string]>([
+    ['booked', book, bookingOut(), 'booked'],
+    [
+      'booked under this key before, and moved since',
+      book,
+      bookingOut({ status: 'moved' }),
+      'booked',
+    ],
+    [
+      'in Outlook, HubSpot’s half missing',
+      book,
+      bookingOut({ needs_finish: true, hubspot_state: 'failed' }),
+      'finish',
+    ],
+    [
+      'Outlook never confirmed it',
+      book,
+      bookingOut({ status: 'sending', needs_finish: true }),
+      'unsure',
+    ],
+    ['Outlook refused it', book, bookingOut({ status: 'failed', needs_finish: true }), 'unsure'],
+    ['cancelled since', book, bookingOut({ status: 'cancelled' }), 'cancelled'],
+    ['moved', move, moved, 'booked'],
+    // The same moment, written another way.
+    [
+      'moved, its time written another way',
+      move,
+      { ...moved, starts_at: '2026-12-10T03:00:00+00:00', ends_at: '2026-12-10T04:00:00+00:00' },
+      'booked',
+    ],
+    // Outlook didn't confirm the move: the booking comes back with its old time.
+    [
+      'a move with the old time still on it',
+      move,
+      { ...NORTHWIND_BOOKING, needs_finish: true },
+      'unsure',
+    ],
+    ['moved, HubSpot’s half missing', move, { ...moved, needs_finish: true }, 'finish'],
+    ['moved to the time and not to the place', moveToTeams, moved, 'unsure'],
+    [
+      'moved to the time and the place',
+      moveToTeams,
+      { ...moved, place_kind: 'online', place: null },
+      'booked',
+    ],
+  ])('%s', (_name, send, booking, expected) => {
+    expect(endingOf(send, booking)).toBe(expected)
+  })
+})
+
+describe('how a refusal ends it', () => {
+  it.each<[string, Partial<ApiProblem>, string]>([
+    ['a time that has passed', { status: 409, code: 'in_past' }, 'fix'],
+    ['a guest with no email', { status: 409, code: 'guest_no_email' }, 'fix'],
+    ['something the server can’t read', { status: 422 }, 'fix'],
+    ['not allowed', { status: 403 }, 'fix'],
+    ['signed out', { status: 401 }, 'signed_out'],
+    [
+      'Outlook refused, and the server kept it',
+      { status: 503, booking_id: NEW_BOOKING_ID },
+      'unsure',
+    ],
+    // Whatever its number says, a booking the server kept is never sent afresh.
+    ['a 409 that names a kept booking', { status: 409, booking_id: NEW_BOOKING_ID }, 'unsure'],
+    ['Outlook didn’t answer, nothing kept', { status: 503, code: 'outlook_unavailable' }, 'unsure'],
+    ['the server broke', { status: 500 }, 'unsure'],
+    ['a proxy gave up waiting', { status: 408 }, 'unsure'],
+    ['a gateway gave up waiting', { status: 504 }, 'unsure'],
+    ['no answer at all', { status: 0, code: 'unreachable' }, 'unsure'],
+  ])('%s', (_name, changes, expected) => {
+    expect(refusalOf(problem(changes))).toBe(expected)
+  })
+
+  it.each<[string, Partial<ApiProblem>, boolean, boolean]>([
+    // what came back, whether the server said before that it keeps the booking, and now
+    ['Outlook refused, and it is kept', { ...REFUSED, booking_id: BOOKING_ID }, false, true],
+    ['Outlook refused, and nothing is kept', REFUSED, false, false],
+    ['a move refused the second time: it goes', REFUSED, true, false],
+    ['the sign-in is gone, and it is kept', { ...RECONNECT, booking_id: BOOKING_ID }, false, true],
+    ['no answer, and nothing known', { status: 0, code: 'unreachable' }, false, false],
+    ['no answer after the server kept it', { status: 0, code: 'offline' }, true, true],
+    ['a server that broke after it kept it', { status: 500 }, true, true],
+    ['a deploy after it kept it', { status: 503, code: 'updating' }, true, true],
+    ['a proxy that gave up after it kept it', { status: 408 }, true, true],
+  ])('kept after: %s', (_name, changes, before, expected) => {
+    expect(keptAfter(problem(changes), before)).toBe(expected)
+  })
+
+  it.each<[string, Partial<ApiProblem>, string | null]>([
+    [
+      'a detail that says why',
+      { ...RECONNECT, title: 'Outlook needs reconnecting', detail: 'Connect Outlook again.' },
+      'Connect Outlook again.',
+    ],
+    [
+      'a detail that only says what to do',
+      { ...REFUSED, title: "Outlook can't be reached", detail: 'Try again in a minute.' },
+      "Outlook can't be reached. Try again in a minute.",
+    ],
+    ['no detail', { ...REFUSED, title: "Outlook didn't accept it" }, "Outlook didn't accept it."],
+    ['no answer', { status: 0, code: 'timeout', detail: 'The server took too long.' }, null],
+    ['a server that broke', { status: 500, detail: 'Try again.' }, null],
+  ])('why it is not confirmed: %s', (_name, changes, expected) => {
+    expect(whyUnsure(problem(changes))).toBe(expected)
+  })
+
+  it.each([
+    ['That time has passed', 'Pick a later time.', 'That time has passed. Pick a later time.'],
+    ['That time has passed.', null, 'That time has passed.'],
+    ['', 'Pick a later time.', 'Pick a later time.'],
+  ])('says "%s" and "%s" as one reason', (title, detail, expected) => {
+    expect(reasonOf(problem({ title, detail }))).toBe(expected)
+  })
+})
