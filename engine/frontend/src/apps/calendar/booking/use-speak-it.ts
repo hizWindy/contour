@@ -12,7 +12,8 @@
  *   never a call log. They come with the company that the form holds, which helps to find a person.
  * - **It only fills boxes.** Nothing here can press "Book it", and while the words are read nobody
  *   can: the form is about to change. An answer that comes after the form was closed is dropped.
- * - **No words are lost.** When they can't be read, they come back in the small box, with why.
+ * - **No words are lost.** When they can't be read, they come back in the small box, with why. Once
+ *   the mic is heard after all, they go: they were said again. What was typed there stays.
  * - **What it says goes** once something is changed by hand, and so does a question about who, once
  *   the person or the company is.
  */
@@ -42,6 +43,20 @@ import type { BookingFields } from './start'
 
 /** From the mic card, or from the small box. */
 type Source = 'mic' | 'typed'
+
+/** What the small box holds. */
+interface Box {
+  text: string
+  /** The same without what the mic's failed reads gave back. Null: they gave back nothing. */
+  own: string | null
+}
+
+const EMPTY_BOX: Box = { text: '', own: null }
+
+/** Spoken words go after the ones the small box holds: neither is lost. */
+function joined(before: string, words: string): string {
+  return [before.trim(), words.trim()].filter(Boolean).join(' ')
+}
 
 /** As many letters as the command step reads at once (`COMMAND_MAX_CHARS`). */
 export const SPOKEN_MAX = 2000
@@ -135,7 +150,7 @@ export function useSpeakIt({
   const [question, setQuestion] = useState<Question | null>(null)
   const [mic, setMic] = useState<SpeakIt['mic']>(null)
   const [typing, setTyping] = useState(false)
-  const [text, setText] = useState('')
+  const [box, setBox] = useState(EMPTY_BOX)
 
   // The answer comes later: it is for the form as it is then, with the question it asks then.
   const newest = useRef({ companyKey, fill, question })
@@ -152,14 +167,11 @@ export function useSpeakIt({
 
   if (!mayUse || options?.enabled !== true || !options.ai_enabled) return null
 
-  /** Spoken words go after the ones the small box holds: neither is lost. */
-  const addToBox = (words: string): void => {
-    setText((now) => [now.trim(), words.trim()].filter(Boolean).join(' '))
-  }
-
   /** The words come back in the small box, with why. The ones typed in it never left. */
   const giveBack = (words: string, source: Source, why: string): void => {
-    if (source === 'mic') addToBox(words)
+    if (source === 'mic') {
+      setBox(({ text, own }) => ({ text: joined(text, words), own: own ?? text }))
+    }
     setTyping(true)
     setLine({ kind: 'problem', words: why })
   }
@@ -169,7 +181,8 @@ export function useSpeakIt({
       giveBack(words, source, heard.why ?? NOT_UNDERSTOOD)
       return
     }
-    if (source === 'typed') setText('')
+    if (source === 'typed') setBox(EMPTY_BOX)
+    else if (!heard.empty) setBox(({ text, own }) => ({ text: own ?? text, own: null }))
     // One that was open stays, unless who or which company was said again.
     const open = heard.whoSaid ? heard.question : newest.current.question
     setQuestion(open)
@@ -225,8 +238,10 @@ export function useSpeakIt({
     question,
     mic,
     typing,
-    text,
-    setText,
+    text: box.text,
+    setText: (text) => {
+      setBox({ text, own: null })
+    },
     warm: () => {
       if (byMic) void client.prefetchQuery(namesQueryOptions(companyKey))
     },
@@ -240,7 +255,10 @@ export function useSpeakIt({
       void read(said, 'mic')
     },
     typeInstead: (said) => {
-      addToBox(said)
+      setBox(({ text, own }) => ({
+        text: joined(text, said),
+        own: own === null ? null : joined(own, said),
+      }))
       setLine(null)
       setTyping(true)
     },
@@ -256,7 +274,7 @@ export function useSpeakIt({
       setTyping(false)
     },
     fillIn: () => {
-      void read(text, 'typed')
+      void read(box.text, 'typed')
     },
     changed: (changes) => {
       setLine(null)

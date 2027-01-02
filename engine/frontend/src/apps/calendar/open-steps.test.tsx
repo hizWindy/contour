@@ -63,9 +63,15 @@ function draw() {
   return renderWithProviders(<RouterProvider router={router} />, { withRouter: false })
 }
 
-/** As a reload does: the browser keeps its history, and the site starts again on it. */
-function reload() {
+/**
+ * As a reload does: the browser keeps its history, and the site starts again on it. An open sheet's
+ * own step stays too: only a page that is still there can take it away.
+ */
+async function reload() {
+  const back = vi.spyOn(window.history, 'back').mockImplementation(() => undefined)
   cleanup()
+  await Promise.resolve()
+  back.mockRestore()
   for (const router of routers.splice(0)) router.dispose()
   return draw()
 }
@@ -343,7 +349,7 @@ describe('from one to the next', () => {
     const before = { address: address(), place: place() }
     await press(user, `[data-slot=table-view] ${MEETING_LINK}`)
     await panel(/Logistics/)
-    const again = reload()
+    const again = await reload()
     await panel(/Logistics/)
     await again.user.keyboard('{Escape}')
     await noPanel()
@@ -368,6 +374,30 @@ describe('the focus', () => {
     await settle()
     expect(summary).toContainElement(document.activeElement as HTMLElement)
     await user.keyboard('{Escape}')
+    await noPanel()
+    await settle()
+    expect(screen.getByRole('button', { name: 'Summary' })).toHaveFocus()
+  })
+
+  it.each([
+    ['on a laptop', asLaptop],
+    ['on a phone', asPhone],
+  ])('goes back to Summary from a meeting that opened in it, %s', async (_name, as) => {
+    as()
+    const { user } = await visit()
+    await user.click(screen.getByRole('button', { name: 'Summary' }))
+    const openMeeting = async (): Promise<HTMLElement> => {
+      const summary = await panel(/week/)
+      await settle()
+      await user.click(await within(summary).findByRole('link', { name: 'Sample Logistics' }))
+      const meeting = await panel(/^Sample Logistics/)
+      await settle()
+      return meeting
+    }
+    await openMeeting()
+    pressBack()
+    const meeting = await openMeeting()
+    await user.click(within(meeting).getByRole('button', { name: 'Close' }))
     await noPanel()
     await settle()
     expect(screen.getByRole('button', { name: 'Summary' })).toHaveFocus()
@@ -476,7 +506,7 @@ describe('on a phone', () => {
     await panel(/Logistics/)
     await settle()
     // The step of the sheet that was open stays in the browser's history.
-    const again = reload()
+    const again = await reload()
     const sheet = await panel(/Logistics/)
     await settle()
     await close(again.user, sheet)
@@ -484,6 +514,110 @@ describe('on a phone', () => {
     await waitFor(() => {
       expect({ address: address(), place: place() }).toEqual(before)
     })
+    await leavesWithOneBack()
+  })
+
+  it('Back closes only Log meeting, and its words wait for that meeting', async () => {
+    const { user } = await visit('?look=board&list=needs_follow_up')
+    const before = { address: address(), place: place() }
+    const openLog = async (): Promise<HTMLElement> => {
+      await press(user, '[data-slot=board-view] a[href*="meeting=meeting%3A9001"]')
+      await user.click(
+        await within(await panel(/./)).findByRole('button', { name: /^Log meeting/ }, LAZY),
+      )
+      const log = await panel('Log meeting')
+      await settle()
+      return within(log).getByRole('textbox')
+    }
+    await user.type(await openLog(), 'They like the first option.')
+    pressBack()
+    await noPanel()
+    await settle()
+    expect({ address: address(), place: place() }).toEqual(before)
+    expect(await openLog()).toHaveValue('They like the first option.')
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }))
+    await noPanel()
+    await settle()
+    await leavesWithOneBack()
+  })
+
+  it.each(PHONE_WAYS)(
+    'a panel that a link opened, and two reloads: %s leaves no step',
+    async (_way, close) => {
+      const { user } = await visit('home')
+      await user.click(screen.getByRole('link', { name: 'The brief' }))
+      await panel(/^Before the meeting/)
+      await settle()
+      await reload()
+      await panel(/^Before the meeting/)
+      await settle()
+      const again = await reload()
+      const sheet = await panel(/^Before the meeting/)
+      await settle()
+      await close(again.user, sheet)
+      await noPanel()
+      await waitFor(() => {
+        expect(address()).toBe('/calendar')
+      })
+      await leavesWithOneBack()
+    },
+  )
+
+  describe('a link opened the Summary, and a meeting opens from it', () => {
+    async function fromALink(): Promise<{ user: UserEvent; meeting: HTMLElement }> {
+      const { user } = await visit('?summary=2026-12-07')
+      const summary = await panel(/week/)
+      await settle()
+      await user.click(await within(summary).findByRole('link', { name: 'Sample Logistics' }))
+      const meeting = await panel(/^Sample Logistics/)
+      await settle()
+      return { user, meeting }
+    }
+
+    it('Back shows the Summary again, and one more closes it', async () => {
+      await fromALink()
+      pressBack()
+      await panel(/week/)
+      await settle()
+      await settle()
+      expect(screen.getByRole('dialog', { name: /week/ })).toBeInTheDocument()
+      expect(address()).toBe('/calendar?summary=2026-12-07')
+      pressBack()
+      await noPanel()
+      await waitFor(() => {
+        expect(address()).toBe('/calendar')
+      })
+      await leavesWithOneBack()
+    })
+
+    it('its X closes both, and the next Back leaves the page', async () => {
+      const { user, meeting } = await fromALink()
+      await user.click(within(meeting).getByRole('button', { name: 'Close' }))
+      await waitFor(() => {
+        expect(address()).toBe('/calendar')
+      })
+      await noPanel()
+      await leavesWithOneBack()
+    })
+  })
+
+  it('keeps how far the page is scrolled from one panel to the next, and after its X', async () => {
+    const { user } = await visit('?look=board&list=needs_follow_up')
+    scrolled = 480
+    await press(user, `[data-slot=board-view] a[href*="meeting=booking%3A${PAST_BOOKING_ID}"]`)
+    const meeting = await panel(/Health/)
+    await settle()
+    await user.click(await within(meeting).findByRole('link', { name: /^How did it go/ }, LAZY))
+    const next = await panel('How did it go?')
+    await settle()
+    expect(scrolled).toBe(480)
+    await user.click(within(next).getByRole('button', { name: 'Close' }))
+    await noPanel()
+    await waitFor(() => {
+      expect(address()).toBe('/calendar?look=board&list=needs_follow_up')
+    })
+    await settle()
+    expect(scrolled).toBe(480)
     await leavesWithOneBack()
   })
 

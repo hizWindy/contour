@@ -10,11 +10,14 @@
  *   nothing open. From the Summary to one of its meetings is two steps: Back shows the Summary
  *   again, and closing the meeting closes both.
  * - **With no step of ours under it** (a link on another page, a pasted address) there is nothing to
- *   go back over, so the address changes in its place.
+ *   go back over, so the address changes in its place. From that panel to a next one is a step:
+ *   Back shows the first one again, and closing the next closes both.
  * - **What is on the screen stays.** Beside an open panel someone can go to another week, or
  *   scroll. The entry under it still has the page as it was, so it gets the page as it is, before
  *   anything of the old one is seen. Back closes the panel too, and does nothing else.
- * - **On a phone** the sheet has its own step on top (`back-step.ts`). That one goes first.
+ * - **On a phone** the sheet has its own step on top (`back-step.ts`). That one goes first. So does
+ *   any on the entry that closes: of a panel that opened there again on the way, or of one that was
+ *   open through a reload.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { NavigationType, useLocation, useNavigationType, type Location } from 'react-router'
@@ -42,8 +45,10 @@ interface Drawn {
 /** A way back that has begun. */
 interface Going {
   to: number | null
-  /** As it began, a phone's sheet had its own step on top. Another sheet's step stays. */
+  /** As it began, a phone's sheet had its own step on top. */
   sheet: boolean
+  /** What is open on the entry it ends on closes too. Not after a Back that shows that entry. */
+  closes: boolean
   /** The entry it waits to leave, as words. */
   at: string
   timer: number
@@ -121,17 +126,17 @@ export function useOpenSteps(): OpenSteps {
     window.clearTimeout(way.timer)
     const end = (): void => {
       going.current = null
-      if (way.to === drawn.current?.under) {
+      if (way.closes && way.to === drawn.current?.under) {
         changeNow.current((now) => (hasOpen(now) ? withOpen(now, null) : null), QUIETLY)
       }
       for (const then of way.then) then()
     }
     const place = placeNow()
-    const back = way.sheet
-      ? 1
-      : way.to !== null && place !== null && place > way.to
-        ? place - way.to
-        : 0
+    let back = way.sheet ? 1 : 0
+    if (!way.sheet && way.to !== null && place !== null) {
+      // On the entry that closes, the address may change only once no sheet's step is over it.
+      back = place > way.to ? place - way.to : way.closes && onSheetStep() ? 1 : 0
+    }
     if (back === 0) {
       end()
       return
@@ -174,11 +179,12 @@ export function useOpenSteps(): OpenSteps {
       // A link in the sheet goes on to another page: Back from there opens this again.
       if (why === 'leave') return
       const { place, under } = now
-      const to =
-        why === 'back' && place !== null && under !== null ? Math.max(place - 1, under) : under
+      // Back, with a step of ours to go over: what is there shows again, as it is.
+      const shows = why === 'back' && place !== null && under !== null && place > under
       const way: Going = {
-        to,
+        to: shows ? place - 1 : under,
         sheet: onSheetStep(),
+        closes: !shows,
         at: JSON.stringify(entryNow()),
         timer: 0,
         then: then ? [then] : [],

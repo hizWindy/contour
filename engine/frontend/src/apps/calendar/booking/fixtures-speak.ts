@@ -173,8 +173,11 @@ export const SPOKEN: readonly SpokenLine[] = [
       ...ONLINE,
       onlineWith: 'teams',
       about: 'The test fit',
+      aboutInInvite: false,
     },
-    says: "Filled in who, when, where and what it's about. Check it before you book.",
+    says:
+      "Filled in who, when, where and what it's about. “Add it to the invite” is off now. " +
+      'Check it before you book.',
   },
   {
     words: 'Jo at Northwind, Thursday at 2',
@@ -215,8 +218,11 @@ export const SPOKEN: readonly SpokenLine[] = [
       placeKind: 'their_office',
       place: null,
       about: 'The budget',
+      aboutInInvite: false,
     },
-    says: "Filled in who, when, where and what it's about. Check it before you book.",
+    says:
+      "Filled in who, when, where and what it's about. “Add it to the invite” is off now. " +
+      'Check it before you book.',
   },
   {
     words: 'With Jo North',
@@ -263,8 +269,13 @@ export const SPOKEN: readonly SpokenLine[] = [
   {
     words: 'Show the two test fits, ask about the lease, and bring the samples',
     answer: spoken({ about: 'Show the two test fits. Ask about the lease.\nBring the samples.' }),
-    after: { about: 'Show the two test fits. Ask about the lease.\nBring the samples.' },
-    says: "Filled in what it's about. Check it before you book.",
+    after: {
+      about: 'Show the two test fits. Ask about the lease.\nBring the samples.',
+      aboutInInvite: false,
+    },
+    says:
+      "Filled in what it's about. “Add it to the invite” is off now. " +
+      'Check it before you book.',
   },
   {
     words: 'A phone call with Jo Sample at Northwind, Monday at 4',
@@ -307,8 +318,10 @@ export const SPOKEN: readonly SpokenLine[] = [
   {
     words: 'Research the lease before we meet',
     answer: spoken({ about: 'Research the lease before we meet' }),
-    after: { about: 'Research the lease before we meet' },
-    says: "Filled in what it's about. Check it before you book.",
+    after: { about: 'Research the lease before we meet', aboutInInvite: false },
+    says:
+      "Filled in what it's about. “Add it to the invite” is off now. " +
+      'Check it before you book.',
   },
   {
     words: 'Email them the floor plan first',

@@ -208,7 +208,8 @@ def test_what_counts_as_somewhere_else() -> None:
     assert not elsewhere(None)  # no place: nothing says anyone travels
     assert not elsewhere("Contour office")
     assert not elsewhere("https://teams.example/meet/abc")
-    assert not elsewhere("Zoom")
+    for service in ("Zoom", "WhatsApp call", "FaceTime", "Skype"):
+        assert not elsewhere(service)
     assert not elsewhere("1 Sample Street", online=True)
 
 

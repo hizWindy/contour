@@ -247,6 +247,7 @@ NOT_A_PLACE = frozenset(
         "conference",
         "dial",
         "ext",
+        "facetime",
         "in",
         "link",
         "mob",
@@ -259,6 +260,8 @@ NOT_A_PLACE = frozenset(
         "over",
         "ph",
         "phone",
+        "skype",
+        "slack",
         "tba",
         "tbc",
         "tbd",
@@ -267,9 +270,11 @@ NOT_A_PLACE = frozenset(
         "the",
         "unknown",
         "via",
+        "viber",
         "video",
         "virtual",
         "webex",
+        "whatsapp",
     }
 )
 

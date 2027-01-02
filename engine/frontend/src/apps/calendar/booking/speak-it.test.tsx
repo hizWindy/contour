@@ -733,7 +733,8 @@ describe('on a laptop, with a mic', () => {
 
   /** The mic card from "Speak it", with these words heard. */
   async function speak(opened: Form, words: string): Promise<void> {
-    await opened.user.click(speakButton(opened))
+    // Once the mic card before it has gone.
+    await opened.user.click(await waitFor(() => speakButton(opened)))
     await screen.findByRole('dialog', { name: 'Speak now' }, { timeout: 4000 })
     act(() => {
       mic.recognitions.at(-1)?.result(words)
@@ -816,6 +817,34 @@ describe('on a laptop, with a mic', () => {
     })
     expect(line()).toBe("That's a lot in one minute. Your words are kept. Try again in a moment.")
     expect(asked.map(({ text, source }) => [text, source])).toEqual([['on Zoom', 'mic']])
+  })
+
+  it('lets go of words that were said again, and keeps the ones that never were read', async () => {
+    const tooMany = refused(429, 'too_many_commands', 'Too many commands', 'Wait a moment.')
+    answer = () => tooMany
+    const opened = await openForm()
+    await speak(opened, 'With Sam')
+    await opened.user.click(screen.getByRole('button', { name: 'Type instead' }))
+    await waitFor(() => {
+      expect(box(opened)).toHaveValue('With Sam')
+    })
+    await speak(opened, 'Half an hour')
+    await opened.user.keyboard('{Enter}')
+    await waitFor(() => {
+      expect(box(opened)).toHaveValue('With Sam Half an hour')
+    })
+    // Said again, and heard now.
+    answer = () => spoken({ minutes: 30 })
+    await speak(opened, 'Half an hour')
+    await opened.user.keyboard('{Enter}')
+    await waitFor(() => {
+      expect(line()).toBe('Filled in how long. Check it before you book.')
+    })
+    await speak(opened, 'on Zoom')
+    await opened.user.click(screen.getByRole('button', { name: 'Type instead' }))
+    await waitFor(() => {
+      expect(box(opened)).toHaveValue('With Sam on Zoom')
+    })
   })
 
   it('fills in nothing when the mic card is closed', async () => {

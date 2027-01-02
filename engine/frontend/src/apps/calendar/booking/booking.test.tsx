@@ -434,24 +434,22 @@ describe('the booking card on a laptop', () => {
     expect(within(dialog).getByLabelText('Time')).toHaveValue('14:00')
   })
 
-  it('offers the times of the day that was picked first, and asks again only for another day (T2-11)', async () => {
-    server.set({
-      freeTimes: (search) => {
-        const day = search.get('day')
-        return freeTimesOut(
-          day === null
-            ? {}
-            : {
-                slots: ['10:00 am', '2:00 pm'].map((time, index) => ({
-                  day,
-                  starts_at: `${day}T0${String(index)}:00:00Z`,
-                  ends_at: `${day}T0${String(index + 1)}:00:00Z`,
-                  label: `On ${day}, ${time}`,
-                })),
-              },
-        )
-      },
+  /** The server's free times: a picked day's own, else the week's. */
+  function timesOfTheDay(search: URLSearchParams) {
+    const day = search.get('day')
+    if (day === null) return freeTimesOut()
+    return freeTimesOut({
+      slots: ['10:00 am', '2:00 pm'].map((time, index) => ({
+        day,
+        starts_at: `${day}T0${String(index)}:00:00Z`,
+        ends_at: `${day}T0${String(index + 1)}:00:00Z`,
+        label: `On ${day}, ${time}`,
+      })),
     })
+  }
+
+  it('offers the times of the day that was picked first, and asks again only for another day (T2-11)', async () => {
+    server.set({ freeTimes: timesOfTheDay })
     const asked = (): (string | null)[] =>
       server.sent
         .filter((call) => call.path === FREE_TIMES_PATH)
@@ -478,6 +476,22 @@ describe('the booking card on a laptop', () => {
       await within(dialog).findByRole('button', { name: 'On 2027-01-14, 2:00 pm' }),
     ).toBeVisible()
     expect(asked()).toEqual(['2026-12-23', '2027-01-14'])
+  })
+
+  it('offers that day’s times again after an Undo (T2-11)', async () => {
+    server.set({ freeTimes: timesOfTheDay })
+    const { user } = renderCalendar('/calendar?book=2026-12-23')
+    const dialog = await screen.findByRole('dialog', { name: /^Book a meeting/ }, { timeout: LAZY })
+    const first = { name: 'On 2026-12-23, 10:00 am' }
+    await user.click(await within(dialog).findByRole('button', first))
+    await pass(1000)
+    await user.click(bookIt(dialog))
+    await pass(UNDO_GUARD_MS)
+    await user.click(await screen.findByRole('button', { name: 'Undo' }))
+
+    const again = await screen.findByRole('dialog', { name: /^Book a meeting/ })
+    expect(await within(again).findByRole('button', first)).toHaveAttribute('aria-pressed', 'true')
+    expect(within(again).getByRole('button', { name: 'On 2026-12-23, 2:00 pm' })).toBeVisible()
   })
 
   it('sends a morning time from the time box as the exact clock time, never as words', async () => {

@@ -297,6 +297,36 @@ describe('where', () => {
     expect(heard(spoken({ place_kind: 'online' }), onZoom, NOT_READ).changes).toEqual({})
   })
 
+  it.each(['their_office', null] as const)(
+    'keeps the address that was typed for their office (picked: %s)',
+    (placeKind) => {
+      const typed = { ...BY_HAND, placeKind, place: '12 Sample Street, level 3' }
+      const said = heard(spoken({ place_kind: 'their_office' }), typed, NOT_READ)
+      expect({ ...typed, ...said.changes }).toEqual({ ...typed, placeKind: 'their_office' })
+      expect(said.filled).toEqual(['where'])
+
+      const other = spoken({ place_kind: 'their_office', place: '1 Sample Road' })
+      expect(heard(other, typed, NOT_READ).changes).toMatchObject({ place: '1 Sample Road' })
+    },
+  )
+
+  it('lets go of it when their office is another company’s', () => {
+    const typed = { ...BY_HAND, placeKind: 'their_office', place: '12 Sample Street' } as const
+    const said = heard(
+      spoken(
+        { company_id: LOGISTICS.id, place_kind: 'their_office' },
+        { company: atCompany(LOGISTICS) },
+      ),
+      typed,
+      NOT_READ,
+    )
+    expect(said.changes).toMatchObject({
+      companyId: LOGISTICS.id,
+      placeKind: 'their_office',
+      place: null,
+    })
+  })
+
   it('has no platform yet when an office meeting goes online', () => {
     const said = heard(spoken({ place_kind: 'online' }), BY_HAND, NOT_READ)
 
@@ -321,14 +351,21 @@ describe('where', () => {
 describe("what it's about", () => {
   const rest = spoken({ unplaced: 'Bring the samples' })
 
-  it('leaves "Add it to the invite" on for words that were said for it', () => {
-    const said = heard(spoken({ about: 'The budget' }), BY_HAND, NOT_READ)
-
-    expect(said.changes).toEqual({ about: 'The budget' })
-    expect(said.unshared).toBe(false)
+  it('turns "Add it to the invite" off for new words: nobody has read them yet', () => {
+    const budget = spoken({ about: 'The budget' })
+    expect(heard(budget, BY_HAND, NOT_READ)).toMatchObject({
+      changes: { about: 'The budget', aboutInInvite: false },
+      unshared: true,
+    })
+    // The same words again change nothing.
+    const again = heard(budget, { ...BY_HAND, about: 'The budget' }, NOT_READ)
+    expect({ ...again.changes, unshared: again.unshared }).toEqual({
+      about: 'The budget',
+      unshared: false,
+    })
   })
 
-  it('turns it off as words are added that nobody has read', () => {
+  it('turns it off as words are added to it', () => {
     expect(heard(rest, BY_HAND, NOT_READ)).toMatchObject({
       changes: { aboutInInvite: false },
       unshared: true,

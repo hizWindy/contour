@@ -100,6 +100,7 @@ export function PanelFrame({
         description={description}
         returnFocus={returnFocus}
         onEscapeKeyDown={holdEscape}
+        keepsScroll
       >
         <div className={cn('pt-2 pb-4', sheetClassName)} data-slot={slot}>
           {eyebrow}

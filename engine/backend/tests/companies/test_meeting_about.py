@@ -49,6 +49,7 @@ ABOUT = "The test fit Jo Sample asked for.\nThey want two options for Perth."
 LINK = "https://zoom.us/j/81234567890"
 OTHER_LINK = "https://webex.sample.example/meet/jo"  # a service that isn't one of the three
 TYPED = melbourne(6, 14)  # a meeting HubSpot doesn't have
+WHO = "Who we meet"
 
 
 @pytest.fixture
@@ -183,6 +184,12 @@ async def test_a_redraft_and_a_colleagues_pre_read_have_it_too(
     [
         ({"place_kind": "online", "place": "by phone"}, "by phone", "Online, by phone"),
         ({"place_kind": "online", "place": "Webex"}, "Webex", "Online, Webex"),
+        ({"place_kind": "online", "place": "WhatsApp"}, "WhatsApp", "Online, WhatsApp"),
+        (
+            {"place_kind": "online", "place": "Jo's video room"},
+            "Jo's video room",
+            "Online, Jo's video room",
+        ),
         ({"place_kind": "online", "join_url": OTHER_LINK}, "Online", "Online"),
         ({"place_kind": "other", "place": f"Webex: {OTHER_LINK}"}, "Webex", "Online, Webex"),
     ],
@@ -216,6 +223,22 @@ async def test_an_online_meeting_on_none_of_the_three_platforms_says_online(
     [request] = drafts.claude.asked
     assert "(Online)" in request["prompt"]  # never the words beside it
     assert OTHER_LINK not in str(ready) and OTHER_LINK not in request["prompt"]
+
+
+async def test_a_booking_that_isnt_in_hubspot_says_who_we_meet(
+    world: World, settings: dict[str, Any], drafts: Drafts
+) -> None:
+    """T2-11: its guest, by name and job title, as a logged meeting's contacts are."""
+    await a_client(world)
+    async with signed_in_as(world, "mia", ["companies"]) as client:
+        await book(world, "mia", TYPED, hubspot_contact_id="c201", contact_name="Jo Sample")
+        form = await started(client, **typed_in())
+        await drafts.runner.wait()
+        ready = await form_of(client, form)
+    met = [(fact["value"], fact["source"]) for fact in ready["facts"] if fact["label"] == WHO]
+    assert met == [("Jo Sample (Manager)", "HubSpot contacts")]
+    [asked] = drafts.claude.asked
+    assert "is on the meeting" in asked["prompt"] and "Jo Sample" not in asked["prompt"]
 
 
 def day_and_place_of(form: dict[str, Any]) -> list[tuple[str, str]]:

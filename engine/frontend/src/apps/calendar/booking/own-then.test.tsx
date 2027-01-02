@@ -12,7 +12,8 @@ import { MELBOURNE, NOW } from '../fixtures'
 import { clientMeeting, LABS_THURSDAY } from '../fixtures-meetings'
 import CalendarPage from '../index'
 import { bookingServer, forgetBookings } from './fake-server'
-import { clashOut, draftFor, THU_2, THU_3 } from './fixtures'
+import { clashOut, draftFor, freeTimesOut, THU_2, THU_3 } from './fixtures'
+import { FREE_TIMES_TAKEN } from './words'
 
 /** In HubSpot only, at the time of a free one: Thursday at 2:00 pm. */
 const HEALTH_THURSDAY = clientMeeting({
@@ -69,4 +70,24 @@ it('says which client I have then, offers no such time, and is free in Outlook a
   fireEvent.change(within(card).getByLabelText('Day'), { target: { value: '2026-12-10' } })
   fireEvent.change(within(card).getByLabelText('Time'), { target: { value: '14:30' } })
   await says('You have Sample Health at 2:00 pm then. You can still book this.')
+})
+
+it('says so when my client meetings take every free time, until another day is picked', async () => {
+  bookingServer({
+    features: WITH_MEETINGS,
+    meetings: [LABS_THURSDAY, HEALTH_THURSDAY],
+    draft: draftFor,
+    clash: clashOut(),
+    freeTimes: (search) => {
+      const all = freeTimesOut()
+      if (search.get('day') === '2026-12-14') return all
+      return freeTimesOut({ slots: all.slots.filter(({ starts_at }) => starts_at === THU_2) })
+    },
+  })
+  renderWithProviders(<CalendarPage />, { route: '/calendar?book=2026-12-10' })
+  const card = await screen.findByRole('dialog', { name: /^Book a meeting/ }, { timeout: 5000 })
+  expect(await within(card).findByText(FREE_TIMES_TAKEN)).toBeVisible()
+  fireEvent.change(within(card).getByLabelText('Day'), { target: { value: '2026-12-14' } })
+  expect(await within(card).findByRole('button', { name: 'Fri 11 Dec, 9:30 am' })).toBeVisible()
+  expect(within(card).queryByText(FREE_TIMES_TAKEN)).toBeNull()
 })

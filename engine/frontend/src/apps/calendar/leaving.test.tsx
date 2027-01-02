@@ -11,6 +11,8 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
+import { bookingServer } from './booking/fake-server'
+import { BOOKING_ID, NORTHWIND_BOOKING } from './booking/fixtures'
 import {
   browserIn,
   calendarServer,
@@ -50,13 +52,14 @@ function open(address: string, options: CalendarServerOptions = {}) {
     deals: () => dealsToMeet(),
     ...options,
   })
+  return { ...openPage(address), server }
+}
+
+function openPage(address: string) {
   const router = createMemoryRouter([{ path: '/calendar', element: <CalendarPage /> }], {
     initialEntries: [address],
   })
-  return {
-    ...renderWithProviders(<RouterProvider router={router} />, { withRouter: false }),
-    server,
-  }
+  return renderWithProviders(<RouterProvider router={router} />, { withRouter: false })
 }
 
 const pass = (ms: number): Promise<void> =>
@@ -109,6 +112,17 @@ describe.each([
 
     await leaving(user, box)
     expect(box).toBeInTheDocument()
+    expect(box).toHaveTextContent(before)
+  })
+
+  it('the brief before a meeting keeps its words', async () => {
+    bookingServer({ features: WITH_MEETINGS, bookings: [NORTHWIND_BOOKING] })
+    const { user } = openPage(`/calendar?booking=${BOOKING_ID}`)
+    const box = await screen.findByRole('dialog', { name: /^Before the meeting/ }, LAZY)
+    await within(box).findByRole('button', { name: 'Move' }, LAZY)
+    const before = box.textContent
+
+    await leaving(user, box)
     expect(box).toHaveTextContent(before)
   })
 })

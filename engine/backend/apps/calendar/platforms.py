@@ -243,7 +243,8 @@ def where_text(
         return f"{said}\n{typed}" if typed else said
     if place_kind in ("their_office", "our_office") and typed:
         return f"{PLACE_WORDS[place_kind]}: {typed}"
-    return " ".join(part for part in (PLACE_WORDS.get(place_kind, ""), typed) if part)
+    # "Online, by phone", as the pre-read says it.
+    return ", ".join(part for part in (PLACE_WORDS.get(place_kind, ""), typed) if part)
 
 
 # --- What it's about ------------------------------------------------------------------------------

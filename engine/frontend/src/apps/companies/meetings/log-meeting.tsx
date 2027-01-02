@@ -15,6 +15,7 @@
  *   transcript is kept for this meeting while the page is open.
  * - **The transcript holds the client's words:** it is only ever shown as text.
  * - **Keys:** Ctrl+Enter (Cmd+Enter on a Mac) saves. Esc closes.
+ * - **On a phone, Back closes it,** as it closes every sheet, and the page stays (PLAN-V41 T2-11).
  *
  * Only a meeting from HubSpot that wasn't cancelled has "Log meeting" (`row-parts.tsx`), while call
  * notes are on.
@@ -26,6 +27,7 @@ import { toast } from 'sonner'
 import { useMe } from '@/api/hooks'
 import { useCallNoteOptions, useCallNoteSummary } from '@/api/hooks/call-notes'
 import type { MeetingItem } from '@/api/types'
+import { useBackStep } from '@/components/bottom-sheet/back-step'
 import { Button } from '@/components/ui/button'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
@@ -333,6 +335,7 @@ export function LogMeetingSheet({ target, onPhone, onClose, returnFocus }: LogMe
   if (target !== null && target !== shown) {
     setShown(target)
   }
+  useBackStep(onPhone && target !== null, onClose)
   const panel = useRef<HTMLDivElement>(null)
   return (
     <Sheet

@@ -321,9 +321,10 @@ def test_an_office_meeting_moved_online_asks_for_a_teams_link() -> None:
         (
             Where("online", "On our own call line"),
             "On our own call line",
-            "Online On our own call line",
+            "Online, On our own call line",
             None,
         ),
+        (Where("online", "by phone"), "by phone", "Online, by phone", None),
         (
             Where("their_office", "1 Sample Street", "teams", TEAMS),  # moved there
             "1 Sample Street",

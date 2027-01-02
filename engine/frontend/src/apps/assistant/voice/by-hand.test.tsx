@@ -397,8 +397,8 @@ describe('a button or a key for every voice step (T5-2)', () => {
     })
     expect(mic.live()).toBe(0)
 
-    // Send, by Enter.
-    expect(within(task).getByRole('button', { name: 'Send' })).toHaveFocus()
+    // Add task, by Enter.
+    expect(within(task).getByRole('button', { name: 'Add task' })).toHaveFocus()
     await user.keyboard('{Enter}')
     expect(await screen.findByText('Adding the task in HubSpot')).toBeInTheDocument()
     await wait(HOLD)
