@@ -515,7 +515,7 @@ function opened(type, top = false) {
       <div style="margin-top:20px"><button class="btn main-act big" data-do="hello">Say hello</button></div></div>
       <div class="cover frame" style="height:320px;background:var(--watch-soft);color:var(--foreground)">${lines('0 0 600 450')}${face('100%').replace('style="', 'style="position:absolute;inset:0;margin:auto;')}</div></div>`
   if (type === 'event')
-    return `<div class="two" style="margin-top:16px"><div class="cover a-head stone" style="margin:0">${lines('0 0 600 400')}<div class="event"><p class="day"><strong style="font-size:8rem">${p.day}</strong><span style="font-size:24px">${p.week}<br>${p.month}</span></p></div><${tag} class="hero-t">${p.head}</${tag}></div>
+    return `<div class="two" style="margin-top:16px"><div class="cover a-head stone" style="margin:0">${lines(null, 10, '300 40 600 330')}<div class="event"><p class="day"><strong style="font-size:8rem">${p.day}</strong><span style="font-size:24px">${p.week}<br>${p.month}</span></p></div><${tag} class="hero-t">${p.head}</${tag}></div>
       <div><ul class="meta" style="font-size:16px;gap:10px"><li>${icon('clock')} ${p.time} to 2 pm</li><li>${icon('map-pin')} ${p.place}</li><li>${icon('users')} Everyone</li></ul>
       <div class="read" style="margin-top:20px"><p>Priya is cooking. There is a meat dish, a fish dish and two without either. Tell Sam if you can't eat something.</p></div>
       <div style="margin-top:20px"><button class="btn main-act big" data-do="link" data-words="the menu">See the menu</button></div></div></div>`

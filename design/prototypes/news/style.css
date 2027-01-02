@@ -796,7 +796,10 @@ a {
   letter-spacing: -0.01em;
 }
 .bignews p {
+  /* Short enough to stay clear of the contour lines on the right. */
+  max-width: 34ch;
   color: var(--brand-muted);
+  text-wrap: balance;
 }
 .btn.on-navy {
   border-color: rgb(229 232 219 / 60%);
