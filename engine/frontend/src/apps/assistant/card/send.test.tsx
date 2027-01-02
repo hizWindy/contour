@@ -56,16 +56,26 @@ function show(made: AssistantCommand, source: 'mic' | 'typed' = 'typed', strict 
   })
   const queryClient = createTestQueryClient()
   queryClient.setQueryData(queryKeys.auth.me(), { state: 'off' })
-  const card = <CardHost env={mic.env()} makeTool={mic.tool} times={{ guard: 0, preview: 0 }} />
+  const open = (): void => {
+    openCard({ kind: 'command', command: made, words: 'the words', source })
+  }
+  const card = (
+    <>
+      <button type="button" onClick={open}>
+        Make it a task
+      </button>
+      <CardHost env={mic.env()} makeTool={mic.tool} times={{ guard: 0, preview: 0 }} />
+    </>
+  )
   // StrictMode runs each effect twice, as the app does while developing.
   const host = strict ? <StrictMode>{card}</StrictMode> : card
   const view = renderWithProviders(host, { queryClient })
-  act(() => {
-    openCard({ kind: 'command', command: made, words: 'the words', source })
-  })
+  act(open)
   const of = (path: string) => calls.filter((call) => call.path === path && call.method === 'POST')
   return { mic, of, host, ...view }
 }
+
+type User = ReturnType<typeof show>['user']
 
 /** The card, with the focus on its main button: a task is added, and the others are sent. */
 async function ready(button: 'Add task' | 'Send' = 'Add task') {
@@ -112,6 +122,44 @@ describe('the 5 second hold (choice 22)', () => {
     expect(within(again).getByRole('textbox', { name: 'What to do' })).toHaveValue(
       'Send Sample Logistics the quote',
     )
+  })
+
+  // From a promise's "Make it a task", Try again's "Later" and Today's "Add task": the message gives
+  // the focus back to what opened the card, and lets go of it (PLAN-V41 T3-9).
+  it.each([
+    ['a click', (user: User) => user.click(screen.getByRole('button', { name: 'Undo' }))],
+    [
+      'the keyboard',
+      async (user: User) => {
+        await user.keyboard('{Alt>}{t}{/Alt}{Tab}{Tab}')
+        expect(screen.getByRole('button', { name: 'Undo' })).toHaveFocus()
+        await user.keyboard('{Enter}')
+      },
+    ],
+  ])('the card that comes back after Undo by %s has the focus on its button', async (_by, undo) => {
+    vi.useFakeTimers(CLOCK)
+    const { user } = show(taskCommand())
+    await ready()
+    act(closeCard)
+    const opener = await screen.findByRole('button', { name: 'Make it a task' })
+    await user.click(opener)
+    await ready()
+    await user.keyboard('{Enter}')
+    await screen.findByText('Adding the task in HubSpot')
+    await waitFor(() => {
+      expect(opener).toHaveFocus()
+    })
+    await undo(user)
+    const card = await ready()
+    // The message goes a moment later, and has no say in it by then.
+    await wait(1000)
+    expect(screen.queryByText('Adding the task in HubSpot')).toBeNull()
+    expect(within(card).getByRole('button', { name: 'Add task' })).toHaveFocus()
+    // Put off, the focus is back where the card was opened from.
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(opener).toHaveFocus()
+    })
   })
 
   it('Esc undoes a running hold once the card has gone, and the card opens again (TBC)', async () => {
