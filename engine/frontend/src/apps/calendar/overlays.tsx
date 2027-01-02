@@ -323,6 +323,9 @@ export function useOverlays({
     }) satisfies BookAt,
     /** Opens the Summary of this week, by its Monday. */
     sumUp: (week: string) => {
+      // The header's buttons aren't in the page's own box. A meeting opened from the Summary gives
+      // the focus back to its button too.
+      lastRef.current = summaryButton.current
       change(
         (current) =>
           current.get(SUMMARY_PARAM) === week

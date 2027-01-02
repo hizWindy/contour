@@ -379,6 +379,30 @@ describe('the focus', () => {
     expect(screen.getByRole('button', { name: 'Summary' })).toHaveFocus()
   })
 
+  it.each([
+    ['on a laptop', asLaptop],
+    ['on a phone', asPhone],
+  ])('goes back to Summary from a meeting that opened in it, %s', async (_name, as) => {
+    as()
+    const { user } = await visit()
+    await user.click(screen.getByRole('button', { name: 'Summary' }))
+    const openMeeting = async (): Promise<HTMLElement> => {
+      const summary = await panel(/week/)
+      await settle()
+      await user.click(await within(summary).findByRole('link', { name: 'Sample Logistics' }))
+      const meeting = await panel(/^Sample Logistics/)
+      await settle()
+      return meeting
+    }
+    await openMeeting()
+    pressBack()
+    const meeting = await openMeeting()
+    await user.click(within(meeting).getByRole('button', { name: 'Close' }))
+    await noPanel()
+    await settle()
+    expect(screen.getByRole('button', { name: 'Summary' })).toHaveFocus()
+  })
+
   it('stays in Log meeting, which takes the meeting’s place', async () => {
     const { user } = await visit('?look=board')
     await press(user, '[data-slot=board-view] a[href*="meeting=meeting%3A9001"]')
@@ -490,6 +514,30 @@ describe('on a phone', () => {
     await waitFor(() => {
       expect({ address: address(), place: place() }).toEqual(before)
     })
+    await leavesWithOneBack()
+  })
+
+  it('Back closes only Log meeting, and its words wait for that meeting', async () => {
+    const { user } = await visit('?look=board&list=needs_follow_up')
+    const before = { address: address(), place: place() }
+    const openLog = async (): Promise<HTMLElement> => {
+      await press(user, '[data-slot=board-view] a[href*="meeting=meeting%3A9001"]')
+      await user.click(
+        await within(await panel(/./)).findByRole('button', { name: /^Log meeting/ }, LAZY),
+      )
+      const log = await panel('Log meeting')
+      await settle()
+      return within(log).getByRole('textbox')
+    }
+    await user.type(await openLog(), 'They like the first option.')
+    pressBack()
+    await noPanel()
+    await settle()
+    expect({ address: address(), place: place() }).toEqual(before)
+    expect(await openLog()).toHaveValue('They like the first option.')
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }))
+    await noPanel()
+    await settle()
     await leavesWithOneBack()
   })
 
