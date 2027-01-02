@@ -8,6 +8,10 @@ import type {
   BookingBrief,
   BookingDraft,
   BookingDraftIn,
+  BookingDraftProblem,
+  BookingDraftWarning,
+  BookingIn,
+  BookingMoveIn,
   Clash,
   ClashCheck,
   FollowUpCard,
@@ -62,7 +66,13 @@ export const THU_LABEL = 'Thu 10 Dec, 2:00 pm'
 /** For a time the card has read, under When: a free time on the card may say the same. */
 export const UNDER_WHEN = { selector: '[data-slot="booking-when"] *' } as const
 
-/** The server's own words (`apps/calendar/booking.py`). */
+/** Made-up links that join an online meeting. */
+export const ZOOM_LINK = 'https://contour.zoom.us/j/81234567890'
+export const MEET_LINK = 'https://meet.google.com/abc-defg-hij'
+/** As Outlook makes one for Microsoft Teams. */
+export const TEAMS_LINK = 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_sample/0'
+
+/** The server's own words (`apps/calendar/booking.py`, and `platforms.py` for an online meeting). */
 export const BOOKING_WORDS = {
   connectFirst: 'Connect your Outlook calendar first.',
   connectAgain:
@@ -73,6 +83,14 @@ export const BOOKING_WORDS = {
   inPast: 'That time has passed. Pick a later one.',
   timedOut: "Outlook didn't answer in time. Press Finish to check and send what is missing.",
   hubspotMissing: "HubSpot didn't take the meeting. Press Finish to send it again.",
+  zoomMissing: 'Paste the Zoom link, or pick Microsoft Teams.',
+  zoomUnreadable: "That isn't a whole Zoom link. It starts with https://. Paste it again.",
+  zoomNotItsOwn: "This link isn't on Zoom's own site. Check it. You can still book.",
+  noTeams:
+    "Your Outlook account can't make Teams meetings, so this one gets no link. You can add one in Outlook after you book.",
+  teamsKept: "It keeps its Teams link, because Outlook can't take it off a meeting.",
+  zoomKept: "The invite's text still has the old Zoom link.",
+  contactLeftOut: 'An email address or a phone number in "What it\'s about" is left out.',
 } as const
 
 export function freeTimesOut(overrides: Partial<FreeTimes> = {}): FreeTimes {
@@ -176,27 +194,111 @@ export function inMelbourne(day: string, time: string): string {
   return iso(Date.parse(`${day}T${time}:00+11:00`))
 }
 
+type Where = Pick<BookingDraft, 'place_kind' | 'place' | 'online_with' | 'join_url'>
+
+const NAMES = { teams: 'Microsoft Teams', zoom: 'Zoom', meet: 'Google Meet' } as const
+const ITS_SITE = { zoom: 'https://contour.zoom.us/', meet: 'https://meet.google.com/' } as const
+const AT = { their_office: 'At your office', our_office: 'At our office', other: null } as const
+
+/** Where the card says it is, as the server reads it (`where_for` in `platforms.py`). */
+function whereFor(body: BookingDraftIn, was?: Where): Where {
+  const kind = body.place_kind ?? (body.online_with ? 'online' : null)
+  const typed = body.place ?? null
+  if (kind === null) {
+    return was ?? { place_kind: 'their_office', place: typed ?? 'Level 3, 1 Sample Street' }
+  }
+  if (kind !== 'online') {
+    const place = typed ?? (kind === 'their_office' ? 'Level 3, 1 Sample Street' : null)
+    return { place_kind: kind, place, online_with: was?.online_with, join_url: was?.join_url }
+  }
+  const named = body.online_with ?? was?.online_with ?? null
+  // "Webex", or "by phone": it stays as it was typed, on none of the three.
+  if (named === null && typed !== null) {
+    return { place_kind: 'online', place: typed, online_with: null, join_url: null }
+  }
+  const platform = named ?? 'teams'
+  const kept = was?.online_with === platform ? (was.join_url ?? null) : null
+  const pasted = body.join_url?.startsWith('https://') ? body.join_url : null
+  const link = platform === 'teams' ? kept : (pasted ?? (body.join_url ? null : kept))
+  return { place_kind: 'online', place: typed, online_with: platform, join_url: link }
+}
+
+/** The invite's last line, always. */
+const INVITE_LINE = "If this time doesn't suit, reply to this invite and we'll find another."
+
+/** The invite's text, as the server writes it (`invite_text` in `booking.py`). */
+function inviteFor({ place_kind, place, online_with, join_url }: Where, about: string | null) {
+  const link = online_with === 'teams' || !join_url ? '' : `: ${join_url}`
+  const where =
+    place_kind !== 'online'
+      ? [AT[place_kind], place].filter(Boolean).join(': ')
+      : online_with
+        ? `Online, on ${NAMES[online_with]}${link}`
+        : ['Online', place].filter(Boolean).join(' ')
+  const lines = ['Contour and Northwind', where, about ? `What it's about: ${about}` : null]
+  return [...lines, INVITE_LINE].filter(Boolean).join('\n\n')
+}
+
 /**
  * The draft that says back what it was asked, as the server does: for a test that types in the
- * card. Jo is invited unless another guest was picked.
+ * card. Jo is invited unless another guest was picked. `was`: where a meeting that moves is now.
+ * `teams_ok` false in `overrides`: an account that can't make Teams meetings.
  */
 export function draftFor(
   body: BookingDraftIn,
   overrides: Partial<BookingDraft> = {},
+  was?: Where,
 ): BookingDraft {
   const starts =
     body.day && body.time ? inMelbourne(body.day, body.time) : (body.starts_at ?? WED_10)
   const minutes = body.minutes ?? 60
-  const kind = body.place_kind ?? 'their_office'
+  const where = whereFor(body, was)
+  const { online_with: platform, join_url: link } = where
+  const online = where.place_kind === 'online'
+  const asked = Boolean(body.place_kind ?? body.online_with)
+  const teamsOk = overrides.teams_ok ?? true
+  const problems: BookingDraftProblem[] = []
+  const warnings: BookingDraftWarning[] = []
+  if (online && (platform === 'zoom' || platform === 'meet')) {
+    if (!link) {
+      problems.push(
+        body.join_url
+          ? { code: 'link_unreadable', words: BOOKING_WORDS.zoomUnreadable }
+          : { code: 'link_missing', words: BOOKING_WORDS.zoomMissing },
+      )
+    } else if (!link.startsWith(ITS_SITE[platform])) {
+      warnings.push({ code: 'link_not_its_own', words: BOOKING_WORDS.zoomNotItsOwn })
+    }
+  }
+  if (online && platform === 'teams' && !link && !teamsOk) {
+    warnings.push({ code: 'teams_not_allowed', words: BOOKING_WORDS.noTeams })
+  }
+  const left = asked && was?.place_kind === 'online' && Boolean(was.join_url)
+  if (left && !(online && link === was.join_url)) {
+    const words = was.online_with === 'teams' ? BOOKING_WORDS.teamsKept : BOOKING_WORDS.zoomKept
+    warnings.push({ code: 'link_kept', words })
+  }
+  const said = body.about?.trim() ?? ''
+  const about = said.replaceAll(/\S+@\S+/g, '').trim() || null
+  if (about !== (said || null)) {
+    warnings.push({ code: 'contact_left_out', words: BOOKING_WORDS.contactLeftOut })
+  }
+  const inInvite = about !== null && body.about_in_invite === true
   return draftOut({
+    ready: problems.length === 0,
+    problems,
+    warnings,
+    teams_ok: teamsOk,
     contact: [SAM, PAT].find((one) => one.id === body.contact_id) ?? JO,
     starts_at: starts,
     ends_at: iso(Date.parse(starts) + minutes * 60_000),
     minutes,
     when_label: whenLabel(starts),
-    place_kind: kind,
-    place: body.place ?? (kind === 'their_office' ? 'Level 3, 1 Sample Street' : null),
+    ...where,
+    about,
+    about_in_invite: inInvite,
     title: body.title ?? 'Contour and Northwind',
+    invite_text: inviteFor(where, inInvite ? about : null),
     ...overrides,
   })
 }
@@ -227,6 +329,27 @@ export function bookingOut(overrides: Partial<Booking> = {}): Booking {
     created_at: '2026-12-07T23:10:00Z',
     cancelled_at: null,
     ...overrides,
+  }
+}
+
+/**
+ * What a booking or a move changes of where the meeting is, and what a booking keeps of what it's
+ * about. Outlook makes a Teams link, and the other links are as they were pasted.
+ */
+export function puts(body: BookingIn | BookingMoveIn): Partial<Booking> {
+  const { place_kind: kind, place = null } = body
+  const about =
+    'about' in body ? { about: body.about, about_in_invite: body.about_in_invite === true } : {}
+  if (!kind) return about
+  if (kind !== 'online') return { ...about, place_kind: kind, place }
+  const platform = body.online_with ?? (place ? null : 'teams')
+  return {
+    ...about,
+    place_kind: kind,
+    place,
+    online_with: platform,
+    join_url: platform === 'teams' ? TEAMS_LINK : (body.join_url ?? null),
+    link_missing: false,
   }
 }
 

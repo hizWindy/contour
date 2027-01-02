@@ -127,6 +127,19 @@
   --avatar-tie: light-dark(#233a56, #8ea5c3);
   --avatar-line: light-dark(#26231b, #1e1b15);
 
+  /* ---- The platforms of an online meeting (PLAN-V41 T2-8, choice 21; TBC at Al-khair's look) --
+     Microsoft Teams, Zoom and Google Meet keep their makers' colours, the same in both modes. Only
+     in their small marks (`apps/calendar/booking/platforms.tsx`), always beside the platform's
+     name: never a fill, a status, a button or text. The values are from memory, so step M3 checks
+     them against the makers' own rules. */
+  --platform-teams: light-dark(#5059c9, #5059c9);
+  --platform-zoom: light-dark(#0b5cff, #0b5cff);
+  --platform-meet-blue: light-dark(#2684fc, #2684fc);
+  --platform-meet-green: light-dark(#00ac47, #00ac47);
+  --platform-meet-yellow: light-dark(#ffba00, #ffba00);
+  --platform-meet-red: light-dark(#ea4335, #ea4335);
+  --platform-mark: light-dark(#ffffff, #ffffff); /* the shape on a coloured tile */
+
   /* ---- Brand panel: the sign-in page's Navy half, in both modes (PLAN-V6, "The login page") --
      Navy here is the brand, not an action, so it stays Navy in dark mode too. Text on it is the
      cream of Contour's wordmark (Stone), or a quieter blue-grey step for small print. */

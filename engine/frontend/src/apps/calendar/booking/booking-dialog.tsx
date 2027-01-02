@@ -161,6 +161,10 @@ function startKey(start: BookingStart): string {
     start.startsAt ?? '',
     start.day ?? '',
     start.time ?? '',
+    start.placeKind ?? '',
+    start.onlineWith ?? '',
+    start.about ?? '',
+    start.dealId ?? '',
     start.sendKey ?? '',
   ].join('|')
 }

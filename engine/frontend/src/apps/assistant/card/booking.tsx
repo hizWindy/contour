@@ -770,6 +770,7 @@ export default function MeetingCard({
               onClose={onClose}
               holdMs={t.hold}
               ownClose
+              plain
             />
           </div>
         ) : null}

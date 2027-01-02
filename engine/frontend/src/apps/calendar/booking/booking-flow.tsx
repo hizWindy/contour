@@ -15,7 +15,9 @@
  * - **Why it came back** is said at the top until something is changed.
  * - **A clash never blocks.** The card says what else is on then, and the button stays on. One that
  *   arrives after the press is said beside Undo.
- * - **A move** changes the time and, when asked, the place. Its people and title stay.
+ * - **A move** changes the time and, when asked, the place and the platform (PLAN-V41 T2-8). Its
+ *   people and title stay. The card knows the meeting as it is now, so it can say what happens to
+ *   the link it has.
  * - **A double press books once.** The card takes one press, the store takes one booking a key, and
  *   nothing else takes the second press for 0.4 seconds (`press-guard.ts`). Nor does a card that
  *   has just opened take Enter: it is the second press on the button that opened it.
@@ -118,6 +120,11 @@ export interface BookingFlowProps {
   focusRef?: RefObject<HTMLDivElement | null>
   /** The card draws its own "Cancel", for a box with no close button (the Assistant's card). */
   ownClose?: boolean
+  /**
+   * Without "What it's about" and the platforms to pick from: the Assistant's card, until its
+   * command can fill them (PLAN-V41 T2-9). An online meeting gets Microsoft Teams by itself.
+   */
+  plain?: boolean
 }
 
 /**
@@ -150,6 +157,7 @@ export function BookingFlow({
   ref,
   focusRef,
   ownClose = false,
+  plain = false,
 }: BookingFlowProps) {
   const client = useQueryClient()
   const moving = Boolean(start.bookingId)
@@ -167,6 +175,11 @@ export function BookingFlow({
   const asked = useAsked(body, pressed)
   const draftQuery = useBookingDraft(asked)
   const draft = draftQuery.data
+  // A move to another place: the meeting as it is now. Calendar's card asks that first anyway, so
+  // it is here already. Until the place changes, the last answer has the meeting's own.
+  const was =
+    useBookingDraft({ booking_id: start.bookingId ?? null }, moving && fields.placeKind !== null)
+      .data ?? null
   // The last answer, and what it was asked: it still counts for what hasn't changed since.
   const [last, setLast] = useState<Checked | null>(null)
   if (draft !== undefined && !draftQuery.isPlaceholderData && last?.draft !== draft) {
@@ -179,7 +192,7 @@ export function BookingFlow({
     ? ({ kind: 'none' } as const)
     : calendarLook(body, last, { ask, answer: clash.data, failed: clash.isError })
   const connect = connectProblem(clash.data)
-  const bookable = connect === null && canBook(body, last)
+  const bookable = connect === null && canBook(body, last, was)
   // My free times, asked for as the card opens. Only a move waits for its meeting's own length.
   const known = useOutlookConnection(false).data?.state
   const mine = draft?.state ?? known ?? 'connected'
@@ -334,6 +347,8 @@ export function BookingFlow({
               : undefined
           }
           moving={moving}
+          was={was}
+          plain={plain}
         />
       )}
       <div

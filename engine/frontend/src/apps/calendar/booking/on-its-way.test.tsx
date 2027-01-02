@@ -291,8 +291,8 @@ describe('Undo', () => {
     fireEvent.change(within(card).getByLabelText('Time'), { target: { value: '15:30' } })
     await user.click(within(card).getByRole('combobox', { name: 'Length' }))
     await user.click(screen.getByRole('option', { name: '45 minutes' }))
-    await user.click(within(card).getByRole('radio', { name: 'Somewhere else' }))
-    fireEvent.change(within(card).getByLabelText('Place'), {
+    await user.click(within(card).getByRole('radio', { name: 'Other' }))
+    fireEvent.change(within(card).getByLabelText('Place or link'), {
       target: { value: 'The cafe on Sample Street' },
     })
     fireEvent.change(within(card).getByLabelText('Title'), {
@@ -311,8 +311,8 @@ describe('Undo', () => {
     expect(within(back).getByLabelText('Day')).toHaveValue('2026-12-11')
     expect(within(back).getByLabelText('Time')).toHaveValue('15:30')
     expect(within(back).getByRole('combobox', { name: 'Length' })).toHaveTextContent('45 minutes')
-    expect(within(back).getByRole('radio', { name: 'Somewhere else' })).toBeChecked()
-    expect(within(back).getByLabelText('Place')).toHaveValue('The cafe on Sample Street')
+    expect(within(back).getByRole('radio', { name: 'Other' })).toBeChecked()
+    expect(within(back).getByLabelText('Place or link')).toHaveValue('The cafe on Sample Street')
     expect(within(back).getByLabelText('Title')).toHaveValue('Floor plans with Sam')
     expect(within(back).getByRole('switch', { name: 'Also log in HubSpot' })).not.toBeChecked()
     // It came back because of Undo, so there is no reason to read.

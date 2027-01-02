@@ -37,6 +37,7 @@ import {
   draftOut,
   followUpCard,
   freeTimesOut,
+  puts,
   whenLabel,
 } from './fixtures'
 import { forgetNoteBookings } from './note-bookings'
@@ -172,8 +173,7 @@ export function bookingServer(options: BookingServerOptions = {}): BookingServer
             starts_at: body.starts_at,
             ends_at: body.ends_at,
             when_label: whenLabel(body.starts_at),
-            place_kind: body.place_kind,
-            place: body.place ?? null,
+            ...puts(body),
             source: body.source,
             source_ref: body.source_ref ?? null,
           }),
@@ -205,9 +205,13 @@ export function bookingServer(options: BookingServerOptions = {}): BookingServer
       const moved = await answer(state.move, body, () => ({
         ...booking,
         status: 'moved' as const,
+        // A change that lands ends one that was half-done.
+        needs_finish: false,
+        error: null,
         starts_at: body.starts_at,
         ends_at: body.ends_at,
         when_label: whenLabel(body.starts_at),
+        ...puts(body),
       }))
       keep(moved.value)
       return moved.response

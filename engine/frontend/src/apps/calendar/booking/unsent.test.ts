@@ -4,7 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NOW } from '../fixtures'
-import { WED_10, WED_11 } from './fixtures'
+import { WED_10, WED_11, ZOOM_LINK } from './fixtures'
 import { fieldsFrom, type BookingStart } from './start'
 import type * as Kept from './unsent'
 import {
@@ -118,6 +118,32 @@ describe('what is kept', () => {
   ])('reads %s as nothing', (_name, raw) => {
     window.localStorage.setItem(`calendar.unsent-bookings.${JO}`, raw)
     expect(unsentOf(JO)).toEqual([])
+  })
+
+  it('of an online meeting is its platform, its link and what it’s about too', () => {
+    const fields = {
+      ...fieldsFrom({ ...START, onlineWith: 'zoom', about: 'The two test fits' }),
+      links: { zoom: ZOOM_LINK },
+      aboutInInvite: true,
+    }
+    keepUnsent(JO, one({ fields }))
+    expect(unsentOf(JO)[0]?.fields).toEqual(fields)
+  })
+
+  it('by a page from before an online meeting had a platform still opens as a whole card', () => {
+    // A browser tab from before the deploy kept a card with none of the newer parts.
+    const old: Partial<Unsent['fields']> = { ...one().fields }
+    for (const part of ['onlineWith', 'links', 'about', 'aboutInInvite'] as const) delete old[part]
+    keepUnsent(JO, one({ fields: old as Unsent['fields'] }))
+    expect(window.localStorage.getItem(`calendar.unsent-bookings.${JO}`)).not.toContain('links')
+    expect(unsentOf(JO)[0]?.fields).toEqual({
+      ...fieldsFrom(START),
+      title: 'Floor plans',
+      onlineWith: null,
+      links: {},
+      about: null,
+      aboutInInvite: false,
+    })
   })
 
   it('stays in the page when the browser blocks storage', () => {
