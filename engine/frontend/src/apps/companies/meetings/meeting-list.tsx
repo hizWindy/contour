@@ -31,6 +31,8 @@ export interface MeetingListProps {
   dimmed: boolean
   /** The rows on screen when a read of HubSpot started: any other row fades in once. */
   fadeInAfter?: ReadonlySet<string> | null
+  /** A link asked for a thank-you email (`thankYouAsk`): the newest past meeting's opens. */
+  thankYouAsked?: string | null
   onPage: (page: number) => void
   /** "Log meeting" on a past meeting (T3-11). Left out while call notes are off. */
   onLogMeeting?: (item: MeetingItem) => void
@@ -42,6 +44,7 @@ export function MeetingList({
   today,
   dimmed,
   fadeInAfter = null,
+  thankYouAsked = null,
   onPage,
   onLogMeeting,
 }: MeetingListProps) {
@@ -51,6 +54,8 @@ export function MeetingList({
     fadeInAfter !== null && page.items.length <= MOST_TO_MOVE && !fadeInAfter.has(rowKey(item))
 
   if (view.when === 'past') {
+    const thankYou =
+      thankYouAsked && !dimmed ? page.items.find((item) => item.thank_you) : undefined
     return (
       <div className="flex flex-col gap-3">
         <ul
@@ -69,6 +74,7 @@ export function MeetingList({
               past
               who={view.who}
               fresh={fresh(item)}
+              thankYouAsked={item === thankYou ? thankYouAsked : null}
               onLogMeeting={onLogMeeting}
             />
           ))}

@@ -7,14 +7,12 @@
  * - **Nothing is asked until it is opened:** the rows come with the count.
  */
 import { useQueryClient, type UseQueryResult } from '@tanstack/react-query'
-import { ChevronRight } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { changePromiseCounts, useCompanyPromises, type CompanyPromises } from '@/api/hooks/promises'
 import { ErrorState } from '@/components/error-state'
 import { Pending, SkeletonLines } from '@/components/skeletons'
-import { Button } from '@/components/ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { MAIN_ID } from '@/shell/in-frame'
+import { RowFold } from '../meetings/row-fold'
 import { ROW_ACTION } from '../meetings/row-parts'
 import { useHandOnFocus } from './hand-on'
 import { PromiseList } from './promise-list'
@@ -47,46 +45,31 @@ function Fold({ companyKey, companyName, count, read, open, onOpenChange }: Fold
   const fold = useRef<HTMLDivElement>(null)
   useHandOnFocus(fold, focusOnMeeting)
   return (
-    <Collapsible ref={fold} open={open} onOpenChange={onOpenChange} className="contents">
-      <CollapsibleTrigger asChild>
-        <Button
-          id={nameId}
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="group/fold -ml-3 font-normal text-muted-foreground"
-        >
-          <ChevronRight
-            aria-hidden="true"
-            className="transition-transform duration-(--duration-fast) ease-(--ease) group-data-[state=open]/fold:rotate-90"
+    <RowFold
+      id={nameId}
+      ref={fold}
+      name={promisesWords(count)}
+      companyName={companyName}
+      open={open}
+      onOpenChange={onOpenChange}
+    >
+      {read.data ? (
+        // A section of its own: "Show less" keeps the nearest one in view, not the whole day.
+        <section>
+          <PromiseList
+            company={{ key: companyKey, name: companyName }}
+            list={read.data}
+            labelledBy={nameId}
           />
-          {promisesWords(count)}
-          <span className="sr-only">: {companyName}</span>
-        </Button>
-      </CollapsibleTrigger>
-      <CollapsibleContent className="w-full">
-        {read.data ? (
-          // A section of its own: "Show less" keeps the nearest one in view, not the whole day.
-          <section>
-            <PromiseList
-              company={{ key: companyKey, name: companyName }}
-              list={read.data}
-              labelledBy={nameId}
-            />
-          </section>
-        ) : read.error ? (
-          <ErrorState
-            error={read.error}
-            context={LOAD_FAILED}
-            onRetry={() => void read.refetch()}
-          />
-        ) : (
-          <Pending label={LOADING}>
-            <SkeletonLines count={Math.min(count, 3) * 2} className="py-3" />
-          </Pending>
-        )}
-      </CollapsibleContent>
-    </Collapsible>
+        </section>
+      ) : read.error ? (
+        <ErrorState error={read.error} context={LOAD_FAILED} onRetry={() => void read.refetch()} />
+      ) : (
+        <Pending label={LOADING}>
+          <SkeletonLines count={Math.min(count, 3) * 2} className="py-3" />
+        </Pending>
+      )}
+    </RowFold>
   )
 }
 

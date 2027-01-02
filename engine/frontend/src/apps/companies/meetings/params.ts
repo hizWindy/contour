@@ -113,6 +113,23 @@ export function meetingsHref(view: Partial<MeetingsView> = {}): string {
   return query ? `${MEETINGS_PATH}?${query}` : MEETINGS_PATH
 }
 
+/** The mark on the page's own changes to its address: a typed search, another choice. */
+export const OWN_WRITE = { meetingsPage: true } as const
+
+/**
+ * A link's ask for a client's thank-you email (PLAN-V41 T3-4): the top bar's "Running" sign opens
+ * one with Past and the client in the search, and the newest meeting's then opens by itself. Never
+ * for a search typed here. `key` is the address's own, so the same link pressed again asks again.
+ */
+export function thankYouAsk(
+  location: Pick<Location, 'key' | 'state'>,
+  view: MeetingsView,
+): string | null {
+  const state: unknown = location.state
+  const ownWrite = typeof state === 'object' && state !== null && 'meetingsPage' in state
+  return !ownWrite && view.when === 'past' && view.q.trim() !== '' ? location.key : null
+}
+
 /** What the list asks the server for: every value sent, so each list has one cache entry. */
 export function meetingsQuery(view: MeetingsView): MeetingQuery {
   const q = view.q.trim()

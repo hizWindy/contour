@@ -20,6 +20,9 @@
  *   (Open), Draft ready (Check and send), Sent (Open), Draft failed (Open). Past rows say whether
  *   what was said is logged, with "Log meeting" (T3-11) while call notes are on: it opens the
  *   transcript box (`log-meeting.tsx`).
+ * - **Under a row, what it can open** (`row-more.tsx`): what we promised this company (PLAN-V41
+ *   T3-3), and my thank-you email after it (T3-4). The top bar's "Running" sign links here with the
+ *   client in the search, and the email opens by itself.
  * - **New pre-read** in the header, for a meeting that isn't in HubSpot (`new-pre-read.tsx`): the
  *   page's one Navy button, before Sync, so the main one of the two is clear (20 Dec 2026). The
  *   Assistant's card opens it here by itself, with the company filled in (PLAN-V23 T4-2).
@@ -63,7 +66,9 @@ import { NewPreRead } from './new-pre-read'
 import {
   meetingsQuery,
   newPreReadAsk,
+  OWN_WRITE,
   readMeetings,
+  thankYouAsk,
   writeMeetings,
   type MeetingsView,
 } from './params'
@@ -228,6 +233,7 @@ function MeetingsContent() {
     setParams((current) => writeMeetings(current, changes), {
       replace: true,
       preventScrollReset: true,
+      state: OWN_WRITE,
     })
   }
 
@@ -287,6 +293,7 @@ function MeetingsContent() {
           today={today}
           dimmed={list.isPlaceholderData}
           fadeInAfter={before}
+          thankYouAsked={thankYouAsk(location, view)}
           onPage={(page) => {
             change({ page })
           }}

@@ -28,8 +28,8 @@
  *   does what its one button does (`data-row-action`). It is the mouse's way in, as a deal's row
  *   is; the keyboard and a screen reader have the button itself. A row with no button looks and
  *   acts as before.
- * - **Under it, what it can open** (PLAN-V41 T3-3, `row-more.tsx`): "2 promises". A click in there
- *   is its own, never the row's.
+ * - **Under it, what it can open** (PLAN-V41 T3-3 and T3-4, `row-more.tsx`): "2 promises" and
+ *   "Thank-you email". A click in there is its own, never the row's.
  *
  * Each button's name ends with the meeting ("Draft it: Sample Logistics Pty Ltd, 10:00 am") for a
  * screen reader, which hears many such buttons in a list.
@@ -56,6 +56,8 @@ export interface MeetingRowProps {
   who: MeetingWho
   /** It came with a read of HubSpot just now: it fades in once. */
   fresh?: boolean
+  /** A link asked for its thank-you email, which opens by itself. */
+  thankYouAsked?: string | null
   /** "Log meeting" on a past meeting. Left out: call notes are off, and there is none. */
   onLogMeeting?: (item: MeetingItem) => void
 }
@@ -117,6 +119,7 @@ export function MeetingRow({
   past,
   who,
   fresh = false,
+  thankYouAsked = null,
   onLogMeeting,
 }: MeetingRowProps) {
   const draftIt = useDraftIt(item)
@@ -215,7 +218,7 @@ export function MeetingRow({
           />
         </span>
       </div>
-      <RowMore item={item} />
+      <RowMore item={item} thankYouAsked={thankYouAsked} />
     </RowShell>
   )
 }
