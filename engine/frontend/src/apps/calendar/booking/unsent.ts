@@ -15,7 +15,8 @@
  * - **Each person's are their own** (as the review card's drafts are): a signed-in person has an
  *   entry of their own. So on a shared computer nobody is offered a colleague's booking.
  * - **Kept a week from the press** (`at`) at most, however often a page has said it since, and the
- *   newest 10.
+ *   newest 10. As a page opens, what is older goes, whoever's it is (`sweepUnsent`): on a shared
+ *   computer its person may never sign in again.
  * - **A browser that blocks storage** keeps them while the page is open: every read and write is in
  *   try/catch.
  *
@@ -84,6 +85,11 @@ function entryOf(by: string | null): string {
   return by === null ? STORAGE_KEY : `${STORAGE_KEY}.${by}`
 }
 
+/** An entry of these, whoever's it is. */
+function isEntry(key: string): boolean {
+  return key === STORAGE_KEY || key.startsWith(`${STORAGE_KEY}.`)
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -115,9 +121,25 @@ function asStored(value: unknown): Stored | null {
   }
 }
 
+/** One pressed then is still worth keeping. */
+function isRecent(at: number): boolean {
+  return at > Date.now() - KEEP_MS
+}
+
+/** An entry's list, as stored. Anything else in it reads as nothing. */
+function listIn(raw: string | null): unknown[] {
+  if (raw === null) return []
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
 function readAll(by: string | null): Stored[] {
   const entry = entryOf(by)
-  const mine = (): Stored[] => [...(inMemory.get(entry) ?? [])]
+  const mine = (): Stored[] => (inMemory.get(entry) ?? []).filter((one) => isRecent(one.at))
   if (behind.has(entry)) return mine()
   let raw: string | null
   try {
@@ -125,16 +147,9 @@ function readAll(by: string | null): Stored[] {
   } catch {
     return mine()
   }
-  if (raw === null) return []
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    const oldest = Date.now() - KEEP_MS
-    return Array.isArray(parsed)
-      ? parsed.map(asStored).filter((one): one is Stored => one !== null && one.at > oldest)
-      : []
-  } catch {
-    return []
-  }
+  return listIn(raw)
+    .map(asStored)
+    .filter((one): one is Stored => one !== null && isRecent(one.at))
 }
 
 function writeAll(by: string | null, all: readonly Stored[]): void {
@@ -182,6 +197,26 @@ export function dropUnsent(by: string | null, key: string): void {
       by,
       all.filter((one) => one.key !== key),
     )
+  }
+}
+
+/**
+ * As a page opens: what is over a week old is removed, for everyone who uses this browser (T1-6).
+ * So is one that doesn't say when it was pressed, because it would never be old.
+ */
+export function sweepUnsent(): void {
+  const stays = (one: unknown): boolean =>
+    isRecord(one) && typeof one.at === 'number' && isRecent(one.at)
+  try {
+    const storage = window.localStorage
+    for (const entry of Object.keys(storage).filter(isEntry)) {
+      const all = listIn(storage.getItem(entry))
+      const recent = all.filter(stays)
+      if (recent.length === 0) storage.removeItem(entry)
+      else if (recent.length < all.length) storage.setItem(entry, JSON.stringify(recent))
+    }
+  } catch {
+    // Storage is blocked, so nothing outlives the page.
   }
 }
 
@@ -276,7 +311,7 @@ export function endOffers(by: string | null, key: string, meeting: Meeting): voi
 export function onUnsentElsewhere(look: () => void): () => void {
   const onStorage = (event: StorageEvent): void => {
     // A null key: everything was cleared.
-    if (event.key === null || event.key.startsWith(STORAGE_KEY)) look()
+    if (event.key === null || isEntry(event.key)) look()
   }
   window.addEventListener('storage', onStorage)
   return () => {

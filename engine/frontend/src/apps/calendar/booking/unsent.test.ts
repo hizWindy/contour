@@ -17,6 +17,7 @@ import {
   markKept,
   onUnsentElsewhere,
   takenElsewhere,
+  sweepUnsent,
   takeUnsent,
   THIS_TAB,
   unsentOf,
@@ -82,6 +83,61 @@ afterEach(() => {
   window.localStorage.clear()
 })
 
+describe('as a page opens', () => {
+  const entries = (): string[] =>
+    Object.keys(window.localStorage)
+      .filter((key) => key.startsWith('calendar.'))
+      .sort()
+  const keys = (entry: string): unknown[] =>
+    (JSON.parse(window.localStorage.getItem(entry) ?? '[]') as { key: string }[]).map(
+      (its) => its.key,
+    )
+
+  it('what is over a week old goes, whoever’s it is, and the rest stays', () => {
+    const before = { at: Date.now() - 8 * DAY_MS }
+    keepUnsent(JO, one({ key: 'jo-old', ...before }))
+    keepUnsent(SAM, one({ key: 'sam-new' }))
+    keepUnsent(SAM, one({ key: 'sam-old', ...before }))
+    keepUnsent(null, one({ key: 'nobody-old', ...before }))
+    markKept(JO, { ...one({ key: 'jo-mark', ...before }) })
+    window.localStorage.setItem('calendar.view', 'table')
+    window.localStorage.setItem('calendar.unsent-bookings-of-another-kind', '[]')
+    sweepUnsent()
+    expect(entries()).toEqual([
+      'calendar.unsent-bookings-of-another-kind',
+      `calendar.unsent-bookings.${SAM}`,
+      'calendar.view',
+    ])
+    expect(keys(`calendar.unsent-bookings.${SAM}`)).toEqual(['sam-new'])
+    expect(unsentOf(SAM)).toHaveLength(1)
+  })
+
+  it.each([
+    ['not JSON', 'not json', []],
+    ['another shape', '{"a":1}', []],
+    ['one that doesn’t say when', '[{"key":"a"},null,7,{"key":"b","at":"Monday"}]', []],
+    // A newer page may have written it: it can wait for that page, for its week.
+    [
+      'a shape it doesn’t know, with its moment',
+      `[{"key":"a","at":${String(Date.parse(NOW))}}]`,
+      ['a'],
+    ],
+  ])('%s', (_name, raw, stay) => {
+    window.localStorage.setItem(`calendar.unsent-bookings.${JO}`, raw)
+    sweepUnsent()
+    expect(entries()).toEqual(stay.length > 0 ? [`calendar.unsent-bookings.${JO}`] : [])
+    expect(keys(`calendar.unsent-bookings.${JO}`)).toEqual(stay)
+  })
+
+  it('nothing breaks in a browser that blocks storage', () => {
+    keepUnsent(JO, one({ at: Date.now() - 8 * DAY_MS }))
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('blocked')
+    })
+    expect(sweepUnsent).not.toThrow()
+  })
+})
+
 describe('what is kept', () => {
   it('is everything that was typed, with its key and its moment', () => {
     keepUnsent(JO, one())
@@ -126,6 +182,16 @@ describe('what is kept', () => {
     }
     expect(unsentOf(JO)).toHaveLength(10)
     expect(unsentOf(JO).some((its) => its.key === 'key-0')).toBe(false)
+  })
+
+  it('is a week’s at most in a browser that blocks storage too', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('blocked')
+    })
+    keepUnsent(JO, one())
+    expect(unsentOf(JO)).toHaveLength(1)
+    vi.setSystemTime(Date.now() + 7 * DAY_MS)
+    expect(unsentOf(JO)).toEqual([])
   })
 
   it.each([

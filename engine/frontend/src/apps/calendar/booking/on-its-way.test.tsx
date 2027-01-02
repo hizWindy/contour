@@ -1356,6 +1356,30 @@ describe('whose it is', () => {
     expect(unsentOf(ME)).toMatchObject([{ name: 'Northwind', sent: { kind: 'book' } }])
   })
 
+  it.each(['staff', 'viewer'] as const)(
+    'on a shared computer, what a colleague left goes after a week, as a %s opens a page',
+    async (role) => {
+      const app = await started()
+      await openCard(app.user)
+      await app.user.click(inCard('Book it'))
+      await pass(1000)
+      await closeTab(app)
+      // It was Sam's, and Sam never signs in here again.
+      const [mine, sams] = [ME, 'user-sam'].map((id) => `calendar.unsent-bookings.${id}`)
+      window.localStorage.setItem(sams ?? '', window.localStorage.getItem(mine ?? '') ?? '')
+      window.localStorage.removeItem(mine ?? '')
+      server.set({ role })
+
+      await pass(6 * DAY_MS)
+      await closeTab(await started())
+      expect(window.localStorage.getItem(sams ?? '')).toContain('Northwind')
+      await pass(2 * DAY_MS)
+      await started()
+      expect(window.localStorage.getItem(sams ?? '')).toBeNull()
+      expect(await shown()).toEqual([])
+    },
+  )
+
   it('a card that came back goes with the person who signs out', async () => {
     const { user, queryClient } = await started()
     await openCard(user)
