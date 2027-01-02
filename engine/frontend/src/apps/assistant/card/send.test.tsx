@@ -390,4 +390,30 @@ describe('a task that went (PLAN-V33 Part 4)', () => {
     expect(client.getQueryState(todayKey())?.isInvalidated).toBe(false)
     expect(client.getQueryState(tasksListKey('mine'))?.isInvalidated).toBe(false)
   })
+
+  it.each([
+    ['tells the promise it was made for which task it is, once', 'done', 1],
+    ['tells the promise nothing when it didn’t go', 'failed', 0],
+  ] as const)('%s (PLAN-V41 T3-3)', async (_, status, times) => {
+    const calls = mockApi({ [API.tasks]: write({ id: 'w-7', status }) })
+    const { made, client } = taskCard()
+    await sendDraft(
+      { ...made, promiseId: 'p-1' },
+      { client, today: '2026-11-19', reopen: vi.fn(), go: vi.fn() },
+    )
+    await act(async () => {
+      await Promise.resolve()
+    })
+    const joined = calls.filter((call) => call.method === 'PUT')
+    expect(joined).toHaveLength(times)
+    for (const call of joined) {
+      expect(call).toMatchObject({
+        path: '/api/v1/companies/promises/p-1/task',
+        body: { write_id: 'w-7' },
+      })
+    }
+    // What HubSpot gets never says it: the promise is ours.
+    const task = calls.find((call) => call.path === API.tasks)
+    expect(JSON.stringify(task?.body)).not.toContain('p-1')
+  })
 })

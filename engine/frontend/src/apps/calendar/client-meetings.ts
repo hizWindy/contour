@@ -14,6 +14,7 @@
  */
 import type { MeetingRangeItem } from '@/api/hooks/meetings'
 import type { WeekEvent } from './marks'
+import { wallTime } from './time'
 import { whereWords } from './view-words'
 
 /** How long a meeting with no end time counts as: the server's own rule (`meeting_step.py`). */
@@ -32,6 +33,16 @@ export function endOf(item: Pick<MeetingRangeItem, 'starts_at' | 'ends_at'>): st
   const end = item.ends_at === null ? Number.NaN : Date.parse(item.ends_at)
   if (end > start) return new Date(end).toISOString()
   return Number.isNaN(start) ? item.starts_at : new Date(start + NO_END_MS).toISOString()
+}
+
+/** The ones that start on these days. An answer holds whole weeks, so a day or a month picks its own. */
+export function itemsOn(
+  items: readonly MeetingRangeItem[],
+  days: readonly string[],
+  zone: string,
+): MeetingRangeItem[] {
+  const own = new Set(days)
+  return items.filter((item) => own.has(wallTime(item.starts_at, zone)?.day ?? ''))
 }
 
 /** A meeting of our own copy as an event, for one that Outlook doesn't have. Its key is its id. */

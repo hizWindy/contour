@@ -5,9 +5,9 @@ meetings and pre-reads are switched off. A rep sees everyone's meetings, their o
 HubSpot team's (PLAN-V18 T1-4). The fixed
 paths come before `/meetings/{meeting_id}`, and the whole router before `/{key}`. The services
 are meeting_store.py (the reads), meeting_range.py (any days, with each meeting's step, PLAN-V41
-T2-1), meeting_form.py (the pre-read's draft), meeting_send.py (sending it, T2-14),
-meeting_log.py (a past meeting's transcript, T2-15) and thank_you_service.py (the thank-you email
-after a meeting, PLAN-V41 T3-4).
+T2-1), deals_no_meeting.py (the line at the top's fifth fact, T2-10), meeting_form.py (the
+pre-read's draft), meeting_send.py (sending it, T2-14), meeting_log.py (a past meeting's transcript,
+T2-15) and thank_you_service.py (the thank-you email after a meeting, PLAN-V41 T3-4).
 
 The thank-you email shows on a meeting in Meetings and in Calendar, behind the same Meetings tick,
 and only its own person gets it. It has its own switch, so it stays while pre-reads are off.
@@ -20,6 +20,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Path, Query, Request, Response
 
 from apps.companies import (
+    deals_no_meeting,
     meeting_form,
     meeting_log,
     meeting_range,
@@ -234,7 +235,8 @@ async def list_meetings(
         "booked or typed), `team` (my HubSpot team's) or `all`. A booking with no company shows "
         "only to whoever booked it. `step` is decided here and nowhere else, and it can change as "
         "time passes. `top` is the line at the top: always about me and now, whatever days or "
-        "people were asked for. `follow_ups` and `done_this_week` are always about the last 7 "
+        "people were asked for. Its `deals_no_meeting` is for people with the Deals tick (null "
+        "without it). `follow_ups` and `done_this_week` are always about the last 7 "
         "days and this week. No email address, phone number or anyone else's join link is ever "
         "in it. No AI, and no wait for HubSpot: opening it asks HubSpot for changed meetings in "
         "the background (at most every 15 minutes), and `syncing` is true while that runs. 409 "
@@ -263,9 +265,10 @@ async def meeting_range_of(
     who: Annotated[MeetingWho, Query(description="Whose meetings: mine, team or all")] = "mine",
 ) -> MeetingRange:
     refresh_meetings_soon(request.app)  # in the background, at most every 15 minutes
-    return await meeting_range.read_range(
+    specs = demo.shown_apps(request.app)  # no bookings while the demo site hides Calendar
+    page = await meeting_range.read_range(
         session,
-        demo.shown_apps(request.app),  # no bookings while the demo site hides Calendar
+        specs,
         auth,
         source=source,
         settings=settings,
@@ -274,6 +277,11 @@ async def meeting_range_of(
         days=days,
         now=now,
     )
+    # The line at the top's fifth fact, for people with the Deals tick (PLAN-V41 T2-10).
+    page.top.deals_no_meeting = await deals_no_meeting.how_many(
+        session, specs, auth, source=source, ready=page.meetings_state == "ready", now=now
+    )
+    return page
 
 
 @router.get(

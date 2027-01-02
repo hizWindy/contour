@@ -14,7 +14,9 @@ Free: no Claude, and at most one read of Outlook a call.
 
 import re
 import uuid
+from collections.abc import Callable
 from datetime import UTC, date, datetime, time, timedelta
+from functools import partial
 from typing import Final
 from zoneinfo import ZoneInfo
 
@@ -122,6 +124,39 @@ async def best(
 ) -> FreeTimesOut:
     """The best 3 free times over the next 5 working days. Raises a `MicrosoftError` when
     Outlook can't be read."""
+    pick = free_times.best_slots
+    return await _free(session, settings, outlook, user_id, now, pick, minutes, place_kind)
+
+
+async def one_each(
+    session: AsyncSession,
+    settings: Settings,
+    outlook: Outlook | None,
+    user_id: uuid.UUID,
+    now: datetime,
+    *,
+    most: int,
+    minutes: int | None = None,
+    place_kind: str = "their_office",
+) -> FreeTimesOut:
+    """Up to `most` free times over the same 5 working days, for that many different meetings:
+    none is at a time that another one took (PLAN-V41 T2-10). One read of Outlook, however many.
+    Raises a `MicrosoftError` when Outlook can't be read."""
+    pick = partial(free_times.one_each, most=most)
+    return await _free(session, settings, outlook, user_id, now, pick, minutes, place_kind)
+
+
+async def _free(
+    session: AsyncSession,
+    settings: Settings,
+    outlook: Outlook | None,
+    user_id: uuid.UUID,
+    now: datetime,
+    pick: Callable[..., list[free_times.Slot]],
+    minutes: int | None,
+    place_kind: str,
+) -> FreeTimesOut:
+    """The free times that `pick` takes from one read of the next 5 working days."""
     length = minutes or settings.calendar_meeting_minutes
     if outlook is None:
         return FreeTimesOut(
@@ -136,7 +171,7 @@ async def best(
         state, words = state_of(error)
         return FreeTimesOut(state=state, time_zone=zone_name, minutes=length, slots=[], error=words)
     blocks = free_times.busy_blocks(events, zone, settings.calendar_office_words)
-    slots = free_times.best_slots(
+    slots = pick(
         blocks,
         now=now,
         zone=zone,

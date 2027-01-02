@@ -14,6 +14,9 @@ in another project, and a project never imports another, so Calendar hands both 
   through Calendar's one booking path (Outlook, then HubSpot, then the pre-read), under a send
   key, so a second click books nothing new. Both commit the session as they go, so a caller
   commits its own work first. Neither ever asks AI.
+- **Free times for several meetings at once** (PLAN-V41 T2-10): "Deals with no next meeting" asks
+  `free_times` with `most`, and gets up to that many, one for each deal, none at a time that
+  another one took. It is still one read of Outlook. Left out, it is the best 3 for one meeting.
 - **When a person is busy** (PLAN-V41 T3-5, an optional part): Plan my day puts tasks into the gaps
   of the day. `busy_times` gives the start and the end of each event in the person's own Outlook
   calendar, and whether there is travel around it. Never a title, a place or who is on it.
@@ -134,7 +137,7 @@ class BusyTimes:
 # The optional parts of the hook (PLAN-V38 T6-5). The app is the backend's own, for its Outlook
 # service and its HubSpot connection.
 FreeTimesReader = Callable[
-    [AsyncSession, Any, Settings, uuid.UUID, datetime, int, str], Awaitable[FreeTimes]
+    [AsyncSession, Any, Settings, uuid.UUID, datetime, int, str, int | None], Awaitable[FreeTimes]
 ]
 Booker = Callable[[AsyncSession, Any, Settings, uuid.UUID, datetime, BookAsk], Awaitable[Booked]]
 BusyReader = Callable[
@@ -168,8 +171,9 @@ class OwnBookings:
     - `upcoming(session, user_id, now, company_id, limit)`: their own meetings that hold time in
       the calendar and haven't ended, the soonest first, at most `limit`. With a `company_id`,
       only the ones with that HubSpot company.
-    - `free_times(session, app, settings, user_id, now, minutes, place_kind)`, optional: the best
-      free times in their own Outlook calendar for a meeting this long, there.
+    - `free_times(session, app, settings, user_id, now, minutes, place_kind, most)`, optional: the
+      best free times in their own Outlook calendar for a meeting this long, there. With `most`,
+      one for each of that many meetings.
     - `book(session, app, settings, user_id, now, ask)`, optional: books the meeting in their own
       Outlook calendar, after a person confirmed it.
     - `busy(session, app, settings, user_id, now, begins, ends)`, optional: when they are busy
@@ -248,18 +252,21 @@ async def free_times(
     *,
     minutes: int,
     place_kind: str,
+    most: int | None = None,
 ) -> FreeTimes | None:
-    """The best free times in this person's own calendar. None: no loaded project books meetings,
-    or it doesn't offer free times. It may ask Outlook, and commits the session as it goes, so the
-    caller commits its own work first. Never raises: a failure is logged by its kind only, and
-    the answer says it couldn't be read."""
+    """The best free times in this person's own calendar: 3 to choose from for one meeting, or,
+    with `most`, up to that many, one for each of that many meetings and none at the same time as
+    another. None: no loaded project books meetings, or it doesn't offer free times. It may ask
+    Outlook, once however many, and commits the session as it goes, so the caller commits its own
+    work first. Never raises: a failure is logged by its kind only, and the answer says it
+    couldn't be read."""
     desk = desk_of(specs)
     reader = desk[1].free_times if desk is not None else None
     if desk is None or reader is None:
         return None
     name = desk[0]
     try:
-        return await reader(session, app, settings, user_id, now, minutes, place_kind)
+        return await reader(session, app, settings, user_id, now, minutes, place_kind, most)
     except Exception as error:
         await session.rollback()
         log.warning("own_bookings_failed", extra={"app": name, "error": type(error).__name__})

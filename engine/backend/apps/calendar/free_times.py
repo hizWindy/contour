@@ -23,6 +23,9 @@ Microsoft, no AI. The rules:
 - **The best 3:** one slot on each of the first three days that have room: the free slot
   nearest 10:00 or 14:00 (mid-morning or mid-afternoon), the earlier one on a tie. A day with no
   room is skipped for the next.
+- **One each** (PLAN-V41 T2-10, choice 27), for several different meetings at once: the same
+  slots, one on each of the 5 days first, then a second on each, and so on while there is room.
+  Each one counts as taken for the next, with its travel time, so all of them can be booked.
 """
 
 from collections.abc import Sequence
@@ -257,6 +260,45 @@ def best_slots(
         if len(best) == BEST:
             break
     return best
+
+
+def one_each(
+    blocks: Sequence[Block],
+    *,
+    most: int,
+    now: datetime,
+    zone: ZoneInfo,
+    hours: Hours,
+    minutes: int,
+    travel_minutes: int,
+    elsewhere: bool = False,
+) -> list[Slot]:
+    """Up to `most` free times for that many different meetings, the soonest first. One a working
+    day, the one the best 3 would take, and then one more a day while there is room. None is at a
+    time that another one took, or within its travel time."""
+    earliest = now.astimezone(UTC) + NOTICE
+    taken = list(blocks)
+    found: list[Slot] = []
+    room = True
+    while room and len(found) < most:
+        room = False
+        for day in working_days(now, zone):
+            free = day_slots(
+                day,
+                taken,
+                zone=zone,
+                hours=hours,
+                minutes=minutes,
+                travel_minutes=travel_minutes,
+                earliest=earliest,
+                elsewhere=elsewhere,
+            )
+            if free and len(found) < most:
+                slot = min(free, key=lambda one: _rank(one, zone))
+                found.append(slot)
+                taken.append(Block(slot.start, slot.end, elsewhere=elsewhere))
+                room = True
+    return sorted(found, key=lambda slot: slot.start)
 
 
 def outside_hours(start: datetime, end: datetime, zone: ZoneInfo, hours: Hours) -> bool:

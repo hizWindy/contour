@@ -11,6 +11,7 @@ no database, no Outlook.
   by it: the hooks are the only join.
 - Free times and a booking (PLAN-V38 T6-5) are optional parts: a hook without them answers None,
   and one that raises is rolled back and logged by its kind only, with plain words back.
+- The asker says how many free times it wants (PLAN-V41 T2-10), and it is passed on as it is.
 
 Made-up names only (Northwind, Jo Sample).
 """
@@ -228,6 +229,23 @@ async def test_free_times_and_a_booking_are_optional_and_a_failure_says_so_in_pl
         ("calendar", "RuntimeError"),
     ]
     assert "Northwind" not in caplog.text and "jo@example.test" not in caplog.text
+
+
+async def test_how_many_free_times_is_the_askers_to_say() -> None:
+    """PLAN-V41 T2-10: one for each of several meetings. Left out, Calendar gives its best 3."""
+    asked: list[tuple[Any, ...]] = []
+
+    async def reader(*args: Any) -> FreeTimes:
+        asked.append(args[3:])  # after the session, the app and the settings
+        return FreeTimes("connected", None, "Australia/Melbourne", 60)
+
+    desk = Desk(CanBook("connected"))
+    hook = OwnBookings(can_book=desk.can_book, upcoming=desk.upcoming, free_times=reader)
+    specs, db = [project("calendar", hook)], cast(AsyncSession, Rollbacks())
+    place = "their_office"
+    await free_times(db, specs, None, SETTINGS, JO, NOW, minutes=60, place_kind=place)
+    await free_times(db, specs, None, SETTINGS, JO, NOW, minutes=60, place_kind=place, most=5)
+    assert asked == [(JO, NOW, 60, place, None), (JO, NOW, 60, place, 5)]
 
 
 def test_the_words_are_plain() -> None:

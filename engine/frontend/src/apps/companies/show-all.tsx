@@ -12,6 +12,9 @@
  *   bar, and focus stays on the button (`keep-in-view.ts`).
  *
  * Nothing slides: the rows come and go at once, so reduced motion has nothing to turn off.
+ *
+ * Calendar's Board uses it too (PLAN-V41 T2-4), with 8 cards first (`shown`). J and K move through
+ * its cards, so there the focus goes to the first new card's own link (`focusIn`).
  */
 import { useLayoutEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
@@ -24,6 +27,8 @@ export function ShowAll({
   onChange,
   controls,
   what,
+  shown = ROWS_SHOWN,
+  focusIn,
 }: {
   open: boolean
   onChange: (open: boolean) => void
@@ -31,6 +36,10 @@ export function ShowAll({
   controls: string
   /** What all of them are, for a screen reader: "12 calls and meetings". */
   what: string
+  /** How many rows show first. */
+  shown?: number
+  /** What takes the focus in the first new row, as a selector. Left out: the row itself. */
+  focusIn?: string
 }) {
   const button = useRef<HTMLButtonElement | null>(null)
   // True from a press until the list is drawn at its new length.
@@ -40,16 +49,18 @@ export function ShowAll({
     pressed.current = false
     const list = document.getElementById(controls)
     if (open) {
-      // The first new row: a place to stand, not a stop for Tab.
-      const row = list?.children[ROWS_SHOWN]
-      if (row instanceof HTMLElement) {
+      const row = list?.children[shown]
+      const own = focusIn === undefined ? null : row?.querySelector<HTMLElement>(focusIn)
+      if (own) own.focus()
+      else if (row instanceof HTMLElement) {
+        // The first new row: a place to stand, not a stop for Tab.
         row.tabIndex = -1
         row.focus()
       }
     } else {
       keepInView(list?.closest('section') ?? list, button.current)
     }
-  }, [open, controls])
+  }, [open, controls, shown, focusIn])
   return (
     <Button
       ref={button}

@@ -40,6 +40,8 @@ export function usePageKeys(keys: Readonly<Record<string, (() => void) | null>>)
 
 /** What J and K stop at: every event's own button, or its row in a list. */
 const STOPS = '[data-calendar-event]'
+/** A meeting's whole card or row (`focus-after.ts`): on its button, J and K go on from there. */
+const ROW = '[data-row-id]'
 
 /**
  * J and K through the events inside one box, in the order Tab reaches them. Give it `box`, and its
@@ -52,9 +54,14 @@ export function useEventKeys() {
     const onKey = (event: KeyboardEvent): void => {
       const key = pageKey(event)
       if (key !== 'j' && key !== 'k') return
-      const stops = Array.from(box.current?.querySelectorAll<HTMLElement>(STOPS) ?? [])
+      // A card that is fading out of its list is no stop any more.
+      const stops = Array.from(box.current?.querySelectorAll<HTMLElement>(STOPS) ?? []).filter(
+        (stop) => stop.closest('[inert]') === null,
+      )
       if (stops.length === 0) return
-      const at = stops.findIndex((stop) => stop.contains(document.activeElement))
+      const active = document.activeElement
+      const row = active?.closest(ROW) ?? null
+      const at = stops.findIndex((stop) => stop.contains(active) || row?.contains(stop) === true)
       const last = stops.length - 1
       const to =
         at === -1

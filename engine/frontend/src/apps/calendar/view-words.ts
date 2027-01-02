@@ -12,6 +12,8 @@ import type {
   MeetingRangeItem,
   MeetingStep,
 } from '@/api/hooks/meetings'
+import type { BoardList } from './board-lists'
+import type { TableFilter, TableSort } from './table-rows'
 import type { Look, Span } from './view'
 import { EMPTY_WEEK, gridName, LOADING_WEEK } from './words'
 
@@ -114,6 +116,14 @@ export function stepNote({
 /** The header's button for what this week's client meetings are about (`week-summary.tsx`). */
 export const SUMMARY = 'Summary'
 
+/** What a client meeting is called in a list: its company, or its title while nobody knows that. */
+export function meetingName({
+  company_name: company,
+  title,
+}: Pick<MeetingRangeItem, 'company_name' | 'title'>): string {
+  return company?.trim() || title
+}
+
 /** Opens a client meeting, as the Meetings page's own button says. */
 export const OPEN = 'Open'
 
@@ -167,6 +177,8 @@ export function onDay(day: string): string {
 }
 
 export const MOVE_KEYS_HINT = 'Next and previous event'
+/** The same in Table and on Board, which hold only client meetings. */
+export const MOVE_MEETINGS_HINT = 'Next and previous meeting'
 export const ENTER_HINT = 'Open'
 
 // --- Where a meeting is --------------------------------------------------------------------------
@@ -249,6 +261,97 @@ export const FOLLOW_UP_WORDS: Readonly<Record<MeetingFollowUp, string>> = {
   missed: 'No notes',
   none: NONE_NEEDED,
 }
+
+/**
+ * The same in Table's column, where an ended meeting says its step first: "Done, notes logged",
+ * "Needs follow-up", "No notes" or "Cancelled". One still to come says "Not yet".
+ */
+export function followUpWords({
+  step,
+  follow_up: followUp,
+}: Pick<MeetingRangeItem, 'step' | 'follow_up'>): string {
+  if (step === 'to_prepare' || step === 'ready') return FOLLOW_UP_WORDS[followUp]
+  if (step !== 'done' || followUp === 'none') return STEP_WORDS[step]
+  const how = FOLLOW_UP_WORDS[followUp]
+  return `${STEP_WORDS.done}, ${how.charAt(0).toLowerCase()}${how.slice(1)}`
+}
+
+// --- Table and Board -----------------------------------------------------------------------------
+
+/** What the table and the lists hold, for a screen reader: "Client meetings, 7 to 13 December 2026". */
+export function meetingsLabel(days: string): string {
+  return `Client meetings, ${days}`
+}
+
+/** How many rows there are: "1 client meeting", "6 client meetings". */
+export function meetingCount(count: number): string {
+  return `${String(count)} client ${count === 1 ? 'meeting' : 'meetings'}`
+}
+
+export const FILTER_LABEL = 'Show only'
+export const FILTER_WORDS: Readonly<Record<TableFilter, string>> = {
+  needs_pre_read: 'Needs a pre-read',
+  needs_follow_up: STEP_WORDS.needs_follow_up,
+  cancelled: STEP_WORDS.cancelled,
+}
+export const CLEAR_FILTER = 'Clear the filter'
+
+const FILTERED_EMPTY: Readonly<Record<TableFilter, string>> = {
+  needs_pre_read: 'No pre-reads missing',
+  needs_follow_up: 'No follow-ups waiting',
+  cancelled: 'No cancelled meetings',
+}
+const IN_DAYS: Readonly<Record<Span, string>> = {
+  day: 'on this day',
+  week: 'this week',
+  month: 'this month',
+}
+
+/** With a filter on and nothing to show: "No pre-reads missing this week." */
+export function filteredEmpty(filter: TableFilter, span: Span): string {
+  return `${FILTERED_EMPTY[filter]} ${IN_DAYS[span]}.`
+}
+
+/** With nothing to show because of something else: the server's own sentence says what. */
+export const NO_MEETINGS_YET = 'No client meetings to show yet.'
+/** For days that our copy of HubSpot doesn't hold. */
+export const HELD_LINE = 'Contour holds meetings from 90 days back to 60 days ahead.'
+
+export const SORT_LABEL = 'Sort'
+/** The same order as the headers' arrows, for a screen with no headers. */
+export const SORT_CHOICES: readonly { value: string; label: string; sort: TableSort }[] = [
+  { value: 'soonest', label: 'Soonest first', sort: { key: 'when', desc: false } },
+  { value: 'latest', label: 'Latest first', sort: { key: 'when', desc: true } },
+  { value: 'company', label: 'Company', sort: { key: 'company', desc: false } },
+  { value: 'pre_read', label: 'Pre-read', sort: { key: 'pre_read', desc: false } },
+  { value: 'follow_up', label: 'Follow-up', sort: { key: 'follow_up', desc: false } },
+]
+
+/** The switch between Board's three lists, on a phone. */
+export const BOARD_LIST_LABEL = 'Show the list'
+export const BOARD_EMPTY: Readonly<Record<BoardList, string>> = {
+  to_prepare: 'Nothing to prepare.',
+  ready: 'Nothing ready yet.',
+  needs_follow_up: 'No follow-ups waiting.',
+}
+/** An empty list that can't say so: these days aren't held, or HubSpot's meetings aren't here. */
+export const NOTHING_FOR_THESE_DAYS = 'Nothing to show for these days.'
+export const NOTHING_YET = 'Nothing to show yet.'
+/** A ready card with no pre-read to open. */
+export const NO_PRE_READ_NEEDED = 'No pre-read needed'
+
+/** Under "Needs follow-up": "3 done this week." */
+export function doneThisWeek(count: number): string {
+  return `${String(count)} done this week.`
+}
+
+/** When a card goes from "To prepare" to "Ready": "Northwind is ready." */
+export function nowReady(name: string): string {
+  return `${name} is ready.`
+}
+
+export const LOADING_MEETINGS = 'Loading the client meetings.'
+export const MEETINGS_FAILED = "The client meetings couldn't be loaded."
 
 // --- One meeting's panel -------------------------------------------------------------------------
 

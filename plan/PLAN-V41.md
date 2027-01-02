@@ -17,7 +17,7 @@ This plan makes the pages people open every day faster and clearer, then adds a 
 - **Status:** planned on 2 Jan 2027, at the laptop. Al-khair said to implement it the same day, and a cloud session is building Stage A. Nothing is merged.
 - **Built by:** one Claude Code session, one stage at a time. Best in a cloud session (claude.ai/code), as PLAN-V31 to PLAN-V38 and PLAN-V40 were, with the laptop for the merge, the paid checks and the deploy. It can also be built at the laptop, in the one folder. **Signed off by:** Al-khair, for the code and every screen.
 - **Last updated:** 2 Jan 2027.
-- **Progress:** Stage A: before the build 1 of 2, Parts 1 to 3 8 of 26, M1 to M4 0 of 4. Stage B: Parts 4 to 7 1 of 24, M5 to M8 0 of 4. The build is going on.
+- **Progress:** Stage A: before the build 1 of 2, Parts 1 to 3 14 of 26, M1 to M4 0 of 4. Stage B: Parts 4 to 7 1 of 24, M5 to M8 0 of 4. The build is going on.
 - **Sources:**
   - Al-khair's list of 1 Jan 2027. Its first screenshot shows a real company and staff, so the file stays off GitHub. Its asks are copied below.
   - The chat of 2 Jan 2027 (see "Decided in chat"). The AI Brain holds the same decisions, with the links to the pages read for ideas. This plan holds all that a build needs, so a cloud session doesn't need the AI Brain.
@@ -680,7 +680,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - If the flicker still shows on Al-khair's own screen, look next at: the fade between two pages, the blur under the top bar, and Chrome's hardware drawing. Write what you find in the Log.
   - **Done when:** the script passes at 1440, 1280 and 1024 wide. The pointer finds no "Toggle Sidebar" beside the menu on any page. The menu still folds with the top bar's button and with Ctrl+B. Built, waiting for a look.
 
-- [ ] **T1-2. A booking that lets you go.** (F `apps/calendar/booking/booking-flow.tsx`, `booking-card.tsx`, `booking-dialog.tsx`, `start.ts`, `hold-undo.tsx`, `unfinished.tsx`, `note-meeting.tsx` and `free-times-box.tsx`; new F `apps/calendar/booking/on-its-way.ts` and `unsent.ts`; F `apps/calendar/frame.tsx`, `index.tsx` and `week.tsx`; F `apps/assistant/card/booking.tsx`; F `api/hooks/bookings.ts` and `api/client.ts`; B `apps/calendar/deps.py`, `booking.py` and `api_bookings.py`.) Choices 2 to 6.
+- [x] **T1-2. A booking that lets you go.** (F `apps/calendar/booking/booking-flow.tsx`, `booking-card.tsx`, `booking-dialog.tsx`, `start.ts`, `hold-undo.tsx`, `unfinished.tsx`, `note-meeting.tsx` and `free-times-box.tsx`; new F `apps/calendar/booking/on-its-way.ts` and `unsent.ts`; F `apps/calendar/frame.tsx`, `index.tsx` and `week.tsx`; F `apps/assistant/card/booking.tsx`; F `api/hooks/bookings.ts` and `api/client.ts`; B `apps/calendar/deps.py`, `booking.py` and `api_bookings.py`.) Choices 2 to 6.
   - **One store above the pages** (`on-its-way.ts`) owns a booking from the press to the end: its 5 seconds (F `lib/hold.ts`), its Undo, its send, what happens after, and the answer that the voice waits for. Today the card owns all of these, and they end when it closes. Several bookings can be on their way at once.
     - Two patterns to copy: F `apps/assistant/card/hold.tsx` (its hold outlives the card) and F `apps/strategy-meeting/projects/use-card-save.tsx` (Undo and a refusal bring back what was typed).
   - **One place that can bring a card back.** F `apps/calendar/frame.tsx` is on every page already. For Undo and "Open", it opens the booking card again from what was typed and its send key. `start.ts` can't carry a typed title today, so it learns to.
@@ -704,7 +704,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
     - a closed tab sends nothing, and offers the booking again;
     - a page change during the 5 seconds doesn't stop it.
 
-- [ ] **T1-3. A card that doesn't wait for Outlook.** (B `apps/calendar/draft.py`, `times.py`, `api_times.py`, `schemas.py`, `api_connect.py` and `booking.py`; F `apps/calendar/booking/booking-flow.tsx`, `booking-card.tsx` and `warm.ts`; F `apps/calendar/index.tsx` and `api/hooks/calendar.ts`.) Choice 7.
+- [x] **T1-3. A card that doesn't wait for Outlook.** (B `apps/calendar/draft.py`, `times.py`, `api_times.py`, `schemas.py`, `api_connect.py` and `booking.py`; F `apps/calendar/booking/booking-flow.tsx`, `booking-card.tsx` and `warm.ts`; F `apps/calendar/index.tsx` and `api/hooks/calendar.ts`.) Choice 7.
   - `draft.py` stops reading Outlook. "Outside your hours" still comes from the settings, by code. Whether Outlook is connected comes from our own table. The answer keeps the `clashes` part, empty, so a page opened before the deploy still works.
   - The card asks `POST /calendar/clash` on its own, a quarter of a second after the last change, and shows the answer under When. If it arrives after the press, it shows in the message, next to Undo. The same answer says when Outlook must be connected again.
   - **A moved meeting must not clash with itself.** The card knows only the booking's id, and the clash check can leave out only an event by Outlook's id. So for a move the check takes the booking's id, and the server leaves that event out, as the draft does today.
@@ -809,7 +809,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - On a phone it's two short rows, with the next meeting first.
   - **Done when:** the facts match Board's counts for this week and "My meetings", in a test with the same made-up week. Built, waiting for a look.
 
-- [ ] **T2-6. The summary, written ahead.** (B new `apps/companies/week_summary.py`, `week_summary.md`, `week_summary_store.py` and `week_summary_job.py`; B `apps/companies/api_meetings.py`, `app.py`, `ai_tasks.py`, `ai_work.py` and `meeting_booked.py`; B `core/booked_meetings.py`, `core/hubspot/connection.py` and `apps/calendar/app.py`; B `demo/claude.py`, `demo/jobs.py` and `demo/guard.py`.) Choices 18, 19 and 41.
+- [x] **T2-6. The summary, written ahead.** (B new `apps/companies/week_summary.py`, `week_summary.md`, `week_summary_store.py` and `week_summary_job.py`; B `apps/companies/api_meetings.py`, `app.py`, `ai_tasks.py`, `ai_work.py` and `meeting_booked.py`; B `core/booked_meetings.py`, `core/hubspot/connection.py` and `apps/calendar/app.py`; B `demo/claude.py`, `demo/jobs.py` and `demo/guard.py`.) Choices 18, 19 and 41.
   - **The facts,** for each client meeting of the week (12 at most, the soonest first). "What AI reads" says what stays out:
     - its title, what it's about, when and where, and the people;
     - the deal's stage, amount and close date;
@@ -826,7 +826,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - **The job** starts each weekday at 6:40 am, and on a Friday also writes next week's. It waits until "What we promised" has ended, 10 minutes at most, so it reads the new promises. It starts off.
   - **Done when:** tests show a wrong number, an unknown id and a made-up date thrown out; five quick changes cause one rewrite; the page's read never asks AI; the demo site writes one with its stand-in.
 
-- [ ] **T2-7. The summary on the screen.** (New F `apps/calendar/week-summary.tsx`; F `components/panel-frame/panel-frame.tsx`, `bottom-sheet/bottom-sheet.tsx` and `ai-working/`, used as they are.) Choices 18 and 19.
+- [x] **T2-7. The summary on the screen.** (New F `apps/calendar/week-summary.tsx`; F `components/panel-frame/panel-frame.tsx`, `bottom-sheet/bottom-sheet.tsx` and `ai-working/`, used as they are.) Choices 18 and 19.
   - "Summary" sits at the top, beside "Book a meeting". It opens a side panel on a laptop, and a sheet on a phone.
   - It shows the week's line, then each meeting with its time, company, what it's about, the suggestion, the sources as links, and the meeting's one next button.
   - "Written by AI at 6:41 am" uses the app's own AI mark.
@@ -925,7 +925,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - The job runs each weekday at 6:55 am. It starts off.
   - **Done when:** tests cover a full day, an empty day, a day off, tasks that don't fit, a task finished after the plan was made, and HubSpot not answering. Nothing in HubSpot changes without a press. Built, waiting for a look.
 
-- [ ] **T3-6. Fills itself in.** (B `apps/companies/weekly_report.py`, `weekly_week.py`, `weekly_store.py`, `weekly_service.py`, `weekly_jobs.py`, `api_weekly.py` and `app.py`; B new `apps/companies/weekly_fill.py` and `weekly_fill.md`; B `demo/claude.py`, `demo/jobs.py` and `demo/guard.py`; F `apps/assistant/weekly/report.tsx`, `rules.ts`, `use-answer.ts`, `answer-field.tsx` and `words.ts`; F `apps/dashboards/team-weeks.tsx`.) Choices 38 and 41.
+- [x] **T3-6. Fills itself in.** (B `apps/companies/weekly_report.py`, `weekly_week.py`, `weekly_store.py`, `weekly_service.py`, `weekly_jobs.py`, `api_weekly.py` and `app.py`; B new `apps/companies/weekly_fill.py` and `weekly_fill.md`; B `demo/claude.py`, `demo/jobs.py` and `demo/guard.py`; F `apps/assistant/weekly/report.tsx`, `rules.ts`, `use-answer.ts`, `answer-field.tsx` and `words.ts`; F `apps/dashboards/team-weeks.tsx`.) Choices 38 and 41.
   - **Each weekday at 5:00 pm** it reads the week's notes that it hasn't read yet, and adds to the three answers, in `so_far`. That isn't only today's: a call logged in HubSpot itself reaches us the next morning. A week's note has no id today (`WeekNote`), so it gets one, and `so_far` keeps the ids it has read.
   - **The first fill of a week makes its row,** as `ready`, with the questions and the numbers. `add_drafting` isn't for this, because it marks a report as being written right now.
   - **A box counts as untouched** while it holds what AI last put there. An empty box that AI never filled counts too. A box that you cleared doesn't, so it stays empty. AI writes only in untouched boxes. For the others, its lines wait beside the box with "Add".
@@ -939,7 +939,7 @@ One session builds a stage from top to bottom. It hands each step to the right a
   - The daily lines carry the same AI mark as Friday's. Today the mark looks only at Friday's lines.
   - **Done when:** tests cover a box typed on Tuesday, a box cleared on purpose (it stays empty), a sent report (it doesn't change), a day missed, a note that came a day late, and Friday's draft after four filled days. Built, waiting for a look.
 
-- [ ] **T3-7. Team summary.** (B new `apps/companies/team_summary.py` and `team_summary.md`; B `apps/companies/weekly_jobs.py`, `weekly_store.py`, `weekly_service.py`, `api_weekly.py` and `ai_tasks.py`; B `core/dashboard_facts.py`, `apps/dashboards/weekly.py` and `apps/dashboards/api.py`; B `demo/claude.py`, `demo/jobs.py` and `demo/guard.py`; F `api/hooks/weekly-reports.ts` and `apps/dashboards/team-weeks.tsx`.) Choices 39 and 41.
+- [x] **T3-7. Team summary.** (B new `apps/companies/team_summary.py` and `team_summary.md`; B `apps/companies/weekly_jobs.py`, `weekly_store.py`, `weekly_service.py`, `api_weekly.py` and `ai_tasks.py`; B `core/dashboard_facts.py`, `apps/dashboards/weekly.py` and `apps/dashboards/api.py`; B `demo/claude.py`, `demo/jobs.py` and `demo/guard.py`; F `api/hooks/weekly-reports.ts` and `apps/dashboards/team-weeks.tsx`.) Choices 39 and 41.
   - **It's read through Reporting's own route,** like the team's weeks. Companies' routes ask for a Companies tick, and would refuse someone who has only the BD pipeline tick.
   - It reads sent reports only. Each line in the answer names the reports it comes from, by id. A line with no report is thrown out.
   - It runs on Mondays at 10:55 am, and again when a late report is sent (at most once an hour). The send isn't given the app today, so it can't start any work. It gets it.
@@ -1363,7 +1363,7 @@ The build doesn't wait for these. Each step uses the answer that's there when it
   - "Plan the rest of my day" works 6 times a day. A press that couldn't read the tasks doesn't count.
   - While names are hidden from AI, a task with no company goes to AI without its words.
   - It shows on Mine only, above the filters. It opens by itself the first time each day. After that it's folded, with "Next: 9:00 am, …" and how many are left.
-  - Meetings in the plan don't link to their page yet. That waits for Calendar's new address (T2-2).
+  - A meeting in the plan opens on Calendar (`a83a822`), for a person who can open that page.
   - About US$0.025 for a person a day (**TBC**).
 - 2 Jan 2027, the same cloud session: **T3-8. Call tips** (`72bf85e`, `98dc5d3`). Built, waiting for a look. What the plan left open, and what I chose:
   - It needs 20 connected calls with notes, and 2 best calls. AI reads the newest 30 best calls and 20 others.
@@ -1374,4 +1374,45 @@ The build doesn't wait for these. Each step uses the answer that's there when it
 - 2 Jan 2027, the same cloud session: **T4-1. The News mockup** (`60ca78a`, `70df631`, `42c404e`), on `plan-v41-news`. Open `design/prototypes/news/index.html` in a browser.
   - Every button does something you can see, and it passed `design-review`. Its five questions for Al-khair are in its `README.md`: the big story A or B, the 56px headline, where News sits in the menu, the five designs, and the covers with contour lines.
   - **Stage B stops here,** until Al-khair has looked and says `implement v41 news`.
+- 2 Jan 2027, the same cloud session: **T1-2 and T1-3. A booking that lets you go, and doesn't wait for Outlook** (`a3c7c3e` to `3e5a291`). Built, waiting for a look.
+  - **Measured** on the built site in headless Chromium at 1440 by 900, the middle of 7 presses, while this computer was busy. In seconds, with a server that answers at once, then one that takes 0.3 to check and 2 to book, then an Outlook that takes 2:
+
+    | What | On 2 Jan | After | Limit |
+    |---|---|---|---|
+    | From "Book it" until the card starts to leave | not measured | 0.020, 0.035, 0.024 | 0.05 |
+    | From "Book it" until the card is gone | 6.0, 7.6 | 0.236, 0.252, 0.245 | 0.25 |
+    | From "Book a meeting" until "Book it" can be pressed | 0.24, 0.26 | 0.064, 0.083, 0.104 | no slower |
+    | "Book it" locked after a new time or place | 0.35 to 0.7 | 0 | never |
+
+  - `node scripts/calendar-booking.js` checks the whole way of a booking, at each screen size, in light and dark. "Gone within 0.25 seconds" can miss by a few thousandths on a busy computer.
+  - **A fix you didn't ask for** (`dedfcaa`, a commit of its own, so it can be left out): when Outlook moved a meeting but its answer never came, and the retry was then refused, Contour forgot the move. It showed the old time while the guest had the new one. The same went for a cancel. Now it waits in Calendar until Outlook confirms it.
+  - **Also fixed on the way:** a busy all-day event wasn't seen as a clash for a 9:00 am meeting in Melbourne.
+  - **Where the plan left room, I chose these** (each **TBC**):
+    - The week marks a booking on its way with a dashed blue edge and "Booking…", or "Moving…".
+    - While someone types or has another box open, something to fix shows as a message with "Open", so the card never covers their work.
+    - The page takes no press for 0.4 seconds after "Book it". Esc undoes the newest booking.
+    - On a laptop, the message covers call prep's "Copy script" and "Log call" while it counts.
+  - **Not tried:** the real Outlook and HubSpot, a real phone, and any browser but Chromium.
+- 2 Jan 2027, the same cloud session: **T2-6. The summary, written ahead** (`9a3db9b`). What the plan left open, and what I chose:
+  - AI is asked only about meetings that are still to come. One that is over keeps what it was about.
+  - It's written for people with both the Meetings and the Calendar ticks.
+  - A change writes this week and later weeks again, never a week that has ended. A booking made in Contour this week also gets a first summary.
+  - The week is in the person's own time zone.
+  - **Its speed:** the page's read takes 48 ms in the middle and 66 ms at most. About US$0.03 a summary (**TBC**).
+- 2 Jan 2027, the same cloud session: **T2-7. The summary on the screen** (`7319325`). Built, waiting for a look.
+  - The page reads the saved summary while it's quiet, so the panel opens with its words in it. Opening it asks AI nothing.
+  - "Write it again" shows only when it helps: meetings changed, AI hasn't written it yet, its last try went wrong, or HubSpot was too slow for your tasks.
+  - It opens the week on the screen. For another week, change the days first, then press Summary.
+  - **An older fault, fixed:** on a phone, closing one of Calendar's panels and then pressing Back opened the panel again. Now Back goes to the page before. It was checked in Chromium on the brief, the meeting's panel and the Summary.
+- 2 Jan 2027, the same cloud session: **T3-6. Fills itself in** (`9088ea8`, `7a9c83a`, `44e96aa`). Built, waiting for a look.
+  - AI adds 2 lines at most to a box each day. None of them says "today" or "tomorrow", because you read them on Friday.
+  - If AI wrote something after you opened the page, "Send my report" says so first, so you never send a line you haven't seen.
+  - **Three things change even with the switch off:** the page opens on last week's report while that one isn't sent; "The week isn't over. Send it now?" before Friday at noon; and Reporting says "Not due yet" until then.
+  - **Its limits:** a call logged in HubSpot itself on a Friday isn't read, because it reaches us on Saturday. A note that changes after AI read it isn't read again.
+  - About US$2.50 a month for the team (**TBC**).
+- 2 Jan 2027, the same cloud session: **T3-7. Team summary** (`04ca127`, `731fca1`, `5f6724f`). Built, waiting for a look.
+  - Each line names the people whose reports it comes from, and code checks it against those reports. AI isn't told who wrote a report. A first name alone inside a report goes to AI as typed.
+  - "From 7 of 9 reports." counts everyone who gets a report, and anyone else who sent one.
+  - A late report waits up to an hour, in memory. After a restart in that hour, the next late report brings it in, or "Run now" in Admin → Schedules.
+  - About US$0.20 a month (**TBC**).
 - **A test that failed on `master` too:** `tests/core/test_newsletters_list.py` still expected both newsletters to be off. They were switched on in the list on 8 Dec (`e0db5e24`), so the test now expects that.

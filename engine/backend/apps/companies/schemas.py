@@ -1405,6 +1405,9 @@ class MeetingTopLine(Out):
     or people were asked for. Each number is the one Board and Table show for this week and My
     meetings."""
 
+    # Added in PLAN-V41 T2-10: the API always sends it, and the website's types leave it optional.
+    model_config = ConfigDict(json_schema_extra=optional_in_types("deals_no_meeting"))
+
     week_start: date = Field(description="This week's Monday, in my time zone")
     next: MeetingRangeItem | None = Field(
         description="My next meeting that hasn't started and isn't cancelled, or none"
@@ -1413,6 +1416,13 @@ class MeetingTopLine(Out):
     pre_reads_missing: int = Field(description="My meetings this week whose step is to_prepare")
     follow_ups_waiting: int = Field(
         description="My meetings of the last 7 days whose step is needs_follow_up"
+    )
+    deals_no_meeting: int | None = Field(
+        None,
+        description="The fifth fact: how many of my open deals have no next meeting, the `total` "
+        "of GET /companies/deals/no-next-meeting. null: leave the fact out (I have no Deals tick, "
+        "no deals can be mine, or HubSpot's meetings aren't read yet)",
+        json_schema_extra=no_default_in_types,
     )
 
 

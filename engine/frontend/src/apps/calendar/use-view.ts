@@ -8,8 +8,10 @@
  * - **A plain address gets its view written in** as the page opens on a kept choice, so copying it
  *   gives the same view to someone else.
  * - **A look this person can't have** (Table and Board need the Meetings tick) opens as Calendar.
+ * - **Quick presses add up.** The page is drawn again a moment after a press, and later on a slow
+ *   phone. So "Table" then "Day" is Table by day, and two presses on Next are two weeks.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { viewFrom, withDaysOnly, withView } from './params'
 import { keepChoice, keptChoice } from './remember'
@@ -66,7 +68,18 @@ export function useCalendarView(today: string, looks: readonly Look[]): ViewCont
     const first = firstOf(span, day)
     return first === firstOf(span, today) ? null : first
   }
+  // What was asked for last, until the address says it: the next press goes on from here.
+  const coming = useRef<CalendarView | null>(null)
+  useLayoutEffect(() => {
+    coming.current = null
+  }, [params])
+  const latest = (): { view: CalendarView; period: Period } => {
+    const next = coming.current
+    if (next === null) return { view, period }
+    return { view: next, period: periodOf(next.span, next.at ?? today, today) }
+  }
   const show = (next: CalendarView): void => {
+    coming.current = next
     setParams((current) => withView(current, next), QUIETLY)
   }
   const pick = (next: CalendarView): void => {
@@ -76,29 +89,32 @@ export function useCalendarView(today: string, looks: readonly Look[]): ViewCont
     show(next)
   }
   const showDays = (day: string | null): void => {
-    const first = day === null ? null : at(view.span, day)
-    setParams((current) => withDaysOnly(current, view, first), QUIETLY)
+    const { view: now } = latest()
+    const first = day === null ? null : at(now.span, day)
+    coming.current = { ...now, at: first }
+    setParams((current) => withDaysOnly(current, now, first), QUIETLY)
   }
 
   return {
     look: view.look,
     period,
     setLook: (look) => {
-      pick({ ...view, look })
+      pick({ ...latest().view, look })
     },
     setSpan: (span) => {
-      if (span === view.span) return
-      pick({ look: view.look, span, at: at(span, placeIn(period, span, { today, last })) })
+      const { view: now, period: shown } = latest()
+      if (span === now.span) return
+      pick({ look: now.look, span, at: at(span, placeIn(shown, span, { today, last })) })
     },
     go: (by) => {
-      showDays(stepFrom(period, by))
+      showDays(stepFrom(latest().period, by))
     },
     goToday: () => {
       setLast(null)
       showDays(null)
     },
     openDay: (day) => {
-      show({ look: view.look, span: 'day', at: at('day', day) })
+      show({ look: latest().view.look, span: 'day', at: at('day', day) })
     },
   }
 }

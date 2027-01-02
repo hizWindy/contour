@@ -9,7 +9,10 @@
  *   choice: Calendar, and the time its days are of. So an old link with only `?week=` still opens
  *   that week, whatever this browser kept.
  * - **A plain address** opens on the last choice kept in the browser (`remember.ts`).
+ * - `?who=team` or `all`: whose meetings Table and Board show. Mine has no word for it, and the
+ *   browser keeps none, so they open on "My meetings" each time (choice 15).
  */
+import type { MeetingWho } from '@/api/types'
 import { SUMMARY_PARAM } from './address'
 import { mondayOf, monthOf, readDay } from './time'
 import {
@@ -101,6 +104,22 @@ export function withDaysOnly(
 export function summaryFrom(params: URLSearchParams): string | null {
   const day = readDay(params.get(SUMMARY_PARAM))
   return day === null ? null : mondayOf(day)
+}
+
+/** The address's word for whose meetings Table and Board show. */
+export const WHO_PARAM = 'who'
+
+/** Whose meetings: mine, unless the address says my team's or everyone's. */
+export function whoFrom(params: URLSearchParams): MeetingWho {
+  const who = params.get(WHO_PARAM)
+  return who === 'team' || who === 'all' ? who : 'mine'
+}
+
+export function withWho(params: URLSearchParams, who: MeetingWho): URLSearchParams {
+  const next = new URLSearchParams(params)
+  if (who === 'mine') next.delete(WHO_PARAM)
+  else next.set(WHO_PARAM, who)
+  return next
 }
 
 /**

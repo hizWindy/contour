@@ -707,7 +707,7 @@ export interface paths {
         put?: never;
         /**
          * Read a command
-         * @description Turns one thing a rep said or typed into one action for the review card: `pre_read`, `log_call`, `task`, `email`, `open` or `research`, or on an open card (`card`) `change`, `send` or `cancel`. `research` (PLAN-V27 T4-1, 'Research Northwind') comes with `research`: what we know and what happens next, settled from our copies with no Claude request (see GET /assistant/research); plainly 'research' and a name, or 'research' alone, needs no Claude request at all. `book_meeting`, `move_meeting` and `cancel_meeting` (PLAN-V35 T6-4, 'Meeting with Jo at Northwind, Tuesday 10') come with `booking`: the company and the guest as HubSpot ids, the day and the time read by code in my own time zone, the length and the place, named as POST /calendar/bookings/draft takes them, and for a move or a cancel which of my own upcoming bookings is meant (`found`, or `choices` when several fit or none does). They book, move and cancel nothing: the review card is the confirm, and it calls Calendar's own routes. Without the Book meetings tick, with Calendar off or Outlook not connected, `booking.state` says which and `read_back` says so in plain words. Anything else is `unknown`, and `read_back` lists what the Assistant can do. Words too unclear to make a command are `unclear` (PLAN-V23): `read_back` holds the words as heard and `unsure` the stop line; words too short to be a command (like 'um') are `unclear` with no Claude request. One small Claude request, on the call notes' model and within their cap for one note; a card's plain 'send it' or 'cancel' needs none. Claude gets only the words (emails and phone numbers blanked), today's date and an open card's box names. Code finds the company, the person, the meeting and the teammates in our HubSpot copy: each comes back as `heard`, then `found` (one match) or `choices` (two or more, best first). With no company named, the one on screen (`on_page`). A company is found in this order: the one on screen when the words are close to it, the team's learned names, our copy, then HubSpot's own search (one free request), which reads what it finds into our copy (`from_hubspot`). Found nowhere after HubSpot was searched: `can_add`, so the card may offer to add it. With no HubSpot connection it isn't searched, and `can_add` is false. It writes nothing to HubSpot, sends nothing and keeps no copy of the words; its cost goes to the search log. Behind the Call logs or the Meetings tick; a Viewer gets 403 `viewer_read_only`. 409 `assistant_off` while call notes or their AI sort are off, or Claude isn't set up. 422 `command_empty`, or `command_too_long` over 2,000 characters. 429 `too_many_commands` over 20 in a minute for one person, with `Retry-After`. 503 `claude_unavailable` when Claude takes over 15 seconds, is down, or today's limit is reached, with `Retry-After`.
+         * @description Turns one thing a rep said or typed into one action for the review card: `pre_read`, `log_call`, `task`, `email`, `open` or `research`, or on an open card (`card`) `change`, `send` or `cancel`. `research` (PLAN-V27 T4-1, 'Research Northwind') comes with `research`: what we know and what happens next, settled from our copies with no Claude request (see GET /assistant/research); plainly 'research' and a name, or 'research' alone, needs no Claude request at all. `book_meeting`, `move_meeting` and `cancel_meeting` (PLAN-V35 T6-4, 'Meeting with Jo at Northwind, Tuesday 10') come with `booking`: the company and the guest as HubSpot ids, the day and the time read by code in my own time zone, the length, the place and an online meeting's platform, named as POST /calendar/bookings/draft takes them, for a new meeting what it is about (`about`) and what was heard and fits no part (`unplaced`), and for a move or a cancel which of my own upcoming bookings is meant (`found`, or `choices` when several fit or none does). They book, move and cancel nothing: the review card is the confirm, and it calls Calendar's own routes. Without the Book meetings tick, with Calendar off or Outlook not connected, `booking.state` says which and `read_back` says so in plain words. With `is_booking` (PLAN-V41 T2-9, the booking form's 'Speak it') the words are one meeting to book, whatever they say, so the answer is only ever `book_meeting` or `unclear`: a part that wasn't said is null, `unsure` doesn't ask for it, and 'send it' sends nothing. Anything else is `unknown`, and `read_back` lists what the Assistant can do. Words too unclear to make a command are `unclear` (PLAN-V23): `read_back` holds the words as heard and `unsure` the stop line; words too short to be a command (like 'um') are `unclear` with no Claude request. One small Claude request, on the call notes' model and within their cap for one note; a card's plain 'send it' or 'cancel' needs none. Claude gets only the words (emails and phone numbers blanked), today's date and an open card's box names. Code finds the company, the person, the meeting and the teammates in our HubSpot copy: each comes back as `heard`, then `found` (one match) or `choices` (two or more, best first). With no company named, the one on screen (`on_page`). A company is found in this order: the one on screen when the words are close to it, the team's learned names, our copy, then HubSpot's own search (one free request), which reads what it finds into our copy (`from_hubspot`). Found nowhere after HubSpot was searched: `can_add`, so the card may offer to add it. With no HubSpot connection it isn't searched, and `can_add` is false. It writes nothing to HubSpot, sends nothing and keeps no copy of the words; its cost goes to the search log. Behind the Call logs or the Meetings tick; a Viewer gets 403 `viewer_read_only`. 409 `assistant_off` while call notes or their AI sort are off, or Claude isn't set up. 422 `command_empty`, or `command_too_long` over 2,000 characters. 429 `too_many_commands` over 20 in a minute for one person, with `Retry-After`. 503 `claude_unavailable` when Claude takes over 15 seconds, is down, or today's limit is reached, with `Retry-After`.
          */
         post: operations["read_assistant_command"];
         delete?: never;
@@ -1348,6 +1348,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/deals/no-next-meeting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My deals with no next meeting
+         * @description My own open deals whose company has no meeting ahead, and that have no booking and no next activity in HubSpot: how many (`total`), and the first 5, the soonest close date first (a date that has passed comes after the ones to come, and no date comes last). A meeting counts when it hasn't started and isn't cancelled, whoever at Contour it is with, from our copy of HubSpot (`days_ahead` days) or booked in Contour HQ. So a deal leaves the list as soon as its meeting is booked. Each deal has one free time from my own Outlook calendar (`time`), none at a time that another one has. Outlook is read once at most, and not at all for an empty list. Without it the deals still come, and `times` says why there are no times: not_connected, reconnect, off, no_access or failed (it gets 10 seconds). With no deals that can be mine the list is empty, and `state` and `sentence` say why. No AI, and HubSpot is never asked. Behind the Deals tick (403 `feature_not_allowed`); a Viewer may read it, and gets no times.
+         */
+        get: operations["deals_with_no_next_meeting"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/deals/owners": {
         parameters: {
             query?: never;
@@ -1685,7 +1705,7 @@ export interface paths {
         };
         /**
          * Client meetings for any days
-         * @description Client meetings for 1 to 42 days from `start` (a day in my time zone; left out: this week's Monday), each with its one step, for Calendar's three looks. They come from our copy of HubSpot, from the bookings made in Contour HQ and from my own pre-reads typed by hand, and one meeting shows once. `who`: `mine` (the default: the ones I own, am on, booked or typed), `team` (my HubSpot team's) or `all`. A booking with no company shows only to whoever booked it. `step` is decided here and nowhere else, and it can change as time passes. `top` is the line at the top: always about me and now, whatever days or people were asked for. `follow_ups` and `done_this_week` are always about the last 7 days and this week. No email address, phone number or anyone else's join link is ever in it. No AI, and no wait for HubSpot: opening it asks HubSpot for changed meetings in the background (at most every 15 minutes), and `syncing` is true while that runs. 409 `meeting_forms_off`.
+         * @description Client meetings for 1 to 42 days from `start` (a day in my time zone; left out: this week's Monday), each with its one step, for Calendar's three looks. They come from our copy of HubSpot, from the bookings made in Contour HQ and from my own pre-reads typed by hand, and one meeting shows once. `who`: `mine` (the default: the ones I own, am on, booked or typed), `team` (my HubSpot team's) or `all`. A booking with no company shows only to whoever booked it. `step` is decided here and nowhere else, and it can change as time passes. `top` is the line at the top: always about me and now, whatever days or people were asked for. Its `deals_no_meeting` is for people with the Deals tick (null without it). `follow_ups` and `done_this_week` are always about the last 7 days and this week. No email address, phone number or anyone else's join link is ever in it. No AI, and no wait for HubSpot: opening it asks HubSpot for changed meetings in the background (at most every 15 minutes), and `syncing` is true while that runs. 409 `meeting_forms_off`.
          */
         get: operations["meeting_range_of"];
         put?: never;
@@ -7331,13 +7351,18 @@ export interface components {
          */
         AssistantBooking: {
             /**
+             * About
+             * @description For book_meeting: "What it's about", in the rep's own words, on one or more lines. Never an email address or a phone number. None: it wasn't said, or this is a move or a cancel, which don't change it
+             */
+            about?: string | null;
+            /**
              * Choices
              * @description For a move or a cancel with no `found`: my upcoming bookings to pick from, the soonest first, at most 5. With a company found, its own; when it has none (or no company was found), my other ones
              */
             choices: components["schemas"]["AssistantBookingHit"][];
             /**
              * Company Id
-             * @description The company's HubSpot id, once one company is found (the command's `company`). None: not found yet, or a lead that isn't in HubSpot
+             * @description The company's HubSpot id, once one company is found (the command's `company`). None: not found yet, or a lead that isn't in HubSpot. With `is_booking` also None when no company was said: the form keeps its own
              * @example 201
              */
             company_id: string | null;
@@ -7365,8 +7390,13 @@ export interface components {
              */
             minutes: number | null;
             /**
+             * Online With
+             * @description An online meeting's platform, when it was said: teams (Microsoft Teams), zoom or meet (Google Meet). `place_kind` is then online. None: none of the three was said, so Calendar picks Teams for an online meeting with no `place`
+             */
+            online_with?: ("teams" | "zoom" | "meet") | null;
+            /**
              * Place
-             * @description For `other`: the address or the place as said. None otherwise: the draft reads their office's address from our copy of HubSpot
+             * @description For `other`: the address or the place as said. For `online`: what it is held on when that is none of the three in `online_with`, as said, like Webex or by phone. None otherwise: the draft reads their office's address from our copy of HubSpot
              */
             place: string | null;
             /**
@@ -7402,6 +7432,11 @@ export interface components {
              * @example Australia/Perth
              */
             time_zone: string;
+            /**
+             * Unplaced
+             * @description For book_meeting: what was heard and fits no other part, like "Time: morning", on one or more lines. Add it under what "What it's about" holds, so nothing is lost. None: everything fitted
+             */
+            unplaced?: string | null;
             /**
              * Who
              * @description The person's name as heard, while there is no `contact_id`: the draft looks them up among the company's people
@@ -7615,6 +7650,11 @@ export interface components {
         AssistantCommandIn: {
             /** @description The open review card, if any. Then the only actions are change, send and cancel, and anything else comes back as unknown */
             card?: components["schemas"]["AssistantCardIn"] | null;
+            /**
+             * Is Booking
+             * @description True from the booking form's 'Speak it' (PLAN-V41 T2-9): the words are about one meeting to book, so the answer is `book_meeting`, whatever they say ('call Jo on Tuesday' is no call log), or `unclear`. A part that wasn't said is null, and `unsure` doesn't ask for it, because the form may hold it already. Nothing is sent: 'send it' fills in nothing. `card` isn't read then. Send the form's own company as `on_page`: it helps to find a person, and isn't in `booking` unless it was said. Left out: false
+             */
+            is_booking?: boolean;
             /** @description The conversation's last turn, if any (PLAN-V25 T5-1): 'same company', 'her' and 'and Jo too' use it. Left out when the conversation is new */
             last_turn?: components["schemas"]["AssistantLastTurn"] | null;
             /** @description What is on screen, if anything */
@@ -14358,6 +14398,102 @@ export interface components {
             engagement: components["schemas"]["DealScore"];
         };
         /**
+         * DealTime
+         * @description A free time in my own calendar, for one deal.
+         */
+        DealTime: {
+            /**
+             * Ends At
+             * Format: date-time
+             * @description UTC
+             */
+            ends_at: string;
+            /**
+             * Label
+             * @description The start in my time zone, ready to show
+             * @example Thu 7 Jan, 10:00 am
+             */
+            label: string;
+            /**
+             * Starts At
+             * Format: date-time
+             * @description UTC. The booking form opens with it
+             */
+            starts_at: string;
+        };
+        /**
+         * DealTimes
+         * @description Where the free times come from, or why there are none.
+         */
+        DealTimes: {
+            /**
+             * Minutes
+             * @description How long each of them is: the Calendar setting
+             */
+            minutes: number;
+            /**
+             * Sentence
+             * @description Why a deal has no time, in plain words. null: each of them has one
+             */
+            sentence: string | null;
+            /**
+             * State
+             * @description connected: my Outlook calendar was read. not_connected or reconnect: show Connect Outlook in place of Book. off: Calendar isn't set up here. no_access: I may not book (no tick, or a Viewer), so show neither. failed: Outlook didn't answer in time, and Book still opens the form
+             * @enum {string}
+             */
+            state: "connected" | "not_connected" | "reconnect" | "off" | "no_access" | "failed";
+            /**
+             * Time Zone
+             * @description My own, from Outlook
+             * @example Australia/Melbourne
+             */
+            time_zone: string;
+        };
+        /**
+         * DealToMeet
+         * @description An open deal of mine with no next meeting. Never an email address or a phone number.
+         */
+        DealToMeet: {
+            /** Amount Aud */
+            amount_aud: string | null;
+            /**
+             * Close Date
+             * @description It can have passed
+             */
+            close_date: string | null;
+            /**
+             * Company Key
+             * @description Its company's HubSpot id, for the booking form
+             */
+            company_key: string;
+            /** Company Name */
+            company_name: string;
+            /**
+             * Contact Id
+             * @description Who to invite: the only person on the deal who works at its company. null: there is nobody, or more than one, so the form offers the company's people
+             */
+            contact_id: string | null;
+            /**
+             * Contact Name
+             * @description null also when HubSpot has no name for them
+             */
+            contact_name: string | null;
+            /**
+             * Deal Id
+             * @description HubSpot's deal id, for its page and the booking form
+             */
+            deal_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Stage
+             * @description The stage's label, like 'Qualified Deal'
+             */
+            stage: string | null;
+            /** @description Its own free time. null: `times.sentence` says why, and the form still opens */
+            time: components["schemas"]["DealTime"] | null;
+        };
+        /**
          * DecisionMaker
          * @description A person a public page names as one of the company's leaders. Name and job title only.
          */
@@ -19471,6 +19607,11 @@ export interface components {
          */
         MeetingTopLine: {
             /**
+             * Deals No Meeting
+             * @description The fifth fact: how many of my open deals have no next meeting, the `total` of GET /companies/deals/no-next-meeting. null: leave the fact out (I have no Deals tick, no deals can be mine, or HubSpot's meetings aren't read yet)
+             */
+            deals_no_meeting?: number | null;
+            /**
              * Follow Ups Waiting
              * @description My meetings of the last 7 days whose step is needs_follow_up
              */
@@ -20133,6 +20274,41 @@ export interface components {
              * @description Read each weekday morning while the newsletters' job is on
              */
             on: boolean;
+        };
+        /**
+         * NoNextMeeting
+         * @description My open deals with no next meeting.
+         */
+        NoNextMeeting: {
+            /**
+             * Days Ahead
+             * @description How far ahead our copy of HubSpot sees, for 'in the next 60 days'
+             * @example 60
+             */
+            days_ahead: number;
+            /**
+             * Items
+             * @description The first 5 of them, the soonest close date first
+             */
+            items: components["schemas"]["DealToMeet"][];
+            /**
+             * Sentence
+             * @description Why there is no list, in plain words
+             */
+            sentence: string | null;
+            /**
+             * State
+             * @description ready; or there is no list, and `sentence` says why: signed_out, not_linked (my account isn't linked to a HubSpot user yet), no_hubspot_user, or waiting (HubSpot's meetings aren't in our copy yet, so nobody can tell)
+             * @enum {string}
+             */
+            state: "ready" | "signed_out" | "not_linked" | "no_hubspot_user" | "waiting";
+            /** @description null: the list is empty, so Outlook wasn't read */
+            times: components["schemas"]["DealTimes"] | null;
+            /**
+             * Total
+             * @description How many of my open deals have no next meeting
+             */
+            total: number;
         };
         /** NoteFieldOption */
         NoteFieldOption: {
@@ -44511,6 +44687,125 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DealPage"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    deals_with_no_next_meeting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoNextMeeting"];
                 };
             };
             /** @description The request can't be understood */

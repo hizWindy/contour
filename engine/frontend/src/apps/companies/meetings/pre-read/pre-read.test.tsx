@@ -34,6 +34,7 @@ import { followAiWork } from '@/test/ai-work'
 import { factIdsShown } from '@/test/fact-ids'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import { asPhone } from '@/test/screen'
+import { PROMISES_PATH, promisesServer } from '../../promises/fixtures'
 import { FadeSwap } from './fade-swap'
 import PreReadPage from './index'
 
@@ -588,7 +589,8 @@ describe('the form', () => {
       expect(link).toHaveAttribute('href', '/companies/lead%3A7')
     }
     expect(screen.queryByRole('link', { name: /Open in HubSpot/ })).toBeNull()
-    expect(server.calls.map((call) => call.path)).toEqual([FORM])
+    // No HubSpot meeting: only its own pre-read, and what we promised the company (PLAN-V41 T3-3).
+    expect(server.calls.map((call) => call.path)).toEqual([FORM, PROMISES_PATH])
     // Its own copy says when and where, typed in.
     const meeting = within(screen.getByRole('region', { name: 'The meeting' }))
     expect(meeting.getByText('In person')).toBeInTheDocument()
@@ -661,6 +663,31 @@ describe('the form', () => {
     for (const reveal of document.querySelectorAll('[data-slot=reveal]')) {
       expect(reveal).not.toHaveStyle({ opacity: '0' })
     }
+  })
+})
+
+describe('what we promised (PLAN-V41 T3-3)', () => {
+  it('is at the top, above the form that goes to the team', async () => {
+    mockServer()
+    promisesServer({ behind: true })
+    renderPreRead()
+    const heading = await screen.findByRole('heading', { level: 2, name: 'What we promised' })
+    const sent = document.querySelector('[data-slot="pre-read-form"]')
+    if (!sent) throw new Error('No form')
+    expect(heading.compareDocumentPosition(sent)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(sent).not.toHaveTextContent('Bring two options for the front desk')
+    expect(screen.getByText('Bring two options for the front desk')).toBeVisible()
+  })
+
+  it('shows nothing with the helper off', async () => {
+    mockServer()
+    const promises = promisesServer({ behind: true, on: false })
+    renderPreRead()
+    await screen.findByLabelText('What they do')
+    await waitFor(() => {
+      expect(promises.sent('GET')).toHaveLength(1)
+    })
+    expect(screen.queryByRole('heading', { name: 'What we promised' })).toBeNull()
   })
 })
 

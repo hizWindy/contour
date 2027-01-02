@@ -12,11 +12,13 @@ import {
   longDay,
   rangeWords,
   shortDay,
+  shortWeekday,
   timeWords,
   utcDay,
   wallTime,
 } from './time'
-import { clientMeeting, STEP_WORDS } from './view-words'
+import type { Period } from './view'
+import { clientMeeting, NOT_KNOWN, STEP_WORDS } from './view-words'
 import { ALL_DAY, BOOKED_HERE, FREE, TENTATIVE, UNTIL } from './words'
 
 /** "Tuesday 8 December, 10:00 to 11:00 am", "All day, Friday 11 December", or null if unreadable. */
@@ -42,6 +44,22 @@ export function whenWords(event: CalendarEvent, zone: string): string | null {
       : `${longDay(from.day)}, ${rangeWords(from.minutes, to.minutes)}`
   }
   return `${shortDay(from.day)}, ${timeWords(from.minutes)} to ${shortDay(to.day)}, ${timeWords(to.minutes)}`
+}
+
+/**
+ * When a meeting starts, in a list of these days: "10:00 am" in Day, "Tue 10:00 am" in Week, and
+ * with its date in Month or on any other day: "Fri 4 Dec, 3:00 pm".
+ */
+export function listWhen(
+  startsAt: string,
+  { span, days }: Pick<Period, 'span' | 'days'>,
+  zone: string,
+): string {
+  const at = wallTime(startsAt, zone)
+  if (at === null) return NOT_KNOWN
+  const time = timeWords(at.minutes)
+  if (span === 'month' || !days.includes(at.day)) return `${shortDay(at.day)}, ${time}`
+  return span === 'day' ? time : `${shortWeekday(at.day)} ${time}`
 }
 
 /** What an event is called in its box: a client meeting by its company, any other by its title. */

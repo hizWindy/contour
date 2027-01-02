@@ -4,11 +4,11 @@
  * way, so nothing on the page moves. A client meeting's step is named only: its own card says what
  * it means, and the line stays one line.
  */
-import { Kbd } from '@/components/ui/kbd'
+import { KeysHint } from './keys-hint'
 import { eventsOn, type WeekLayout } from './layout'
 import { MARKS, marksShown } from './marks'
 import { STEPS } from './steps'
-import { ENTER_HINT, MOVE_KEYS_HINT } from './view-words'
+import { MOVE_KEYS_HINT } from './view-words'
 
 export function UnderTheGrid({
   layout,
@@ -42,13 +42,7 @@ export function UnderTheGrid({
             </span>
           )
         })}
-        <span className="ml-auto inline-flex items-center gap-1.5 whitespace-nowrap touch:hidden">
-          <Kbd>J</Kbd>
-          <Kbd>K</Kbd>
-          <span>{MOVE_KEYS_HINT}</span>
-          <Kbd className="ml-2">Enter</Kbd>
-          <span>{ENTER_HINT}</span>
-        </span>
+        <KeysHint move={MOVE_KEYS_HINT} className="ml-auto" />
       </div>
     </div>
   )

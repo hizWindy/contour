@@ -1,17 +1,20 @@
 /**
- * The Calendar tab (PLAN-V35 T6-9, choices 44 and 47; PLAN-V41 T2-2, choices 10 to 13, 16 and 28):
- * a person's own events in Outlook and their client meetings, for a day, a week or a month. Behind
- * the "Book meetings in Outlook" tick.
+ * The Calendar tab (PLAN-V35 T6-9, choices 44 and 47; PLAN-V41 T2-2 to T2-5, choices 10 to 17 and
+ * 28): a person's own events in Outlook and their client meetings, for a day, a week or a month.
+ * Behind the "Book meetings in Outlook" tick.
  *
  * **The view** is in the address (`params.ts`, `use-view.ts`), so a link or a reload shows the same
- * one, and the last choice is kept in the browser. `views.tsx` has the controls, and
- * `calendar-look.tsx` draws the days.
+ * one, and the last choice is kept in the browser. `views.tsx` has the controls. **Three looks**
+ * draw the days: Calendar (`calendar-look.tsx`), Table (`table.tsx`) and Board (`board.tsx`). The
+ * last two hold client meetings only, so they need the Meetings tick too.
  *
  * **Two reads fill it** (`use-days.ts`): Outlook's own events, and client meetings from our own
  * copy, for someone with the Meetings tick too. One meeting is one box (`client-meetings.ts`). Both
- * are waited for, so the days fill once. One of ours that fails is not waited for.
+ * are waited for, so the days fill once. One of ours that fails is not waited for. Both stay asked
+ * for in every look, so a switch of look asks for nothing. My team's or everyone's meetings are a
+ * third, once Table or Board asks for them.
  *
- * **Each state has its own words:**
+ * **Each state has its own words,** in the Calendar look:
  *
  * - **Not connected, or Microsoft refused the saved sign-in:** client meetings and one line, with
  *   "Connect Outlook" where "Book a meeting" would be. Without the Meetings tick there is nothing
@@ -44,8 +47,17 @@
  * and `month.tsx`).
  */
 import { useQueryClient } from '@tanstack/react-query'
-import { AlignLeft, CalendarDays, CalendarPlus, Info, TriangleAlert } from 'lucide-react'
-import { useDeferredValue, useMemo, useRef, useState, type ReactNode } from 'react'
+import { AlignLeft, CalendarDays, CalendarPlus } from 'lucide-react'
+import {
+  Suspense,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
+import { useSearchParams } from 'react-router'
 import { outlookReadAgain } from '@/api/hooks/bookings'
 import { syncWeek, useOutlookConnection, type OutlookState } from '@/api/hooks/calendar'
 import { isMeetingFormsOff, useSyncMeetings, type MeetingRangeItem } from '@/api/hooks/meetings'
@@ -54,8 +66,11 @@ import { FeatureGuard } from '@/auth/guard'
 import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
 import { PageHeader } from '@/components/page-header'
+import { Pending } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
+import { Skeleton } from '@/components/ui/skeleton'
+import { whenIdle } from '@/lib/idle'
 import { toastProblem } from '@/lib/problems'
 import { useMediaQuery } from '@/lib/use-media-query'
 import { useMinute } from '@/lib/use-minute'
@@ -66,11 +81,15 @@ import { withOnItsWay } from './booking/on-the-week'
 import { UnfinishedBookings } from './booking/unfinished'
 import { warmBooking } from './booking/warm'
 import { CalendarLook } from './calendar-look'
+import type { ClientListProps } from './client-list'
 import { withClientMeetings } from './client-meetings'
 import { ConnectButton } from './connect'
+import { BoardLook, TableLook } from './late'
+import { Line } from './line'
 import { MeetingActionsContext } from './meeting-actions'
 import { useOverlays } from './overlays'
 import { usePageKeys } from './page-keys'
+import { whoFrom, withWho } from './params'
 import { ReturnNote } from './return-note'
 import {
   browserZone,
@@ -90,15 +109,17 @@ import { askedDays, GRID, weekToSumUp, type Look, type Span } from './view'
 import {
   CONNECT_OUTLOOK,
   connectLine,
+  LOADING_MEETINGS,
   MEETINGS_FAILED_LINE,
   OFF_LINE,
   OUTLOOK_DOWN_LINE,
   reconnectLine,
   SUMMARY,
-  TRY_AGAIN,
   zoneLine,
 } from './view-words'
 import { Views } from './views'
+import { warmLook } from './warm-looks'
+import { Whose } from './whose'
 import {
   BOOK_A_MEETING,
   CALENDAR,
@@ -114,8 +135,9 @@ import {
   zoneNote,
 } from './words'
 
-/** The looks there are. */
-const LOOKS: readonly Look[] = ['calendar']
+/** The looks of someone with the Meetings tick, and of everyone else (choice 11). */
+const LOOKS: readonly Look[] = ['calendar', 'table', 'board']
+const ONLY_CALENDAR: readonly Look[] = ['calendar']
 
 /**
  * The Calendar look and the rows over it stay on one screen on a laptop: the height is the
@@ -162,33 +184,12 @@ function NoWeek({
   return <ConnectPrompt title={CONNECT_TITLE} words={CONNECT_WORDS} />
 }
 
-/** One quiet line over the days: what isn't there, and what to do about it. */
-function Line({
-  trouble,
-  again,
-  children,
-}: {
-  trouble?: boolean
-  again?: () => void
-  children: string
-}) {
-  const Icon = trouble ? TriangleAlert : Info
+/** While a look's code is on its way, for the first time and with no head start. */
+function LookPending() {
   return (
-    <div
-      role="status"
-      data-slot="calendar-line"
-      className="flex flex-wrap items-center gap-x-3 gap-y-1"
-    >
-      <p className="flex min-w-0 items-start gap-2 text-ui text-muted-foreground">
-        <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-        {children}
-      </p>
-      {again ? (
-        <Button type="button" variant="outline" size="sm" onClick={again}>
-          {TRY_AGAIN}
-        </Button>
-      ) : null}
-    </div>
+    <Pending label={LOADING_MEETINGS}>
+      <Skeleton className="h-80 w-full rounded-lg" />
+    </Pending>
   )
 }
 
@@ -223,11 +224,23 @@ function Calendar() {
   const zone = safeZone(heard.zone ?? known?.time_zone ?? browserZone())
   const wall = nowIn(now, zone)
 
-  const view = useCalendarView(wall.day, LOOKS)
+  const view = useCalendarView(wall.day, hasMeetings ? LOOKS : ONLY_CALENDAR)
   const { period } = view
   // Asked for only once the tick is known, so someone without it sends nothing.
   const outlook = useOutlookDays(period, wall.day, allowed)
   const mine = useClientDays(period, wall.day, { enabled: allowed && hasMeetings })
+  const meetingsOff = isMeetingFormsOff(mine.query.error)
+  const looks = hasMeetings && !meetingsOff ? LOOKS : ONLY_CALENDAR
+  const look = meetingsOff ? 'calendar' : view.look
+  // Whose client meetings Table and Board show. Mine are always asked for, and the others' only
+  // when picked.
+  const [params, setParams] = useSearchParams()
+  const who = whoFrom(params)
+  const theirs = useClientDays(period, wall.day, {
+    who,
+    enabled: allowed && hasMeetings && who !== 'mine',
+  })
+  const list = who === 'mine' ? mine : theirs
   const week = outlook.query
   const data = week.data
   // Outlook's own zone wins. Our copy's is the same one, or Contour's while nobody knows.
@@ -256,7 +269,8 @@ function Calendar() {
   )
 
   // "Today" on a list of days brings today to the top, also when it is somewhere in the list.
-  const inList = !useMediaQuery(GRID) && period.span !== 'day' && events.length > 0
+  const grid = useMediaQuery(GRID)
+  const inList = look === 'calendar' && !grid && period.span !== 'day' && events.length > 0
   const [toToday, setToToday] = useState(0)
   const atToday = period.hasToday && !inList
   const goToday = (): void => {
@@ -267,17 +281,17 @@ function Calendar() {
   const bookButton = useRef<HTMLButtonElement>(null)
   const summaryButton = useRef<HTMLButtonElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
-  const findMeeting = (key: string): MeetingRangeItem | undefined => {
-    const on = mine.latest
-    const all = on ? [...on.items, ...on.follow_ups, ...(on.top.next ? [on.top.next] : [])] : []
-    return all.find((item) => item.key === key)
-  }
+  const lastFocus = useRef<HTMLElement>(null)
+  const findMeeting = (key: string): MeetingRangeItem | undefined =>
+    [list.latest, mine.latest]
+      .flatMap((on) => (on ? [...on.items, ...on.follow_ups, on.top.next] : []))
+      .find((item): item is MeetingRangeItem => item?.key === key)
   const over = useOverlays({
     zone,
     now,
     ways,
     known: findMeeting,
-    focus: { bookButton, summaryButton, heading },
+    focus: { bookButton, summaryButton, heading, lastRef: lastFocus },
   })
 
   const showBook = canWrite && without === null
@@ -297,7 +311,6 @@ function Calendar() {
 
   // --- What is missing ---------------------------------------------------------------------------
   const outlookFailed = without === null && week.isError && data === undefined
-  const meetingsOff = isMeetingFormsOff(mine.query.error)
   const meetingsFailed = hasMeetings && !meetingsOff && mine.query.isError && range === undefined
   // Client meetings are there, or on their way.
   const withMeetings = hasMeetings && !meetingsOff && !meetingsFailed
@@ -315,6 +328,15 @@ function Calendar() {
   // The page's one Navy button, kept from the first paint so nothing moves when the days come.
   const showConnect =
     canWrite && !nothing && (without === 'not_connected' || without === 'reconnect')
+
+  // The other looks' code, got while the page is quiet, so a switch takes no time.
+  const hasLooks = looks.length > 1
+  useEffect(() => {
+    if (!hasLooks) return undefined
+    return whenIdle(() => {
+      LOOKS.forEach(warmLook)
+    })
+  }, [hasLooks])
 
   // What this week's client meetings are about, got ready while the page is quiet.
   const showSummary = hasMeetings && !meetingsOff
@@ -338,31 +360,75 @@ function Calendar() {
     if (askHubSpot) syncMeetings.mutate(undefined, { onError: toastProblem })
   }
   const readAt =
-    without === null
+    look === 'calendar' && without === null
       ? week.dataUpdatedAt > 0
         ? week.dataUpdatedAt
         : null
-      : (mine.latest?.checked_at ?? null)
+      : (list.latest?.checked_at ?? null)
   const checked = readAt === null ? null : wallTime(readAt, zone)
 
   // Say the zone only when its clock isn't this browser's during the days shown. Before they come,
   // the frame's read says the zone, so the note's line is there from the start.
   const zoneKnown = heard.zone !== null || Boolean(known?.time_zone)
-  const shownFrom = data ?? range
+  const shownFrom = data ?? list.range ?? range
   const ownClock =
     !zoneKnown ||
     sameClock(zone, browserZone(), shownFrom ? [shownFrom.starts_at, shownFrom.ends_at] : [now])
 
+  // Table and Board: the same meetings, the same people and the same ways to start one.
+  const clientList: ClientListProps = {
+    period,
+    zone,
+    who,
+    range: list.range,
+    failed:
+      list.query.isError && list.range === undefined
+        ? { error: list.query.error, again: () => void list.query.refetch() }
+        : null,
+    whose: (
+      <Whose
+        who={who}
+        team={(list.latest ?? mine.latest)?.team_state}
+        onChange={(next) => {
+          setParams((current) => withWho(current, next), {
+            replace: true,
+            preventScrollReset: true,
+          })
+        }}
+      />
+    ),
+    book: showBook ? (
+      <Button
+        type="button"
+        variant="outline"
+        onPointerEnter={warmBooking}
+        onFocus={warmBooking}
+        onClick={over.book}
+      >
+        {BOOK_A_MEETING}
+      </Button>
+    ) : showConnect ? (
+      <ConnectButton variant="outline" label={CONNECT_OUTLOOK} />
+    ) : null,
+    lastFocus,
+  }
+
   let body: ReactNode
   if (nothing) {
     body = <NoWeek state={without} words={data?.error ?? known?.error ?? null} />
-  } else if ((outlookFailed || without !== null) && !withMeetings) {
+  } else if (look === 'calendar' && (outlookFailed || without !== null) && !withMeetings) {
     body = (
       <ErrorState
         error={outlookFailed ? week.error : mine.query.error}
         context={WEEK_FAILED}
         onRetry={again}
       />
+    )
+  } else if (look !== 'calendar') {
+    body = (
+      <Suspense fallback={<LookPending />}>
+        {look === 'table' ? <TableLook {...clientList} /> : <BoardLook {...clientList} />}
+      </Suspense>
     )
   } else {
     body = (
@@ -437,22 +503,23 @@ function Calendar() {
         ) : (
           <section
             aria-labelledby="calendar-days"
-            className={cn('flex flex-col gap-3', ONE_SCREEN)}
+            className={cn('flex flex-col gap-3', look === 'calendar' && ONE_SCREEN)}
             onFocus={over.onFocus}
           >
             <Views
-              view={view}
-              looks={LOOKS}
+              view={{ ...view, look }}
+              looks={looks}
               today={wall.day}
               onToday={atToday ? null : goToday}
               heading={heading}
+              onWarm={warmLook}
               sync={
                 // Someone with no Outlook who may not ask HubSpot has nothing to sync.
                 without === null || askHubSpot
                   ? {
                       busy:
-                        week.isFetching || syncMeetings.isPending || mine.latest?.syncing === true,
-                      loading: pending,
+                        week.isFetching || syncMeetings.isPending || list.latest?.syncing === true,
+                      loading: pending || (look !== 'calendar' && list.range === undefined),
                       press: sync,
                       checked: checked ? checkedWords(timeWords(checked.minutes)) : null,
                     }
@@ -466,7 +533,7 @@ function Calendar() {
                 )}
               </p>
             )}
-            {without !== null ? (
+            {look !== 'calendar' ? null : without !== null ? (
               <Line>
                 {canWrite || without === 'off'
                   ? missingLine(without, period.span)

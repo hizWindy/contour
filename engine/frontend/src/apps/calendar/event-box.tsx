@@ -19,7 +19,7 @@
  *   or "Moving…": it isn't in Outlook yet. Its Move and Cancel are off until it is.
  */
 import { Building2, Clock, MapPin } from 'lucide-react'
-import { useState, type CSSProperties, type ReactNode } from 'react'
+import { useId, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import {
@@ -66,7 +66,7 @@ export function BookedActions({
   return (
     <div data-slot="booked-actions" className={cn('flex flex-wrap gap-2', className)}>
       <Button asChild variant="outline" size="sm">
-        <Link to={actions.briefHref(bookingId)} onClick={onPress}>
+        <Link to={actions.briefHref(bookingId)} preventScrollReset onClick={onPress}>
           {BRIEF}
           {heard}
         </Link>
@@ -110,7 +110,7 @@ function OpenMeeting({ item, onPress }: { item: MeetingRangeItem; onPress?: () =
   if (!actions) return null
   return (
     <Button asChild variant="outline" size="sm">
-      <Link to={actions.hrefOf(item)} onClick={onPress}>
+      <Link to={actions.hrefOf(item)} preventScrollReset onClick={onPress}>
         {OPEN}
         <span className="sr-only">: {item.title}</span>
       </Link>
@@ -170,7 +170,11 @@ function look(event: WeekEvent): string {
   return `${edge} bg-secondary text-foreground hover:bg-border`
 }
 
-/** Everything about one event, in the small card a press opens. */
+/**
+ * Everything about one event, in the small card a press opens. The card itself takes the focus as
+ * it opens, and not its first button: that one's tooltip would open over the words, and take the
+ * first Esc.
+ */
 function EventCard({
   event,
   zone,
@@ -180,11 +184,20 @@ function EventCard({
   zone: string
   onClose: () => void
 }) {
+  const titleId = useId()
   const when = whenWords(event, zone)
   return (
-    <PopoverContent align="start" className="w-80 max-w-[calc(100vw-2rem)] gap-3">
+    <PopoverContent
+      align="start"
+      aria-labelledby={titleId}
+      className="w-80 max-w-[calc(100vw-2rem)] gap-3"
+      onOpenAutoFocus={(opening) => {
+        opening.preventDefault()
+        if (opening.currentTarget instanceof HTMLElement) opening.currentTarget.focus()
+      }}
+    >
       <PopoverHeader>
-        <PopoverTitle className="text-ui font-semibold break-words text-foreground">
+        <PopoverTitle id={titleId} className="text-ui font-semibold break-words text-foreground">
           {event.title}
         </PopoverTitle>
       </PopoverHeader>
