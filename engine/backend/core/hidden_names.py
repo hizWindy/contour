@@ -7,7 +7,8 @@ what Claude wrote. These are the pure parts every project shares:
 
 - `company_forms`: the ways a company's name is written ("Access Group Pty Ltd", "Access Group",
   "Access"), so the longest way it is written is hidden as one name.
-- `hide_whole`: each whole name written as its label, in one pass, the longest first.
+- `hide_whole`: each whole name written as its label, in one pass, the longest first. `hide_each`
+  also gives what stood under each label.
 - `no_labels`: a person's own curly brackets made round, so every label Claude sees is code's.
 - `put_names_back`: each label code made turned back into its name. A label code never made
   (Claude made one up) throws the line out.
@@ -58,6 +59,13 @@ def hide_whole(text: str, pairs: Sequence[tuple[str, str]]) -> str:
       touched.
 
     The cost: a first name on its own, or a name typed in lower case, goes as typed."""
+    return hide_each(text, pairs)[0]
+
+
+def hide_each(text: str, pairs: Sequence[tuple[str, str]]) -> tuple[str, tuple[str, ...]]:
+    """`hide_whole`, and what stood under each label, as it was written, in the text's order
+    (PLAN-V41 T3-3). So a piece of the hidden text can be said again in the text's own words,
+    also when one company is written in two ways."""
     labels: dict[str, str] = {}
     for name, label in pairs:
         key = " ".join(name.split())
@@ -65,8 +73,14 @@ def hide_whole(text: str, pairs: Sequence[tuple[str, str]]) -> str:
             labels.setdefault(key, label)
     pattern = _whole_names(labels)
     if pattern is None:
-        return text
-    return pattern.sub(lambda found: labels[" ".join(found.group(0).split())], text)
+        return text, ()
+    under: list[str] = []
+
+    def label_of(found: re.Match[str]) -> str:
+        under.append(found.group(0))
+        return labels[" ".join(found.group(0).split())]
+
+    return pattern.sub(label_of, text), tuple(under)
 
 
 def names_found(text: str, names: Iterable[str]) -> set[str]:

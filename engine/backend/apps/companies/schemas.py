@@ -1144,7 +1144,9 @@ class MeetingItem(Out):
     """One client meeting in a list: the meeting as HubSpot has it, and where its pre-read is."""
 
     model_config = ConfigDict(
-        json_schema_extra=optional_in_types("owner_name", "mine", "booked_here", "in_meetings")
+        json_schema_extra=optional_in_types(
+            "owner_name", "mine", "booked_here", "in_meetings", "promises"
+        )
     )
 
     meeting: Meeting
@@ -1183,6 +1185,14 @@ class MeetingItem(Out):
         "last 30 (PLAN-V40 T4-5). True by default, and always in Meetings' own lists. A "
         "company's record can carry one from outside those days: then its row has no link to "
         "Meetings",
+        json_schema_extra=no_default_in_types,
+    )
+    promises: int = Field(
+        0,
+        description="What we promised this meeting's company and nobody ticked off yet "
+        '(PLAN-V41 T3-3): the row says "2 promises" when it is more than 0, and opening it '
+        "lists them (GET /companies/promises). 0 while the helper is off, and outside Meetings' "
+        "own lists",
         json_schema_extra=no_default_in_types,
     )
 

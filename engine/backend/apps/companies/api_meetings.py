@@ -28,6 +28,7 @@ from apps.companies.deps import LeadsDep
 from apps.companies.meeting_form import MeetingFormRunner
 from apps.companies.meeting_store import MeetingSource
 from apps.companies.note_batch import ActivityWriter
+from apps.companies.promises_service import mark_promises
 from apps.companies.schemas import (
     CallNoteOut,
     FormEmailPreview,
@@ -201,6 +202,7 @@ async def list_meetings(
     # "Booked here" (PLAN-V35 T6-7): Calendar says which, through the core's hook.
     # Nothing while the demo site hides Calendar (PLAN-V39 choice 11).
     await meeting_store.mark_booked_here(session, demo.shown_apps(request.app), page.items)
+    await mark_promises(session, settings, page.items, now)  # "2 promises" (PLAN-V41 T3-3)
     return page
 
 

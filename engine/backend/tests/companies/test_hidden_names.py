@@ -1,5 +1,5 @@
 """PLAN-V35 T5-7: hiding names from Claude and putting them back, for the AI helpers
-(`facts.hide_whole`, `facts.put_names_back`, the weekly report's request).
+(`facts.hide_whole`, `hide_each`, `facts.put_names_back`, the weekly report's request).
 
 The review found two faults with the names switch off:
 
@@ -21,7 +21,7 @@ from apps.companies.first_calls import build_request as first_calls_request
 from apps.companies.first_calls import check_answer as check_first_calls
 from apps.companies.weekly_report import WeeklyAnswer, build_request, check_answer
 from apps.companies.weekly_week import Week, WeekNote, WeekNumbers
-from core.hidden_names import names_found
+from core.hidden_names import hide_each, names_found
 
 MONDAY = date(2026, 11, 2)
 NOW = datetime(2026, 11, 6, 1, 0, tzinfo=UTC)  # Friday 12:00 in Melbourne
@@ -77,6 +77,17 @@ def test_a_name_is_never_hidden_inside_a_label_already_made() -> None:
         "{person1} is the {person2} to ring."
     )
     assert hide_whole("Nothing to hide.", []) == "Nothing to hide."
+
+
+def test_what_stood_under_each_label_comes_back_as_it_was_written() -> None:
+    """PLAN-V41 T3-3: one company written in two ways can be said again in the note's own words."""
+    pairs = [("Northwind Pty Ltd", "{company1}"), ("Northwind", "{company1}"), PAIRS[0]]
+    assert hide_each("Northwind  Pty Ltd rang. Will Grant told Northwind.", pairs) == (
+        "{company1} rang. {person1} told {company1}.",
+        ("Northwind  Pty Ltd", "Will Grant", "Northwind"),
+    )
+    assert hide_each("Nobody rang.", pairs) == ("Nobody rang.", ())
+    assert hide_each("Northwind rang.", []) == ("Northwind rang.", ())
 
 
 def test_a_company_is_hidden_in_every_way_its_name_is_written() -> None:

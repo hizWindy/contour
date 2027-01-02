@@ -310,6 +310,10 @@ ROUTES = [
     # Plan my day (PLAN-V41 T3-5): the person's own, and "Plan the rest of my day".
     ("GET", f"{API}/companies/day-plan"),
     ("POST", f"{API}/companies/day-plan"),
+    # What we promised (PLAN-V41 T3-3): a company's open promises, a person's word, and its task.
+    ("GET", f"{API}/companies/promises"),
+    ("PATCH", f"{API}/companies/promises/{{promise_id}}"),
+    ("PUT", f"{API}/companies/promises/{{promise_id}}/task"),
     ("GET", f"{API}/dashboards/bd/weekly-reports"),
     # PLAN-V35 T5-5 and T5-6: Ask your numbers, and Leads that worked under BD pipeline
     ("GET", f"{API}/dashboards/ask"),

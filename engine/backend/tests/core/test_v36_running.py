@@ -70,6 +70,7 @@ TICKS: dict[str, set[str]] = {
         "companies.call_logs",
         "companies.meetings",
     },
+    "What we promised: promises in your notes": {"companies.meetings"},  # PLAN-V41 T3-3
     "Call prep: search ahead": {"companies.call_prep"},
     "Meetings: morning pre-reads": {"companies.meetings"},
     "Deals: morning reviews": {"companies.deals"},
