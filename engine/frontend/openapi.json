@@ -53075,6 +53075,17 @@
             ],
             "description": "PLAN-V33 T4-1: My week, my own numbers. null: sign-in is off, my account has no HubSpot user (it counts by HubSpot user), or it couldn't be read"
           },
+          "next_meeting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodayNextMeeting"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PLAN-V41 T1-4: my next client meeting after today, up to 14 days ahead (Melbourne days; tomorrow's counts): one I own or am on, not cancelled, or one typed in for a pre-read. From our own tables, with no HubSpot request. null: no `meetings` part"
+          },
           "parts": {
             "description": "The parts this person sees, in order. A part left out also comes back empty",
             "items": {
@@ -53998,6 +54009,30 @@
         "title": "TodayMeeting",
         "type": "object"
       },
+      "TodayMeetingAhead": {
+        "description": "One client meeting after today, in short (PLAN-V41 T1-4).",
+        "properties": {
+          "company": {
+            "$ref": "#/components/schemas/TodayCompany"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "starts_at",
+          "company"
+        ],
+        "title": "TodayMeetingAhead",
+        "type": "object"
+      },
       "TodayMove": {
         "description": "A big move Core Signal saw at one of my companies in the last 31 days (PLAN-V30 T2-3):\n\"Jump on this now\". From the monthly tracking's comparison of two reads, or a change alert.",
         "properties": {
@@ -54095,6 +54130,38 @@
           "found_at"
         ],
         "title": "TodayMove",
+        "type": "object"
+      },
+      "TodayNextMeeting": {
+        "description": "My next client meeting after today (PLAN-V41 T1-4), for \"Your day\" on a day with none.",
+        "properties": {
+          "meeting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodayMeetingAhead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first one after today. Only when `state` is found"
+          },
+          "state": {
+            "description": "found, none (no client meeting in the next 14 days), or not_known (my account isn't linked to HubSpot yet, or HubSpot's meetings can't be read yet: say nothing of a next one)",
+            "enum": [
+              "found",
+              "none",
+              "not_known"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "meeting"
+        ],
+        "title": "TodayNextMeeting",
         "type": "object"
       },
       "TodayPreRead": {

@@ -31122,6 +31122,8 @@ export interface components {
             moves?: components["schemas"]["TodayMove"][];
             /** @description PLAN-V33 T4-1: My week, my own numbers. null: sign-in is off, my account has no HubSpot user (it counts by HubSpot user), or it couldn't be read */
             my_week?: components["schemas"]["TodayWeek"] | null;
+            /** @description PLAN-V41 T1-4: my next client meeting after today, up to 14 days ahead (Melbourne days; tomorrow's counts): one I own or am on, not cancelled, or one typed in for a pre-read. From our own tables, with no HubSpot request. null: no `meetings` part */
+            next_meeting?: components["schemas"]["TodayNextMeeting"] | null;
             /**
              * Parts
              * @description The parts this person sees, in order. A part left out also comes back empty
@@ -31556,6 +31558,20 @@ export interface components {
             title: string;
         };
         /**
+         * TodayMeetingAhead
+         * @description One client meeting after today, in short (PLAN-V41 T1-4).
+         */
+        TodayMeetingAhead: {
+            company: components["schemas"]["TodayCompany"];
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /** Title */
+            title: string;
+        };
+        /**
          * TodayMove
          * @description A big move Core Signal saw at one of my companies in the last 31 days (PLAN-V30 T2-3):
          *     "Jump on this now". From the monthly tracking's comparison of two reads, or a change alert.
@@ -31605,6 +31621,20 @@ export interface components {
              * @example Jump on this now: a new COO
              */
             words: string;
+        };
+        /**
+         * TodayNextMeeting
+         * @description My next client meeting after today (PLAN-V41 T1-4), for "Your day" on a day with none.
+         */
+        TodayNextMeeting: {
+            /** @description The first one after today. Only when `state` is found */
+            meeting: components["schemas"]["TodayMeetingAhead"] | null;
+            /**
+             * State
+             * @description found, none (no client meeting in the next 14 days), or not_known (my account isn't linked to HubSpot yet, or HubSpot's meetings can't be read yet: say nothing of a next one)
+             * @enum {string}
+             */
+            state: "found" | "none" | "not_known";
         };
         /**
          * TodayPreRead

@@ -4,7 +4,8 @@ the tasks and made-up meetings in place of core's reads. No Claude, and no real 
 - A meeting says who is coming (names only, never me) and where its pre-read is.
 - Deals carry their amount. Every item carries its context: the last contact, the newest call's
   note on one line with email addresses and phone numbers blanked, and the deal's value and stage.
-- One read gives every item's context: the number of queries doesn't grow with the tasks.
+- One read gives every item's context: the number of queries doesn't grow with the tasks, or
+  with my meetings in the next 15 days (PLAN-V41 T1-4).
 - Since yesterday: on a Monday it counts from the start of Friday, Melbourne time; new leads
   show only with the Lead Finder's Results tick; with nothing to say the part is null; a pre-read
   counts by when it was sent to me and who sent it to me, as a teammate may send it again.
@@ -23,19 +24,23 @@ import uuid
 from collections.abc import Awaitable, Callable, Iterator
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from functools import partial
 from typing import Any
 
 import pytest
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
+from apps.companies.meeting_store import MeetingSource
 from apps.companies.tables import CallNote
 from core.api.deps import claude_dependency, settings_dependency
 from core.auth.features import Feature
 from core.claude.client import claude_holder
 from core.coresignal.changes import ChangeCompany, save_change
 from core.coresignal.moves import Move
+from core.hubspot import meetings as hubspot_meetings
 from core.hubspot.client import HubSpotMissingScope, HubSpotUnavailable
+from core.hubspot.meetings import MeetingsStatus
 from core.hubspot.models import (
     HubSpotCall,
     HubSpotContact,
@@ -53,7 +58,7 @@ from tests.companies.test_assistant_api import COMPANIES, account
 from tests.companies.test_call_notes_api import notes_settings
 from tests.companies.test_meetings_api import form, meeting, melbourne
 from tests.companies.test_today import DayMeetings, a_task, ms, sent_to, signed_in, today
-from tests.core.auth_world import World
+from tests.core.auth_world import START, World
 from tests.core.hubspot_fake import FakeHubSpot
 from tests.lead_finder.factories import make_lead
 
@@ -284,6 +289,40 @@ async def test_the_number_of_queries_doesnt_grow_with_the_number_of_tasks(
         many, twelve = await counted(engine, lambda: today(client))
     assert (len(two["tasks"]), len(twelve["tasks"])) == (2, 12)
     assert all(task["context"] is not None for task in twelve["tasks"])
+    assert many == few
+
+
+async def test_my_meetings_ahead_are_one_read_however_many_there_are(
+    world: World, engine: AsyncEngine, settings: dict[str, Any], hubspot: FakeHubSpot
+) -> None:
+    """Core's own reads of our copy, for my next meeting (PLAN-V41 T1-4): 15 days ahead, in as
+    many queries with 61 meetings of mine as with one."""
+
+    async def ready(session: AsyncSession) -> MeetingsStatus:
+        return MeetingsStatus(state="ready")
+
+    world.app.state.meeting_source = MeetingSource(
+        upcoming=partial(hubspot_meetings.upcoming, now=START),
+        past=partial(hubspot_meetings.past, now=START),
+        status=ready,
+    )
+    names = [f"Sample Company {n} Pty Ltd" for n in range(12)]
+    await add(world, *(company(f"3{n:02}", name) for n, name in enumerate(names)))
+    await add(world, a_meeting("9400", "300", "o1", melbourne(17, 9)))
+    async with signed_in(world, "mia", owner="o1") as (client, _):
+        await today(client)
+        few, one = await counted(engine, lambda: today(client))
+        await add(
+            world,
+            *(
+                a_meeting(f"95{n:02}", f"3{n % 12:02}", "o1", melbourne(6 + n % 12, 8 + n // 12))
+                for n in range(60)
+            ),
+        )
+        many, sixty = await counted(engine, lambda: today(client))
+    assert one["next_meeting"]["meeting"]["company"]["name"] == names[0]
+    assert sixty["next_meeting"]["meeting"]["title"] == "Meeting 9500"
+    assert (one["meetings"], sixty["meetings"]) == ([], [])
     assert many == few
 
 
