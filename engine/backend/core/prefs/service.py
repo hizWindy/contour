@@ -77,7 +77,8 @@ log = logging.getLogger(__name__)
 # 7_244_001 the checkpoint setup, 7_244_002 the one-backend lock that a running backend holds
 # for its whole life (so sharing it would make every settings change wait for ever). Call prep
 # (PLAN-V15 Track 3, apps/companies): 7_244_501 the team style notes' count, and 7_244_502 in
-# the two-key form with hashtext(company_key), one call prep web check per company. Core Signal
+# the two-key form with hashtext(company_key), one call prep web check per company. What we
+# promised (PLAN-V41, apps/companies): 7_244_503 in the same form, one save a company. Core Signal
 # (PLAN-V30): 7_244_601, one check of the month's credit budget at a time. Finance (PLAN-V35,
 # apps/finance): 7_244_711 in the two-key form with hashtext(the person's id), one person's
 # claim sends at a time.

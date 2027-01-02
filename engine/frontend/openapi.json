@@ -12163,6 +12163,63 @@
         "title": "CompanyPerson",
         "type": "object"
       },
+      "CompanyPromises": {
+        "description": "What we promised one company.",
+        "properties": {
+          "copied_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How new our copy of HubSpot is: a call logged there later isn't read yet. None: nothing was copied",
+            "title": "Copied At"
+          },
+          "on": {
+            "description": "False: this helper is switched off, so the page shows nothing of it, not even a heading",
+            "title": "On",
+            "type": "boolean"
+          },
+          "promises": {
+            "description": "The open ones of the last 90 days: the soonest day first (late ones are at the top), then the ones with no day, the newest first. Empty while `on`: show nothing",
+            "items": {
+              "$ref": "#/components/schemas/PromiseOut"
+            },
+            "title": "Promises",
+            "type": "array"
+          },
+          "sentence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One plain line to show under the list: HubSpot didn't answer when we looked for the tasks, so a promise may be done already. None: nothing to say",
+            "title": "Sentence"
+          },
+          "total": {
+            "description": "How many are open, also past `limit`: 'And 2 more' when it is higher than what is shown",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "on",
+          "promises",
+          "total",
+          "sentence",
+          "copied_at"
+        ],
+        "title": "CompanyPromises",
+        "type": "object"
+      },
       "CompanyProperty": {
         "description": "Everything both tools know about one company's office, from our copy.",
         "properties": {
@@ -26686,6 +26743,11 @@
             "description": "Whose meeting it is: its owner in HubSpot, from our copy of owners. None for a typed one (always mine) or an owner we don't know",
             "title": "Owner Name"
           },
+          "promises": {
+            "description": "What we promised this meeting's company and nobody ticked off yet (PLAN-V41 T3-3): the row says \"2 promises\" when it is more than 0, and opening it lists them (GET /companies/promises). 0 while the helper is off, and outside Meetings' own lists",
+            "title": "Promises",
+            "type": "integer"
+          },
           "typed": {
             "default": false,
             "description": "True for a meeting typed in for New pre-read: it isn't in HubSpot, its `meeting.id` is empty, and `form` is its pre-read",
@@ -31996,6 +32058,142 @@
           "summary"
         ],
         "title": "ProjectReadiness",
+        "type": "object"
+      },
+      "PromiseDecisionIn": {
+        "additionalProperties": false,
+        "description": "What a person says of a promise.",
+        "properties": {
+          "state": {
+            "description": "done ('Done'), not_a_promise ('Not a promise'), or open (Undo)",
+            "enum": [
+              "open",
+              "done",
+              "not_a_promise"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "PromiseDecisionIn",
+        "type": "object"
+      },
+      "PromiseOut": {
+        "description": "One thing Contour said it would do for a client.",
+        "properties": {
+          "due_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day it names, worked out by code from the note's own words. Shown as 'By 18 Dec', and the day 'Make it a task' starts with (a day that has passed can't be a task's day: the form then starts with today). None: the note names no day, so show none",
+            "title": "Due On"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "late": {
+            "description": "That day has passed, in Melbourne, and its task isn't done: the row shows it as late",
+            "title": "Late",
+            "type": "boolean"
+          },
+          "quote": {
+            "description": "The words in the note that show it, as they were written. The row shows them when it is opened, so a person can check the promise",
+            "title": "Quote",
+            "type": "string"
+          },
+          "said": {
+            "description": "Where it is from, ready to show under `words`: 'From your call on 11 Dec', 'From Priya's meeting on 11 Dec', or 'From a call on 11 Dec' when we don't know whose it was",
+            "title": "Said",
+            "type": "string"
+          },
+          "said_at": {
+            "description": "When that call or meeting was",
+            "format": "date-time",
+            "title": "Said At",
+            "type": "string"
+          },
+          "source": {
+            "description": "What `said` is about, for its icon",
+            "enum": [
+              "call",
+              "meeting"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "state": {
+            "description": "open, or what a person said of it: done or not_a_promise. The list has open ones only. After a button, the answer has the new one, and the row goes, with an Undo",
+            "enum": [
+              "open",
+              "done",
+              "not_a_promise"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "task_state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "open",
+                  "done"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its task in HubSpot, when we last looked. None: it has none, so the row offers 'Make it a task'. open: it has one, so the row says 'In HubSpot tasks' and doesn't offer another. done: the row says 'Looks done', and 'Done' takes it off the list",
+            "title": "Task State"
+          },
+          "words": {
+            "description": "What we said we would do, 160 letters at most, like 'Send the revised floor plan'. The row's first line, and what 'Make it a task' puts in the task form",
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "words",
+          "quote",
+          "said",
+          "source",
+          "said_at",
+          "due_on",
+          "late",
+          "state",
+          "task_state"
+        ],
+        "title": "PromiseOut",
+        "type": "object"
+      },
+      "PromiseTaskIn": {
+        "additionalProperties": false,
+        "description": "The task that was made for a promise.",
+        "properties": {
+          "write_id": {
+            "description": "The `id` in the answer of POST /companies/assistant/tasks, once the task form has sent it",
+            "format": "uuid",
+            "title": "Write Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "write_id"
+        ],
+        "title": "PromiseTaskIn",
         "type": "object"
       },
       "PropertyRecord": {
@@ -75124,6 +75322,495 @@
           }
         ],
         "summary": "One call prep",
+        "tags": [
+          "Companies"
+        ]
+      }
+    },
+    "/companies/promises": {
+      "get": {
+        "description": "What Contour said it would do for this company in the last 90 days and nobody ticked off yet, for a meeting's row, the top of its pre-read and its brief (`limit=3` there). Each was found by AI in the note of a call somebody picked up or a meeting that was held, and checked by code: its quoted words are in the note, and its day was worked out from them. `on` is false while the helper is switched off: show nothing then. A company nobody promised anything has an empty list: show nothing either. Everyone with the Meetings tick sees the same ones. They are for Contour's own people: never in what goes to a client. Free: our own tables only.",
+        "operationId": "list_promises",
+        "parameters": [
+          {
+            "description": "The meeting's company: its HubSpot id",
+            "in": "query",
+            "name": "company_key",
+            "required": true,
+            "schema": {
+              "description": "The meeting's company: its HubSpot id",
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[^\\x00]*$",
+              "title": "Company Key",
+              "type": "string"
+            }
+          },
+          {
+            "description": "At most this many",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "description": "At most this many",
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyPromises"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "What we promised a company",
+        "tags": [
+          "Companies"
+        ]
+      }
+    },
+    "/companies/promises/{promise_id}": {
+      "patch": {
+        "description": "`done` and `not_a_promise` take it off the list for everyone; `open` is Undo, and puts it back. Nothing goes to HubSpot: a task it has stays as it is. Pressed twice, it changes nothing. 404 `promise_not_found`; 403 `viewer_read_only` for a Viewer.",
+        "operationId": "decide_promise",
+        "parameters": [
+          {
+            "description": "The promise's `id`",
+            "in": "path",
+            "name": "promise_id",
+            "required": true,
+            "schema": {
+              "description": "The promise's `id`",
+              "format": "uuid",
+              "title": "Promise Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromiseDecisionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromiseOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Done, Not a promise, or Undo",
+        "tags": [
+          "Companies"
+        ]
+      }
+    },
+    "/companies/promises/{promise_id}/task": {
+      "put": {
+        "description": "The last step of 'Make it a task'. The app's own task form opens with the company, the promise's words and its day, has its 5 seconds to undo, and makes the task (POST /companies/assistant/tasks). Then send the `id` of that answer here as `write_id`. The promise stays on the list, with `task_state` open, until its task is done. This sends nothing to HubSpot, and twice is fine. If it fails, say nothing: the morning's look finds the task by its words. 404 `promise_not_found`; 422 `promise_task_unknown` when it isn't a task I made for this company; 403 `viewer_read_only` for a Viewer.",
+        "operationId": "join_promise_task",
+        "parameters": [
+          {
+            "description": "The promise's `id`",
+            "in": "path",
+            "name": "promise_id",
+            "required": true,
+            "schema": {
+              "description": "The promise's `id`",
+              "format": "uuid",
+              "title": "Promise Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromiseTaskIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromiseOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Join a promise to the task I made for it",
         "tags": [
           "Companies"
         ]

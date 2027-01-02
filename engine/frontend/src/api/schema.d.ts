@@ -1812,6 +1812,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/promises": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What we promised a company
+         * @description What Contour said it would do for this company in the last 90 days and nobody ticked off yet, for a meeting's row, the top of its pre-read and its brief (`limit=3` there). Each was found by AI in the note of a call somebody picked up or a meeting that was held, and checked by code: its quoted words are in the note, and its day was worked out from them. `on` is false while the helper is switched off: show nothing then. A company nobody promised anything has an empty list: show nothing either. Everyone with the Meetings tick sees the same ones. They are for Contour's own people: never in what goes to a client. Free: our own tables only.
+         */
+        get: operations["list_promises"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/promises/{promise_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Done, Not a promise, or Undo
+         * @description `done` and `not_a_promise` take it off the list for everyone; `open` is Undo, and puts it back. Nothing goes to HubSpot: a task it has stays as it is. Pressed twice, it changes nothing. 404 `promise_not_found`; 403 `viewer_read_only` for a Viewer.
+         */
+        patch: operations["decide_promise"];
+        trace?: never;
+    };
+    "/companies/promises/{promise_id}/task": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Join a promise to the task I made for it
+         * @description The last step of 'Make it a task'. The app's own task form opens with the company, the promise's words and its day, has its 5 seconds to undo, and makes the task (POST /companies/assistant/tasks). Then send the `id` of that answer here as `write_id`. The promise stays on the list, with `task_state` open, until its task is done. This sends nothing to HubSpot, and twice is fine. If it fails, say nothing: the morning's look finds the task by its words. 404 `promise_not_found`; 422 `promise_task_unknown` when it isn't a task I made for this company; 403 `viewer_read_only` for a Viewer.
+         */
+        put: operations["join_promise_task"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/research/current": {
         parameters: {
             query?: never;
@@ -12162,6 +12222,37 @@ export interface components {
             title: string | null;
         };
         /**
+         * CompanyPromises
+         * @description What we promised one company.
+         */
+        CompanyPromises: {
+            /**
+             * Copied At
+             * @description How new our copy of HubSpot is: a call logged there later isn't read yet. None: nothing was copied
+             */
+            copied_at: string | null;
+            /**
+             * On
+             * @description False: this helper is switched off, so the page shows nothing of it, not even a heading
+             */
+            on: boolean;
+            /**
+             * Promises
+             * @description The open ones of the last 90 days: the soonest day first (late ones are at the top), then the ones with no day, the newest first. Empty while `on`: show nothing
+             */
+            promises: components["schemas"]["PromiseOut"][];
+            /**
+             * Sentence
+             * @description One plain line to show under the list: HubSpot didn't answer when we looked for the tasks, so a promise may be done already. None: nothing to say
+             */
+            sentence: string | null;
+            /**
+             * Total
+             * @description How many are open, also past `limit`: 'And 2 more' when it is higher than what is shown
+             */
+            total: number;
+        };
+        /**
          * CompanyProperty
          * @description Everything both tools know about one company's office, from our copy.
          */
@@ -18773,6 +18864,11 @@ export interface components {
              */
             owner_name?: string | null;
             /**
+             * Promises
+             * @description What we promised this meeting's company and nobody ticked off yet (PLAN-V41 T3-3): the row says "2 promises" when it is more than 0, and opening it lists them (GET /companies/promises). 0 while the helper is off, and outside Meetings' own lists
+             */
+            promises?: number;
+            /**
              * Typed
              * @description True for a meeting typed in for New pre-read: it isn't in HubSpot, its `meeting.id` is empty, and `form` is its pre-read
              * @default false
@@ -21225,6 +21321,89 @@ export interface components {
              * @description The scopes still missing: reads first, then writes, then a part's own
              */
             waiting_for: string[];
+        };
+        /**
+         * PromiseDecisionIn
+         * @description What a person says of a promise.
+         */
+        PromiseDecisionIn: {
+            /**
+             * State
+             * @description done ('Done'), not_a_promise ('Not a promise'), or open (Undo)
+             * @enum {string}
+             */
+            state: "open" | "done" | "not_a_promise";
+        };
+        /**
+         * PromiseOut
+         * @description One thing Contour said it would do for a client.
+         */
+        PromiseOut: {
+            /**
+             * Due On
+             * @description The day it names, worked out by code from the note's own words. Shown as 'By 18 Dec', and the day 'Make it a task' starts with (a day that has passed can't be a task's day: the form then starts with today). None: the note names no day, so show none
+             */
+            due_on: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Late
+             * @description That day has passed, in Melbourne, and its task isn't done: the row shows it as late
+             */
+            late: boolean;
+            /**
+             * Quote
+             * @description The words in the note that show it, as they were written. The row shows them when it is opened, so a person can check the promise
+             */
+            quote: string;
+            /**
+             * Said
+             * @description Where it is from, ready to show under `words`: 'From your call on 11 Dec', 'From Priya's meeting on 11 Dec', or 'From a call on 11 Dec' when we don't know whose it was
+             */
+            said: string;
+            /**
+             * Said At
+             * Format: date-time
+             * @description When that call or meeting was
+             */
+            said_at: string;
+            /**
+             * Source
+             * @description What `said` is about, for its icon
+             * @enum {string}
+             */
+            source: "call" | "meeting";
+            /**
+             * State
+             * @description open, or what a person said of it: done or not_a_promise. The list has open ones only. After a button, the answer has the new one, and the row goes, with an Undo
+             * @enum {string}
+             */
+            state: "open" | "done" | "not_a_promise";
+            /**
+             * Task State
+             * @description Its task in HubSpot, when we last looked. None: it has none, so the row offers 'Make it a task'. open: it has one, so the row says 'In HubSpot tasks' and doesn't offer another. done: the row says 'Looks done', and 'Done' takes it off the list
+             */
+            task_state: ("open" | "done") | null;
+            /**
+             * Words
+             * @description What we said we would do, 160 letters at most, like 'Send the revised floor plan'. The row's first line, and what 'Make it a task' puts in the task form
+             */
+            words: string;
+        };
+        /**
+         * PromiseTaskIn
+         * @description The task that was made for a promise.
+         */
+        PromiseTaskIn: {
+            /**
+             * Write Id
+             * Format: uuid
+             * @description The `id` in the answer of POST /companies/assistant/tasks, once the task form has sent it
+             */
+            write_id: string;
         };
         /**
          * PropertyRecord
@@ -46532,6 +46711,382 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PrepOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    list_promises: {
+        parameters: {
+            query: {
+                /** @description The meeting's company: its HubSpot id */
+                company_key: string;
+                /** @description At most this many */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyPromises"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    decide_promise: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The promise's `id` */
+                promise_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromiseDecisionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromiseOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    join_promise_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The promise's `id` */
+                promise_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromiseTaskIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromiseOut"];
                 };
             };
             /** @description The request can't be understood */

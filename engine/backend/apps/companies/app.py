@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from apps.companies.accounts.job import stop_account_scan
 from apps.companies.accounts.tracked import tracked_picks
 from apps.companies.activity import ACTIVITY, SPEND_KINDS
+from apps.companies.after_notes import meeting_went
 from apps.companies.ai_check import AI_CHECKS
 from apps.companies.ai_tasks import TASKS as AI_TASKS
 from apps.companies.ai_work import AI_WORK
@@ -35,6 +36,8 @@ from apps.companies.note_fields import check_note_fields
 from apps.companies.notes import NoteSorter
 from apps.companies.person_deleted import person_deleted
 from apps.companies.prep import PrepRunner
+from apps.companies.promises_job import JOBS as PROMISES_JOBS
+from apps.companies.promises_job import stop_promises
 from apps.companies.research.hook import RESEARCH_REPORTS
 from apps.companies.research.service import run_finished as fill_research_reports
 from apps.companies.weekly_jobs import JOBS as WEEKLY_JOBS
@@ -121,7 +124,8 @@ async def stop_ai_helpers(app: FastAPI) -> None:
     """Stops the AI helpers' work (PLAN-V35 Part 5): the weekly report's jobs start nothing more,
     and a draft being written fails in plain words, with its spend kept on its row. The first
     calls job stops too: the list it was on keeps code's three. So does the call tips job: the
-    person it was on keeps the tips from before."""
+    person it was on keeps the tips from before. And no more notes are read for what we promised:
+    the one being read is free to be read again."""
     try:
         await stop_weekly_jobs(app)
     finally:
@@ -131,7 +135,10 @@ async def stop_ai_helpers(app: FastAPI) -> None:
             try:
                 await stop_first_calls(app)
             finally:
-                await stop_call_tips(app)
+                try:
+                    await stop_call_tips(app)
+                finally:
+                    await stop_promises(app)
 
 
 async def stop_background(app: FastAPI) -> None:
@@ -190,7 +197,7 @@ APP = AppSpec(
     data_tables=DATA_TABLES,  # Admin's Data tab (PLAN-V26 Part 4)
     # The morning search ahead (PLAN-V10 D5), My accounts' scan (PLAN-V29), and the AI helpers'
     # jobs (PLAN-V35 Part 5), all off until switched on
-    jobs=(*JOBS, *WEEKLY_JOBS, *FIRST_CALLS_JOBS, *CALL_TIPS_JOBS),
+    jobs=(*JOBS, *WEEKLY_JOBS, *FIRST_CALLS_JOBS, *CALL_TIPS_JOBS, *PROMISES_JOBS),
     on_shutdown=stop_background,  # running preps, reviews and sorts stop and log their spend
     schemas=LIVE_VOICE_MESSAGES,  # live voice's socket messages, for the website (PLAN-V28)
     # A research's report is filled when its run ends, with nobody watching (PLAN-V29 T3-1)
@@ -207,6 +214,8 @@ APP = AppSpec(
     today_items=weekly_today_items,
     # A meeting booked in Calendar starts its pre-read (PLAN-V35 choice 43), through the hook
     meeting_booked=meeting_booked,
+    # "How did it go?" is read for what we promised (PLAN-V41 T3-3), through the hook
+    meeting_went=meeting_went,
     # A company's current Research report, for the Strategy meeting's win plan (PLAN-V38 T6-1)
     research_reports=RESEARCH_REPORTS,
     # A deleted person's day plans, call tips and week summaries go (PLAN-V41 T1-5)

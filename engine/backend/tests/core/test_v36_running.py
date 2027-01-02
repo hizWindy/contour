@@ -65,6 +65,7 @@ TICKS: dict[str, set[str]] = {
     "Call logs: calls not sent yet": CALL_LOGS,
     "First calls: who to call today": CALL_LOGS,
     "Call tips: what your best calls share": CALL_LOGS,  # PLAN-V41 T3-8
+    "What we promised: promises in your notes": {"companies.meetings"},  # PLAN-V41 T3-3
     "Call prep: search ahead": {"companies.call_prep"},
     "Meetings: morning pre-reads": {"companies.meetings"},
     "Deals: morning reviews": {"companies.deals"},
