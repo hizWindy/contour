@@ -10,7 +10,8 @@ first line (choice 21), and `unsure` a short line when something wasn't clear or
   the words as heard in the read-back, for the bar's text line, and the stop line in `unsure`.
 - **A meeting to book, move or cancel** (PLAN-V35 T6-4) has its own builder
   (assistant_bookings.py). Without the Calendar tick, or with Outlook not connected, its card
-  says so in plain words.
+  says so in plain words. So does everything said to the booking form (`is_booking`, PLAN-V41
+  T2-9): it is one meeting to book, whatever Claude read.
 - Nothing here writes or sends: the review card does that, through the routes that exist.
 """
 
@@ -206,6 +207,8 @@ async def settle(session: AsyncSession, answer: CommandAnswer, ctx: Context) -> 
     claude = sentence(clean_line(answer.unsure, UNSURE_CHARS)) or None
     if answer.action == "unclear":
         return unclear(ctx)
+    if ctx.is_booking:  # PLAN-V41 T2-9: the booking form's "Speak it"
+        return await booking_command(session, answer, ctx, claude)
     if ctx.card is not None:
         return on_card(answer, ctx, claude)
     action = answer.action

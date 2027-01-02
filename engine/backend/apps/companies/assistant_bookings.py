@@ -17,10 +17,20 @@ core's hooks, and nothing here imports it:
 - **When:** the day and the time as said, read by `core/said_when.py` in the person's own time
   zone. Code never picks a day or a time: "next Tuesday morning" gives the day and no time, and
   the card asks for the time.
-- **The length and the place,** when said.
+- **The length and the place,** when said, and an online meeting's platform (PLAN-V41 T2-9):
+  Teams, Zoom or Google Meet. Another app, or a phone call, is the place as said, so Calendar
+  gives it no Teams link.
+- **What it's about** (PLAN-V41 T2-9), for a meeting to book, in the rep's own words. What was heard
+  and fits no part, like "morning" for a time, comes beside it (`unplaced`): the card adds it
+  under what "What it's about" holds, so nothing is lost.
 - **Which booking,** for a move or a cancel: the person's own upcoming booking with the company
   named. Several, or none: the card says so and lists the choices. Code never picks between
   two, and never takes one the words didn't name.
+
+**Said to the booking form** ("Speak it", `is_booking`, PLAN-V41 T2-9) it is always one meeting to
+book. The form may hold the other parts already, so a part that wasn't said is null, and no line
+asks for it. When Claude read another action all the same, the words come back whole in
+`unplaced`. "Book it" and "send it" fill in nothing: the form's own button books.
 
 **When it can't book** (no "Book meetings in Outlook" tick, Calendar off, Outlook not connected
 or needing a new sign-in), the card says so in plain words and carries nothing else.
@@ -56,8 +66,11 @@ from apps.companies.assistant_schemas import (
     AssistantCompany,
     AssistantPerson,
     AssistantPlace,
+    AssistantPlatform,
 )
+from apps.companies.meeting_form import BOOKED_ON
 from apps.companies.notes import MELBOURNE
+from apps.companies.tables import ABOUT_MAX_CHARS
 from core import demo
 from core.api.access import can_feature, feature_not_allowed
 from core.apps import AppSpec
@@ -95,11 +108,24 @@ NO_BOOKINGS: Final = (
     "You have no upcoming meetings booked here. A meeting made in Outlook or HubSpot is changed "
     "there."
 )
+ONLY_FILLS: Final = (
+    "Speaking only fills in the form. Press Book it to send the invite, or Cancel to close it."
+)
 PLACE_WORDS: Final = {
     "their_office": "at their office",
     "our_office": "at our office",
     "online": "online",
 }
+# A platform's name among the place's words is the platform, never a place.
+PLATFORM_SAID: Final[dict[str, AssistantPlatform]] = {
+    "teams": "teams",
+    "microsoft teams": "teams",
+    "zoom": "zoom",
+    "meet": "meet",
+    "google meet": "meet",
+}
+# The actions whose parts are a meeting's own. Any other one said to the booking form is a misread.
+A_MEETING: Final = ("book_meeting", "move_meeting")
 
 
 def day_unread(why: str) -> str:
@@ -168,6 +194,9 @@ def part(
     minutes: int | None = None,
     place_kind: AssistantPlace | None = None,
     place: str | None = None,
+    online_with: AssistantPlatform | None = None,
+    about: str | None = None,
+    unplaced: str | None = None,
     found: AssistantBookingHit | None = None,
     choices: Sequence[AssistantBookingHit] = (),
 ) -> AssistantBooking:
@@ -187,6 +216,9 @@ def part(
         minutes=minutes,
         place_kind=place_kind,
         place=place,
+        online_with=online_with,
+        about=about,
+        unplaced=unplaced,
         found=found,
         choices=list(choices),
     )
@@ -283,13 +315,58 @@ def length_of(answer: CommandAnswer) -> int | None:
 
 def place_of(answer: CommandAnswer) -> tuple[AssistantPlace | None, str | None]:
     """Where, when it was said. An address or another place comes with its words; with no words
-    it is as if no place was said."""
-    if answer.place == "unknown":
-        return None, None
-    if answer.place != "other":
+    it is as if no place was said. A platform means online (PLAN-V41 T2-9), and another app or "by
+    phone" comes as the place's words."""
+    words = place_words(answer)
+    if answer.place in ("their_office", "our_office"):
         return answer.place, None
+    if answer.place == "other" and words is not None:
+        return "other", words
+    if platform_said(answer) is not None:
+        return "online", None
+    return ("online", words) if answer.place == "online" else (None, None)
+
+
+def platform_said(answer: CommandAnswer) -> AssistantPlatform | None:
+    """Which of the three platforms was said, if one was."""
+    if answer.online_with != "unknown":
+        return answer.online_with
+    return PLATFORM_SAID.get(" ".join(answer.place_said.casefold().split()))
+
+
+def place_words(answer: CommandAnswer) -> str | None:
+    """The place's own words, when they say more than a platform's name."""
     words = clean_line(answer.place_said, PLACE_CHARS)
-    return ("other", words) if words else (None, None)
+    return words if words and words.casefold() not in PLATFORM_SAID else None
+
+
+def about_words(text: str) -> str | None:
+    """Words for "What it's about", on one or more lines, as the other parts are tidied. Calendar
+    takes an email address or a phone number out again, and keeps as many letters."""
+    lines = [clean_line(line, ABOUT_MAX_CHARS) for line in text.splitlines()]
+    return "\n".join(line for line in lines if line)[:ABOUT_MAX_CHARS].rstrip() or None
+
+
+def unplaced_words(answer: CommandAnswer, said: Said, whole: str) -> str | None:
+    """What was heard and fits no part of the booking, a line each, like "Time: morning". When
+    Claude read another action, its parts were never meant for a meeting: the `whole` words come."""
+    if answer.action not in A_MEETING:
+        return about_words(whole)
+    place_kind, place = place_of(answer)
+    platform = platform_said(answer)
+    day = said.day_words or (answer.when if said.day_why else "")
+    at = said.time_words or (answer.time if said.time_unread else "")
+    unread = {
+        "Day": day if said.day is None else "",
+        "Time": at if said.at is None else "",
+        "Length": f"{answer.minutes} minutes"
+        if answer.minutes > 0 and length_of(answer) is None
+        else "",
+        "Place": (place_words(answer) or "") if place is None else "",
+        "Platform": BOOKED_ON[platform] if platform is not None and place_kind != "online" else "",
+    }
+    lines = [f"{part}: {words}" for part, words in unread.items() if words.strip()]
+    return about_words("\n".join([*lines, answer.subject, answer.body]))
 
 
 def when_words(said: Said, *, lead: str) -> str:
@@ -305,11 +382,20 @@ def when_words(said: Said, *, lead: str) -> str:
     return ""
 
 
-def extra_words(minutes: int | None, place_kind: AssistantPlace | None, place: str | None) -> str:
-    """', at their office, for 30 minutes'."""
+def extra_words(
+    minutes: int | None,
+    place_kind: AssistantPlace | None,
+    place: str | None,
+    online_with: AssistantPlatform | None = None,
+) -> str:
+    """', at their office, for 30 minutes', or ', on Microsoft Teams'."""
     extras = []
     if place_kind == "other" and place:
         extras.append(f"at {place}")
+    elif online_with is not None:
+        extras.append(f"on {BOOKED_ON[online_with]}")
+    elif place_kind == "online" and place:
+        extras.append(f"online, {place}")
     elif place_kind is not None and place_kind in PLACE_WORDS:
         extras.append(PLACE_WORDS[place_kind])
     if minutes is not None:
@@ -338,7 +424,7 @@ async def booking_command(
 ) -> AssistantCommand:
     """The review card for a meeting to book, move or cancel (see the module text). It reads
     our copy, and Calendar's own tables through core's hooks: nothing is written or sent."""
-    action = answer.action
+    action: AssistantAction = "book_meeting" if ctx.is_booking else answer.action
     if not can_feature(ctx.auth, BOOK):
         asker = await users.platform_admin_name(session)
         refused = feature_not_allowed(BOOK, asker)
@@ -355,6 +441,8 @@ async def booking_command(
     if able.state != "connected":
         return stopped(action, able.state, able.words or FAILED_WORDS)
     zone = await zone_for(session, specs, user_id)
+    if ctx.is_booking and answer.action in ("send", "cancel"):
+        return card(action, "Book a meeting.", part("connected", zone), unsure=ONLY_FILLS)
     said = said_when(answer, ctx.now.astimezone(zone).date())
     if action == "book_meeting":
         return await book(session, answer, ctx, claude, zone, said)
@@ -367,13 +455,17 @@ def hubspot_id(company: AssistantCompany) -> str | None:
     return hit.key if hit is not None and hit.source == "hubspot" else None
 
 
-def missing_for_a_booking(said: Said) -> str | None:
-    """Which of the day and the time weren't said at all. Code never picks one."""
-    if said.no_day and said.no_time:
+def missing_for_a_booking(said: Said, *, on_form: bool = False) -> str | None:
+    """Which of the day and the time weren't said at all. Code never picks one. The booking form
+    may hold them already (`on_form`), so it asks only when there were words for one, like
+    "morning"."""
+    no_day = said.no_day and (not on_form or said.day_words != "")
+    no_time = said.no_time and (not on_form or said.time_words != "")
+    if no_day and no_time:
         return PICK_DAY_AND_TIME
-    if said.no_day:
+    if no_day:
         return PICK_DAY
-    return PICK_TIME if said.no_time else None
+    return PICK_TIME if no_time else None
 
 
 async def book(
@@ -384,20 +476,24 @@ async def book(
     zone: ZoneInfo,
     said: Said,
 ) -> AssistantCommand:
-    """A new meeting: who, when, how long and where, as far as the words say."""
+    """A new meeting: who, when, how long, where and what about, as far as the words say. Said to
+    the booking form, a part that wasn't said isn't asked for: the form may hold it already."""
     company, company_line, person, person_line = await find_company_and_person(
         session, answer.company, answer.person, ctx
     )
     hit = company.found
     company_id = hubspot_id(company)
-    if hit is not None and company_id is None:  # a lead has no people to invite yet
+    if ctx.is_booking and not company.heard:
+        company_id = None  # the form's own company (`on_page`): it only helps to find the person
+    elif hit is not None and company_id is None:  # a lead has no people to invite yet
         company_line = not_in_hubspot_yet(hit.name)
     elif hit is None and not person.heard and not company_line:
         company_line = NO_COMPANY
-    if company_id is not None and not person.heard:
+    if company_id is not None and not person.heard and not ctx.is_booking:
         person_line = NO_GUEST
     minutes = length_of(answer)
     place_kind, place = place_of(answer)
+    online_with = platform_said(answer) if place_kind == "online" else None
     contact = person.found
     booking = part(
         "connected",
@@ -409,15 +505,19 @@ async def book(
         minutes=minutes,
         place_kind=place_kind,
         place=place,
+        online_with=online_with,
+        about=about_words(answer.about),
+        unplaced=unplaced_words(answer, said, ctx.said),
     )
     who = contact.name if contact is not None else person.heard
     where = hit.name if hit is not None else company.heard
     with_whom = " at ".join(name for name in (who, where) if name)
     read_back = (
         f"Book a meeting{f' with {with_whom}' if with_whom else ''}"
-        f"{when_words(said, lead='on')}{extra_words(minutes, place_kind, place)}."
+        f"{when_words(said, lead='on')}{extra_words(minutes, place_kind, place, online_with)}."
     )
-    lines = time_lines(said, booking.starts_at, ctx.now, missing=missing_for_a_booking(said))
+    missing = missing_for_a_booking(said, on_form=ctx.is_booking)
+    lines = time_lines(said, booking.starts_at, ctx.now, missing=missing)
     return card(
         "book_meeting",
         read_back,
@@ -522,6 +622,7 @@ async def change(
 
     minutes = length_of(answer) if action == "move_meeting" else None
     place_kind, place = place_of(answer) if action == "move_meeting" else (None, None)
+    online_with = platform_said(answer) if place_kind == "online" else None
     booking = part(
         "connected",
         zone,
@@ -530,15 +631,15 @@ async def change(
         minutes=minutes,
         place_kind=place_kind,
         place=place,
+        online_with=online_with,
         found=hit_of(found) if found is not None else None,
         choices=[hit_of(choice) for choice in choices[:MOST_CHOICES]],
     )
     which = meeting_words(found) if found is not None else f"a meeting{whose}"
     lines: str | None = None
     if action == "move_meeting":
-        read_back = (
-            f"Move {which}{when_words(said, lead='to')}{extra_words(minutes, place_kind, place)}."
-        )
+        extras = extra_words(minutes, place_kind, place, online_with)
+        read_back = f"Move {which}{when_words(said, lead='to')}{extras}."
         # Nothing new was said, and there is a meeting to move: the card asks for the new time.
         nothing_new = said.no_day and said.no_time and minutes is None and place_kind is None
         lines = time_lines(

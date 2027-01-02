@@ -179,6 +179,16 @@ class AssistantCommandIn(BaseModel):
         description="The conversation's last turn, if any (PLAN-V25 T5-1): 'same company', "
         "'her' and 'and Jo too' use it. Left out when the conversation is new",
     )
+    is_booking: bool = Field(
+        False,
+        description="True from the booking form's 'Speak it' (PLAN-V41 T2-9): the words are about "
+        "one meeting to book, so the answer is `book_meeting`, whatever they say ('call Jo on "
+        "Tuesday' is no call log), or `unclear`. A part that wasn't said is null, and `unsure` "
+        "doesn't ask for it, because the form may hold it already. Nothing is sent: 'send it' "
+        "fills in nothing. `card` isn't read then. Send the form's own company as `on_page`: it "
+        "helps to find a person, and isn't in `booking` unless it was said. Left out: false",
+        json_schema_extra=no_default_in_types,
+    )
 
 
 # --- Out ---------------------------------------------------------------------------------------
@@ -621,6 +631,9 @@ AssistantBookingState = Literal[
     "connected", "not_connected", "reconnect", "off", "no_access", "failed"
 ]
 AssistantPlace = Literal["their_office", "our_office", "online", "other"]
+# An online meeting's platform, as Calendar names it (PLAN-V41 T2-9): Microsoft Teams, Zoom or
+# Google Meet.
+AssistantPlatform = Literal["teams", "zoom", "meet"]
 
 
 class AssistantBookingHit(Out):
@@ -654,13 +667,20 @@ class AssistantBooking(Out):
     Melbourne's). Code never picks a day or a time that wasn't said: a part that is missing or
     can't be read is null, and the command's `unsure` says what to pick."""
 
+    # Added in PLAN-V41 T2-9: the API always sends them, and the website's types leave them
+    # optional.
+    model_config = ConfigDict(
+        json_schema_extra=optional_in_types("online_with", "about", "unplaced")
+    )
+
     state: AssistantBookingState = Field(
         description="connected: go on to the draft. Anything else: nothing can be booked now, "
         "the command's `read_back` says why in plain words, and every other part here is empty"
     )
     company_id: str | None = Field(
         description="The company's HubSpot id, once one company is found (the command's "
-        "`company`). None: not found yet, or a lead that isn't in HubSpot",
+        "`company`). None: not found yet, or a lead that isn't in HubSpot. With `is_booking` also "
+        "None when no company was said: the form keeps its own",
         examples=["201"],
     )
     contact_id: str | None = Field(
@@ -703,8 +723,30 @@ class AssistantBooking(Out):
         "booking's own place"
     )
     place: str | None = Field(
-        description="For `other`: the address or the place as said. None otherwise: the draft "
-        "reads their office's address from our copy of HubSpot"
+        description="For `other`: the address or the place as said. For `online`: what it is held "
+        "on when that is none of the three in `online_with`, as said, like Webex or by phone. None "
+        "otherwise: the draft reads their office's address from our copy of HubSpot"
+    )
+    online_with: AssistantPlatform | None = Field(
+        None,
+        description="An online meeting's platform, when it was said: teams (Microsoft Teams), zoom "
+        "or meet (Google Meet). `place_kind` is then online. None: none of the three was said, so "
+        "Calendar picks Teams for an online meeting with no `place`",
+        json_schema_extra=no_default_in_types,
+    )
+    about: str | None = Field(
+        None,
+        description="For book_meeting: \"What it's about\", in the rep's own words, on one or "
+        "more lines. Never an email address or a phone number. None: it wasn't said, or this is "
+        "a move or a cancel, which don't change it",
+        json_schema_extra=no_default_in_types,
+    )
+    unplaced: str | None = Field(
+        None,
+        description='For book_meeting: what was heard and fits no other part, like "Time: '
+        'morning", on one or more lines. Add it under what "What it\'s about" holds, so nothing '
+        "is lost. None: everything fitted",
+        json_schema_extra=no_default_in_types,
     )
     found: AssistantBookingHit | None = Field(
         description="For a move or a cancel: the one booking of mine the words mean. None "
