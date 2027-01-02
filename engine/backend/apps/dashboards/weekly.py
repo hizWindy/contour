@@ -1,7 +1,8 @@
 """Everyone's weekly reports under BD pipeline (PLAN-V35 T5-2, choice 33): each week with a
 report, the newest first, with each person's numbers, whether they sent it, and the three answers
 of the ones that are sent. PLAN-V41 T3-2 adds the team's total against the week before. It doesn't
-rank people.
+rank people. A report may be there from the Monday on (PLAN-V41 T3-6), so a week also says when its
+reports are due: one that isn't sent is "Not due yet" until then, and "Not sent" after it.
 
 Reporting never imports a project: the Companies project hands the weeks over through core's
 hook (`core/dashboard_facts.py`, `weekly_reports`). It reads saved rows only: no Claude and no
@@ -13,10 +14,10 @@ from collections.abc import Sequence
 from datetime import date, datetime, timedelta
 from typing import Final
 
-from pydantic import Field
+from pydantic import ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.api.models import OutModel
+from core.api.models import OutModel, optional_in_types
 from core.apps import AppSpec
 from core.dashboard_facts import WeeklyReportRecord, WeeklyTeamChange
 
@@ -67,8 +68,15 @@ class TeamChangeOut(OutModel):
 
 
 class TeamWeekOut(OutModel):
+    # Added in PLAN-V41 T3-6: always sent, and left optional in the website's types.
+    model_config = ConfigDict(json_schema_extra=optional_in_types("due_at"))
+
     week_start: date = Field(description="The week's Monday (Melbourne time)")
     week_end: date = Field(description="The week's Sunday")
+    due_at: datetime | None = Field(
+        description="When the week's reports are due: Friday 12:00 (Melbourne time). A report that "
+        "isn't sent says 'Not due yet' before it, and 'Not sent' from then on"
+    )
     people: int = Field(description="How many people have a report for the week")
     sent: int = Field(description="How many of them sent it")
     change: TeamChangeOut | None = Field(
@@ -135,6 +143,7 @@ async def team_weeks(
                 TeamWeekOut(
                     week_start=week,
                     week_end=week + timedelta(days=6),
+                    due_at=page.due.get(week),
                     people=len(reports),
                     sent=sum(report.sent for report in reports),
                     change=_change(page.changes.get(week)),

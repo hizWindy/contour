@@ -445,9 +445,8 @@ async def weekly_reports(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
     for row in rows.all():
         started = row.draft_started_at or row.created_at
         subject = f"the week of {row.week_start.day} {row.week_start.strftime('%B')}"
-        task = _Task(
-            "weekly_report", row.id, subject, started, weekly_report.PAGE_LINK, row.made_by
-        )
+        link = weekly_report.page_of(row.week_start)
+        task = _Task("weekly_report", row.id, subject, started, link, row.made_by)
         steps = weekly_report.STEPS
         if row.status == "drafting":
             stuck = _stuck_at(running(row.id), started, weekly_report.STUCK_MINUTES, ask.now)

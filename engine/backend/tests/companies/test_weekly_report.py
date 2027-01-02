@@ -814,7 +814,7 @@ async def test_today_has_the_report_from_friday_noon_until_it_is_sent(
     async with world.factory() as db:
         (item,) = await weekly_today_items(db, ask_of(user, melbourne(6, 13)))
         assert (item.title, item.place, item.kind) == (CHECK_TITLE, "next_up", "weekly_report")
-        assert item.link == "/assistant/weekly-report"
+        assert item.link == "/assistant/weekly-report?week=2026-11-02"  # the week it is about
         assert item.line == "This week: 3 calls, 1 first meeting, 1 pre-read sent, 1 deal moved."
         assert item.key == "weekly_report:2026-11-02"
         # It stays over the weekend and into Monday

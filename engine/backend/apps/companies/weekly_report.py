@@ -57,6 +57,7 @@ from apps.companies.facts import (
 )
 from apps.companies.helper_models import WeeklyReport
 from apps.companies.prep import claude_words
+from apps.companies.weekly_boxes import KEYS, AnswerKey, answers_json, answers_of
 from apps.companies.weekly_week import (
     MELBOURNE,
     Week,
@@ -85,8 +86,6 @@ PROMPT_FILE: Final = Path(__file__).with_name("weekly_report.md")
 CALL_LOGS: Final = "companies.call_logs"
 PAGE_LINK: Final = "/assistant/weekly-report"  # the Assistant's "Weekly report" page
 
-AnswerKey = Literal["wins", "help", "focus"]
-KEYS: Final[tuple[AnswerKey, ...]] = ("wins", "help", "focus")
 NOTE_CHARS: Final = 600  # a note is cut to this many characters
 TITLE_CHARS: Final = 200
 LINES_MOST: Final = 4  # the most lines AI gives one answer
@@ -176,7 +175,13 @@ async def reporters(session: AsyncSession) -> list[User]:
     return [user for user in await store.people_with_hubspot_user(session) if gets_report(user)]
 
 
-# --- The questions and the answers, as a row keeps them ------------------------------------------
+def page_of(week_start: date) -> str:
+    """The page, open on this week's report. Without the week it opens on last week's while that
+    one isn't sent (PLAN-V41 T3-6), so a link about one report names its week."""
+    return f"{PAGE_LINK}?week={week_start.isoformat()}"
+
+
+# --- The questions, as a row keeps them ----------------------------------------------------------
 
 
 def questions_of(settings: Settings) -> list[dict[str, str]]:
@@ -187,19 +192,6 @@ def questions_of(settings: Settings) -> list[dict[str, str]]:
         "focus": settings.weekly_report_question_focus,
     }
     return [{"key": key, "text": texts[key]} for key in KEYS]
-
-
-def answers_of(saved: Sequence[Any] | None) -> dict[AnswerKey, str]:
-    """The three answers a row keeps, each by its key. One that is missing is empty."""
-    found: dict[AnswerKey, str] = dict.fromkeys(KEYS, "")
-    for item in saved or ():
-        if isinstance(item, Mapping) and item.get("key") in KEYS:
-            found[cast(AnswerKey, item["key"])] = str(item.get("text") or "")
-    return found
-
-
-def answers_json(answers: Mapping[AnswerKey, str]) -> list[dict[str, str]]:
-    return [{"key": key, "text": answers.get(key, "")} for key in KEYS]
 
 
 # --- The prompt ----------------------------------------------------------------------------------

@@ -6,6 +6,8 @@ draft or send the same report twice:
 - `add_drafting` inserts the week's row, or does nothing when it is there already;
 - `claim_for_draft` takes an unsent report with no AI text for a new draft, once;
 - `mark_sent` and `mark_nudged` each change a row once, and say whether this call did.
+
+What changes only a part of a row, like one of its three boxes, holds the row first (`to_change`).
 """
 
 import uuid
@@ -25,6 +27,18 @@ UNSENT: Final = ("ready", "failed")  # drafted, and waiting for the rep
 
 async def by_id(session: AsyncSession, report_id: uuid.UUID) -> WeeklyReport | None:
     return await session.get(WeeklyReport, report_id)
+
+
+async def to_change(session: AsyncSession, report_id: uuid.UUID) -> WeeklyReport | None:
+    """One report as it is now, held until the caller commits. What AI adds at 5:00 pm and what
+    its person saves in the same second then come one after the other, and neither writes over
+    the other (PLAN-V41 T3-6)."""
+    return await session.scalar(
+        select(WeeklyReport)
+        .where(WeeklyReport.id == report_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
 
 
 async def of_week(
@@ -237,20 +251,6 @@ async def to_recount(
         )
     )
     return list(rows)
-
-
-async def save_answers(
-    session: AsyncSession, report_id: uuid.UUID, answers: list[dict[str, str]], now: datetime
-) -> bool:
-    """Saves the rep's answers on an unsent report. True when this call saved them: a report that
-    is sent, or being drafted, takes no edit. The caller commits."""
-    saved = await session.scalar(
-        update(WeeklyReport)
-        .where(WeeklyReport.id == report_id, WeeklyReport.status.in_(UNSENT))
-        .values(answers=answers, edited_at=now, updated_at=func.now())
-        .returning(WeeklyReport.id)
-    )
-    return saved is not None
 
 
 async def people_with_hubspot_user(session: AsyncSession) -> list[User]:
