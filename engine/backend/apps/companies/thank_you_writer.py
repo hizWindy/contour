@@ -40,11 +40,10 @@ from apps.companies import thank_you_store as store
 from apps.companies.ai_tasks import THANK_YOU
 from apps.companies.asked_note import QUOTE_WORDS
 from apps.companies.helper_models import ThankYou
-from apps.companies.known_names import candidates_for
 from apps.companies.named_companies import CompanyNames, read_company_names
 from apps.companies.note_words import words_in
 from apps.companies.prep import claude_words
-from apps.companies.promises_store import Note, people_at
+from apps.companies.promises_store import Note, people_named
 from apps.companies.tables import CallNote
 from apps.companies.thank_you import (
     Draft,
@@ -344,9 +343,8 @@ class ThankYouWriter:
             to_first = await store.greeted(session, held)
             if told:
                 text = "\n".join(note.text for note in told)
-                people = await people_at(session, held.company_key)
-                somebody = [*(await candidates_for(session, text)).people]
-                somebody += await store.names_of_people(session, text)
+                people = await people_named(session, held.company_key, text)
+                somebody = await store.names_of_people(session, text)
                 named = await read_company_names(session)
             await store.reached(session, row_id, store.WRITING)
             await session.commit()

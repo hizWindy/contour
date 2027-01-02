@@ -511,18 +511,21 @@ async def test_names_and_contact_details_dont_go_to_claude(cal: Cal, claude: Fak
     await add(
         cal,
         HubSpotContact(hubspot_id="301", hubspot_company_id=NORTHWIND, name="Pat Sample"),
+        HubSpotContact(hubspot_id="302", hubspot_company_id=LABS, name="Priya Example"),
         a_call(
             "c1",
             NORTHWIND,
-            f"I'll send Pat Sample what we did for Sample Labs, to {EMAIL} or 0412 345 678.",
+            "Priya Example from Sample Labs will join. I'll send Pat Sample what we did for Priya "
+            f"Example at Sample Labs, to {EMAIL} or 0412 345 678.",
         ),
     )
     await run(cal)
     (asked,) = claude.asked
-    for secret in ("Pat Sample", "Sample Labs", "Northwind", EMAIL, "0412"):
+    for secret in ("Pat Sample", "Priya", "Sample Labs", "Northwind", EMAIL, "0412"):
         assert secret not in asked["prompt"]
-    (one,) = await promises(cal)
-    assert one.quote.startswith("I'll send Pat Sample what we did for Sample Labs")
+    (one,) = await promises(cal)  # the quote is found behind its labels, and the names come back
+    assert one.quote.startswith("I'll send Pat Sample what we did for Priya Example at Sample Labs")
+    assert one.words.startswith("Send Pat Sample what we did for Priya Example at Sample Labs")
     assert EMAIL not in one.quote and "0412" not in one.words
 
     await add(cal, a_call("c2", NORTHWIND, "I'll ring Pat Sample."))

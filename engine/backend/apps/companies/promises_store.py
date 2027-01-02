@@ -39,6 +39,7 @@ from apps.companies.call_tips_store import got_through
 from apps.companies.dashboard_facts import LEAD_PREFIX, TRANSCRIPT, hubspot_company
 from apps.companies.deals.scores import load_scores
 from apps.companies.helper_models import Promise, PromiseRead
+from apps.companies.known_names import candidates_for
 from apps.companies.notes import NoteCard
 from apps.companies.tables import CallNote, MeetingForm
 from core.ai_notes import MELBOURNE
@@ -442,16 +443,18 @@ async def settled(
     )
 
 
-async def people_at(session: AsyncSession, company_key: str) -> list[str]:
-    """The names of a company's people in our copy."""
-    return list(
-        await session.scalars(
-            select(HubSpotContact.name)
-            .where(HubSpotContact.hubspot_company_id == company_key)
-            .order_by(HubSpotContact.hubspot_id)
-            .limit(CONTACTS_READ)
-        )
+async def people_named(session: AsyncSession, company_key: str, text: str) -> list[str]:
+    """Who the notes about a company can name: its people in our copy first, then anybody else
+    there whose whole name is in `text`. None of them goes to Claude while HubSpot's names may
+    not. The plan's two limits: a first name on its own, and a name in lower case, go as typed."""
+    people = await session.scalars(
+        select(HubSpotContact.name)
+        .where(HubSpotContact.hubspot_company_id == company_key)
+        .order_by(HubSpotContact.hubspot_id)
+        .limit(CONTACTS_READ)
     )
+    others = await candidates_for(session, text)
+    return list(dict.fromkeys((*people, *others.people)))
 
 
 # --- One read ------------------------------------------------------------------------------------

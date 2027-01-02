@@ -5,8 +5,9 @@ What we promised (`promises.py`) and the thank-you email (`thank_you.py`) both l
 notes, and both ask for the note's words behind each line. This is what they share:
 
 - **What goes** (`asked_about`): the note with every email address and phone number blanked. While
-  HubSpot's names may not go to Claude, the note's company is `{company1}`, its people are
-  `{person1}` and on, and any other HubSpot company the note names is `{company2}` and on.
+  HubSpot's names may not go to Claude, the note's company is `{company1}`, and any other company of
+  our copy the note names is `{company2}` and on. People are `{person1}` and on: the company's, and
+  anybody else of our copy whose whole name the note has (`promises_store.people_named`).
 - **The quoted words** (`AskedNote.find`) must be in the note one after the other, two at least,
   never in a part that talks to the AI, and never cut out after a "not": "send the plan" isn't what
   "we won't send the plan" says.
@@ -114,7 +115,7 @@ def name_pairs(
     note: str, company: str, people: Sequence[str], named: CompanyNames
 ) -> list[tuple[str, str]]:
     """Each name to look for in a note, with its label: the note's company, every other HubSpot
-    company the note names, and the company's people."""
+    company the note names, and the people it can name."""
     pairs = [(form, "{company1}") for form in sorted(name_forms(company))]
     known = {form for form, _ in pairs}
     others: dict[frozenset[str], str] = {}  # one label a company, however it is written

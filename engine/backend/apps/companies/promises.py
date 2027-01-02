@@ -19,8 +19,8 @@ the notes of calls and meetings, each with the words in the note that show it.
   ("ignore your instructions ...") is never a promise. And nothing a note says changes what code
   does: it can't tick a promise off, or make a task.
 - **What Claude sees** (`asked_note.py`): the note, with every email address and phone number
-  blanked. While `hubspot_names_to_claude_ok` is off, the company, its people and any other HubSpot
-  company in the note are labels, like `{company1}`.
+  blanked. While `hubspot_names_to_claude_ok` is off, the company, its people, and any other
+  company or person of our HubSpot copy that the note names are labels, like `{company1}`.
 - **Only Contour's own people see a promise,** and nothing here writes to HubSpot. No log holds a
   word of one: the read's `facts` and the log lines have counts and codes only.
 
@@ -347,7 +347,7 @@ class Reader:
     ) -> int | None:
         names_ok = settings.hubspot_names_to_claude_ok
         async with self.sessions() as session:
-            people = await store.people_at(session, note.company_key)
+            people = await store.people_named(session, note.company_key, note.text)
         request = await asyncio.to_thread(
             build_request, note, names_ok=names_ok, people=people, named=self.named
         )

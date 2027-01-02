@@ -18,8 +18,8 @@ Contour HQ emails no client.
 - **A day gets its date** (`note_words.with_dates`): "by Friday" is "by Friday 8 January", worked
   out from the note's own words, because the email can go out a day or two later.
 - **What Claude sees:** the notes of this one meeting, with every email address and phone number
-  blanked, and with names as labels while `hubspot_names_to_claude_ok` is off. Never the meeting's
-  title, and never the guest's address.
+  blanked, and with every name of our HubSpot copy as a label while `hubspot_names_to_claude_ok` is
+  off. Never the meeting's title, and never the guest's address.
 
 The rows are in `thank_you_store.py`, the writing in `thank_you_writer.py`, and what the pages see
 in `thank_you_service.py`.

@@ -367,8 +367,29 @@ async def test_no_price_and_no_other_client_reaches_the_email(
     assert (await rows(cal))[0].facts["left_out"] == {"price": 1, "other_client": 3}
 
 
-async def test_a_person_of_the_notes_is_no_other_client(cal: Cal, claude: FakeClaude) -> None:
+async def test_no_name_of_our_copy_goes_to_claude(cal: Cal, claude: FakeClaude) -> None:
+    """The guest, and somebody at another company. Both come back in what Jo reads (T3-9)."""
+    jo = (await a_copy(cal))["jo"]
+    await guest(cal)
+    other = HubSpotContact(hubspot_id="302", hubspot_company_id="777", name="Mia Example")
+    await add(cal, other)
+    quote = "Priya North at {company1} wants Mia Example to draw it"
+    hidden = "{person1} at {company1} wants {person2} to draw it"
+    claude.answers = [says((hidden, "{person1}, you'd like {person2} to draw it"))]
+    row = await answered(cal, jo, f"{quote}. Jo will ring.".replace("{company1}", "Northwind"))
+    await writer(cal).wait()
+    (asked,) = claude.asked
+    assert asked["notes"] == [f"{hidden}. Jo will ring."]
+    found = await shown(cal, booking_id=str(row.id))
+    assert "- Priya North, you'd like Mia Example to draw it." in found["body"]
+
+
+@pytest.mark.parametrize("names_ok", [False, True])
+async def test_a_person_of_the_notes_is_no_other_client(
+    cal: Cal, claude: FakeClaude, names_ok: bool
+) -> None:
     """Companies are called after people and places. A mailbox's name is no person's."""
+    cal.use(**SETTINGS, hubspot_names_to_claude_ok=names_ok)
     jo = (await a_copy(cal))["jo"]
     people = (("501", "James Sample", "James"), ("502", "Mia Quenlo", "Mia"))
     await add(
@@ -400,7 +421,11 @@ async def test_a_person_of_the_notes_is_no_other_client(cal: Cal, claude: FakeCl
         ("They want to stay in Docklands", "You'd like to stay in Docklands"),
         ("They want what Zelvara has", "You'd like what Zelvara has"),
     )
-    claude.answers = [says(*lines)]
+    james = "James Sample" if names_ok else "{person1}"  # the only whole name of our copy
+    answer = [
+        (q.replace("James Sample", james), a.replace("James Sample", james)) for q, a in lines
+    ]
+    claude.answers = [says(*answer)]
     row = await answered(cal, jo, ". ".join(quote for quote, _ in lines) + ".")
     await writer(cal).wait()
     found = await shown(cal, booking_id=str(row.id))
