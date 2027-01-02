@@ -4,6 +4,7 @@
  */
 import { useQuery } from '@tanstack/react-query'
 import { screen, waitFor, within } from '@testing-library/react'
+import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiProblem, api, unwrap } from '@/api/client'
 import { renderWithProviders } from '@/test/render'
@@ -90,6 +91,28 @@ describe('ErrorState', () => {
     expect(button).toHaveFocus()
     expect(button).not.toHaveAttribute('aria-disabled')
     expect(said()).toBe("That didn't work.")
+  })
+
+  it('hands the focus to the panel it is in, when it goes with its own press', async () => {
+    function Panel() {
+      const [failed, setFailed] = useState(true)
+      return (
+        <div role="dialog" aria-label="A panel" tabIndex={-1}>
+          {failed ? (
+            <ErrorState
+              error={SERVER_FAULT}
+              onRetry={() => {
+                setFailed(false)
+              }}
+            />
+          ) : null}
+        </div>
+      )
+    }
+    const { user } = renderWithProviders(<Panel />)
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'A panel' })).toHaveFocus()
   })
 
   it('asked for again with no press, once a minute: a screen reader hears nothing of it', () => {
