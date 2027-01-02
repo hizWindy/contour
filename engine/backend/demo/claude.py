@@ -3,8 +3,8 @@
 The made-up Claude (`tests/lead_finder/samples.py`) answers a run, a Research, a deal review and
 Why now, and Reporting's helpers have their own stand-in. Three more features ask Claude when a
 person presses a button, and the demo switches them on (`guard.RUNNER_ENV`): call prep's script,
-a pre-read's summaries and the weekly report's draft. So does Call tips, when its job runs
-(PLAN-V41 T3-8). The made-up Claude has no answer in their forms, so each one failed.
+a pre-read's summaries and the weekly report's draft. So do two helpers of PLAN-V41: Call tips
+(T3-8) and Plan my day (T3-5). The made-up Claude has no answer in their forms, so each one failed.
 
 `DemoClaude` stands in front of the made-up Claude and answers those forms. Each answer is made
 from the request's own facts, so every line names the fact it rests on, as each feature's checks
@@ -18,6 +18,8 @@ ask:
   the number check keeps them.
 - **Call tips** are two habits, each with ids of best calls the request lists, so code finds the
   calls and counts them.
+- **A day plan** puts the promises first, then what is before a meeting, then what is late, each
+  with a reason from the task's own line.
 
 Any other form goes to the made-up Claude as before. No request leaves this process.
 
@@ -32,6 +34,7 @@ and this stand-in. One that was sent stays sent.
 
 import asyncio
 import contextlib
+import json
 import logging
 import re
 from collections.abc import AsyncIterator, Callable, Sequence
@@ -43,6 +46,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 
 from apps.companies.call_tips import CallTipsAnswer, HabitAnswer
+from apps.companies.day_plan import DayPlanAnswer, TaskPlace
 from apps.companies.meeting_form import FormAnswer, FormSentence, MeetingFormRunner
 from apps.companies.meeting_store import MeetingSource
 from apps.companies.prep import (
@@ -206,11 +210,39 @@ def call_tips(prompt: str) -> CallTipsAnswer:
     )
 
 
+DAY_TASK: Final = re.compile(r'^\{"id": "t\d+", .*\}$', re.MULTILINE)  # a task in the request
+
+
+def day_plan(prompt: str) -> DayPlanAnswer:
+    """The tasks the request lists, what matters most to a client first, each with a reason that its
+    own line backs."""
+
+    def place(task: dict[str, Any]) -> tuple[int, str]:
+        if "you promised" in task:
+            return 0, "You promised them this, so it comes first."
+        if "with you" in task.get("next meeting", ""):
+            return 1, "You meet them next, so have this ready."
+        if "late" in task["due"]:
+            return 2, "It is late, so it goes early."
+        if "deal stage" in task:
+            return 3, "Their deal is open, so keep it moving."
+        return 4, "It's due today."
+
+    tasks = [json.loads(line) for line in DAY_TASK.findall(prompt)]
+    return DayPlanAnswer(
+        order=[
+            TaskPlace(id=task["id"], reason=place(task)[1])
+            for task in sorted(tasks, key=lambda task: place(task)[0])
+        ]
+    )
+
+
 ANSWERS: Final[dict[type[BaseModel], Callable[[str], BaseModel]]] = {
     FormAnswer: pre_read,
     PrepAnswer: call_script,
     WeeklyAnswer: weekly_report,
     CallTipsAnswer: call_tips,
+    DayPlanAnswer: day_plan,
 }
 
 

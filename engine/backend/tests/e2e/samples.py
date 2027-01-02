@@ -26,7 +26,7 @@ import json
 import uuid
 from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -1971,24 +1971,99 @@ HELPER_TIPS: dict[str, tuple[int, tuple[tuple[str, tuple[str, ...]], ...]]] = {
     ),
 }
 TIPS_AGE = timedelta(days=5)  # so they are due again in about three weeks
+# The demo Admin's tasks that are late or due today, in the order of the plan (PLAN-V41 T3-5): (the
+# task in the fake HubSpot, company id, company, what, its HubSpot type, due in days from today, why
+# it goes there, as AI writes it).
+DAY_TASKS: tuple[tuple[str, str, str, str, str, int, str], ...] = (
+    ("990000971", "990000204", "Sample Engineering", "Send the agenda for our first meeting",
+     "EMAIL", 0, "You meet them next, so have this ready."),
+    ("990000972", "990000202", "Sample Dental Group", "Ring them back about the second floor",
+     "CALL", -1, "It was due yesterday."),
+    ("990000973", "990000221", "Sample Labs", "Ask what they thought of the layout", "CALL", 0,
+     "Their deal is at Qualified Deal."),
+    ("990000974", "990000207", "Sample Accounting", "Send two dates for a walk through", "EMAIL", 0,
+     "It's due today."),
+    ("990000975", "990000230", "Sample Clinic", "Put the signed contract in the folder", "TODO", 0,
+     "It's due today."),
+)  # fmt: skip
+
+
+def add_day_tasks(fake: Any, today: date) -> None:
+    """The demo Admin's tasks for today in the fake HubSpot, so Tasks lists them and "Plan the rest
+    of my day" has something to plan."""
+    for task_id, company, _, what, kind, days, _ in DAY_TASKS:
+        fake.add_task(
+            task_id,
+            companies=[company],
+            hs_task_subject=what,
+            hs_task_type=kind,
+            hs_task_status="NOT_STARTED",
+            hubspot_owner_id=DEMO_OWNER,
+            # 9:00 am in Melbourne's summer, as a task made in Contour is due
+            hs_timestamp=f"{(today + timedelta(days=days - 1)).isoformat()}T22:00:00Z",
+        )
+
+
+def sample_day_plan(today: date) -> Any:
+    """The demo Admin's plan for today: their tasks around the morning catch-up their made-up
+    Outlook has each working day. Code fits them in, as it does for everyone."""
+    from apps.companies.day_plan import Day, Order, Taken, TaskFacts, fit
+    from core.ai_notes import MELBOURNE
+    from core.hubspot.tasks import OpenTask
+
+    def at(hour: int, minute: int = 0) -> datetime:
+        return datetime.combine(today, time(hour, minute), tzinfo=MELBOURNE).astimezone(UTC)
+
+    kinds: dict[str, Any] = {"CALL": "call", "EMAIL": "email", "TODO": "todo"}
+    tasks = [
+        (
+            TaskFacts(
+                OpenTask(
+                    id=task_id,
+                    subject=what,
+                    kind=kinds[kind],
+                    status="NOT_STARTED",
+                    priority=None,
+                    due_at=at(9) + timedelta(days=days),
+                    owner_id=DEMO_OWNER,
+                    company_id=company,
+                ),
+                company=name,
+            ),
+            why,
+        )
+        for task_id, company, name, what, kind, days, why in DAY_TASKS
+    ]
+    day = Day(
+        today=today,
+        zone=MELBOURNE,
+        starts_at=at(8, 30),
+        ends_at=at(17, 30),
+        taken=(Taken(at(9), at(9, 30)),),
+        minutes={"call": 10, "email": 15, "todo": 30},
+    )
+    return fit(day, Order(tuple(tasks)))
 
 
 async def add_sample_helpers(session: Any, now: datetime, admin_email: str | None = None) -> str:
     """The AI helpers' made-up rows in the e2e database, for the demo Admin (with --auth) and for
     Jo Sample's account: three weekly reports each (the demo Admin's newest is ready to check,
-    the rest are sent), today's three first calls, and what their best calls share. Written
-    afresh on every start. No Claude request: every word here is made up."""
+    the rest are sent), today's three first calls, and what their best calls share. The demo Admin
+    has a plan for today too. Written afresh on every start. No Claude request: every word here is
+    made up."""
     from typing import cast
 
     from sqlalchemy import delete, select, update
 
     from apps.companies.call_tips import Tip
+    from apps.companies.day_plan_job import saved
     from apps.companies.first_calls import Candidate, Kind, Pick, Reason, as_json
-    from apps.companies.helper_models import CallPicks, CallTips, WeeklyReport
+    from apps.companies.helper_models import CallPicks, CallTips, DayPlan, WeeklyReport
     from apps.companies.weekly_jobs import draft_week
     from apps.companies.weekly_report import questions_of
     from apps.companies.weekly_week import WeekNumbers
     from apps.dashboards.words import melbourne_day
+    from core.ai_notes import MELBOURNE
     from core.auth.models import User
     from core.hubspot.models import HubSpotCall
     from core.prefs.service import effective_settings
@@ -2004,6 +2079,7 @@ async def add_sample_helpers(session: Any, now: datetime, admin_email: str | Non
     await session.execute(delete(WeeklyReport).where(WeeklyReport.user_id.in_(ids)))
     await session.execute(delete(CallPicks).where(CallPicks.user_id.in_(ids)))
     await session.execute(delete(CallTips).where(CallTips.user_id.in_(ids)))
+    await session.execute(delete(DayPlan).where(DayPlan.user_id.in_(ids)))
     for call, note in TIP_NOTES:
         await session.execute(
             update(HubSpotCall).where(HubSpotCall.hubspot_id == call).values(note=note)
@@ -2091,6 +2167,26 @@ async def add_sample_helpers(session: Any, now: datetime, admin_email: str | Non
                     written_at=now - TIPS_AGE,
                     finished_at=now - TIPS_AGE,
                     copied_at=now - TIPS_AGE,
+                )
+            )
+        if user.hubspot_owner_id == DEMO_OWNER:
+            plan = saved(sample_day_plan(today))
+            made_at = min(now, datetime.combine(today, time(6, 56), tzinfo=MELBOURNE))
+            session.add(
+                DayPlan(
+                    user_id=user.id,
+                    day=today,
+                    status="ready",
+                    stage=2,
+                    items=list(plan.items),
+                    did_not_fit=list(plan.did_not_fit),
+                    facts={"sample": True, "tasks": len(DAY_TASKS), "calendar": "connected"},
+                    planned_from=datetime.combine(today, time(8, 30), tzinfo=MELBOURNE),
+                    copied_at=now,
+                    ai_written=True,
+                    started_at=made_at,
+                    finished_at=made_at,
+                    written_at=made_at,
                 )
             )
     await session.commit()

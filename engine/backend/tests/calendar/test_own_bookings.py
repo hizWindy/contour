@@ -5,9 +5,12 @@ asked, and the guest's email is never told.
 The Strategy meeting's head start (PLAN-V38 T6-5) also reads free times and books one through
 the hook: only for a person Calendar lets book, and once a send key, through Calendar's own path.
 
+Plan my day (PLAN-V41 T3-5) asks when a person is busy: times alone, never what or with whom.
+
 Every company, person and address here is made up.
 """
 
+import uuid
 from dataclasses import fields
 from datetime import timedelta
 
@@ -19,7 +22,18 @@ from apps.calendar.connect import CONNECT_FIRST, OFF_WORDS, RECONNECT_WORDS
 from apps.calendar.own_bookings import DESK, NOT_ALLOWED_WORDS
 from apps.calendar.tables import Connection
 from core.hubspot.models import HubSpotCompany, HubSpotContact
-from core.own_bookings import BookAsk, CanBook, OwnBooking, book, can_book, free_times, upcoming
+from core.own_bookings import (
+    BookAsk,
+    BusyTime,
+    BusyTimes,
+    CanBook,
+    OwnBooking,
+    book,
+    busy_times,
+    can_book,
+    free_times,
+    upcoming,
+)
 from tests.calendar.microsoft_fake import MS_SETTINGS
 from tests.calendar.test_bookings_api import (
     ADDRESS,
@@ -224,3 +238,71 @@ async def test_free_times_and_one_booking_for_another_projects_button(cal: Cal) 
     assert mine is not None and [row.id for row in mine] == [made.booking_id]
     assert (mine[0].company_id, mine[0].contact_id) == (COMPANY, PAT)
     assert GUEST not in repr((made, again, mine))
+
+
+# --- When a person is busy (PLAN-V41 T3-5) -------------------------------------------------------
+
+
+async def test_when_i_am_busy_says_only_when_and_whether_it_takes_travel(
+    cal: Cal, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Plan my day's question: the day's events as times alone. One that is free, cancelled or on
+    another day isn't there, and one somewhere else says so."""
+    jo = await cal.person()
+    hour = timedelta(hours=1)
+    day = START - timedelta(minutes=90)  # 8:30 am in Melbourne
+    there = "Level 3, 1 Sample Street, Melbourne"
+    cal.fake.add_event("Team catch-up", START - hour, START, place="Contour office")
+    cal.fake.add_event("Northwind: a walk-through", START + hour, START + 2 * hour, place=there)
+    cal.fake.add_event("Maybe lunch", START + 3 * hour, START + 4 * hour, show_as="free")
+    cal.fake.add_event("Tomorrow's", START + timedelta(days=1), END + timedelta(days=1))
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+    async with cal.factory() as db:
+        found = await busy_times(
+            db,
+            [APP],
+            cal.world.app,
+            cal.settings,
+            jo.id,
+            cal.world.clock.now,
+            begins=day,
+            ends=day + 9 * hour,
+        )
+    assert found == BusyTimes(
+        "connected",
+        times=(
+            BusyTime(START - hour, START),
+            BusyTime(START + hour, START + 2 * hour, travel=True),
+        ),
+    )
+    # There is no field for a title, a place or who is on it, and no log line tells one.
+    assert {field.name for field in fields(BusyTime)} == {"starts_at", "ends_at", "travel"}
+    assert "Northwind" not in caplog.text and "Team catch-up" not in caplog.text
+
+
+async def test_a_calendar_that_cant_be_read_says_why_and_never_raises(cal: Cal) -> None:
+    jo = await cal.person()
+    lee = await cal.person("lee", features=("companies.call_logs",))  # may not use Calendar
+    now = cal.world.clock.now
+
+    async def asked(who: uuid.UUID) -> BusyTimes | None:
+        async with cal.factory() as db:
+            return await busy_times(
+                db, [APP], cal.world.app, cal.settings, who, now, begins=START, ends=END
+            )
+
+    assert await asked(jo.id) == BusyTimes("not_connected", CONNECT_FIRST)
+    assert await asked(lee.id) == BusyTimes("not_connected", NOT_ALLOWED_WORDS)
+    async with cal.signed_in() as browser:
+        await cal.connect(browser)
+    assert await asked(jo.id) == BusyTimes("connected")  # a free calendar has no times
+    cal.outlook.kept.drop(jo.id)
+    cal.fake.fail("events", "500", "500", "500")  # a read is asked at most 3 times
+    failed = await asked(jo.id)
+    assert failed is not None and failed.state == "failed" and failed.words and not failed.times
+    async with cal.factory() as db:  # with no project that books meetings, nobody tells
+        nobody = await busy_times(
+            db, [], cal.world.app, cal.settings, jo.id, now, begins=START, ends=END
+        )
+    assert nobody is None

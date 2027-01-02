@@ -1304,6 +1304,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/day-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My plan for today
+         * @description The signed-in person's own plan for today: their tasks that are late or due today (15 at most) in the gaps between their client meetings and what their Outlook calendar has, each with a length and a short reason, then the tasks that didn't fit. It is made each weekday morning, and by POST. `state` of a task says what happened to it since, as far as Tasks knows: read this again after Tasks' own list, and after a Done or a Move. While one is being made (`making`), read it every 2 seconds. Code's own order is here first, and AI's takes its place. A busy time never says what it is. Free: our own tables only, never HubSpot, Outlook or Claude. Behind the Call logs or the Meetings tick (403 `feature_not_allowed`); a Viewer may read it.
+         */
+        get: operations["read_my_day_plan"];
+        put?: never;
+        /**
+         * Plan the rest of my day
+         * @description Makes the signed-in person's plan again, from now to the end of their working day: 202, `making`. Read it with GET every 2 seconds. Their tasks are read from HubSpot and the busy times from their own Outlook calendar, each in 10 seconds at most, then AI picks the order inside Plan my day's switch, its own limit for the day and the daily limit. Without AI the tasks are in the order they're due, and `notes` says why. 200 with the plan as it is while one is being made. At most 6 times a day (409 `day_plan_limit`); a plan whose tasks are missing doesn't count. 409 `day_plan_day_over` once the working day is over, `day_plan_weekend` at a weekend, and `day_plan_not_for_you` for someone with no HubSpot tasks of their own. It changes nothing in HubSpot or Outlook. One small Claude request, about US$0.03 (TBC). Behind the Call logs or the Meetings tick; a Viewer gets 403 `viewer_read_only`.
+         */
+        post: operations["plan_rest_of_my_day"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/deals": {
         parameters: {
             query?: never;
@@ -19492,6 +19516,97 @@ export interface components {
              */
             written_at: string | null;
         };
+        /** MyDayPlan */
+        MyDayPlan: {
+            /**
+             * Ai Written
+             * @description AI picked the order. false: it is code's own
+             */
+            ai_written: boolean;
+            /**
+             * Can Plan
+             * @description 'Plan the rest of my day' would make one now
+             */
+            can_plan: boolean;
+            /**
+             * Day
+             * Format: date
+             * @description Today, by Melbourne's day
+             */
+            day: string;
+            /**
+             * Did Not Fit
+             * @description 'Didn't fit today', in the plan's order
+             */
+            did_not_fit: components["schemas"]["PlannedTask"][];
+            /**
+             * Items
+             * @description The day in order
+             */
+            items: components["schemas"]["PlannedItem"][];
+            /**
+             * More Tasks
+             * @description Late tasks the plan left out, because it takes 15 at most. They are in Tasks
+             */
+            more_tasks: number;
+            /**
+             * Move To
+             * Format: date
+             * @description Where 'Move to tomorrow' goes: on a Friday, Monday
+             */
+            move_to: string;
+            /**
+             * Notes
+             * @description Plain lines about this plan, ready to show: why AI didn't pick the order, what is missing, or that nothing fits
+             */
+            notes: string[];
+            /**
+             * Planned From
+             * @description Where the plan starts
+             */
+            planned_from: string | null;
+            /**
+             * Plans Left
+             * @description How often it can still be pressed today
+             */
+            plans_left: number;
+            /**
+             * Stage
+             * @description With `making`: how many steps are done
+             */
+            stage: number;
+            /**
+             * State
+             * @description `ready`: the plan is here. `making`: one is being made, and the plan from before, or code's own, is here while it is. `none`: not planned yet. Show nothing for the other five
+             * @enum {string}
+             */
+            state: "ready" | "making" | "none" | "weekend" | "hubspot_off" | "signed_out" | "not_linked" | "no_hubspot_user";
+            /**
+             * Steps
+             * @description Reading the tasks, then putting them in order
+             */
+            steps: number;
+            /**
+             * Tasks Missing
+             * @description HubSpot didn't answer: offer 'Try again', and show the gaps
+             */
+            tasks_missing: boolean;
+            /**
+             * Time Zone
+             * @description The person's own, like Australia/Perth: show times in it
+             */
+            time_zone: string;
+            /**
+             * Why Not
+             * @description Why it wouldn't, in plain words
+             */
+            why_not: string | null;
+            /**
+             * Written At
+             * @description When it was made
+             */
+            written_at: string | null;
+        };
         /**
          * MyLastNote
          * @description The asking person's newest note on a company that isn't in HubSpot yet (PLAN-V17 T2-7).
@@ -20635,6 +20750,93 @@ export interface components {
              * @enum {string}
              */
             type: "plan_ready";
+        };
+        /**
+         * PlannedItem
+         * @description One stretch of the day. `task` and `meeting` have their own part. `busy`: the time is taken
+         *     in Outlook, and no more is said. `gap`: free, for 15 minutes or more.
+         */
+        PlannedItem: {
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "task" | "meeting" | "busy" | "gap";
+            meeting?: components["schemas"]["PlannedMeeting"] | null;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            task?: components["schemas"]["PlannedTask"] | null;
+        };
+        /** PlannedMeeting */
+        PlannedMeeting: {
+            /** Company Key */
+            company_key?: string | null;
+            /**
+             * Company Name
+             * @description null: a meeting with no company
+             */
+            company_name?: string | null;
+            /**
+             * Key
+             * @description The key Calendar opens it by, like `booking:<id>`
+             */
+            key: string;
+        };
+        /**
+         * PlannedTask
+         * @description One of the day's tasks.
+         */
+        PlannedTask: {
+            /** Company Key */
+            company_key?: string | null;
+            /** Company Name */
+            company_name?: string | null;
+            /**
+             * Due At
+             * Format: date-time
+             */
+            due_at: string;
+            /** Hubspot Url */
+            hubspot_url?: string | null;
+            /**
+             * Id
+             * @description HubSpot's task id, the same as in Tasks
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "call" | "email" | "todo";
+            /**
+             * Minutes
+             * @description How long the plan keeps for it
+             */
+            minutes: number;
+            /**
+             * Reason
+             * @description Why it is here, like 'You promised an answer by today.'
+             */
+            reason: string;
+            /**
+             * State
+             * @description `done`: ticked off since. `moved`: due on a later day now. Both stay in the plan, so the day still reads as it went
+             * @enum {string}
+             */
+            state: "open" | "done" | "moved";
+            /**
+             * Subject
+             * @description Email addresses and phone numbers are blanked
+             */
+            subject: string;
         };
         /** PrepAsk */
         PrepAsk: {
@@ -43144,6 +43346,253 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MyCallTips"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    read_my_day_plan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyDayPlan"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    plan_rest_of_my_day: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One is being made already: as it is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyDayPlan"];
+                };
+            };
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyDayPlan"];
                 };
             };
             /** @description The request can't be understood */
