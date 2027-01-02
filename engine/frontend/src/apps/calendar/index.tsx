@@ -5,14 +5,14 @@
  *
  * **The view** is in the address (`params.ts`, `use-view.ts`), so a link or a reload shows the same
  * one, and the last choice is kept in the browser. `views.tsx` has the controls. **Three looks**
- * draw the days: Calendar (`calendar-look.tsx`), and Table (`table.tsx`), which holds client
- * meetings only, so it needs the Meetings tick too.
+ * draw the days: Calendar (`calendar-look.tsx`), Table (`table.tsx`) and Board (`board.tsx`). The
+ * last two hold client meetings only, so they need the Meetings tick too.
  *
  * **Two reads fill it** (`use-days.ts`): Outlook's own events, and client meetings from our own
  * copy, for someone with the Meetings tick too. One meeting is one box (`client-meetings.ts`). Both
  * are waited for, so the days fill once. One of ours that fails is not waited for. Both stay asked
  * for in every look, so a switch of look asks for nothing. My team's or everyone's meetings are a
- * third, once Table asks for them.
+ * third, once Table or Board asks for them.
  *
  * **Each state has its own words,** in the Calendar look:
  *
@@ -81,9 +81,10 @@ import { withOnItsWay } from './booking/on-the-week'
 import { UnfinishedBookings } from './booking/unfinished'
 import { warmBooking } from './booking/warm'
 import { CalendarLook } from './calendar-look'
+import type { ClientListProps } from './client-list'
 import { withClientMeetings } from './client-meetings'
 import { ConnectButton } from './connect'
-import { TableLook } from './late'
+import { BoardLook, TableLook } from './late'
 import { Line } from './line'
 import { MeetingActionsContext } from './meeting-actions'
 import { useOverlays } from './overlays'
@@ -135,7 +136,7 @@ import {
 } from './words'
 
 /** The looks of someone with the Meetings tick, and of everyone else (choice 11). */
-const LOOKS: readonly Look[] = ['calendar', 'table']
+const LOOKS: readonly Look[] = ['calendar', 'table', 'board']
 const ONLY_CALENDAR: readonly Look[] = ['calendar']
 
 /**
@@ -231,7 +232,8 @@ function Calendar() {
   const meetingsOff = isMeetingFormsOff(mine.query.error)
   const looks = hasMeetings && !meetingsOff ? LOOKS : ONLY_CALENDAR
   const look = meetingsOff ? 'calendar' : view.look
-  // Whose client meetings Table shows. Mine are asked for always, and the others' only when picked.
+  // Whose client meetings Table and Board show. Mine are always asked for, and the others' only
+  // when picked.
   const [params, setParams] = useSearchParams()
   const who = whoFrom(params)
   const theirs = useClientDays(period, wall.day, {
@@ -279,6 +281,7 @@ function Calendar() {
   const bookButton = useRef<HTMLButtonElement>(null)
   const summaryButton = useRef<HTMLButtonElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
+  const lastFocus = useRef<HTMLElement>(null)
   const findMeeting = (key: string): MeetingRangeItem | undefined =>
     [list.latest, mine.latest]
       .flatMap((on) => (on ? [...on.items, ...on.follow_ups, on.top.next] : []))
@@ -288,7 +291,7 @@ function Calendar() {
     now,
     ways,
     known: findMeeting,
-    focus: { bookButton, summaryButton, heading },
+    focus: { bookButton, summaryButton, heading, lastRef: lastFocus },
   })
 
   const showBook = canWrite && without === null
@@ -372,6 +375,44 @@ function Calendar() {
     !zoneKnown ||
     sameClock(zone, browserZone(), shownFrom ? [shownFrom.starts_at, shownFrom.ends_at] : [now])
 
+  // Table and Board: the same meetings, the same people and the same ways to start one.
+  const clientList: ClientListProps = {
+    period,
+    zone,
+    who,
+    range: list.range,
+    failed:
+      list.query.isError && list.range === undefined
+        ? { error: list.query.error, again: () => void list.query.refetch() }
+        : null,
+    whose: (
+      <Whose
+        who={who}
+        team={(list.latest ?? mine.latest)?.team_state}
+        onChange={(next) => {
+          setParams((current) => withWho(current, next), {
+            replace: true,
+            preventScrollReset: true,
+          })
+        }}
+      />
+    ),
+    book: showBook ? (
+      <Button
+        type="button"
+        variant="outline"
+        onPointerEnter={warmBooking}
+        onFocus={warmBooking}
+        onClick={over.book}
+      >
+        {BOOK_A_MEETING}
+      </Button>
+    ) : showConnect ? (
+      <ConnectButton variant="outline" label={CONNECT_OUTLOOK} />
+    ) : null,
+    lastFocus,
+  }
+
   let body: ReactNode
   if (nothing) {
     body = <NoWeek state={without} words={data?.error ?? known?.error ?? null} />
@@ -383,47 +424,10 @@ function Calendar() {
         onRetry={again}
       />
     )
-  } else if (look === 'table') {
+  } else if (look !== 'calendar') {
     body = (
       <Suspense fallback={<LookPending />}>
-        <TableLook
-          period={period}
-          zone={zone}
-          who={who}
-          range={list.range}
-          failed={
-            list.query.isError && list.range === undefined
-              ? { error: list.query.error, again: () => void list.query.refetch() }
-              : null
-          }
-          whose={
-            <Whose
-              who={who}
-              team={(list.latest ?? mine.latest)?.team_state}
-              onChange={(next) => {
-                setParams((current) => withWho(current, next), {
-                  replace: true,
-                  preventScrollReset: true,
-                })
-              }}
-            />
-          }
-          book={
-            showBook ? (
-              <Button
-                type="button"
-                variant="outline"
-                onPointerEnter={warmBooking}
-                onFocus={warmBooking}
-                onClick={over.book}
-              >
-                {BOOK_A_MEETING}
-              </Button>
-            ) : showConnect ? (
-              <ConnectButton variant="outline" label={CONNECT_OUTLOOK} />
-            ) : null
-          }
-        />
+        {look === 'table' ? <TableLook {...clientList} /> : <BoardLook {...clientList} />}
       </Suspense>
     )
   } else {

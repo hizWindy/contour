@@ -46,6 +46,7 @@ import { ClientLines } from './client-lines'
 import { emptyList, type ClientListProps } from './client-list'
 import { itemsOn } from './client-meetings'
 import { listWhen } from './event-words'
+import { useFocusAfter } from './focus-after'
 import { KeysHint } from './keys-hint'
 import { useMeetingActions } from './meeting-actions'
 import { FollowUpMark, PreReadMark } from './status-marks'
@@ -246,6 +247,7 @@ export default function TableLook({
   failed,
   whose,
   book,
+  lastFocus,
 }: ClientListProps) {
   const actions = useMeetingActions()
   const navigate = useNavigate()
@@ -309,6 +311,14 @@ export default function TableLook({
     if (item) void navigate(words.hrefOf(item), { preventScrollReset: true })
   }
 
+  // A row that leaves (its filter no longer fits, or other days came) hands its focus on.
+  const view = useRef<HTMLDivElement>(null)
+  useFocusAfter({
+    lastRef: lastFocus,
+    box: view,
+    heading: () => document.getElementById('calendar-days'),
+  })
+
   const sorting: SortingState = [{ id: sort.key, desc: sort.desc }]
   const onSortingChange: OnChangeFn<SortingState> = (update) => {
     const [first] = typeof update === 'function' ? update(sorting) : update
@@ -354,7 +364,7 @@ export default function TableLook({
 
   const label = meetingsLabel(periodWords(shown.period))
   return (
-    <div data-slot="table-view" className="flex min-w-0 flex-col gap-3">
+    <div ref={view} data-slot="table-view" className="flex min-w-0 flex-col gap-3">
       <div className="@container">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {whose}

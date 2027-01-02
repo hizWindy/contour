@@ -1,15 +1,17 @@
 /**
- * A client meeting's facts in words (PLAN-V41 T2-2 and T2-3): where it is, who is on it, whose it
- * is, and how far its pre-read and its follow-up are.
+ * A client meeting's facts in words (PLAN-V41 T2-2 to T2-4): where it is, who is on it, whose it is,
+ * and how far its pre-read and its follow-up are.
  */
 import { describe, expect, it } from 'vitest'
 import {
   connectLine,
+  doneThisWeek,
   filteredEmpty,
   FOLLOW_UP_WORDS,
   followUpWords,
   meetingCount,
   meetingName,
+  nowReady,
   peopleWords,
   preReadWords,
   reconnectLine,
@@ -138,4 +140,9 @@ describe('in Table', () => {
     expect(filteredEmpty('needs_follow_up', 'month')).toBe('No follow-ups waiting this month.')
     expect(filteredEmpty('cancelled', 'day')).toBe('No cancelled meetings on this day.')
   })
+})
+
+it('says what was done and what is ready, on Board', () => {
+  expect([1, 3].map(doneThisWeek)).toEqual(['1 done this week.', '3 done this week.'])
+  expect(nowReady('Northwind')).toBe('Northwind is ready.')
 })

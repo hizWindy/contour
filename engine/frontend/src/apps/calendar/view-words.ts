@@ -12,6 +12,7 @@ import type {
   MeetingRangeItem,
   MeetingStep,
 } from '@/api/hooks/meetings'
+import type { BoardList } from './board-lists'
 import type { TableFilter, TableSort } from './table-rows'
 import type { Look, Span } from './view'
 import { EMPTY_WEEK, gridName, LOADING_WEEK } from './words'
@@ -325,6 +326,29 @@ export const SORT_CHOICES: readonly { value: string; label: string; sort: TableS
   { value: 'pre_read', label: 'Pre-read', sort: { key: 'pre_read', desc: false } },
   { value: 'follow_up', label: 'Follow-up', sort: { key: 'follow_up', desc: false } },
 ]
+
+/** The switch between Board's three lists, on a phone. */
+export const BOARD_LIST_LABEL = 'Show the list'
+export const BOARD_EMPTY: Readonly<Record<BoardList, string>> = {
+  to_prepare: 'Nothing to prepare.',
+  ready: 'Nothing ready yet.',
+  needs_follow_up: 'No follow-ups waiting.',
+}
+/** An empty list that can't say so: these days aren't held, or HubSpot's meetings aren't here. */
+export const NOTHING_FOR_THESE_DAYS = 'Nothing to show for these days.'
+export const NOTHING_YET = 'Nothing to show yet.'
+/** A ready card with no pre-read to open. */
+export const NO_PRE_READ_NEEDED = 'No pre-read needed'
+
+/** Under "Needs follow-up": "3 done this week." */
+export function doneThisWeek(count: number): string {
+  return `${String(count)} done this week.`
+}
+
+/** When a card goes from "To prepare" to "Ready": "Northwind is ready." */
+export function nowReady(name: string): string {
+  return `${name} is ready.`
+}
 
 export const LOADING_MEETINGS = 'Loading the client meetings.'
 export const MEETINGS_FAILED = "The client meetings couldn't be loaded."
