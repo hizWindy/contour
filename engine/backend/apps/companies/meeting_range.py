@@ -153,12 +153,18 @@ class ClientMeeting:
         return bool(self.copies) and is_cancelled(self.copies[0].outcome)
 
     @property
-    def company_id(self) -> str | None:
-        """The company it names, known to us or not."""
+    def company_ids(self) -> list[str]:
+        """The companies it names, known to us or not. HubSpot can have a booking's meeting under
+        another one first."""
         named = [copy.company_id for copy in self.copies]
         named += [self.booking.company_id] if self.booking is not None else []
         named += [form.company_key for form in self.forms]
-        return next((key for key in named if key), None)
+        return [key for key in named if key]
+
+    @property
+    def company_id(self) -> str | None:
+        """The one it goes by."""
+        return next(iter(self.company_ids), None)
 
     @property
     def key(self) -> str:
@@ -320,18 +326,21 @@ async def client_meetings_between(
     windows: Sequence[Window],
     hubspot_ready: bool = True,
     only_mine: bool = False,
+    company_ids: Collection[str] | None = None,
 ) -> list[ClientMeeting]:
     """The client meetings that start in one of the `windows` and that the asking person may see,
     the soonest first. `ClientMeeting.is_for` then says which are theirs or their team's. One that
     moved in one place only is read from both, so it shows at its newest time and nowhere else.
 
     `only_mine` reads the asking person's own only, for a long stretch of days. What a teammate's
-    record would add to one of them is then not there."""
+    record would add to one of them is then not there. `company_ids` reads only these companies'
+    meetings from our copy of HubSpot, for a caller that looks at no others (PLAN-V41 T2-10). The
+    bookings and the typed pre-reads are few, so all of them still come."""
     typed = await meeting_store.typed_between(session, asking.user_id, windows)
     meetings: list[Meeting] = []
     if hubspot_ready and (asking.owner_id is not None or not only_mine):
         owner = asking.owner_id if only_mine else None
-        meetings = await source.between(session, windows, owner_id=owner)
+        meetings = await source.between(session, windows, owner_id=owner, company_ids=company_ids)
     me = [asking.user_id] if asking.user_id is not None else []
     bookings = await read_bookings(
         session,

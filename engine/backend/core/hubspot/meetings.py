@@ -570,13 +570,14 @@ async def between(
     windows: Sequence[tuple[datetime, datetime]] = (),
     *,
     owner_id: str | None = None,
+    company_ids: Collection[str] | None = None,
     ids: Collection[str] = (),
 ) -> list[Meeting]:
     """The meetings that start in one of the `windows` (from each start, up to but not at its
     end), soonest first (PLAN-V41 T2-1). With `owner_id`, only those that owner owns or is on;
-    None: the team's. `ids` adds these meetings, whoever owns them and whenever they start. At
-    most `LIST_CAP`. Their notes are left out: many days of them are long, and no list shows
-    them."""
+    None: the team's. With `company_ids`, only those of these companies (T2-10); None: every
+    company's. `ids` adds these meetings, whoever owns them and whenever they start. At most
+    `LIST_CAP`. Their notes are left out: many days of them are long, and no list shows them."""
     wanted: list[ColumnElement[bool]] = []
     if windows:
         inside = or_(
@@ -585,7 +586,14 @@ async def between(
                 for start, end in windows
             )
         )
-        wanted.append(inside if owner_id is None else and_(inside, _theirs(owner_id)))
+        if owner_id is not None:
+            inside = and_(inside, _theirs(owner_id))
+        if company_ids is not None:
+            at_these = HubSpotMeeting.hubspot_company_id == any_(
+                _id_array("companies", company_ids)
+            )
+            inside = and_(inside, at_these)
+        wanted.append(inside)
     if ids:
         wanted.append(HubSpotMeeting.hubspot_id == any_(_id_array("ids", ids)))
     if not wanted:
