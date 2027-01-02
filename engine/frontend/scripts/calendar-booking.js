@@ -3301,6 +3301,8 @@ async function backOnAPhone(browser) {
         await answer.fill('Went well, they want a proposal by Friday.')
         await follow.getByRole('button', { name: 'Sort it' }).tap()
         await follow.locator('[data-slot=follow-up-card]').waitFor(LONG)
+        // Send takes no press for its first 0.4 seconds, so a double press on "Sort it" sends nothing.
+        await page.waitForTimeout(600)
         await follow.getByRole('button', { name: /^Send to HubSpot/ }).tap()
         await toastOf(page, 'Follow-up sent to HubSpot.').waitFor(ENDED)
       },
