@@ -6,7 +6,9 @@
  *   says what comes next.
  * - **A task's row** is the Tasks page's own: its words open the panel, J, K, Enter, D and L work on
  *   it, and a Done or a Move shows at once with Undo. Its one button is "Log a call" on a call with
- *   a company, else Done. It stays in the plan once it is done or moved on, and says so.
+ *   a company, and Done once that call is logged from here (`calls-logged.ts`): a logged call
+ *   leaves its task open. On any other task it is Done. It stays in the plan once it is done or
+ *   moved on, and says so.
  * - **"Didn't fit today"** lists what had no room, each with "Move to tomorrow" (on a Friday,
  *   Monday).
  * - **Times are in my own time zone,** as Calendar's are. A busy time never says what it is.
@@ -86,6 +88,8 @@ export interface PlanActions {
   move: ((task: PlannedTask, rowId: string) => void) | null
   /** Opens Log call with its company. Null: this person can't log calls. */
   log: ((task: PlannedTask, rowId: string) => void) | null
+  /** The tasks whose call was logged from here: what is left to do is Done. */
+  logged: ReadonlySet<string>
 }
 
 export interface PlanMyDayProps {
@@ -462,12 +466,15 @@ export function PlanFailed({ onRetry }: { onRetry: () => void }) {
   )
 }
 
-/** A planned task's one button: Log a call (L) on a call with a company, else Done (D). */
+/**
+ * A planned task's one button: Log a call (L) on a call with a company that isn't logged yet, else
+ * Done (D).
+ */
 function MainButton({ task, actions }: { task: PlannedTask; actions: PlanActions }) {
-  const { done, log } = actions
+  const { done, log, logged } = actions
   const rowId = planRowId(task)
   const context = `: ${task.subject}`
-  if (log && task.kind === 'call' && task.company_key) {
+  if (log && task.kind === 'call' && task.company_key && !logged.has(task.id)) {
     return (
       <KeyButton
         label={LOG_A_CALL}

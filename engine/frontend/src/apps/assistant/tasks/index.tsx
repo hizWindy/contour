@@ -81,6 +81,7 @@ import { MAIN_ID } from '@/shell/in-frame'
 import { SYNC_TASKS_NOTE, TRY_AGAIN } from '../today/words'
 import { showOnScreen } from '../voice/on-screen'
 import { TASKS, TASKS_PURPOSE } from '../words'
+import { callsLogged, keepCallLogged } from './calls-logged'
 import { TaskPanel, type TaskStart } from './panel'
 import { readTasks, searchOf, writeTasks, type TasksAddress } from './params'
 import { isPlanRow, plannedTasks, planRowId, shapeOf, taskOf } from './plan'
@@ -420,6 +421,7 @@ function TasksContent() {
   const [openRow, setOpenRow] = useState<string | null>(null)
   const [logging, setLogging] = useState<LogTarget | null>(null)
   const [logAsked, setLogAsked] = useState(false)
+  const [logged, setLogged] = useState(callsLogged)
   // The row Log call was opened from: the focus goes back to it as Log call closes.
   const logRow = useRef<string | null>(null)
 
@@ -543,6 +545,12 @@ function TasksContent() {
     setOpenRow(null)
     setLogAsked(true)
     setLogging({ companyKey: company.key, companyName: company.name })
+  }
+
+  /** A call was saved: a planned task it was logged from has only its Done left. */
+  const callSaved = (): void => {
+    const rowId = logRow.current
+    if (rowId && isPlanRow(rowId)) setLogged(keepCallLogged(taskIdOfRow(rowId)))
   }
 
   /** As Log call closes: back to its row, if the row is still there (as Today). */
@@ -768,6 +776,7 @@ function TasksContent() {
                   if (company) logWith(company, rowId)
                 }
               : null,
+            logged,
           }}
           onPlan={!viewer && plan.can_plan ? planNow : null}
           asked={planAsked}
@@ -847,6 +856,7 @@ function TasksContent() {
             onClose={() => {
               setLogging(null)
             }}
+            onSaved={callSaved}
             focusBack={backToRow}
           />
         </Suspense>
