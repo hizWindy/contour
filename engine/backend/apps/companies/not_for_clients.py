@@ -5,8 +5,9 @@ A person's notes hold our private view. The instructions tell Claude to leave it
 for it in what Claude wrote, and the person checks last. One word is enough to take a line out: an
 email that says too little is fine, and one that says too much isn't.
 
-- **Price talk:** any amount of money, and words like budget, cost and rent. A paper of ours on its
-  way stays ("We'll send you a quote", "We'll price the joinery"): it says nothing of the price.
+- **Price talk:** any amount of money, also without its dollar sign (`bare_amounts.py`), and words
+  like budget, cost and rent. A paper of ours on its way stays ("We'll send you a quote", "We'll
+  price the joinery"): it says nothing of the price.
 - **Another client:** any other HubSpot company's name, or "another client".
 - **A competitor:** the deal checks' own words for one, and "other firms". We keep no list of
   competitors' names, so one that isn't a HubSpot company is for the person to see (TBC).
@@ -15,7 +16,8 @@ email that says too little is fine, and one that says too much isn't.
 
 What a note says to keep quiet is in `quiet_words.py`: the line itself says nothing of it.
 
-Each has its table of cases in `tests/companies/test_thank_you.py`: add yours there first.
+Each has its table of cases in `tests/companies/test_thank_you.py` (the amounts are in
+`test_bare_amounts.py`): add yours there first.
 """
 
 import re
@@ -23,6 +25,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Final, Literal
 
+from apps.companies.bare_amounts import has_bare_amount
 from apps.companies.deals.checks import load_rules
 from apps.companies.named_companies import CompanyNames, name_forms
 from apps.companies.note_words import CURLY
@@ -93,6 +96,21 @@ _PRICE: Final = _pattern(
     r"\d[\d,.]*\s*(?:k|mil|grand)(?!\s+(?:screens?|tvs?|displays?|monitors?|projectors?|videos?))",
     r"(?:per|a)\s+(?:square\s+met(?:re|er)|sqm|m2)",
     r"(?:day|daily|hourly)\s+rates?",
+    r"ball-?park",
+    r"(?:[5-9]|five|six|seven)[\s-]figures?",
+    r"(?:lump|provisional|prime\s+cost|pc)\s+sums?",
+    r"progress\s+claims?",
+    r"\d+[\s-]days?\s+terms",
+    r"(?:best|better|good|lower|our|special)\s+rates?",
+    r"our\s+(?:(?:best|current|final|first|last|latest|new|revised)\s+)?(?:numbers?|figures?|pencils?)"
+    r"(?!\s+(?:of|one)\b)",
+    r"(?:happy|fine|ok(?:ay)?|comfortable|agreed?|live|work)\s+(?:with|on|to)\s+"
+    r"(?:the|that|this)\s+(?:numbers?|figures?)(?!\s+of\b)",
+    r"contributions?(?!\s+(?:to|at|on|in|during)\s+(?:the\s+|our\s+)?"
+    r"(?:chat|day|discussion|meeting|session|talk|workshop)\b)",
+    r"contribut(?:e|es|ed|ing)\s+(?:to|towards?)\s+(?:the\s+|your\s+|our\s+)?"
+    r"(?:build|fit-?\s?out|joinery|make\s+good|works?)",
+    r"(?:cash|fit-?\s?out|joinery|landlord(?:'s)?|lease)\s+allowances?",
 )
 # A paper of ours with the price in it, on its way or asked for. Quotes they get from others are
 # price talk, and so is a price that goes down.
@@ -125,8 +143,10 @@ def talks_price(text: str) -> bool:
         found = ours.search(said)
         if found is not None:
             said = said[: found.start("price")] + said[found.end("price") :]
-    return _PRICE.search(said) is not None or any(
-        number.kind == "money" for number in read(plain).numbers
+    return (
+        _PRICE.search(said) is not None
+        or has_bare_amount(plain)
+        or any(number.kind == "money" for number in read(plain).numbers)
     )
 
 
