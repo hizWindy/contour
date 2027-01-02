@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { queryKeys } from '@/api/query'
 import type { CallNoteOptions, CallNoteOut, Meeting, MeetingItem } from '@/api/types'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
+import { atTheFoot, toastRoom } from '@/test/toast-room'
 import MeetingsPage from './index'
 import { forgetTranscripts } from './log-meeting-save'
 
@@ -324,6 +325,18 @@ describe('Log meeting on a past meeting', () => {
 })
 
 describe('the transcript box', () => {
+  it('keeps a message off "Save notes" while it is open (PLAN-V41 T1-6)', async () => {
+    atTheFoot({ 'Save notes': 61 })
+    mockServer()
+    const { user } = renderPast()
+    await openLog(user)
+    expect(toastRoom()).toBe('77px')
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(toastRoom()).toBe('')
+    })
+  })
+
   it('takes pasted words, saves them once with a key, and joins the batch with Undo', async () => {
     const server = mockServer()
     const { user } = renderPast()

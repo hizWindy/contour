@@ -8,7 +8,9 @@
  *   about 160px would wrap every word, so they stay in one column there.
  * - **Keyboard:** it is a radio group. Tab lands on the picked card. The arrows (and Home and End)
  *   move the focus between the cards without picking, and Space or Enter picks the focused card.
- *   Picking swaps the form below, so it waits for the person's own key, never for an arrow.
+ *   Picking swaps the form below, so it waits for the person's own key, never for an arrow. With
+ *   `arrowsPick` an arrow picks, as in a `Segmented` beside it: for a choice that swaps no form,
+ *   like a meeting's platform (PLAN-V41 T2-11).
  * - **Look:** a picked card takes the accent's tint and ink, with a tick that grows in on the
  *   `soft` spring, like a picked chip (DESIGN.md "The accent"). A card shrinks to 0.98 while it is
  *   held (`usePress`). With reduced motion the tick simply appears, and nothing presses.
@@ -37,19 +39,24 @@ export interface OptionCard<T extends string = string> {
   disabled?: boolean
 }
 
-/** Where each part of a card with an icon goes: beside it on a phone, under it in a row. */
+/**
+ * Where each part of a card with an icon goes: beside it on a phone, under it in a row. Three of
+ * them have room in a row from 28rem, which is the Assistant's meeting card (`platforms.tsx`).
+ */
 const WITH_ICON = {
-  card: 'grid grid-cols-[1.25rem_minmax(0,1fr)_1rem] content-start items-start gap-x-3 gap-y-1 sm:@min-[30rem]:grid-cols-[minmax(0,1fr)_1rem]',
-  icon: 'row-span-2 sm:@min-[30rem]:row-span-1',
-  title: 'sm:@min-[30rem]:col-span-2 sm:@min-[30rem]:row-start-2',
-  tick: 'sm:@min-[30rem]:col-start-2 sm:@min-[30rem]:row-start-1',
-  line: 'col-start-2 sm:@min-[30rem]:col-span-2 sm:@min-[30rem]:col-start-1',
+  card: 'grid grid-cols-[1.25rem_minmax(0,1fr)_1rem] content-start items-start gap-x-3 gap-y-1 sm:@min-[28rem]:grid-cols-[minmax(0,1fr)_1rem]',
+  icon: 'row-span-2 sm:@min-[28rem]:row-span-1',
+  title: 'sm:@min-[28rem]:col-span-2 sm:@min-[28rem]:row-start-2',
+  tick: 'sm:@min-[28rem]:col-start-2 sm:@min-[28rem]:row-start-1',
+  line: 'col-start-2 sm:@min-[28rem]:col-span-2 sm:@min-[28rem]:col-start-1',
 } as const
 
 export interface OptionCardsProps<T extends string = string> {
   options: readonly OptionCard<T>[]
   value: T | null
   onChange: (value: T) => void
+  /** An arrow picks the card that it moves to. Left out: it only moves the focus. */
+  arrowsPick?: boolean
   /** One of these names the group for a screen reader. */
   'aria-label'?: string
   'aria-labelledby'?: string
@@ -60,6 +67,7 @@ export function OptionCards<T extends string = string>({
   options,
   value,
   onChange,
+  arrowsPick = false,
   className,
   ...labels
 }: OptionCardsProps<T>) {
@@ -138,9 +146,12 @@ export function OptionCards<T extends string = string>({
                 onChange(option.value)
               }}
               onKeyDown={(event) => {
-                // The arrows only move the focus. Space and Enter press the button, which picks.
+                // The arrows only move the focus, unless they pick (`arrowsPick`). Space and Enter
+                // press the button, which picks.
                 handleRovingKey(event, index, disabled, (target) => {
                   focusRadio(group.current, target)
+                  const landed = options[target]
+                  if (arrowsPick && landed) onChange(landed.value)
                 })
               }}
               {...press}

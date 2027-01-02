@@ -7,6 +7,7 @@
  *   of the page counts the 5 seconds, Undo sends nothing and brings Calendar's card, and then
  *   Calendar's own route books once (`source: assistant`);
  * - a double press, and "send it" said twice, book once;
+ * - the platform and what it's about, as said (PLAN-V41 T2-9), in the command and in a change;
  * - move: the booking the words named, with only the day or the time that was said;
  * - cancel: "Keep it" has the focus, the hold, Undo, and one cancel;
  * - several choices: the card asks which one and sends nothing until one is picked;
@@ -39,6 +40,7 @@ import {
   FRI_1030,
   FRI_930,
   JO,
+  NO_TEAMS_LINK,
   NORTHWIND_BOOKING,
   PAST_BOOKING_ID,
   REVIEW_CLASH,
@@ -58,7 +60,8 @@ import type { Times } from '../voice/bar-session'
 import { handOver } from '../voice/hand-over'
 import { setKeepListening } from '../voice/keep-listening'
 import { closeVoiceBar, openVoiceBar } from '../voice/store'
-import { minutesSaid, placeSaid } from './booking-said'
+import { minutesSaid, placeSaid, platformSaid } from './booking-said'
+import { cardCan, doneWords } from './booking-words'
 import { API, CLOCK, command, options } from './fixtures'
 import { CardHost } from './host'
 import { closeCard, openCard, openedCard } from './store'
@@ -547,7 +550,7 @@ describe('book a meeting in the Assistant', () => {
               ready: false,
               company: null,
               contact: null,
-              problems: [{ code: 'company_missing', words: 'Pick the company.' }],
+              problems: [{ code: 'contact_not_found', words: "We couldn't find Jo." }],
             }),
     })
     const { user } = show(
@@ -589,10 +592,18 @@ describe('book a meeting in the Assistant', () => {
     const found = await card()
     const list = await within(found).findByRole('group', { name: 'Which Northwind?' })
     expect(within(list).getAllByRole('button')).toHaveLength(2)
-    await user.click(within(list).getByRole('button', { name: /^Northwind Pty Ltd/ }))
+    // A double Enter is one press: the card has the focus after it, and nothing is booked.
+    await wait(UNDO_GUARD_MS)
+    within(list)
+      .getByRole('button', { name: /^Northwind Pty Ltd/ })
+      .focus()
+    await user.keyboard('{Enter}{Enter}')
+    await wait(HOLD_MS)
     await ready(found)
     expect(within(found).queryByRole('group', { name: 'Which Northwind?' })).toBeNull()
+    expect(found.querySelector('[data-slot=booking-flow]')).toHaveFocus()
     expect(server.drafts().at(-1)).toMatchObject({ company_id: '9002', who: 'Jo' })
+    expect(server.booked()).toEqual([])
   })
 })
 
@@ -650,6 +661,110 @@ describe('when the Assistant can’t book', () => {
 })
 
 // --- Move -----------------------------------------------------------------------------------------
+
+// --- The platform, and what it's about (PLAN-V41 T2-9) ---------------------------------------------
+
+describe("the platform and what it's about, as said", () => {
+  const platform = (found: HTMLElement): string | null | undefined =>
+    within(found)
+      .getByRole('radiogroup', { name: 'Platform' })
+      .querySelector('[aria-checked="true"]')?.textContent
+  const about = (found: HTMLElement): HTMLElement =>
+    within(found).getByRole('textbox', { name: /^What it's about/ })
+
+  it('fill the whole card, which books with them', async () => {
+    const { server } = serverWith()
+    server.set({ draft: (body) => draftFor(body) })
+    const { user } = show(
+      bookCommand({
+        place_kind: 'online',
+        online_with: 'teams',
+        about: 'The test fit',
+        unplaced: 'Bring the samples',
+      }),
+    )
+    const found = await card()
+    const main = await ready(found)
+    expect(platform(found)).toContain('Microsoft Teams')
+    // What was heard and has no box of its own is there too, so no word is lost.
+    expect(about(found)).toHaveValue('The test fit\nBring the samples')
+    expect(within(found).getByText('Only your team sees this.')).toBeInTheDocument()
+    // The card was spoken already: it has no second mic.
+    expect(within(found).queryByRole('button', { name: 'Speak it' })).toBeNull()
+
+    await user.click(main)
+    await wait(HOLD_MS)
+    await waitFor(() => {
+      expect(server.booked()).toHaveLength(1)
+    })
+    expect(server.booked()[0]).toMatchObject({
+      place_kind: 'online',
+      online_with: 'teams',
+      about: 'The test fit\nBring the samples',
+      about_in_invite: false,
+    })
+  })
+
+  it('a platform whose link is pasted asks for it, and books nothing before', async () => {
+    const { server } = serverWith()
+    server.set({ draft: (body) => draftFor(body) })
+    show(bookCommand({ place_kind: 'online', online_with: 'zoom' }))
+    const found = await card()
+    expect(platform(found)).toContain('Zoom')
+    expect(within(found).getByRole('textbox', { name: 'Zoom link' })).toHaveValue('')
+    expect(within(found).getByRole('button', { name: 'Book it' })).toBeDisabled()
+    expect(server.booked()).toEqual([])
+  })
+
+  it('a move takes the platform, and has no "What it\'s about"', async () => {
+    const { server } = serverWith()
+    server.set({ draft: (body) => draftFor(body) })
+    show(moveCommand({ place_kind: 'online', online_with: 'meet' }))
+    const found = await card(MOVE_WORDS)
+    await waitFor(() => {
+      expect(server.drafts()).toContainEqual({
+        booking_id: BOOKING_ID,
+        starts_at: THU_2,
+        place_kind: 'online',
+        online_with: 'meet',
+      })
+    })
+    expect(platform(found)).toContain('Google Meet')
+    expect(within(found).queryByRole('textbox', { name: /^What it's about/ })).toBeNull()
+  })
+
+  it('leaves out a person who could not be found, with one press', async () => {
+    const { server } = serverWith()
+    const problem = { code: 'contact_not_found', words: 'Nobody called Jo was found.' }
+    server.set({
+      draft: (body) =>
+        body.who
+          ? draftOut({ ready: false, contact: null, contact_choices: [JO], problems: [problem] })
+          : draftOut({ contact: null }),
+    })
+    const { user } = show(bookCommand({ contact_id: null, who: 'Jo' }))
+    const found = await card()
+    await user.click(await within(found).findByRole('button', { name: 'Leave them out' }))
+    await waitFor(() => {
+      expect(server.drafts().at(-1)).not.toHaveProperty('who')
+    })
+    await ready(found)
+    expect(within(found).getByText(/Nobody is invited yet/)).toBeInTheDocument()
+  })
+
+  it('says what the card can take, and how it ended when Outlook gave no link', () => {
+    expect(cardCan('book_meeting')).toBe(
+      "On this card you can change the day, the time, the length, the place, the platform or what it's about, send or cancel. Try 'make it 3 pm'.",
+    )
+    expect(cardCan('move_meeting')).toBe(
+      "On this card you can change the day, the time, the length, the place or the platform, send or cancel. Try 'make it 3 pm'.",
+    )
+    const noLink = bookingOut(NO_TEAMS_LINK)
+    expect(doneWords('book_meeting', noLink)).toBe('Booked, but Outlook gave no Teams link.')
+    expect(doneWords('move_meeting', noLink)).toBe('Moved, but Outlook gave no Teams link.')
+    expect(doneWords('book_meeting', bookingOut())).toMatch(/^Meeting booked\. /)
+  })
+})
 
 describe('move a meeting in the Assistant', () => {
   it('moves the booking the words named, once, after the 5 seconds', async () => {
@@ -1015,7 +1130,10 @@ describe('in a conversation', () => {
     // The card's action and its boxes went with the turn.
     expect(asked[1]?.body).toMatchObject({
       text: 'Make it 3 pm',
-      card: { action: 'book_meeting', boxes: ['day', 'time', 'length', 'place'] },
+      card: {
+        action: 'book_meeting',
+        boxes: ['day', 'time', 'length', 'place', 'platform', 'about'],
+      },
     })
     // The new time, on the day the card had: the server reads them in the person's own zone.
     await waitFor(() => {
@@ -1101,6 +1219,42 @@ describe('in a conversation', () => {
     await waitFor(() => {
       expect(server.drafts().at(-1)).toMatchObject({ place_kind: 'online', minutes: 30 })
     })
+    expect(server.booked()).toEqual([])
+  })
+
+  it("a platform and what it's about said change the card too", async () => {
+    const { server, turn, found } = await talk(bookCommand({ about: 'The budget' }), [
+      command({ action: 'change', change: { box: 'platform', value: 'Google Meet', day: null } }),
+      // A day in the words is part of what it's about, and never the meeting's.
+      command({
+        action: 'change',
+        change: { box: 'about', value: 'the lease on Thursday', day: '2026-12-10', time: null },
+      }),
+      command({ action: 'change', change: { box: 'platform', value: 'Webex', day: null } }),
+    ])
+    server.set({ draft: (body) => draftFor(body) })
+    await ready(found)
+    await turn('Make it Google Meet')
+    await waitFor(() => {
+      expect(server.drafts().at(-1)).toMatchObject({ place_kind: 'online', online_with: 'meet' })
+    })
+    expect(within(found).getByRole('textbox', { name: 'Google Meet link' })).toBeInTheDocument()
+
+    await turn("It's about the lease on Thursday")
+    await waitFor(() => {
+      expect(server.drafts().at(-1)).toMatchObject({ about: 'the lease on Thursday' })
+    })
+    expect(within(found).getByLabelText('Day')).toHaveValue('2026-12-09')
+
+    // None of the three: the card says so, and stays on the one it has.
+    const before = server.drafts().length
+    await turn('Make it Webex')
+    await waitFor(() => {
+      expect(found.querySelector('[data-slot=listening-pill]')).toHaveTextContent(
+        "The card couldn't make that change.",
+      )
+    })
+    expect(server.drafts()).toHaveLength(before)
     expect(server.booked()).toEqual([])
   })
 
@@ -1193,7 +1347,7 @@ describe('the hand-over', () => {
   })
 })
 
-describe('a length and a place as said', () => {
+describe('a length, a place and a platform as said', () => {
   it.each([
     ['30', 30],
     ['45 minutes', 45],
@@ -1211,12 +1365,31 @@ describe('a length and a place as said', () => {
 
   it.each([
     ['online', { placeKind: 'online', place: null }],
-    ['on Teams', { placeKind: 'online', place: null }],
+    ['a video call', { placeKind: 'online', place: null }],
+    ['on Teams', { placeKind: 'online', place: null, onlineWith: 'teams' }],
+    ['Zoom', { placeKind: 'online', place: null, onlineWith: 'zoom' }],
+    ['Google Meet', { placeKind: 'online', place: null, onlineWith: 'meet' }],
     ['our office', { placeKind: 'our_office', place: null }],
     ['their office', { placeKind: 'their_office', place: null }],
     ['the cafe on Sample Street', { placeKind: 'other', place: 'the cafe on Sample Street' }],
+    ['meet them at the site', { placeKind: 'other', place: 'meet them at the site' }],
     ['', null],
   ])('%s', (said, place) => {
     expect(placeSaid(said)).toEqual(place)
+  })
+
+  it.each([
+    ['Microsoft Teams', 'teams'],
+    ['on Zoom', 'zoom'],
+    ['Google Meet', 'meet'],
+    ['Meet', 'meet'],
+    ['Google Meet, not Teams', 'meet'],
+    ['not Teams, Zoom', 'zoom'],
+    ['Zoom instead of Google Meet', 'zoom'],
+    ['not on Zoom', null],
+    ['Webex', null],
+    ['', null],
+  ])('%s', (said, platform) => {
+    expect(platformSaid(said)).toBe(platform)
   })
 })

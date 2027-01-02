@@ -2,7 +2,8 @@
  * The box around a booked meeting's panels (PLAN-V35 T6-7 and T6-8), the brief and "How did it
  * go?": a side panel from the right on a laptop (576px, as call prep's and a job's, with the week
  * still usable beside it), and a sheet from the bottom on a phone (DESIGN.md "Sheets from the
- * bottom").
+ * bottom"). It stays the one it opened as, so a phone that is turned keeps what was typed
+ * (`box-kind.ts`).
  *
  * The focus goes to the panel as it opens, so a stray Enter does nothing and a screen reader
  * starts at its title. As it closes it goes back to what opened it, or to `returnFocus` (Today's
@@ -14,9 +15,9 @@
  */
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { useBoxOnPhone } from '@/components/bottom-sheet/box-kind'
 import { PanelFrame } from '@/components/panel-frame'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
-import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 
 const SIDE_PANEL =
   'w-full max-w-full gap-0 p-0 outline-none data-[side=right]:w-full data-[side=right]:sm:max-w-xl data-open:duration-(--duration-smooth) data-open:ease-(--spring-smooth) data-closed:duration-(--duration-exit)'
@@ -47,7 +48,7 @@ export function PanelShell({
   modal = false,
   children,
 }: PanelShellProps) {
-  const onPhone = useMediaQuery(PHONE)
+  const onPhone = useBoxOnPhone(open)
   if (onPhone) {
     return (
       <PanelFrame

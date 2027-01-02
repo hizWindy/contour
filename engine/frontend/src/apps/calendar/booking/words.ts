@@ -136,8 +136,6 @@ export const NO_TEAMS_LINK = 'Outlook gave no Teams link. You can add one in Out
 
 export const ABOUT = "What it's about"
 export const OPTIONAL = '(optional)'
-/** As many letters as the server keeps (`ABOUT_MAX_CHARS`). */
-export const ABOUT_MAX = 1000
 export const ONLY_YOUR_TEAM = 'Only your team sees this.'
 export const GUEST_SEES_IT = 'The guest sees this in the invite.'
 export const ADD_TO_INVITE = 'Add it to the invite'
@@ -165,7 +163,8 @@ export function withCompany(title: string, company: string | null | undefined): 
 // --- My calendar, and the other things the card says about a time (PLAN-V41 T1-3) ---------------
 
 export const CHECKING = 'Checking your calendar.'
-export const FREE_THEN = "You're free then."
+/** Only Outlook was asked: a meeting in HubSpot may never have been in it (T2-11). */
+export const FREE_THEN = 'Free in your Outlook.'
 /** "You have another meeting at 10:30 am." */
 export const MEETING_THEN = (at: string | null): string =>
   `You have another meeting ${at === null ? 'then' : `at ${at}`}.`
@@ -176,6 +175,17 @@ export const ON_ALL_DAY = 'You have something on all day.'
 export const meetingsThen = (count: number): string =>
   `You have ${String(count)} other meetings then.`
 export const CLASH_NOTE = 'You can still book it.'
+export const A_MEETING = 'a meeting'
+/** My own booking that Outlook doesn't have yet: "You're booking Northwind at 10:00 am." (T1-6) */
+export const BOOKING_THEN = (name: string | null, at: string | null): string =>
+  `You're booking ${name ?? A_MEETING} ${at === null ? 'then' : `at ${at}`}.`
+/** The same for a move, at its new time: "You're moving Northwind to 10:00 am." */
+export const MOVING_THEN = (name: string | null, at: string | null): string =>
+  `You're moving ${name ?? A_MEETING} ${at === null ? 'then' : `to ${at}`}.`
+/** A client meeting of mine that the page shows: "You have Sample Labs at 11:00 am then." (T2-11) */
+export const CLIENT_THEN = (name: string | null, at: string | null): string =>
+  `You have ${name ?? 'a client meeting'} ${at === null ? 'then' : `at ${at} then`}.`
+export const OWN_CLASH_NOTE = 'You can still book this.'
 export const NOT_CHECKED = "Outlook didn't answer, so your calendar wasn't checked."
 /** Outlook must be connected again, from a server that didn't say so in its own words. */
 export const CONNECT_AGAIN = 'Connect your Outlook calendar again.'
@@ -190,12 +200,12 @@ export const OUTLOOK_DOWN_FREE_TIMES = "Outlook didn't answer, so your free time
 
 /** The message after the press: "Booking Northwind, Tue 5 Jan, 10:00 am". */
 export function bookingWhat(name: string | null, when: string | null): string {
-  return [`Booking ${name ?? 'a meeting'}`, when].filter(Boolean).join(', ')
+  return [`Booking ${name ?? A_MEETING}`, when].filter(Boolean).join(', ')
 }
 
 /** "Moving Northwind to Tue 5 Jan, 10:00 am". */
 export function movingWhat(name: string | null, when: string | null): string {
-  return [`Moving ${name ?? 'a meeting'}`, when].filter(Boolean).join(' to ')
+  return [`Moving ${name ?? A_MEETING}`, when].filter(Boolean).join(' to ')
 }
 
 /** Heard once as the 5 seconds start. The message's number counts them. */
@@ -235,6 +245,9 @@ export const NOT_CONFIRMED_YET = 'Not confirmed yet.'
 export const WAITS_IN_CALENDAR = 'It waits in Calendar.'
 export const NO_ANSWER_WORDS =
   "Contour didn't hear back. You can try again: nothing is booked twice."
+/** The same, when the browser itself says that it has no connection (T1-6). */
+export const OFFLINE_WORDS =
+  "You're offline. Try again once you're back online: nothing is booked twice."
 /** Beside Try again (T1-6): it lets go of the booking, and shows what Outlook has that week. */
 export const CHECK_CALENDAR = 'Check Calendar'
 
@@ -262,6 +275,8 @@ export const BOOKED = 'Meeting booked.'
 export const MOVED = 'Meeting moved.'
 export const CANCELLED = 'Meeting cancelled.'
 export const OPEN_CALENDAR = 'Open Calendar'
+/** The same on Calendar itself, when the meeting is on a day that isn't on the screen (T1-6). */
+export const SHOW_IT = 'Show it'
 export const OPEN_IN_OUTLOOK = 'Open in Outlook'
 export const OPEN_PRE_READ = 'Open the pre-read'
 
@@ -279,7 +294,9 @@ export function movedLine(booking: Booking): string {
 
 /** This key booked it before: nothing new was sent. */
 export function alreadyBooked(booking: Booking): string {
-  return `This meeting was already booked: ${booking.when_label}. Nothing new was sent.`
+  const who = booking.company?.name?.trim() || booking.contact?.name?.trim()
+  const meeting = who ? `This meeting with ${who}` : 'This meeting'
+  return `${meeting} was already booked: ${booking.when_label}. Nothing new was sent.`
 }
 
 export const SENDING_TITLE = "Outlook hasn't confirmed this meeting yet."

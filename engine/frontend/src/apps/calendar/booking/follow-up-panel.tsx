@@ -73,8 +73,10 @@ import { melbourneDate } from '@/lib/format'
 import { HOLD_MS } from '@/lib/hold'
 import { isMac } from '@/lib/platform'
 import { changeDetail, toastProblem } from '@/lib/problems'
+import { toastsAbove } from '@/lib/toasts-above'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
+import { CLEAR_OF_BUTTONS, showFocused } from './clear-of-buttons'
 import {
   cardOf,
   sendOf,
@@ -301,7 +303,12 @@ function CardToCheck({
   }
 
   return (
-    <div data-slot="follow-up-card" className="flex flex-col gap-5" onKeyDown={onKeyDown}>
+    <div
+      data-slot="follow-up-card"
+      className={cn('flex flex-col gap-5', CLEAR_OF_BUTTONS)}
+      onKeyDown={onKeyDown}
+      onKeyUp={showFocused}
+    >
       {card.unsure ? (
         <p
           data-slot="follow-up-unsure"
@@ -445,6 +452,7 @@ function CardToCheck({
       ) : null}
 
       <div
+        ref={toastsAbove}
         // In view while the card scrolls under it, covering the panel's own padding below and
         // beside it (`--card-pad-*`, from `panel-shell.tsx`), as the booking card's row does.
         className="sticky -bottom-(--card-pad-b) z-20 -mx-(--card-pad-x) -mb-(--card-pad-b) flex flex-col gap-3 border-t bg-popover px-(--card-pad-x) pt-3 pb-(--card-pad-b)"

@@ -7,7 +7,8 @@
  *   each part keeps its place while the rest comes.
  * - **Who:** the guest from our copy of HubSpot, with their email (only the draft carries it, and
  *   it is never sent back). With nobody picked, the company's people to pick from. With no company
- *   yet, a search for one.
+ *   yet, a search for one. Said aloud and not sure, it asks ("Which Jo?", PLAN-V41 T2-9) and lists
+ *   who it may be. Somebody who can't be found can be left out.
  * - **When:** a day, a time and a length. The server reads them in the person's own Outlook time
  *   zone, so this file does no time zone sums. Under them, in room of its own that is kept: what
  *   the server read, and whether my calendar is free then. Outlook is asked on its own, so that
@@ -31,7 +32,6 @@ import type {
   BookingDraft,
   BookingDraftIn,
   BookingDraftProblem,
-  BookingGuest,
   FreeTimes,
 } from '@/api/hooks/bookings'
 import { useOutlookConnection } from '@/api/hooks/calendar'
@@ -57,9 +57,12 @@ import { zoneNote } from '../words'
 import { AboutPart } from './about-part'
 import { asksToConnect, noteOf, partOf, sameAbout, sameWhen, sameWhere, sameWho } from './can-book'
 import { Part, Problems, TOUCH_TEXT } from './card-parts'
-import { clashNames, clashWords, type CalendarLook } from './clash'
+import { clashNote, clashWords, type CalendarLook } from './clash'
+import type { Question } from './speak'
+import { LEAVE_IT_OUT, LEAVE_THEM_OUT } from './speak-words'
 import { clockOf, hubspotIdOf, isClock, isDay, type BookingFields } from './start'
 import { WherePart } from './where-part'
+import { Asks, GuestLines, PeopleToPick } from './who-parts'
 import {
   ALSO_LOG,
   ALSO_LOG_HELP,
@@ -69,7 +72,6 @@ import {
   CHECKING,
   CHECKING_GUEST,
   CHECKING_INVITE,
-  CLASH_NOTE,
   COMPANY,
   DAY,
   FREE_THEN,
@@ -81,11 +83,9 @@ import {
   lengthWords,
   LOADING_FREE_TIMES,
   NO_COMPANY_YET,
-  NO_EMAIL,
   NO_FREE_TIMES,
   NO_GUEST,
   NO_PEOPLE,
-  NO_TITLE_ON_RECORD,
   NOT_CHECKED,
   NOT_LINKED,
   OUTSIDE_HOURS_NOTE,
@@ -100,20 +100,6 @@ import {
   WHICH_COMPANY,
   WHO,
 } from './words'
-
-/** One person the invite can go to: a name, a job title and their email, or that none is known. */
-function GuestLines({ guest }: { guest: BookingGuest }) {
-  return (
-    <span className="flex min-w-0 flex-col">
-      <span className="font-semibold break-words text-foreground">{guest.name}</span>
-      <span className="text-caption break-words text-muted-foreground">
-        {guest.job_title?.trim() || NO_TITLE_ON_RECORD}
-        {' · '}
-        {guest.has_email && guest.email ? guest.email : NO_EMAIL}
-      </span>
-    </span>
-  )
-}
 
 const LOOK_WORDS = { checking: CHECKING, free: FREE_THEN, unknown: NOT_CHECKED } as const
 
@@ -130,7 +116,7 @@ function CalendarLine({ look, zone }: { look: CalendarLook; zone: string }) {
           <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 text-review-ink" />
           <span className="min-w-0 break-words text-review-ink">
             <span className="font-semibold">{clashWords(look.clashes, zone)}</span>{' '}
-            {clashNames(look.clashes, zone)}. {CLASH_NOTE}
+            {clashNote(look.clashes, zone)}
           </span>
         </>
       ) : (
@@ -165,14 +151,18 @@ export interface BookingCardProps {
   said?: string | null
   fields: BookingFields
   onChange: (changes: Partial<BookingFields>) => void
+  /** Somebody, or a company, picked from a list that goes then. */
+  onPick: (changes: Partial<BookingFields>) => void
   /** My free times, to pick from. Left out: none are offered. */
   freeTimes?: { data: FreeTimes | undefined; loading: boolean; failed: boolean }
   /** A move: the people and the title stay as they are, and HubSpot's switch isn't offered. */
   moving?: boolean
   /** A move: the meeting as it is now. Null: a new meeting, or not here yet. */
   was?: BookingDraft | null
-  /** Without "What it's about" and the platforms to pick from. */
-  plain?: boolean
+  /** Who, or which company, the mic isn't sure of. */
+  question?: Question | null
+  /** The one who was named, and can't be found, isn't invited. */
+  onLeaveOut: () => void
 }
 
 export function BookingCard({
@@ -184,10 +174,12 @@ export function BookingCard({
   said = null,
   fields,
   onChange,
+  onPick,
   freeTimes,
   moving = false,
   was = null,
-  plain = false,
+  question = null,
+  onLeaveOut,
 }: BookingCardProps) {
   const dayId = useId()
   const timeId = useId()
@@ -226,7 +218,8 @@ export function BookingCard({
   if (connect !== null && !problems.some(asksToConnect)) problems.push(connect)
   const mustConnect = problems.some(asksToConnect)
   const toSay = problems.filter((problem) => !said?.includes(problem.words.trim()))
-  const whoProblems = toSay.filter((problem) => partOf(problem) === 'who')
+  // The mic's question says it already, in better words.
+  const whoProblems = question === null ? toSay.filter((problem) => partOf(problem) === 'who') : []
   const whenProblems = toSay.filter((problem) => partOf(problem) === 'when')
   const linkProblems = toSay.filter((problem) => partOf(problem) === 'link')
   const topProblems = toSay.filter((problem) => partOf(problem) === 'top')
@@ -235,10 +228,18 @@ export function BookingCard({
   // What was just picked shows at once: the last check is about the one before it.
   const companyName = fields.companyName ?? draft?.company?.name ?? null
   const hasCompany = Boolean(fields.companyId ?? draft?.company)
-  const guest = whoHolds ? (draft?.contact ?? null) : null
+  const found = whoHolds ? (draft?.contact ?? null) : null
   const choices = whoHolds ? (draft?.contact_choices ?? []) : []
+  // While the mic asks who was meant, one person who fits is offered too, and never taken: the
+  // invite goes to them.
+  const guest = question === null ? found : null
+  const people = found === null ? choices : [found]
+  const noPeople = draft !== undefined && whoHolds && hasCompany && !moving && people.length === 0
   /** Somebody is meant, and the check of who it is isn't here yet. */
-  const guestNamed = !whoHolds && Boolean(fields.contactId ?? fields.who)
+  const guestNamed = question === null && !whoHolds && Boolean(fields.contactId ?? fields.who)
+  /** Somebody, or a company, was named and can't be told: the card may go on without. */
+  const canLeaveOut =
+    question !== null || (!guest && !guestNamed && Boolean(fields.contactId ?? fields.who))
   const ownClock = startsAt === null || !zoneName || sameClock(zone, browserZone(), [startsAt])
   const slots = freeTimes?.data?.state === 'connected' ? freeTimes.data.slots : []
   const whenRead = draft?.when_label && whenHolds ? draft.when_label : null
@@ -337,30 +338,30 @@ export function BookingCard({
             {/* Room for "Change", which comes with them. */}
             <span aria-hidden="true" className="h-8 touch:h-11" />
           </div>
-        ) : choices.length > 0 ? (
+        ) : question !== null ? (
+          <Asks
+            question={question}
+            people={question.about === 'person' ? people : []}
+            onPick={onPick}
+          />
+        ) : people.length > 0 ? (
           <div className="flex flex-col gap-1.5">
             <p className="text-caption text-muted-foreground">{PICK_PERSON}</p>
-            <ul aria-label={PICK_PERSON} className="flex flex-col rounded-lg border bg-card">
-              {choices.map((choice) => (
-                <li key={choice.id} className="border-b last:border-b-0">
-                  <button
-                    type="button"
-                    className="flex w-full items-center px-3 py-2 text-left transition-colors hover:bg-muted touch:min-h-11"
-                    onClick={() => {
-                      onChange({ contactId: choice.id, who: null })
-                    }}
-                  >
-                    <GuestLines guest={choice} />
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <PeopleToPick people={people} onPick={onPick} />
           </div>
-        ) : draft && whoHolds && hasCompany && !moving ? (
+        ) : null}
+        {noPeople && !question?.options.length ? (
           <p className="text-muted-foreground">{NO_PEOPLE}</p>
         ) : null}
         <Problems problems={whoProblems} />
-        {!guest && !guestNamed && !guestMissing ? (
+        {canLeaveOut && !moving ? (
+          <div>
+            <Button type="button" variant="outline" size="sm" onClick={onLeaveOut}>
+              {question?.about === 'company' ? LEAVE_IT_OUT : LEAVE_THEM_OUT}
+            </Button>
+          </div>
+        ) : null}
+        {!guest && !guestNamed && !guestMissing && question === null ? (
           <p data-slot="no-guest" className="text-muted-foreground">
             {NO_GUEST}
           </p>
@@ -498,10 +499,9 @@ export function BookingCard({
         moving={moving}
         problems={linkProblems}
         holds={whereHolds}
-        plain={plain}
       />
 
-      {moving || plain ? null : (
+      {moving ? null : (
         <AboutPart
           fields={fields}
           onChange={onChange}

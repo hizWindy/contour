@@ -21,6 +21,8 @@ import {
 import { fieldsFrom, type BookingFields, type BookingStart } from './start'
 import {
   endingOf,
+  isBeingSent,
+  isDone,
   isUnderway,
   isWaiting,
   keptAfter,
@@ -416,6 +418,72 @@ describe('how the server’s answer ends it', () => {
     ],
   ])('%s', (_name, send, booking, expected) => {
     expect(endingOf(send, booking)).toBe(expected)
+  })
+})
+
+describe('one on my own list, after a lost answer (T1-6)', () => {
+  const BOOK: BookingSend = {
+    kind: 'book',
+    body: {
+      send_key: KEY,
+      source: 'calendar',
+      title: 'Contour and Northwind',
+      starts_at: WED_10,
+      ends_at: WED_11,
+      place_kind: 'their_office',
+      company_id: COMPANY.id,
+      contact_id: JO.id,
+      deal_id: null,
+    },
+  }
+  const MOVE: BookingSend = {
+    kind: 'move',
+    id: BOOKING_ID,
+    body: { change_key: KEY, starts_at: WED_10, ends_at: WED_11 },
+  }
+  it.each<[string, BookingSend, Partial<Booking>, boolean]>([
+    ['the very meeting, booked', BOOK, {}, true],
+    [
+      'the same moment, written in another zone',
+      BOOK,
+      { starts_at: '2026-12-09T10:00:00+11:00' },
+      true,
+    ],
+    ['another title', BOOK, { title: 'Lunch' }, false],
+    ['another start', BOOK, { starts_at: WED_11 }, false],
+    ['another end', BOOK, { ends_at: WED_10 }, false],
+    ['another company', BOOK, { company: null }, false],
+    ['another guest', BOOK, { contact: null }, false],
+    ['Outlook hasn’t answered yet', BOOK, { status: 'sending', needs_finish: true }, false],
+    ['Outlook refused it', BOOK, { status: 'failed', needs_finish: true }, false],
+    ['cancelled since', BOOK, { status: 'cancelled' }, false],
+    [
+      'in Outlook, and HubSpot still writes it',
+      BOOK,
+      { needs_finish: true, hubspot_state: 'waiting' },
+      false,
+    ],
+    [
+      'in Outlook, and HubSpot refused it: Finish',
+      BOOK,
+      { needs_finish: true, hubspot_state: 'failed' },
+      true,
+    ],
+    ['a move that landed', MOVE, { id: BOOKING_ID }, true],
+    ['a move that didn’t', MOVE, { id: BOOKING_ID, starts_at: THU_2 }, false],
+    ['another booking at the move’s time', MOVE, { id: NEW_BOOKING_ID }, false],
+  ])('%s', (_name, send, changes, expected) => {
+    expect(isDone(send, bookingOut(changes))).toBe(expected)
+  })
+
+  it.each<[string, Partial<Booking>, boolean]>([
+    ['Outlook hasn’t answered', { needs_finish: true, status: 'sending' }, true],
+    ['HubSpot hasn’t', { needs_finish: true, hubspot_state: 'waiting' }, true],
+    ['Outlook refused it', { needs_finish: true, status: 'failed' }, false],
+    ['HubSpot refused it', { needs_finish: true, hubspot_state: 'failed' }, false],
+    ['it is whole', {}, false],
+  ])('may still end by itself when %s: %s', (_name, changes, expected) => {
+    expect(isBeingSent(bookingOut(changes))).toBe(expected)
   })
 })
 

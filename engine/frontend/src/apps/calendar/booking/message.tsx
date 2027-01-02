@@ -34,12 +34,13 @@ export interface MessageActs {
   look: () => void
   finish: () => void
   open: () => void
+  /** Open Calendar, and Show it: the day of the meeting. */
   calendar: () => void
   /** It was swiped away. */
   gone: () => void
 }
 
-type AllActs = MessageActs & { outlook: () => void }
+type AllActs = MessageActs & { outlook: () => void; show: () => void }
 
 function actionOf({ act, also, href }: Message, acts: AllActs, holdMs: number | null): ReactNode {
   if (act === null || also !== undefined) return undefined
@@ -83,13 +84,16 @@ export function sayWay(
     acts,
     holdMs,
     onCalendar,
+    isShown,
   }: {
     acts: MessageActs
     holdMs: number
     onCalendar: boolean
+    /** Its day is one of the days that Calendar shows. */
+    isShown: boolean
   },
 ): void {
-  const message = messageOf(way, onCalendar)
+  const message = messageOf(way, onCalendar, isShown)
   const counts = way.phase === 'holding' ? holdMs : null
   // A booked one that waits has no Teams link yet.
   const noLink = way.phase === 'booked' && message.stays ? way.booking : null
@@ -101,7 +105,7 @@ export function sayWay(
     isClash: line === way.clash,
   }))
   // "Open in Outlook" opens in a new tab: here, its message has done its work.
-  const all = { ...acts, outlook: away }
+  const all = { ...acts, outlook: away, show: acts.calendar }
   const show =
     message.tone === 'success'
       ? toast.success

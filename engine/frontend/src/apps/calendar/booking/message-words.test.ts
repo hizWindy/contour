@@ -101,9 +101,21 @@ describe('messageOf', () => {
       'booked by this key before',
       { phase: 'booked', booking: bookingOut(), repeated: true },
       {
-        title: `This meeting was already booked: ${WED_LABEL}. Nothing new was sent.`,
+        title: `This meeting with Northwind was already booked: ${WED_LABEL}. Nothing new was sent.`,
         lines: [],
       },
+    ],
+    [
+      'booked by this key before, with a guest and no company',
+      { phase: 'booked', booking: bookingOut({ company: null }), repeated: true },
+      {
+        title: `This meeting with Jo Sample was already booked: ${WED_LABEL}. Nothing new was sent.`,
+      },
+    ],
+    [
+      'booked by this key before, with nobody named',
+      { phase: 'booked', booking: bookingOut({ company: null, contact: null }), repeated: true },
+      { title: `This meeting was already booked: ${WED_LABEL}. Nothing new was sent.` },
     ],
     [
       'booked from another card: the server says which meeting stands, and there is no Try again',
@@ -111,7 +123,10 @@ describe('messageOf', () => {
       {
         tone: 'warning',
         title: 'Already booked.',
-        lines: ['You have a meeting with Jo Sample at that time already: then.'],
+        lines: [
+          'Sample Logistics',
+          'You have a meeting with Jo Sample at that time already: then.',
+        ],
         act: 'calendar',
         stays: false,
         lastsMs: 10_000,
@@ -208,8 +223,21 @@ describe('messageOf', () => {
     expect(messageOf(booked, false).act).toBe('calendar')
   })
 
+  it('offers "Show it" on Calendar when its day isn’t on the screen, for 10 seconds', () => {
+    const booked = way({ phase: 'booked', booking: bookingOut() })
+    expect(messageOf(booked, true, false)).toMatchObject({
+      title: 'Booked. The invite is on its way.',
+      act: 'show',
+      stays: false,
+      lastsMs: 10_000,
+    })
+    // From another page it is the way to Calendar, whatever its day.
+    expect(messageOf(booked, false, false).act).toBe('calendar')
+    expect(messageOf(booked, true, true).lastsMs).toBeUndefined()
+  })
+
   it('names each button as the plan does', () => {
-    const acts = ['undo', 'again', 'look', 'finish', 'open', 'calendar'] as const
+    const acts = ['undo', 'again', 'look', 'finish', 'open', 'calendar', 'show'] as const
     expect(acts.map(labelOf)).toEqual([
       'Undo',
       'Try again',
@@ -217,6 +245,7 @@ describe('messageOf', () => {
       'Finish',
       'Open',
       'Open Calendar',
+      'Show it',
     ])
   })
 })

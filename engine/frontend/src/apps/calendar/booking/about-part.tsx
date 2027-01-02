@@ -12,8 +12,8 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { Note, TOUCH_TEXT } from './card-parts'
-import type { BookingFields } from './start'
-import { ABOUT, ABOUT_MAX, ADD_TO_INVITE, GUEST_SEES_IT, ONLY_YOUR_TEAM, OPTIONAL } from './words'
+import { ABOUT_MAX, type BookingFields } from './start'
+import { ABOUT, ADD_TO_INVITE, GUEST_SEES_IT, ONLY_YOUR_TEAM, OPTIONAL } from './words'
 
 export function AboutPart({
   fields,

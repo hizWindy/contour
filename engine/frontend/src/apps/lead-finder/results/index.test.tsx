@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LeadFacets, LeadRow, MapPoint } from '@/api/types'
 import { asLaptop, asPhone } from '@/test/screen'
 import { renderWithProviders } from '@/test/render'
+import { atTheFoot, toastRoom } from '@/test/toast-room'
 import { HOSTILE, LEAD_ID, makeLead } from '../lead/test-lead'
 import ResultsPage from './index'
 
@@ -355,6 +356,7 @@ describe('the results page', () => {
   })
 
   it('keeps the bar short: the other filters open in one panel', async () => {
+    atTheFoot({ 'Clear all': 69 })
     const backend = mockApi()
     const { user } = renderResults()
     await screen.findByRole('button', { name: 'Acme Software' })
@@ -368,6 +370,8 @@ describe('the results page', () => {
 
     await user.click(within(bar).getByRole('button', { name: 'Filters' }))
     const panel = await screen.findByRole('dialog', { name: 'Filters' })
+    // A message sits above the panel's own buttons (PLAN-V41 T1-6).
+    expect(toastRoom()).toBe('85px')
     for (const group of [
       'The company',
       'HubSpot and status',

@@ -1,7 +1,8 @@
 /**
- * The booking card's browser check (PLAN-V35 T6-4 to T6-8, PLAN-V41 T1-2, T1-3, T2-8 and T2-10): "Book
- * it" and the message that follows a booking to its end, Move and Cancel, the brief before a meeting
- * and "How did it go?" after it, on a laptop by keyboard and on a phone by touch. And how fast it is.
+ * The booking card's browser check (PLAN-V35 T6-4 to T6-8, PLAN-V41 T1-2, T1-3, T1-6 and T2-8 to
+ * T2-11): "Book it" and the message that follows a booking to its end, Move and Cancel, the brief
+ * before a meeting and "How did it go?" after it, on a laptop by keyboard and on a phone by touch. And
+ * how fast it is.
  *
  *   node scripts/calendar-booking.js                      # from engine/frontend
  *   SHOTS=/some/folder node scripts/calendar-booking.js   # and a screenshot of each step there
@@ -18,6 +19,9 @@
  *   it, marked "Booking…". The focus goes back to the page's button. Esc, and the message's own
  *   Undo, bring the card back with everything typed, and nothing is sent. Move sends one move, with
  *   the focus back on the event. Cancel asks once, with the focus on "Keep it".
+ * - **focus** (T2-11): Tab, and Shift+Tab, through the whole card, with the small box of "Speak it"
+ *   open, and "How did it go?", at 1440, 1280, 390 and 844 by 390: what has the focus is never under
+ *   the row of buttons. In Platform an arrow picks, as it does in Where.
  * - **ends**: how a booking can end. Something to fix brings the card back with its reason. On
  *   another page the message says it, with "Open". A page change in the 5 seconds doesn't stop a
  *   booking. A lost answer says "Not confirmed yet.", and "Try again" books once. A move that
@@ -27,6 +31,8 @@
  *   again after a closed one, books its meeting once.
  * - **outlook**: what my calendar says under When. A clash that comes after the press is next to
  *   Undo. A time that has passed, and Outlook that must be connected again, turn the button off.
+ *   While one booking counts, the next card doesn't offer its time, and says so when it is picked.
+ *   It says so too of a client meeting that the page shows and Outlook doesn't have (T2-11).
  * - **prep**: a free time in call prep opens the card with the person, the company and the time. The
  *   time is off, as "Booking…", until the booking ends.
  * - **moves**: with slow answers, no part of the card moves as they arrive, on a laptop and a phone.
@@ -47,16 +53,28 @@
  *   the page stays on one screen. "Book" opens the card filled in. The deal leaves the list once its
  *   meeting is booked, the fact counts one less, and the focus is on the next deal. Then the list at
  *   every size, in light and dark, and on a phone by touch.
+ * - **speak** (T2-9): "Speak it" is the card's first stop with Tab, and opens the mic card over it.
+ *   What is said fills the boxes, and the button stays where it was. Nothing can be booked while the
+ *   words are read, and a late Enter opens the mic again and books nothing. "Which Jo?" is answered
+ *   with one press, and then Enter books. On a phone the small box opens with the focus in it, also
+ *   on a double tap, with the button where it was, and words that can't be read come back in it. Then
+ *   the small box, and the question, at every size, in light and dark.
  * - **dark**: the words on the card, in the message and on the week are readable (4.5 to 1).
  * - **still**: with reduced motion, the message has no moving bar, and counts in numbers.
  * - **phone** (390 by 844, by touch): the card, the brief and the follow-up are sheets from the
  *   bottom, every control is at least 44px each way, and the message is above the menu. A tap on
  *   Undo sends nothing, a double tap books once, and a toast takes a tap while a sheet is open.
+ * - **turned** (T2-11): a phone that is turned on its side, and back, keeps what was typed in the
+ *   card, in the small box of "Speak it" and in "How did it go?". Each stays the box it opened as,
+ *   and fits both ways.
  * - **sizes**: the card, the message and the message with two buttons at 1280, 768, 375 and 360
  *   wide, in light and dark: nothing scrolls sideways and nothing is cut off.
  * - **assistant**: the Assistant's meeting card, from a command typed into the voice bar (V, then
- *   "Type instead"): the same press, message and Undo. A move that named no single meeting lists
- *   the choices. A cancel has its own hold in the card. Outlook not connected has no Send.
+ *   "Type instead"): the same press, message and Undo, with the platform and what it's about as the
+ *   words gave them (T2-9). A move that named no single meeting lists the choices. A cancel has its
+ *   own hold in the card. Outlook not connected has no Send. While one booking counts, its message
+ *   covers no part of the next card's buttons (at 390, 375 and 360 wide too), and a press on it, or
+ *   on its Undo, leaves that card open.
  * - **speed** (1440 by 900): with a server that answers at once, one that takes 0.3 seconds to
  *   check and 2 seconds to book (both of 2 Jan 2027), and one where Outlook takes 2 seconds: from
  *   the press until the card starts to leave (0.05 at most) and is gone (0.25 at most), from
@@ -104,7 +122,7 @@ const GRACE_MS = 2000
 
 const BOOKED = 'Booked. The invite is on its way.'
 const MOVED = 'Moved. Outlook told the guest.'
-const FREE = "You're free then."
+const FREE = 'Free in your Outlook.'
 const NO_LINK = 'Booked, but Outlook gave no Teams link.'
 
 // Any call that slips past the page's routes fails at once, and never reaches a backend.
@@ -149,6 +167,7 @@ const fx = await source.ssrLoadModule('/src/apps/calendar/fixtures.ts')
 const bx = await source.ssrLoadModule('/src/apps/calendar/booking/fixtures.ts')
 const mx = await source.ssrLoadModule('/src/apps/calendar/fixtures-meetings.ts')
 const dx = await source.ssrLoadModule('/src/apps/calendar/fixtures-deals.ts')
+const sx = await source.ssrLoadModule('/src/apps/calendar/booking/fixtures-speak.ts')
 const cardFx = await source.ssrLoadModule('/src/apps/assistant/card/fixtures.ts')
 const companyFx = await source.ssrLoadModule('/src/apps/companies/guide-fixtures.ts')
 const { ALL_FEATURES } = await source.ssrLoadModule('/src/auth/can.ts')
@@ -235,14 +254,19 @@ const COMPANY = companyFx.detail({
 
 // --- The fake backend ---------------------------------------------------------------------------
 
+/** A booking while it is being sent, on my list (`state.lists`). */
+const SENDING_ID = '0b0b0b0b-1111-2222-3333-000000000000'
+
 /**
  * `state` keeps what changes between requests (the bookings) and every write (`state.wrote`). A
  * check sets the rest: what the draft, the clash and the command answer, how long each answer takes
  * (`state.takes`, in ms), how many bookings' answers are lost on their way back (`state.lose`),
- * which write never arrives at all (`state.drops`), whether this account can make Teams meetings,
- * what Outlook adds to a booking (`state.made`), and my deals with no next meeting (`state.deals`),
- * which bring the line at the top with them. `state.weeks` has what each read of the week asked. As
- * the real one, it takes one guest at one time once, whatever the key.
+ * which write never arrives at all (`state.drops`), whether my list has a booking from the moment it
+ * is sent (`state.lists`, as the real one), whether this account can make Teams meetings, what
+ * Outlook adds to a booking (`state.made`), the client meetings, for the checks that need them
+ * (`state.meetings`), and my deals with no next meeting (`state.deals`), which bring the line at the
+ * top and the client meetings with them. `state.weeks` has what each read of the week asked. As the
+ * real one, it takes one guest at one time once, whatever the key.
  */
 function newState(changes = {}) {
   return {
@@ -255,17 +279,19 @@ function newState(changes = {}) {
     draft: null,
     clash: null,
     lose: 0,
+    lists: false,
     drops: null,
     weeks: [],
     teamsOk: true,
     made: {},
+    meetings: null,
     deals: null,
     /** For the Assistant's checks: who is signed in, the call notes' switches, the command. */
     me: null,
     options: cardFx.options(),
     command: null,
     ...changes,
-    takes: { check: 0, clash: 0, times: 0, book: 0, ...changes.takes },
+    takes: { check: 0, clash: 0, times: 0, book: 0, command: 0, ...changes.takes },
   }
 }
 
@@ -368,8 +394,10 @@ function answerWith(state) {
     }
     if (path === '/auth/me') return json(state.me ?? ME)
     if (path === '/companies/call-notes/options') return json(state.options)
+    if (path === '/companies/assistant/names') return json({ names: [], places: [] })
     if (path === '/companies/assistant/command' && method === 'POST') {
       state.wrote.push({ what: 'command', body })
+      await wait(state.takes.command)
       return state.command ? json(state.command) : missing()
     }
     if (path === `/companies/${COMPANY.key}`) return json(COMPANY)
@@ -396,16 +424,14 @@ function answerWith(state) {
       state.wrote.push({ what: 'deals' })
       return json(dx.dealsToMeet(dealsOf(state)))
     }
-    if (path === '/companies/meetings/range' && state.deals) {
-      const range = mx.rangeOf(mx.MEETINGS, {
+    if (path === '/companies/meetings/range' && (state.meetings || state.deals)) {
+      const range = mx.rangeOf(state.meetings ?? mx.MEETINGS, {
         start: url.searchParams.get('start'),
         days: Number(url.searchParams.get('days') ?? 7),
         who: url.searchParams.get('who') ?? 'mine',
       })
-      return json({
-        ...range,
-        top: { ...range.top, deals_no_meeting: dealsOf(state).length },
-      })
+      const waiting = state.deals ? { deals_no_meeting: dealsOf(state).length } : {}
+      return json({ ...range, top: { ...range.top, ...waiting } })
     }
     if (path === '/calendar/free-times') {
       await wait(state.takes.times)
@@ -421,13 +447,21 @@ function answerWith(state) {
       return json(draftOf(state, body ?? {}))
     }
     if (path === '/calendar/bookings' && method === 'GET') {
+      if (state.drops === 'list') return route.abort('connectionreset')
       const items = [...state.bookings.values()]
       return json({ items, total: items.length, limit: 100, offset: 0 })
     }
     if (path === '/calendar/bookings' && method === 'POST') {
       if (state.drops === 'book') return route.abort('connectionreset')
       state.wrote.push({ what: 'book', body, at: performance.now() })
+      if (state.lists) {
+        // As the real server: it is on my list, as being sent, before Outlook is asked.
+        const going = { title: body.title, starts_at: body.starts_at, ends_at: body.ends_at }
+        const row = bx.bookingOut({ id: SENDING_ID, ...going, status: 'sending', error: null })
+        state.bookings.set(SENDING_ID, { ...row, needs_finish: true })
+      }
       await wait(state.takes.book)
+      state.bookings.delete(SENDING_ID)
       const before = state.byKey.get(body.send_key)
       if (before) return json(state.bookings.get(before))
       const stands = [...state.byKey.values()]
@@ -487,6 +521,11 @@ function answerWith(state) {
       return json(cancelled)
     }
     if (what === 'follow-up/sort') return json(bx.followUpCard({ booking_id: id }))
+    if (what === 'follow-up/skip') {
+      const skipped = { ...booking, follow_up: 'skipped' }
+      state.bookings.set(id, skipped)
+      return json(skipped)
+    }
     if (what === 'follow-up/send') {
       const done = { ...booking, follow_up: 'done' }
       state.bookings.set(id, done)
@@ -513,14 +552,43 @@ function shiftClock(shift) {
   }
 }
 
-/** One browser: its tabs share what is kept in it, and one fake backend. */
+/** Chrome by its own name: a Chromium with no screen isn't one the site trusts to hear speech. */
+const CHROME =
+  'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36'
+
+/** In the page: a stand-in for the browser's speech service. `__say` is what it hears. */
+function hearsWords() {
+  const started = []
+  const soon = (call) => queueMicrotask(() => call?.())
+  class Ear {
+    start() {
+      started.push(this)
+      soon(() => this.onstart?.())
+    }
+
+    stop() {
+      soon(() => this.onend?.())
+    }
+
+    abort() {}
+  }
+  window.SpeechRecognition = Ear
+  window.webkitSpeechRecognition = Ear
+  window.__say = (words) => {
+    const result = Object.assign([{ transcript: words }], { isFinal: true })
+    started.at(-1).onresult({ resultIndex: 0, results: [result] })
+  }
+}
+
+/** One browser: its tabs share what is kept in it, and one fake backend. `ear`: it hears words. */
 async function newBrowser(
   browser,
   size,
-  { dark = false, phone = false, still = false, mic = false, state } = {},
+  { dark = false, phone = false, still = false, mic = false, ear = false, state } = {},
 ) {
   const context = await browser.newContext({
-    permissions: mic ? ['microphone'] : [],
+    permissions: mic || ear ? ['microphone'] : [],
+    ...(ear ? { userAgent: CHROME } : {}),
     ...MELBOURNE,
     viewport: size,
     colorScheme: dark ? 'dark' : 'light',
@@ -535,6 +603,7 @@ async function newBrowser(
       window.localStorage.setItem('lead-finder-theme', 'dark')
     })
   }
+  if (ear) await context.addInitScript(hearsWords)
   await context.addInitScript(shiftClock, NOW.getTime() - Date.now())
   await context.route('**/api/v1/**', answerWith(state))
   return context
@@ -1022,7 +1091,148 @@ async function toHome(page) {
   await page.waitForFunction(() => window.location.pathname === '/')
 }
 
+/**
+ * Tab through a box, from its top to its row of buttons, and back with Shift+Tab: what was under
+ * that row when it had the focus, and how many stops there were (T2-11).
+ */
+async function tabThrough(page, buttons) {
+  const under = []
+  const stop = async (key) => {
+    await page.keyboard.press(key)
+    await page.waitForTimeout(30)
+    return page.evaluate((buttons) => {
+      const one = document.activeElement
+      const row = document.querySelector(buttons)
+      if (!one || !row || row.contains(one)) return null
+      const name = one.labels?.[0]?.textContent ?? one.getAttribute('aria-label') ?? one.textContent
+      const rect = one.getBoundingClientRect()
+      return {
+        name: name.trim().replace(/\s+/g, ' ').slice(0, 30),
+        // One that is taller than the room over the buttons is seen from its top.
+        under: Math.round(Math.min(rect.bottom, rect.top + 44) - row.getBoundingClientRect().top),
+      }
+    }, buttons)
+  }
+  const look = (seen) => {
+    if (seen.under > 0) under.push(`${seen.name} by ${seen.under}px`)
+  }
+  let down = 0
+  for (let seen = await stop('Tab'); seen !== null && down < 60; seen = await stop('Tab')) {
+    down += 1
+    look(seen)
+  }
+  for (let up = 0; up < down; up += 1) {
+    const seen = await stop('Shift+Tab')
+    if (seen !== null) look(seen)
+  }
+  return { under, stops: down }
+}
+
+async function clearOfTheButtons(browser) {
+  for (const [size, phone] of [
+    [LAPTOP, false],
+    [{ width: 1280, height: 800 }, false],
+    [PHONE, true],
+    [{ width: PHONE.height, height: PHONE.width }, true],
+  ]) {
+    const at = `Tab at ${String(size.width)}`
+    const state = newState({ options: cardFx.options({ voice_tool: 'typing' }) })
+    const page = await newPage(browser, size, { phone, state })
+    await openCalendar(page, 'calendar?book=1')
+    const card = await cardReady(page)
+    await speakOf(card).click()
+    await speakBox(card).fill('On Zoom')
+    await card.getByRole('radio', { name: 'Online' }).click()
+    // By arrow: to Google Meet, and back to Zoom.
+    await card.getByRole('radio', { name: 'Microsoft Teams' }).focus()
+    for (const [key, name] of [
+      ['ArrowLeft', 'Google Meet'],
+      ['ArrowLeft', 'Zoom'],
+    ]) {
+      await page.keyboard.press(key)
+      const platform = card.getByRole('radio', { name })
+      check(
+        (await platform.getAttribute('aria-checked')) === 'true' &&
+          (await platform.evaluate((one) => one === document.activeElement)),
+        `${at}: an arrow picks ${name}, with the focus on it`,
+      )
+    }
+    await card.getByLabel('Zoom link').fill(bx.ZOOM_LINK)
+    await page.waitForTimeout(500)
+    await card.locator('[data-slot=booking-flow]').focus()
+    const inCard = await tabThrough(page, '[data-slot=booking-actions]')
+    check(
+      inCard.stops > 15 && inCard.under.length === 0,
+      `${at}: in the card, none of the ${inCard.stops} stops is under "Book it" ${inCard.under.join('; ')}`,
+    )
+    // To the title, as a person gets there.
+    await card.getByLabel('Day', { exact: true }).focus()
+    const title = card.getByLabel('Title')
+    for (let stop = 0; stop < 24; stop += 1) {
+      await page.keyboard.press('Tab')
+      if (await title.evaluate((one) => one === document.activeElement)) break
+    }
+    await page.waitForTimeout(200)
+    await shot(page, `focus-${String(size.width)}-title`)
+
+    await page.goto(`${base}calendar?follow_up=${bx.PAST_BOOKING_ID}`)
+    const follow = page.getByRole('dialog', { name: /^How did it go\?/ })
+    await follow.getByLabel('What happened, in your own words').fill('They want a proposal.')
+    await follow.getByRole('button', { name: 'Sort it' }).click()
+    await follow.locator('[data-slot=follow-up-card]').waitFor(LONG)
+    await page.waitForTimeout(300)
+    await follow.focus()
+    const inFollowUp = await tabThrough(page, '[data-slot=follow-up-actions]')
+    check(
+      inFollowUp.stops > 4 && inFollowUp.under.length === 0,
+      `${at}: in "How did it go?", none of the ${inFollowUp.stops} stops is under its buttons ${inFollowUp.under.join('; ')}`,
+    )
+    await closeAll(page)
+  }
+}
+
+/** Booked for a week that isn't on the screen: "Show it" goes there, and Back leaves the page. */
+async function inAnotherWeek(browser) {
+  for (const [size, phone] of [
+    [LAPTOP, false],
+    [PHONE, true],
+  ]) {
+    const at = `booked for next week at ${String(size.width)}`
+    const page = await newPage(browser, size, { phone, state: newState() })
+    await page.goto(`${base}companies`)
+    await settled(page)
+    await page.evaluate(() => {
+      window.history.pushState(null, '', '/calendar')
+      window.dispatchEvent(new PopStateEvent('popstate', { state: null }))
+    })
+    await opener(page).waitFor(LONG)
+    await opener(page).click()
+    const card = await cardReady(page)
+    await card.getByLabel('Day', { exact: true }).fill('2026-12-16')
+    await bookIt(card).click()
+    const done = toastOf(page, BOOKED)
+    await done.waitFor(ENDED)
+    const show = done.getByRole('button', { name: 'Show it' })
+    await shot(page, `ends-${String(size.width)}-show-it`)
+    await show.click()
+    await page.getByText('Contour and Northwind').first().waitFor(LONG)
+    await done.waitFor({ state: 'hidden' })
+    check(
+      new URL(page.url()).search.includes('week=2026-12-14'),
+      `${at}: "Show it" shows the meeting's week, and the message goes`,
+    )
+    await page.goBack()
+    await page.waitForTimeout(500)
+    check(
+      new URL(page.url()).pathname === '/companies',
+      `${at}: one Back is the page before (${new URL(page.url()).pathname})`,
+    )
+    await closeAll(page)
+  }
+}
+
 async function theEnds(browser) {
+  await inAnotherWeek(browser)
   const at = 'how it ends'
 
   // --- Something to fix, on the same page: the card comes back ----------------------------------
@@ -1099,8 +1309,22 @@ async function theEnds(browser) {
   check(true, `${at}: "Open Calendar" goes there`)
   await closeAll(going)
 
-  // --- A lost answer ----------------------------------------------------------------------------------
-  const lostState = newState({ lose: 1 })
+  // --- A lost answer, found again by itself (T1-6) --------------------------------------------------
+  const foundState = newState({ lose: 1 })
+  const found = await newPage(browser, LAPTOP, { state: foundState })
+  await openCalendar(found)
+  await bookAt(found, null)
+  await toastOf(found, 'Not confirmed yet.').waitFor(ENDED)
+  const unknown = performance.now()
+  await toastOf(found, BOOKED).waitFor({ timeout: 20_000 })
+  check(
+    count(foundState, 'book') === 1 && (await found.locator('[data-sonner-toast]').count()) === 1,
+    `${at}: a lost answer becomes "Booked." by itself, ${((performance.now() - unknown) / 1000).toFixed(1)} s later, and nothing is sent again`,
+  )
+  await closeAll(found)
+
+  // --- A lost answer, and my own list can't be read either --------------------------------------------
+  const lostState = newState({ lose: 1, drops: 'list' })
   const lost = await newPage(browser, LAPTOP, { state: lostState })
   await openCalendar(lost)
   await bookAt(lost, null)
@@ -1114,7 +1338,7 @@ async function theEnds(browser) {
   )
   await shot(lost, 'ends-1440-unsure')
   await unsure.getByRole('button', { name: 'Try again' }).click()
-  await toastOf(lost, 'This meeting was already booked').waitFor(ENDED)
+  await toastOf(lost, 'This meeting with Northwind was already booked').waitFor(ENDED)
   const tries = sentOf(lostState, 'book')
   check(
     tries.length === 2 &&
@@ -1298,14 +1522,93 @@ async function callPrepInTwoTabs(browser) {
   await left.close()
 }
 
+/**
+ * The page is reloaded while its booking is being sent. No message follows it any more, so it is in
+ * "Bookings to finish" until Outlook has answered. Then it goes by itself, and the week has it.
+ */
+async function reloadedWhileSent(browser) {
+  const at = 'reloaded while it is sent'
+  const state = newState({ lists: true, takes: { book: 9000 } })
+  const page = await newPage(browser, LAPTOP, { state })
+  await openCalendar(page)
+  await opener(page).click()
+  const card = await cardReady(page)
+  await card.getByLabel('Title', { exact: true }).fill('Test fit walk-through')
+  await bookIt(card).click()
+  while (count(state, 'book') === 0) await page.waitForTimeout(100)
+  await page.waitForTimeout(500)
+  await page.reload()
+  await settled(page)
+  const list = page.locator('[data-slot=unfinished-bookings]')
+  await list.waitFor(LONG)
+  check(
+    (await said(list)).startsWith('1 booking to finish'),
+    `${at}: it is in "Bookings to finish", and no message says more than is known`,
+  )
+  await shot(page, 'tabs-1440-reloaded')
+  const before = performance.now()
+  await list.waitFor({ state: 'hidden', timeout: 30_000 })
+  const event = page.getByRole('button', { name: /^Test fit walk-through/ })
+  await event.waitFor(LONG)
+  check(
+    count(state, 'book') === 1,
+    `${at}: once Outlook has it, it goes by itself (${((performance.now() - before) / 1000).toFixed(1)} s later), the week has it, and it was sent once`,
+  )
+  await shot(page, 'tabs-1440-reloaded-booked')
+  await closeAll(page)
+}
+
 async function theTabs(browser) {
   await inTwoTabs(browser)
+  await reloadedWhileSent(browser)
   await callPrepInTwoTabs(browser)
 }
 
 // --- What Outlook says --------------------------------------------------------------------------
 
+/** A client meeting in HubSpot only: Outlook calls its time free, and the page behind shows it. */
+async function aClientThen(browser) {
+  for (const [size, phone] of [
+    [LAPTOP, false],
+    [PHONE, true],
+  ]) {
+    const at = `a client meeting then, at ${String(size.width)}`
+    const state = newState({
+      me: ME_WITH_ALL,
+      // One more at the time of a free one: Thursday at 2:00 pm.
+      meetings: [
+        ...mx.MEETINGS,
+        mx.clientMeeting({ key: 'meeting:9021', starts_at: bx.THU_2, ends_at: bx.THU_3 }),
+      ],
+    })
+    const page = await newPage(browser, size, { phone, state })
+    await openCalendar(page, 'calendar?book=2026-12-10T11:00')
+    const card = await cardReady(page)
+    const line = card.locator('[data-slot=booking-calendar]')
+    const words = 'You have Sample Labs at 11:00 am then. You can still book this.'
+    await line.getByText('Sample Labs').waitFor(LONG)
+    // Outlook has answered by now.
+    await page.waitForTimeout(500)
+    const times = await card.locator('[data-slot=booking-free-times] button').allInnerTexts()
+    check(
+      (await said(line)) === words && (await bookIt(card).isVisible()),
+      `${at}: the card says which client (${await said(line)})`,
+    )
+    check(
+      times.length === 2 && !times.includes('Thu 10 Dec, 2:00 pm'),
+      `${at}: the time of another one isn't offered (${times.join('; ')})`,
+    )
+    await line.scrollIntoViewIfNeeded()
+    await shot(page, `outlook-${String(size.width)}-client`)
+    await card.getByRole('button', { name: 'Fri 11 Dec, 9:30 am' }).click()
+    await line.getByText(FREE).waitFor(LONG)
+    await shot(page, `outlook-${String(size.width)}-free`)
+    await closeAll(page)
+  }
+}
+
 async function whatOutlookSays(browser) {
+  await aClientThen(browser)
   const at = 'my calendar at 1440'
 
   // --- A clash, under When --------------------------------------------------------------------------
@@ -1402,6 +1705,97 @@ async function whatOutlookSays(browser) {
   )
   await shot(downPage, 'outlook-1440-down')
   await closeAll(downPage)
+  await whileOneCounts(browser)
+}
+
+/** One booking counts, and the next card is opened at once: its hour is never offered twice (T1-6). */
+async function whileOneCounts(browser) {
+  const wednesday = 'Wed 9 Dec, 10:00 am'
+  for (const [size, phone] of [
+    [LAPTOP, false],
+    [PHONE, true],
+  ]) {
+    const at = `the next card at ${String(size.width)}`
+    let client = {}
+    const state = newState({ draft: (body) => bx.draftFor(body, client) })
+    const page = await newPage(browser, size, { phone, dark: phone, state })
+    await openCalendar(page)
+    await opener(page).click()
+    const first = await cardReady(page)
+    const offered = (card) => card.locator('[data-slot=booking-free-times] button').allInnerTexts()
+    await first.getByRole('button', { name: wednesday }).click()
+    check(
+      (await offered(first)).length === 3 && (await calendarSays(page)) === FREE,
+      `${at}: the first card offers 3 free times`,
+    )
+    await bookIt(first).click()
+    await first.waitFor({ state: 'hidden' })
+    await page.waitForTimeout(GUARD_MS)
+    client = { company: LABS, contact: bx.SAM }
+    await opener(page).click()
+    const next = await cardReady(page)
+    // Another client, at the very same time.
+    await next.getByLabel('Time').fill('11:00')
+    await next.getByText('Sam Sample').first().waitFor(LONG)
+    await next.getByLabel('Time').fill('10:00')
+    const line = next.locator('[data-slot=booking-calendar]')
+    await line.getByText('You can still book this.').waitFor(LONG)
+    const times = await offered(next)
+    check(
+      times.length === 2 && !times.includes(wednesday) && (await undoOf(page).isVisible()),
+      `${at}: while that one counts, its time isn't offered (${times.join('; ')})`,
+    )
+    check(
+      (await said(line)) === "You're booking Northwind at 10:00 am. You can still book this." &&
+        (await line.getAttribute('data-look')) === 'clash' &&
+        (await bookIt(next).isEnabled()),
+      `${at}: the card says so at that time, and "Book it" stays on (${await said(line)})`,
+    )
+    await readable(page, `${at}: its line`, ['[data-slot=booking-calendar] span'])
+    await line.scrollIntoViewIfNeeded()
+    await shot(page, `outlook-${String(size.width)}-own-clash`)
+    await closeAll(page)
+    await bothCount(browser, size, phone)
+  }
+}
+
+/** Two bookings count down at once: both messages show whole, and each has its own Undo. */
+async function bothCount(browser, size, phone) {
+  const at = `two that count at ${String(size.width)}`
+  const state = newState()
+  const page = await newPage(browser, size, { phone, state })
+  await openCalendar(page)
+  for (const time of ['11:00', '15:00']) {
+    state.takes.check = 0
+    await opener(page).click()
+    const card = await cardReady(page)
+    // The server is slow to check the new time, so the first can still be undone at the second.
+    state.takes.check = 9000
+    await card.getByLabel('Time').fill(time)
+    await bookIt(card).click()
+    await card.waitFor({ state: 'hidden' })
+    await page.waitForTimeout(GUARD_MS)
+  }
+  await page.waitForTimeout(500)
+  const undos = await undoOf(page).all()
+  const free = await Promise.all(undos.map(isFree))
+  const tops = await Promise.all(undos.map((one) => one.boundingBox()))
+  check(
+    undos.length === 2 && free.every(Boolean) && Math.abs(tops[0].y - tops[1].y) > 60,
+    `${at}: both messages show whole, each with its Undo`,
+  )
+  await shot(page, `outlook-${String(size.width)}-both`)
+  // The older one: it couldn't be reached before.
+  await undos[1].click()
+  const back = bookCard(page)
+  await back.waitFor(LONG)
+  // Its own message fades.
+  await page.waitForTimeout(600)
+  check(
+    (await back.getByLabel('Time').inputValue()) === '11:00' && (await undoOf(page).count()) === 1,
+    `${at}: Undo on the older one brings that card back, and the other goes on`,
+  )
+  await closeAll(page)
 }
 
 // --- Call prep ----------------------------------------------------------------------------------
@@ -1520,6 +1914,73 @@ async function fromCallPrep(browser) {
   await closeAll(page)
 }
 
+/** The names of the visible buttons and links in `row` that something lies over. */
+async function coveredIn(row) {
+  const covered = []
+  for (const one of await row.locator('button, a').all()) {
+    if ((await one.isVisible()) && !(await isFree(one))) covered.push(await one.innerText())
+  }
+  return covered.map((name) => name.replace(/\s+/g, ' ').trim())
+}
+
+/**
+ * Right after a booking from call prep a rep logs the call. The message lies over none of the
+ * panel's own buttons, in call prep or in the Log call view that follows, from the press until long
+ * after "Booked.", on a laptop and on a phone.
+ */
+async function thenLogTheCall(browser) {
+  for (const [size, touch] of [
+    [LAPTOP, false],
+    [{ width: 1280, height: 800 }, false],
+    [{ width: 1024, height: 768 }, true],
+    [PHONE, true],
+    [{ width: 375, height: 667 }, true],
+  ]) {
+    const at = `call prep at ${String(size.width)} by ${String(size.height)}`
+    const press = (one) => (touch ? one.tap(LONG) : one.click(LONG))
+    const page = await newPage(browser, size, {
+      phone: touch,
+      state: newState({ me: ME_WITH_ALL }),
+    })
+    const box = await openPrep(page)
+    await press(box.getByRole('button', { name: 'Book Thu 10 Dec, 2:00 pm' }))
+    const card = await cardReady(page)
+    await followMessages(page, 1200)
+    await press(bookIt(card))
+    await undoOf(page).waitFor()
+    const places = await page.evaluate(() => window.__places)
+    check(
+      places.length === 1,
+      `${at}: the message comes up in one place as the card leaves (${places.join(', ')}px)`,
+    )
+    const panel = page.getByRole('dialog')
+    const foot = panel.locator('div.border-t', {
+      has: page.getByRole('button', { name: 'Copy script' }),
+    })
+    const logCall = foot.last().getByRole('button', { name: /^Log call/ })
+    const name = `prep-${String(size.width)}`
+    await shot(page, `${name}-log-call`)
+    const covered = await coveredIn(foot.last())
+    check(
+      (await logCall.isVisible()) && covered.length === 0,
+      `${at}: while it counts, the message covers none of the panel's buttons (${covered.join(', ') || 'none'})`,
+    )
+    await press(logCall)
+    const save = panel.getByRole('button', { name: /^Save and next/ })
+    await save.waitFor(LONG)
+    await page.waitForTimeout(700)
+    await shot(page, `${name}-save-and-next`)
+    check(
+      (await undoOf(page).isVisible()) && (await isFree(save)),
+      `${at}: nor "Save and next", in the Log call view that opens`,
+    )
+    await toastOf(page, BOOKED).waitFor(ENDED)
+    await page.waitForTimeout(400)
+    check(await isFree(save), `${at}: nor does "Booked."`)
+    await closeAll(page)
+  }
+}
+
 // --- The brief, and "How did it go?" ------------------------------------------------------------
 
 async function thePanels(browser) {
@@ -1628,6 +2089,12 @@ async function briefOf(page) {
   return brief
 }
 
+/** How many rows these take. */
+const rowsTaken = (all) =>
+  all.evaluateAll(
+    (each) => new Set(each.map((one) => Math.round(one.getBoundingClientRect().top))).size,
+  )
+
 async function onTeams(browser) {
   const at = 'on Teams at 1440'
   const state = newState()
@@ -1649,6 +2116,7 @@ async function onTeams(browser) {
     }),
   )
   check(inView, `${at}: all three are in view at once`)
+  check((await rowsTaken(platforms)) === 1, `${at}: they are in one row`)
   await aboutOf(card).fill(ABOUT)
   check(
     (await card.getByText('Only your team sees this.').isVisible()) &&
@@ -2254,6 +2722,246 @@ async function dealsToBook(browser) {
   await dealsByTouch(browser)
 }
 
+// --- "Speak it" (T2-9) --------------------------------------------------------------------------
+
+const speakOf = (card) => card.getByRole('button', { name: 'Speak it' })
+const speakLine = (page) => page.locator('[data-slot=speak-line]')
+const speakBox = (card) => card.getByRole('textbox', { name: /^Who, when, where/ })
+const fillItIn = (card) => card.getByRole('button', { name: 'Fill it in' })
+const micCard = (page) => page.getByRole('dialog', { name: 'Speak now' })
+/** One of the 22 lines of the tests: its words, and what the command step answers. */
+const spokenAs = (start) => sx.SPOKEN.find((one) => one.words.startsWith(start))
+
+/** Says it into the mic card, from "Speak it", which has the focus. Enter is its Done. */
+async function sayIt(page, words) {
+  await page.keyboard.press('Enter')
+  await micCard(page).waitFor(LONG)
+  await page.waitForTimeout(600)
+  await page.evaluate((words) => window.__say(words), words)
+  await micCard(page).getByText(words).first().waitFor(LONG)
+  await shot(page, `speak-1440-mic-${words.split(' ')[0].toLowerCase()}`)
+  await page.keyboard.press('Enter')
+}
+
+/** What the card holds of what was said. The guest's name comes with the server's check of them. */
+async function heldBy(card) {
+  const guest = card.getByText('Jo Sample').first()
+  return {
+    who: await guest.waitFor({ timeout: 5000 }).then(
+      () => true,
+      () => false,
+    ),
+    when: `${await card.getByLabel('Day').inputValue()} ${await card.getByLabel('Time').inputValue()}`,
+    teams: (await platformOf(card, 'Microsoft Teams').getAttribute('aria-checked')) === 'true',
+    about: await aboutOf(card).inputValue(),
+  }
+}
+const ALL_OF_IT = { who: true, when: '2026-12-15 10:00', teams: true, about: 'The test fit' }
+const sameAs = (one, other) => JSON.stringify(one) === JSON.stringify(other)
+
+async function spokenByKeyboard(browser) {
+  const at = '"Speak it" on a laptop'
+  const all = spokenAs('Book Jo Sample')
+  const state = newState({
+    draft: sx.spokenDraft,
+    command: all.answer,
+    takes: { command: 1200 },
+  })
+  const page = await newPage(browser, LAPTOP, { ear: true, state })
+  await openCalendar(page)
+  await page.keyboard.press('n')
+  const card = await cardReady(page)
+  await page.keyboard.press('Tab')
+  check(
+    (await focused(page)) === 'Speak it',
+    `${at}: it is the card's first stop with Tab (${await focused(page)})`,
+  )
+  const before = await speakOf(card).boundingBox()
+  await sayIt(page, all.words)
+  await speakLine(page).getByText('Working it out').waitFor(LONG)
+  await micCard(page).waitFor({ state: 'detached', ...LONG })
+  check(
+    (await bookIt(card).isDisabled()) && (await focused(page)) === 'Speak it',
+    `${at}: while the words are read nothing can be booked, and the focus is on it (${await focused(page)})`,
+  )
+  await speakLine(page).getByText(all.says).waitFor(LONG)
+  const held = await heldBy(card)
+  check(sameAs(held, ALL_OF_IT), `${at}: one sentence fills the card (${JSON.stringify(held)})`)
+  const after = await speakOf(card).boundingBox()
+  check(
+    before.x === after.x && before.y === after.y,
+    `${at}: the button stays where it was as the boxes fill`,
+  )
+  check(
+    sameAs(sentOf(state, 'command')[0].body, {
+      text: all.words,
+      source: 'mic',
+      is_booking: true,
+    }),
+    `${at}: the words go up as a booking, and nothing else does`,
+  )
+  await page.waitForTimeout(600)
+  report(`${at}, filled in`, await measure(page, '[data-slot=booking-dialog]', false), false)
+  await shot(page, 'speak-1440-filled')
+
+  await page.keyboard.press('Enter')
+  await micCard(page).waitFor(LONG)
+  await page.waitForTimeout(600)
+  await page.keyboard.press('Escape')
+  await micCard(page).waitFor({ state: 'detached', ...LONG })
+  await page.waitForTimeout(PAST_HOLD)
+  check(
+    count(state, 'book') === 0 && (await focused(page)) === 'Speak it',
+    `${at}: a late Enter opens the mic again and books nothing. Esc puts it away, and the card stays`,
+  )
+
+  // --- "Which Jo?" ----------------------------------------------------------------------------------
+  const asks = spokenAs('Jo at Northwind')
+  state.command = asks.answer
+  await sayIt(page, asks.words)
+  const list = card.getByRole('list', { name: asks.asks })
+  await list.waitFor(LONG)
+  check(
+    (await list.getByRole('button').count()) === 2 && (await bookIt(card).isDisabled()),
+    `${at}: "Which Jo?" lists both, and nothing can be booked before one is picked`,
+  )
+  await shot(page, 'speak-1440-which-after')
+  for (let stops = 0; stops < 6 && !(await focused(page)).startsWith('Jo North'); stops += 1) {
+    await page.keyboard.press('Tab')
+  }
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+  await list.waitFor({ state: 'detached' })
+  await page.waitForTimeout(GUARD_MS + 200)
+  check(
+    (await card.isVisible()) && (await focused(page)) === 'the card',
+    `${at}: a double Enter on one picks it and books nothing, with the focus on the card (${await focused(page)})`,
+  )
+  await page.keyboard.press('Enter')
+  await toastOf(page, BOOKED).waitFor(ENDED)
+  const booked = sentOf(state, 'book')
+  check(
+    booked.length === 1 &&
+      booked[0].body.contact_id === sx.JO_NORTH.id &&
+      booked[0].body.online_with === 'teams' &&
+      booked[0].body.about === ALL_OF_IT.about,
+    `${at}: then Enter books it, once, with all that was said`,
+  )
+  await closeAll(page)
+}
+
+/** Where the button is on each frame from now on, in `window.__tops`: one place when it stays. */
+function followButton(button, ms) {
+  return button.evaluate((button, ms) => {
+    window.__tops = new Promise((done) => {
+      const tops = new Set()
+      const from = performance.now()
+      const look = () => {
+        tops.add(Math.round(button.getBoundingClientRect().top))
+        if (performance.now() - from > ms) done([...tops])
+        else requestAnimationFrame(look)
+      }
+      look()
+    })
+  }, ms)
+}
+
+async function spokenByTouch(browser) {
+  const at = '"Speak it" on a phone'
+  const all = spokenAs('Book Jo Sample')
+  const state = newState({ draft: sx.spokenDraft })
+  const page = await newPage(browser, PHONE, { phone: true, state })
+  await openCalendar(page)
+  await opener(page).tap()
+  const card = await cardReady(page)
+  await page.waitForTimeout(400)
+  const where = await speakOf(card).boundingBox()
+  await followButton(speakOf(card), 600)
+  // A finger's double tap: in one place, and it waits for nothing.
+  for (let tap = 0; tap < 2; tap += 1) {
+    await page.touchscreen.tap(where.x + where.width / 2, where.y + where.height / 2)
+  }
+  await page.waitForTimeout(600)
+  check(
+    (await speakBox(card).count()) === 1 &&
+      (await speakBox(card).evaluate((box) => box === document.activeElement)),
+    `${at}: a double tap opens the small box, which stays with the focus in it`,
+  )
+  const places = await page.evaluate(() => window.__tops)
+  check(
+    places.length === 1,
+    `${at}: the button stays where it was as the small box opens (${places.join(', ')}px)`,
+  )
+  // The command step has no answer yet: the words come back, with why.
+  await page.keyboard.insertText(all.words)
+  await fillItIn(card).tap()
+  await page.waitForFunction(
+    () => document.querySelector('[data-slot=speak-line] svg') !== null,
+    undefined,
+    LONG,
+  )
+  check(
+    (await speakBox(card).inputValue()) === all.words,
+    `${at}: words that can't be read come back in it ("${await said(speakLine(page))}")`,
+  )
+  state.command = all.answer
+  await fillItIn(card).tap()
+  await speakLine(page).getByText(all.says).waitFor(LONG)
+  const held = await heldBy(card)
+  check(sameAs(held, ALL_OF_IT), `${at}: read again, they fill the card (${JSON.stringify(held)})`)
+  check(
+    (await speakBox(card).count()) === 0 && (await speakLine(page).isVisible()),
+    `${at}: the small box is away, and the line says what was filled in`,
+  )
+  await shot(page, 'speak-390-filled')
+  await page.waitForTimeout(PAST_HOLD)
+  check(count(state, 'book') === 0, `${at}: nothing is booked by it`)
+  await closeAll(page)
+}
+
+async function spokenAtEverySize(browser) {
+  const asks = spokenAs('Jo at Northwind')
+  for (const size of [LAPTOP, PHONE, ...SIZES]) {
+    for (const dark of [false, true]) {
+      const touch = size.width < 1024
+      const at = `"Speak it" at ${String(size.width)} by ${String(size.height)}${dark ? ' in dark' : ''}`
+      const name = `speak-${String(size.width)}${dark ? '-dark' : ''}`
+      const options = cardFx.options({ voice_tool: 'typing' })
+      const state = newState({ draft: sx.spokenDraft, command: asks.answer, options })
+      const page = await newPage(browser, size, { phone: touch, dark, state })
+      await openCalendar(page)
+      await opener(page).click()
+      const card = await cardReady(page)
+      await speakOf(card).click()
+      await speakBox(card).fill(asks.words)
+      await page.waitForTimeout(600)
+      const box = (await page.locator('[data-slot=bottom-sheet]').count())
+        ? '[data-slot=bottom-sheet]'
+        : '[data-slot=booking-dialog]'
+      report(`${at}, the small box`, await measure(page, box, touch), touch)
+      await shot(page, `${name}-box`)
+      await page.keyboard.press('Enter')
+      await card.getByRole('list', { name: asks.asks }).waitFor(LONG)
+      await page.waitForTimeout(600)
+      report(`${at}, the question`, await measure(page, box, touch), touch)
+      await readable(page, `${at}: the line, the question and its choices`, [
+        '[data-slot=speak-line] span',
+        '[data-slot=booking-asks] p',
+        '[data-slot=booking-asks] li span span',
+        '[data-slot=booking-asks] li span span + span',
+      ])
+      await shot(page, `${name}-which`)
+      await closeAll(page)
+    }
+  }
+}
+
+async function spokenTo(browser) {
+  await spokenByKeyboard(browser)
+  await spokenByTouch(browser)
+  await spokenAtEverySize(browser)
+}
+
 // --- Dark, and light: the words against what is behind them -------------------------------------
 
 async function readable(page, at, selectors) {
@@ -2480,6 +3188,247 @@ async function byTouch(browser) {
   await closeAll(panel)
 }
 
+// --- Back, on a phone ---------------------------------------------------------------------------
+
+/**
+ * On a phone a box over Calendar is a step in the browser's history, and the address says which box
+ * is open. So after every way one closes, one Back goes to the page before, and never opens the box
+ * again, or an empty one (T1-6).
+ */
+async function backOnAPhone(browser) {
+  const at = 'Back on a phone'
+  const close = (page) =>
+    page.locator('[data-slot=bottom-sheet]').getByRole('button', { name: 'Close' }).last().tap()
+  const aTapAbove = (page) => page.touchscreen.tap(PHONE.width / 2, 20)
+  const openBrief = async (page) => {
+    const brief = page.getByRole('dialog', { name: /^Before the meeting/ })
+    await brief.getByText('Built from saved data. No AI wrote this.').waitFor(LONG)
+    await page.waitForTimeout(500)
+    return brief
+  }
+  const friday = mx.LABS_LAST_FRIDAY
+  const ways = [
+    {
+      name: 'the booking card, after "Book it"',
+      to: '?book=1',
+      does: async (page) => {
+        const card = await cardReady(page)
+        await watchFrom(page, 'gone')
+        await bookIt(card).tap()
+        const { leaves, gone } = await watched(page)
+        // It never waits for the step. (The limits of a quiet computer are in the speed part.)
+        check(
+          gone <= GONE_MAX + 100,
+          `${at}: the card starts to leave after ${seconds(leaves)} s, and is gone after ${seconds(gone)} s`,
+        )
+        check(
+          await undoOf(page).isVisible(),
+          `${at}: and the 5 seconds run, with Undo in the message`,
+        )
+      },
+    },
+    { name: 'its X', to: '?book=1', does: async (page) => (await cardReady(page), close(page)) },
+    {
+      name: 'its Esc',
+      to: '?book=1',
+      does: async (page) => (await cardReady(page), page.keyboard.press('Escape')),
+    },
+    {
+      name: 'a tap above it',
+      to: '?book=1',
+      does: async (page) => (await cardReady(page), aTapAbove(page)),
+    },
+    {
+      name: '"Book a meeting" on the page, then "Book it"',
+      to: '',
+      does: async (page) => {
+        await page.getByText('Northwind fit-out meeting').first().waitFor(LONG)
+        await opener(page).tap()
+        await bookIt(await cardReady(page)).tap()
+      },
+    },
+    {
+      name: 'the brief, its Move, and the card that opens',
+      to: `?booking=${bx.BOOKING_ID}`,
+      does: async (page) => {
+        const brief = await openBrief(page)
+        await brief.getByRole('button', { name: 'Move' }).tap()
+        await cardReady(page, /^Move the meeting/, /^Move it/)
+        await page.waitForTimeout(600)
+        check(
+          (await page.getByRole('dialog').count()) === 1 && (await focused(page)) === 'the card',
+          `${at}: Move in the brief closes the brief, and opens the card with the focus on it (${await focused(page)})`,
+        )
+        await close(page)
+      },
+    },
+    {
+      name: 'the brief, its Cancel, and "Keep it"',
+      to: `?booking=${bx.BOOKING_ID}`,
+      does: async (page) => {
+        const brief = await openBrief(page)
+        await brief.getByRole('button', { name: 'Cancel' }).tap()
+        const keep = page.getByRole('button', { name: 'Keep it' })
+        await keep.waitFor(LONG)
+        await page.waitForTimeout(600)
+        await keep.tap()
+      },
+    },
+    {
+      name: '"How did it go?", skipped',
+      to: `?follow_up=${bx.PAST_BOOKING_ID}`,
+      does: async (page) => {
+        const follow = page.getByRole('dialog', { name: /^How did it go\?/ })
+        await follow.getByLabel('What happened, in your own words').waitFor(LONG)
+        await page.waitForTimeout(500)
+        await follow.getByRole('button', { name: "Don't ask again" }).tap()
+        await toastOf(page, 'Closed. Nothing was sent to HubSpot.').waitFor(ENDED)
+      },
+    },
+    {
+      name: '"How did it go?", sent',
+      to: `?follow_up=${bx.PAST_BOOKING_ID}`,
+      does: async (page) => {
+        const follow = page.getByRole('dialog', { name: /^How did it go\?/ })
+        const answer = follow.getByLabel('What happened, in your own words')
+        await answer.waitFor(LONG)
+        await page.waitForTimeout(500)
+        await answer.fill('Went well, they want a proposal by Friday.')
+        await follow.getByRole('button', { name: 'Sort it' }).tap()
+        await follow.locator('[data-slot=follow-up-card]').waitFor(LONG)
+        await follow.getByRole('button', { name: /^Send to HubSpot/ }).tap()
+        await toastOf(page, 'Follow-up sent to HubSpot.').waitFor(ENDED)
+      },
+    },
+    {
+      name: "a meeting's panel, its Log meeting, and that panel's X",
+      to: `?meeting=${friday.key}&on=2026-12-04`,
+      does: async (page) => {
+        const panel = page.getByRole('dialog', { name: friday.company_name })
+        const log = panel.getByRole('button', { name: /^Log meeting/ })
+        await log.waitFor(LONG)
+        await page.waitForTimeout(500)
+        await log.tap()
+        const logging = page.getByRole('dialog', { name: /^Log meeting/ })
+        await logging.waitFor(LONG)
+        await page.waitForTimeout(600)
+        await logging.getByRole('button', { name: 'Close' }).tap()
+      },
+    },
+  ]
+  for (const { name, to, does } of ways) {
+    const state = newState({ me: ME_WITH_ALL, meetings: mx.MEETINGS })
+    const page = await newPage(browser, PHONE, { phone: true, state })
+    // The page before, in the same history.
+    await page.goto(`${base}companies/${COMPANY.key}`)
+    await settled(page)
+    await page.goto(`${base}calendar${to}`)
+    await settled(page)
+    await does(page)
+    await page.waitForFunction(() => !document.querySelector('[role=dialog], [role=alertdialog]'))
+    await page.waitForTimeout(700)
+    const left = new URL(page.url())
+    check(
+      left.pathname === '/calendar' && !/book=|booking=|follow_up=|meeting=/.test(left.search),
+      `${at}: ${name}: the address is Calendar's own again (${left.pathname}${left.search})`,
+    )
+    await page.goBack()
+    await page.waitForTimeout(700)
+    const now = new URL(page.url())
+    check(
+      now.pathname === `/companies/${COMPANY.key}` &&
+        (await page.locator('[role=dialog], [role=alertdialog]').count()) === 0,
+      `${at}: ${name}: one Back is the page before, with nothing open (${now.pathname}${now.search})`,
+    )
+    await closeAll(page)
+  }
+}
+
+// --- A phone that is turned ------------------------------------------------------------------------
+
+/** Each box keeps what was typed, stays the box it opened as, and fits both ways (T2-11). */
+async function turned(browser) {
+  const side = { width: PHONE.height, height: PHONE.width }
+  for (const [first, then] of [
+    [PHONE, side],
+    [side, PHONE],
+  ]) {
+    const at = `opened at ${String(first.width)} and turned to ${String(then.width)}`
+    const all = spokenAs('Book Jo Sample')
+    const state = newState({
+      draft: sx.spokenDraft,
+      command: all.answer,
+      // Opened on its side it is a laptop's card, which has the small box only where voice is typed.
+      options: cardFx.options(first === PHONE ? {} : { voice_tool: 'typing' }),
+    })
+    const page = await newPage(browser, first, { phone: true, state })
+    const turnAndMeasure = async (box, field, typed, name) => {
+      const kind = await box.getAttribute('data-slot')
+      await page.setViewportSize(then)
+      await page.waitForTimeout(400)
+      check(
+        (await field.inputValue()) === typed && (await box.getAttribute('data-slot')) === kind,
+        `${at}, ${name}: what was typed stays, in the same box (${kind})`,
+      )
+      report(`${at}, ${name}`, await measure(page, '[role=dialog]', true), true)
+      await field.scrollIntoViewIfNeeded()
+      await page.waitForTimeout(200)
+      check(await isFree(field), `${at}, ${name}: the box that was typed in can be seen`)
+      await shot(page, `turned-${String(then.width)}-${name.split(' ').at(-1)}`)
+    }
+
+    await openCalendar(page, 'calendar?book=1')
+    const card = await cardReady(page)
+    await speakOf(card).tap()
+    await speakBox(card).fill(all.words)
+    await turnAndMeasure(card, speakBox(card), all.words, 'the small box')
+    check(
+      await speakBox(card).evaluate((one) => one === document.activeElement),
+      `${at}, the small box: the focus stays in it`,
+    )
+    await fillItIn(card).tap()
+    await speakLine(page).getByText(all.says).waitFor(LONG)
+    const held = await heldBy(card)
+    check(sameAs(held, ALL_OF_IT), `${at}: its words fill the card there (${JSON.stringify(held)})`)
+    await page.setViewportSize(first)
+    await page.waitForTimeout(400)
+    const title = card.getByLabel('Title')
+    await title.fill('Ideas for level 3')
+    await turnAndMeasure(card, title, 'Ideas for level 3', 'the card')
+    check(await isFree(bookIt(card)), `${at}: "Book it" stays in view`)
+    await card.evaluate((box) => {
+      const part = [...box.querySelectorAll('*'), box].find(
+        (one) => one.scrollHeight > one.clientHeight + 40,
+      )
+      part?.scrollTo(0, 0)
+    })
+    await page.waitForTimeout(200)
+    await shot(page, `turned-${String(then.width)}-top`)
+    await bookIt(card).tap()
+    await toastOf(page, BOOKED).waitFor(ENDED)
+    check(
+      sentOf(state, 'book').length === 1 &&
+        sentOf(state, 'book')[0].body.title === 'Ideas for level 3',
+      `${at}: it is booked once, with the title that was typed`,
+    )
+
+    await page.setViewportSize(first)
+    await page.goto(`${base}calendar?follow_up=${bx.PAST_BOOKING_ID}`)
+    const follow = page.getByRole('dialog', { name: /^How did it go\?/ })
+    const answer = follow.getByLabel('What happened, in your own words')
+    await answer.waitFor(LONG)
+    await settled(page)
+    await answer.fill('They want a proposal by Friday.')
+    await turnAndMeasure(follow, answer, 'They want a proposal by Friday.', 'the follow-up')
+    await closeAll(page)
+  }
+}
+
+async function onAPhone(browser) {
+  await byTouch(browser)
+  await backOnAPhone(browser)
+}
+
 // --- Every other size ---------------------------------------------------------------------------
 
 const SIZES = [
@@ -2588,6 +3537,40 @@ const OTHER_HIT = {
 }
 const BOOK_WORDS = 'Book a meeting with Jo Sample at Northwind on Wed 9 Dec at 10:00 am.'
 
+/** The next client's, asked for while the first one counts. */
+const NEXT_WORDS = 'Book a meeting with Sam Sample at Sample Labs on Thu 10 Dec at 2:00 pm.'
+const LABS = { id: '9003', name: 'Sample Labs' }
+
+/** Whether a press near either end of a button, and in its middle, lands on it. */
+function isFree(button) {
+  return button.evaluate((one) => {
+    const box = one.getBoundingClientRect()
+    return [0.06, 0.5, 0.94].every((share) => {
+      const hit = document.elementFromPoint(box.x + box.width * share, box.y + box.height / 2)
+      return hit !== null && one.contains(hit)
+    })
+  })
+}
+
+/** In the page, for `ms`: how far up the messages start, in every frame that has one. */
+function followMessages(page, ms) {
+  return page.evaluate((ms) => {
+    window.__places = new Promise((done) => {
+      const places = new Set()
+      const from = performance.now()
+      const look = () => {
+        const list = document.querySelector('[data-sonner-toaster]')
+        if (list?.querySelector('[data-sonner-toast]')) {
+          places.add(Math.round(window.innerHeight - list.getBoundingClientRect().bottom))
+        }
+        if (performance.now() - from > ms) done([...places])
+        else requestAnimationFrame(look)
+      }
+      requestAnimationFrame(look)
+    })
+  }, ms)
+}
+
 /** Types a command into the voice bar: V (or the top bar's button), "Type instead", Enter. */
 async function typeCommand(page, words, touch = false) {
   if (touch)
@@ -2622,9 +3605,12 @@ async function inTheAssistant(browser) {
     time: '10:00',
     time_words: '10',
     starts_at: bx.WED_10,
-    place_kind: 'their_office',
+    place_kind: 'online',
+    online_with: 'teams',
+    about: 'The test fit',
+    unplaced: 'Bring the samples',
   })
-  await typeCommand(page, 'Meeting with Jo at Northwind Wednesday 10 at their office')
+  await typeCommand(page, 'Jo at Northwind Wednesday 10 on Teams, the test fit, bring the samples')
   const card = await cardReady(page, BOOK_WORDS)
   await page.waitForTimeout(300)
   check(
@@ -2638,6 +3624,18 @@ async function inTheAssistant(browser) {
     (await card.getByText('Jo Sample').first().isVisible()) &&
       (await card.getByLabel('Time').inputValue()) === '10:00',
     `${at}: the card says who and when, as the words gave them`,
+  )
+  const about = await aboutOf(card).inputValue()
+  check(
+    (await platformOf(card, 'Microsoft Teams').getAttribute('aria-checked')) === 'true' &&
+      about === 'The test fit\nBring the samples',
+    `${at}: the platform and what it's about too, with the words that had no box (${JSON.stringify(about)})`,
+  )
+  const platforms = card.getByRole('radiogroup', { name: 'Platform' }).getByRole('radio')
+  check((await rowsTaken(platforms)) === 1, `${at}: the three platforms are in one row`)
+  check(
+    (await speakOf(card).count()) === 0,
+    `${at}: it was spoken already, so it has no "Speak it"`,
   )
   report(`${at}, book`, await measure(page, '[data-slot=mic-sheet]', false), false)
   await shot(page, 'assistant-book-1440')
@@ -2664,8 +3662,11 @@ async function inTheAssistant(browser) {
   await toastOf(page, BOOKED).waitFor(ENDED)
   const booked = sentOf(state, 'book')
   check(
-    booked.length === 1 && booked[0].body.source === 'assistant',
-    `${at}: one booking is sent, as the Assistant's (${booked.length.toString()})`,
+    booked.length === 1 &&
+      booked[0].body.source === 'assistant' &&
+      booked[0].body.online_with === 'teams' &&
+      booked[0].body.about === about,
+    `${at}: one booking is sent, as the Assistant's, with both (${booked.length.toString()})`,
   )
 
   // --- A move that named no single meeting ----------------------------------------------------------
@@ -2810,6 +3811,13 @@ async function inTheAssistant(browser) {
     `${onPhone}: all four places are inside the card, with nothing to swipe to (${String(places?.rows)} rows)`,
   )
   await shot(phone, 'assistant-book-390')
+  // Its row has two buttons, one under the other: the highest there is (T2-11).
+  await small.locator('[data-slot=booking-flow]').focus()
+  const inSmall = await tabThrough(phone, '[data-slot=booking-actions]')
+  check(
+    inSmall.stops > 8 && inSmall.under.length === 0,
+    `${onPhone}: by keyboard, none of its ${inSmall.stops} stops is under its buttons ${inSmall.under.join('; ')}`,
+  )
   await bookIt(small).tap()
   await small.waitFor({ state: 'hidden' })
   await undoOf(phone).waitFor()
@@ -2825,6 +3833,102 @@ async function inTheAssistant(browser) {
   await phone.locator('[data-slot=bottom-sheet]').getByRole('button', { name: 'Close' }).tap()
   await again.waitFor({ state: 'hidden' })
   await closeAll(phone)
+}
+
+/** The next card, while the first booking's message is there (T1-6). */
+async function besideAMessage(browser) {
+  for (const [size, touch] of [
+    [PHONE, true],
+    [{ width: 375, height: 667 }, true],
+    [{ width: 360, height: 740 }, true],
+    [LAPTOP, false],
+  ]) {
+    const at = `the Assistant's next card at ${String(size.width)} by ${String(size.height)}`
+    const state = newState({
+      me: ME_WITH_ASSISTANT,
+      draft: (body) =>
+        bx.draftFor(body, body.company_id === LABS.id ? { company: LABS, contact: bx.SAM } : {}),
+    })
+    const page = await newPage(browser, size, { phone: touch, state, mic: true })
+    const press = (x, y) => (touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y))
+    await openCalendar(page)
+    await page.waitForTimeout(1000)
+    state.command = commandOut('book_meeting', BOOK_WORDS, {
+      company_id: bx.COMPANY.id,
+      contact_id: bx.JO.id,
+      day: '2026-12-09',
+      time: '10:00',
+      starts_at: bx.WED_10,
+      place_kind: 'their_office',
+    })
+    await typeCommand(page, 'Meeting with Jo at Northwind Wednesday 10', touch)
+    const first = await cardReady(page, BOOK_WORDS)
+    // The server is slow to check the new time, so Undo is still there as the next card opens.
+    state.takes.check = 10_000
+    await first.getByLabel('Time').fill('11:00')
+    await followMessages(page, 1200)
+    await bookIt(first).click()
+    await undoOf(page).waitFor()
+    await page.waitForTimeout(600)
+    const places = await page.evaluate(() => window.__places)
+    check(
+      places.length === 1,
+      `${at}: the first one's message comes up in one place as its card leaves (${places.join(', ')}px)`,
+    )
+    state.takes.check = 0
+    state.command = commandOut('book_meeting', NEXT_WORDS, {
+      company_id: LABS.id,
+      contact_id: bx.SAM.id,
+      day: '2026-12-10',
+      time: '14:00',
+      starts_at: bx.THU_2,
+      place_kind: 'their_office',
+    })
+    await typeCommand(page, 'Meeting with Sam at Sample Labs Thursday at 2', touch)
+    const next = await cardReady(page, NEXT_WORDS)
+    const message = toastOf(page, 'Booking Northwind')
+    check(
+      (await undoOf(page).isVisible()) &&
+        (await isFree(bookIt(next))) &&
+        (await isFree(next.getByRole('button', { name: 'Cancel' }))),
+      `${at}: the message with its Undo covers no part of "Cancel" and "Book it"`,
+    )
+    await shot(page, `assistant-next-${String(size.width)}`)
+    const words = await message.boundingBox()
+    await press(words.x + 48, words.y + words.height / 2)
+    await page.waitForTimeout(400)
+    check(
+      (await next.isVisible()) && (await undoOf(page).isVisible()),
+      `${at}: a press on the message's words leaves the card open`,
+    )
+    const undo = await undoOf(page).boundingBox()
+    await press(undo.x + undo.width / 2, undo.y + undo.height / 2)
+    // Calendar's own card. The one under it is named by what was understood.
+    const back = await cardReady(page, /^Book a meeting$/)
+    const under = page.locator('[data-slot=mic-sheet]')
+    check(
+      (await back.getByLabel('Time').inputValue()) === '11:00' &&
+        (await under.count()) === 1 &&
+        count(state, 'book') === 0,
+      `${at}: Undo brings the first card back over it, and nothing is sent`,
+    )
+    await shot(page, `assistant-next-${String(size.width)}-undone`)
+    await back.getByRole('button', { name: 'Close' }).click()
+    await back.waitFor({ state: 'hidden' })
+    await bookIt(await cardReady(page, NEXT_WORDS)).click()
+    await toastOf(page, BOOKED).waitFor(ENDED)
+    const sent = sentOf(state, 'book')
+    check(
+      sent.length === 1 && sent[0].body.contact_id === bx.SAM.id,
+      `${at}: it is still there after that, and is booked once`,
+    )
+    await closeAll(page)
+  }
+}
+
+async function theAssistant(browser) {
+  await inTheAssistant(browser)
+  await besideAMessage(browser)
 }
 
 // --- How fast it is -----------------------------------------------------------------------------
@@ -3077,20 +4181,26 @@ async function howFast(browser) {
 
 const PARTS = {
   keyboard: byKeyboard,
+  focus: clearOfTheButtons,
   ends: theEnds,
   tabs: theTabs,
   outlook: whatOutlookSays,
-  prep: fromCallPrep,
+  prep: async (browser) => {
+    await fromCallPrep(browser)
+    await thenLogTheCall(browser)
+  },
   moves: nothingMoves,
   panels: thePanels,
   online: onlineMeetings,
   empty: emptyTimes,
   deals: dealsToBook,
+  speak: spokenTo,
   dark: inDark,
   still: standingStill,
-  phone: byTouch,
+  phone: onAPhone,
+  turned,
   sizes: everySize,
-  assistant: inTheAssistant,
+  assistant: theAssistant,
   speed: howFast,
 }
 

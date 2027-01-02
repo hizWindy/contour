@@ -7,9 +7,11 @@
 import type { Booking } from '@/api/hooks/bookings'
 import {
   BOOKED,
+  BOOKED_NO_TEAMS_LINK,
   bookedLine,
   CANCELLED,
   MOVED,
+  MOVED_NO_TEAMS_LINK,
   movedLine,
   PLACE_WORDS,
 } from '@/apps/calendar/booking/words'
@@ -78,9 +80,14 @@ export const SEND_OR_KEEP = "Say 'send it' to cancel the meeting, or 'keep it' t
 /** "Send it" before the card can be sent. */
 export const NOT_READY = "The card isn't ready yet. Fill in what it asks for, then say 'send it'."
 
-/** A turn the card can't use. */
-export const CARD_CAN =
-  "On this card you can change the day, the time, the length or the place, send or cancel. Try 'make it 3 pm'."
+/** A turn the card can't use, with what it can. A move has no "What it's about". */
+export function cardCan(action: MeetingAction): string {
+  const boxes =
+    action === 'move_meeting'
+      ? 'the day, the time, the length, the place or the platform'
+      : "the day, the time, the length, the place, the platform or what it's about"
+  return `On this card you can change ${boxes}, send or cancel. Try 'make it 3 pm'.`
+}
 
 /** A change the card couldn't read, or one said while it is being sent. */
 export const CANT_CHANGE =
@@ -102,6 +109,10 @@ export const NOTHING: Readonly<Record<MeetingAction, string>> = {
 
 export function doneWords(action: MeetingAction, booking: Booking): string {
   if (action === 'cancel_meeting') return CANCELLED
+  // Said too: somebody who only listens would send the client a meeting with no way in.
+  if (booking.link_missing) {
+    return action === 'move_meeting' ? MOVED_NO_TEAMS_LINK : BOOKED_NO_TEAMS_LINK
+  }
   return action === 'move_meeting'
     ? `${MOVED} ${movedLine(booking)}`
     : `${BOOKED} ${bookedLine(booking)}`

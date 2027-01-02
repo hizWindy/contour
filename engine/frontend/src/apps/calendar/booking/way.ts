@@ -214,6 +214,32 @@ export function endingOf(
   return booking.needs_finish ? 'finish' : 'booked'
 }
 
+/**
+ * Whether a booking on my own list is the one that was sent, and done (T1-6): its answer was lost,
+ * and the list has it. A half-done one says nothing new, but for HubSpot's no, which is its end.
+ */
+export function isDone(send: BookingSend, booking: Booking): boolean {
+  const ending = endingOf(send, booking)
+  const isOver = ending === 'booked' || (ending === 'finish' && booking.hubspot_state === 'failed')
+  if (!isOver) return false
+  if (send.kind === 'move') return booking.id === send.id
+  const { title, starts_at, ends_at, company_id, contact_id } = send.body
+  return (
+    booking.title === title &&
+    Date.parse(booking.starts_at) === Date.parse(starts_at) &&
+    Date.parse(booking.ends_at) === Date.parse(ends_at) &&
+    (booking.company?.id ?? null) === (company_id ?? null) &&
+    (booking.contact?.id ?? null) === (contact_id ?? null)
+  )
+}
+
+/** Outlook or HubSpot may still be answering the server, so it can end by itself. */
+export function isBeingSent(
+  booking: Pick<Booking, 'needs_finish' | 'status' | 'hubspot_state'>,
+): boolean {
+  return booking.needs_finish && booking.status !== 'failed' && booking.hubspot_state !== 'failed'
+}
+
 /** The server's no: the same again changes nothing. A 408 is a proxy giving up on the answer. */
 export function saysNo({ status }: Pick<ApiProblem, 'status'>): boolean {
   return status >= 400 && status < 500 && status !== 408

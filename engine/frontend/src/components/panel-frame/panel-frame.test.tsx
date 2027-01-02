@@ -18,6 +18,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { sheetStepState } from '@/components/bottom-sheet/back-step'
 import { renderWithProviders } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
+import { atTheFoot, toastRoom } from '@/test/toast-room'
 import { useClosePanel } from './close'
 import { PanelFrame } from './panel-frame'
 
@@ -227,6 +228,16 @@ describe('a panel beside the list (a Key project)', () => {
         await new Promise((done) => setTimeout(done, 30))
       })
     }
+  })
+
+  it('keeps a message off its foot on a laptop (PLAN-V41 T1-6)', async () => {
+    asLaptop()
+    atTheFoot({ 'Open the deal page': 69 })
+    const { unmount } = renderWithProviders(<Beside />)
+    await screen.findByRole('dialog', { name: 'Northwind Traders' })
+    expect(toastRoom()).toBe('85px')
+    unmount()
+    expect(toastRoom()).toBe('')
   })
 
   it('stays open on a click on the list, and leaves Esc to a form that holds it', async () => {

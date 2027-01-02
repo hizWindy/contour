@@ -202,6 +202,29 @@ describe('Free times in call prep', () => {
     expect(server.booked()).toEqual([])
   })
 
+  it('isn’t offered while another time I picked runs into it, and is back after an Undo', async () => {
+    bookingServer({ draft: (body) => draftFor(body) })
+    const { user } = renderBox()
+    const times = await shown()
+    const named = (): string[] =>
+      // (A card that is open hides the rest from a screen reader.)
+      within(times)
+        .queryAllByRole('button', { hidden: true })
+        .map((button) => button.textContent)
+    await user.click(within(times).getByRole('button', { name: 'Book Wed 9 Dec, 10:00 am' }))
+    const dialog = await screen.findByRole('dialog', {}, { timeout: LAZY })
+    await within(dialog).findByText(WED_LABEL, UNDER_WHEN)
+    // "Half past would be better." 10:30 to 11:30 takes the second half of that free time.
+    fireEvent.change(within(dialog).getByLabelText('Time'), { target: { value: '10:30' } })
+    await within(dialog).findByText('Wed 9 Dec, 10:30 am', UNDER_WHEN)
+    await user.click(within(dialog).getByRole('button', { name: 'Book it' }))
+    await pass(UNDO_GUARD_MS)
+    expect(named()).toEqual(['Thu 10 Dec, 2:00 pm', 'Fri 11 Dec, 9:30 am'])
+    await user.click(await screen.findByRole('button', { name: 'Undo' }))
+    await pass(0)
+    expect(named()).toEqual(['Wed 9 Dec, 10:00 am', 'Thu 10 Dec, 2:00 pm', 'Fri 11 Dec, 9:30 am'])
+  })
+
   describe('with a card that waits to be fixed', () => {
     const SAMPLE = { id: '9002', name: 'Sample Logistics Pty Ltd' }
     type Call = Parameters<typeof FreeTimesBox>[0]

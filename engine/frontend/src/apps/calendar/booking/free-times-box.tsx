@@ -12,6 +12,7 @@
  *   gone (it was just booked), it goes to the box's title.
  * - **A time that is being booked** is off and says "Booking…" until it ends (PLAN-V41 T1-2), so a
  *   second press can't book it twice. The others stay on.
+ * - **A time that another booking of mine takes** isn't offered while that one is on its way (T1-6).
  * - **A card that waits,** to be fixed or because its tab was closed, opens again from its time, only
  *   for the company and the person it is for (T1-6). On another client's call the same time opens a
  *   new card: the one that waits would invite the wrong person.
@@ -28,6 +29,7 @@ import { Pending } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ConnectButton } from '../connect'
+import { ownBookings, stillFree } from './clash'
 import { useHandFocus } from './hand-focus'
 import { BookingDialog } from './late'
 import { openAgain, useOnItsWay } from './on-its-way'
@@ -213,25 +215,31 @@ export function FreeTimesBox(call: FreeTimesBoxProps) {
       </>
     )
   } else {
-    body = (
-      <>
-        <p className="text-caption text-muted-foreground">{FREE_TIMES_LEAD}</p>
-        <ul className="flex flex-wrap gap-2">
-          {data.slots.map((slot) => (
-            <li key={slot.starts_at}>
-              <Slot
-                slot={slot}
-                off={offAt(ways, slot)}
-                onPress={() => {
-                  book(slot)
-                }}
-                onGone={() => heading.current}
-              />
-            </li>
-          ))}
-        </ul>
-      </>
-    )
+    const free = stillFree(data.slots, ownBookings(ways))
+    // The very time that is being booked stays, off: its button says how that goes.
+    const offered = data.slots
+      .map((slot) => ({ slot, off: offAt(ways, slot) }))
+      .filter(({ slot, off }) => off !== null || free.includes(slot))
+    body =
+      offered.length === 0 ? null : (
+        <>
+          <p className="text-caption text-muted-foreground">{FREE_TIMES_LEAD}</p>
+          <ul className="flex flex-wrap gap-2">
+            {offered.map(({ slot, off }) => (
+              <li key={slot.starts_at}>
+                <Slot
+                  slot={slot}
+                  off={off}
+                  onPress={() => {
+                    book(slot)
+                  }}
+                  onGone={() => heading.current}
+                />
+              </li>
+            ))}
+          </ul>
+        </>
+      )
   }
 
   return (

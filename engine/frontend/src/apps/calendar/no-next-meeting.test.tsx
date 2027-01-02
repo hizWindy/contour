@@ -168,9 +168,7 @@ describe('the list', () => {
     expect(
       within(await list()).getByText('3 deals have no next meeting in the next 60 days.'),
     ).toBeVisible()
-    expect(
-      within(await list()).getByText('Each time is free in your Outlook calendar.'),
-    ).toBeVisible()
+    expect(within(await list()).getByText('Each time is free in your Outlook.')).toBeVisible()
     expect(await names()).toEqual(['Head office fit-out', 'Warehouse office', 'Lab refit'])
     expect(first).toHaveTextContent('Northwind · Qualified Deal · Closes in 12 days')
     expect(first).toHaveTextContent('A$250,000')

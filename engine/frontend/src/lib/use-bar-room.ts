@@ -65,6 +65,11 @@ function applyRoom(): void {
   }
 }
 
+/** How tall what is at the foot of the page is now, in pixels. 0: nothing is there. */
+export function bottomBarHeight(): number {
+  return Math.max(0, ...[...parts.values()].map(({ height }) => height))
+}
+
 /** Keeps the room while the bar is there: the returned function gives it back. */
 function holdRoom(bar: HTMLElement, part: BottomPart): () => void {
   const token = {}
