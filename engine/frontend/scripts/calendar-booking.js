@@ -18,6 +18,8 @@
  *   it, marked "Booking…". The focus goes back to the page's button. Esc, and the message's own
  *   Undo, bring the card back with everything typed, and nothing is sent. Move sends one move, with
  *   the focus back on the event. Cancel asks once, with the focus on "Keep it".
+ * - **focus** (T2-11): Tab, and Shift+Tab, through the whole card and "How did it go?" at 1440, 1280
+ *   and 390 wide: what has the focus is never under the row of buttons.
  * - **ends**: how a booking can end. Something to fix brings the card back with its reason. On
  *   another page the message says it, with "Open". A page change in the 5 seconds doesn't stop a
  *   booking. A lost answer says "Not confirmed yet.", and "Try again" books once. A move that
@@ -1044,6 +1046,89 @@ async function toHome(page) {
   await page.waitForTimeout(GUARD_MS)
   await page.getByRole('link', { name: 'Home', exact: true }).first().click()
   await page.waitForFunction(() => window.location.pathname === '/')
+}
+
+/**
+ * Tab through a box, from its top to its row of buttons, and back with Shift+Tab: what was under
+ * that row when it had the focus, and how many stops there were (T2-11).
+ */
+async function tabThrough(page, buttons) {
+  const under = []
+  const stop = async (key) => {
+    await page.keyboard.press(key)
+    await page.waitForTimeout(30)
+    return page.evaluate((buttons) => {
+      const one = document.activeElement
+      const row = document.querySelector(buttons)
+      if (!one || !row || row.contains(one)) return null
+      const name = one.labels?.[0]?.textContent ?? one.getAttribute('aria-label') ?? one.textContent
+      const rect = one.getBoundingClientRect()
+      return {
+        name: name.trim().replace(/\s+/g, ' ').slice(0, 30),
+        // One that is taller than the room over the buttons is seen from its top.
+        under: Math.round(Math.min(rect.bottom, rect.top + 44) - row.getBoundingClientRect().top),
+      }
+    }, buttons)
+  }
+  const look = (seen) => {
+    if (seen.under > 0) under.push(`${seen.name} by ${seen.under}px`)
+  }
+  let down = 0
+  for (let seen = await stop('Tab'); seen !== null && down < 60; seen = await stop('Tab')) {
+    down += 1
+    look(seen)
+  }
+  for (let up = 0; up < down; up += 1) {
+    const seen = await stop('Shift+Tab')
+    if (seen !== null) look(seen)
+  }
+  return { under, stops: down }
+}
+
+async function clearOfTheButtons(browser) {
+  for (const [size, phone] of [
+    [LAPTOP, false],
+    [{ width: 1280, height: 800 }, false],
+    [PHONE, true],
+  ]) {
+    const at = `Tab at ${String(size.width)}`
+    const page = await newPage(browser, size, { phone, state: newState() })
+    await openCalendar(page, 'calendar?book=1')
+    const card = await cardReady(page)
+    await card.getByRole('radio', { name: 'Online' }).click()
+    await card.getByRole('radio', { name: 'Zoom' }).click()
+    await card.getByLabel('Zoom link').fill(bx.ZOOM_LINK)
+    await page.waitForTimeout(500)
+    await card.locator('[data-slot=booking-flow]').focus()
+    const inCard = await tabThrough(page, '[data-slot=booking-actions]')
+    check(
+      inCard.stops > 12 && inCard.under.length === 0,
+      `${at}: in the card, none of the ${inCard.stops} stops is under "Book it" ${inCard.under.join('; ')}`,
+    )
+    // To the title, as a person gets there.
+    await card.getByLabel('Day', { exact: true }).focus()
+    const title = card.getByLabel('Title')
+    for (let stop = 0; stop < 24; stop += 1) {
+      await page.keyboard.press('Tab')
+      if (await title.evaluate((one) => one === document.activeElement)) break
+    }
+    await page.waitForTimeout(200)
+    await shot(page, `focus-${String(size.width)}-title`)
+
+    await page.goto(`${base}calendar?follow_up=${bx.PAST_BOOKING_ID}`)
+    const follow = page.getByRole('dialog', { name: /^How did it go\?/ })
+    await follow.getByLabel('What happened, in your own words').fill('They want a proposal.')
+    await follow.getByRole('button', { name: 'Sort it' }).click()
+    await follow.locator('[data-slot=follow-up-card]').waitFor(LONG)
+    await page.waitForTimeout(300)
+    await follow.focus()
+    const inFollowUp = await tabThrough(page, '[data-slot=follow-up-actions]')
+    check(
+      inFollowUp.stops > 4 && inFollowUp.under.length === 0,
+      `${at}: in "How did it go?", none of the ${inFollowUp.stops} stops is under its buttons ${inFollowUp.under.join('; ')}`,
+    )
+    await closeAll(page)
+  }
 }
 
 /** Booked for a week that isn't on the screen: "Show it" goes there, and Back leaves the page. */
@@ -3382,6 +3467,13 @@ async function inTheAssistant(browser) {
     `${onPhone}: all four places are inside the card, with nothing to swipe to (${String(places?.rows)} rows)`,
   )
   await shot(phone, 'assistant-book-390')
+  // Its row has two buttons, one under the other: the highest there is (T2-11).
+  await small.locator('[data-slot=booking-flow]').focus()
+  const inSmall = await tabThrough(phone, '[data-slot=booking-actions]')
+  check(
+    inSmall.stops > 8 && inSmall.under.length === 0,
+    `${onPhone}: by keyboard, none of its ${inSmall.stops} stops is under its buttons ${inSmall.under.join('; ')}`,
+  )
   await bookIt(small).tap()
   await small.waitFor({ state: 'hidden' })
   await undoOf(phone).waitFor()
@@ -3743,6 +3835,7 @@ async function howFast(browser) {
 
 const PARTS = {
   keyboard: byKeyboard,
+  focus: clearOfTheButtons,
   ends: theEnds,
   tabs: theTabs,
   outlook: whatOutlookSays,

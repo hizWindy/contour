@@ -58,6 +58,7 @@ import { AboutPart } from './about-part'
 import { asksToConnect, noteOf, partOf, sameAbout, sameWhen, sameWhere, sameWho } from './can-book'
 import { Part, Problems, TOUCH_TEXT } from './card-parts'
 import { clashNote, clashWords, type CalendarLook } from './clash'
+import { CLEAR_OF_BUTTONS, showFocused } from './clear-of-buttons'
 import { clockOf, hubspotIdOf, isClock, isDay, type BookingFields } from './start'
 import { WherePart } from './where-part'
 import {
@@ -253,7 +254,11 @@ export function BookingCard({
   }
 
   return (
-    <div data-slot="booking-card" className="flex flex-col gap-5 text-ui">
+    <div
+      data-slot="booking-card"
+      className={cn('flex flex-col gap-5 text-ui', CLEAR_OF_BUTTONS)}
+      onKeyUp={showFocused}
+    >
       {topProblems.length > 0 || mustConnect ? (
         <div className="flex flex-col gap-3 rounded-lg border border-review bg-review-soft p-3">
           <Problems problems={topProblems} />

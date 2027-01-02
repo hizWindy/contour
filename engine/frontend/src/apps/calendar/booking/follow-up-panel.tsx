@@ -61,6 +61,7 @@ import { toastProblem } from '@/lib/problems'
 import { toastsAbove } from '@/lib/toasts-above'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
+import { CLEAR_OF_BUTTONS, showFocused } from './clear-of-buttons'
 import { HoldUndo } from './hold-undo'
 import { PanelShell } from './panel-shell'
 import { ThankYouAfter } from './thank-you-after'
@@ -236,7 +237,12 @@ function CardToCheck({
   }
 
   return (
-    <div data-slot="follow-up-card" className="flex flex-col gap-5" onKeyDown={onKeyDown}>
+    <div
+      data-slot="follow-up-card"
+      className={cn('flex flex-col gap-5', CLEAR_OF_BUTTONS)}
+      onKeyDown={onKeyDown}
+      onKeyUp={showFocused}
+    >
       {card.unsure ? (
         <p className="flex items-start gap-2 rounded-lg border border-review bg-review-soft p-3 text-review-ink">
           <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
