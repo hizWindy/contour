@@ -57,7 +57,7 @@ import { zoneNote } from '../words'
 import { AboutPart } from './about-part'
 import { asksToConnect, noteOf, partOf, sameAbout, sameWhen, sameWhere, sameWho } from './can-book'
 import { Part, Problems, TOUCH_TEXT } from './card-parts'
-import { clashNames, clashWords, type CalendarLook } from './clash'
+import { clashNote, clashWords, type CalendarLook } from './clash'
 import { clockOf, hubspotIdOf, isClock, isDay, type BookingFields } from './start'
 import { WherePart } from './where-part'
 import {
@@ -69,7 +69,6 @@ import {
   CHECKING,
   CHECKING_GUEST,
   CHECKING_INVITE,
-  CLASH_NOTE,
   COMPANY,
   DAY,
   FREE_THEN,
@@ -130,7 +129,7 @@ function CalendarLine({ look, zone }: { look: CalendarLook; zone: string }) {
           <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 text-review-ink" />
           <span className="min-w-0 break-words text-review-ink">
             <span className="font-semibold">{clashWords(look.clashes, zone)}</span>{' '}
-            {clashNames(look.clashes, zone)}. {CLASH_NOTE}
+            {clashNote(look.clashes, zone)}
           </span>
         </>
       ) : (

@@ -28,6 +28,7 @@ import {
   JO,
   NORTHWIND_BOOKING,
   reconnectFirst,
+  SAM,
   THU_2,
   THU_3,
   WED_10,
@@ -54,6 +55,14 @@ const WITH_JO: BookingStart = {
   minutes: 60,
   placeKind: 'their_office',
 }
+/** Another client, at the same free time. */
+const WITH_SAM: BookingStart = {
+  ...WITH_JO,
+  companyId: '9003',
+  companyName: 'Sample Labs',
+  contactId: SAM.id,
+  who: SAM.name,
+}
 const A_MOVE: BookingStart = { source: 'calendar', bookingId: BOOKING_ID }
 const EMPTY: BookingStart = { source: 'calendar' }
 
@@ -69,6 +78,7 @@ function renderPage() {
   const result = renderWithProviders(
     <InFrame>
       <Opener name="With Jo" start={WITH_JO} />
+      <Opener name="With Sam" start={WITH_SAM} />
       <Opener name="Move Northwind" start={A_MOVE} />
       <Opener name="Any time" start={EMPTY} />
     </InFrame>,
@@ -302,6 +312,113 @@ describe('a clash that arrives after the press', () => {
     expect(server.booked()).toHaveLength(1)
     await pass(DRAWN_MS)
     expect(message()).toContain('Booked. The invite is on its way.')
+  })
+})
+
+describe('while another booking of mine is on its way (T1-6)', () => {
+  /** The free times that the card offers, as they read. */
+  const offered = (): string[] =>
+    [...card().querySelectorAll('[data-slot="booking-free-times"] button')].map(
+      (time) => time.textContent,
+    )
+  const NORTHWIND_THEN = "You're booking Northwind at 10:00 am. You can still book this."
+
+  /** Northwind is pressed for Wednesday at 10:00, and the next card is open at the same time. */
+  async function next(): Promise<User> {
+    server.set({
+      clash: clashOut(),
+      draft: (body) =>
+        draftFor(
+          body,
+          body.contact_id === SAM.id
+            ? { company: { id: '9003', name: 'Sample Labs' }, contact: SAM }
+            : { contact: JO },
+        ),
+    })
+    const { user } = renderPage()
+    await openCard(user, 'With Jo')
+    await pass(UNDO_GUARD_MS)
+    expect(offered()).toHaveLength(3)
+    await user.click(button(/^Book it/))
+    await pass(UNDO_GUARD_MS)
+    await openCard(user, 'With Sam')
+    await pass(UNDO_GUARD_MS)
+    return user
+  }
+
+  it('its time isn’t offered, and the card says so when it is picked. It can still be booked', async () => {
+    const user = await next()
+    expect(offered()).toEqual([whenLabel(THU_2), 'Fri 11 Dec, 9:30 am'])
+    expect(calendarSays()).toBe(NORTHWIND_THEN)
+    expect(card().querySelector('[data-slot="booking-calendar"]')).toHaveAttribute(
+      'data-look',
+      'clash',
+    )
+    expect(button(/^Book it/)).toBeEnabled()
+    await user.click(button(/^Book it/))
+    await pass(HOLD_MS)
+    await pass(DRAWN_MS)
+    expect(server.booked().map((body) => body.contact_id)).toEqual([JO.id, SAM.id])
+    // The card had said it, so the message doesn't.
+    expect(message()).not.toContain("You're booking")
+  })
+
+  it('a part of it counts too, and another time is free', async () => {
+    await next()
+    pick('2026-12-09', '10:30')
+    await pass(500)
+    expect(calendarSays()).toBe(NORTHWIND_THEN)
+    pick('2026-12-09', '11:00')
+    await pass(500)
+    expect(calendarSays()).toBe("You're free then.")
+  })
+
+  it('once it is undone its time is free again, and offered', async () => {
+    const user = await next()
+    await user.click(screen.getByRole('button', { name: 'Undo', hidden: true }))
+    await pass(DRAWN_MS)
+    // Northwind's card is back, over this one.
+    const [sams] = document.querySelectorAll('[data-slot="booking-flow"]')
+    expect(sams?.querySelector('[data-slot="booking-calendar"]')).toHaveTextContent(
+      "You're free then.",
+    )
+    expect(sams?.querySelectorAll('[data-slot="booking-free-times"] button')).toHaveLength(3)
+  })
+
+  it('once it is booked the card says so, with no moment of "You’re free then."', async () => {
+    await next()
+    expect(calendarSays()).toBe(NORTHWIND_THEN)
+    const line = card().querySelector('[data-slot="booking-calendar"]')
+    const said = new Set<string>()
+    const watching = new MutationObserver(() => said.add(line?.textContent ?? ''))
+    if (line) watching.observe(line, { childList: true, subtree: true, characterData: true })
+    // My calendar is read again after the booking, and takes its time.
+    const mine = clashOut([
+      { title: 'Contour and Northwind', starts_at: WED_10, ends_at: WED_11, travel: false },
+    ])
+    server.set({
+      clash: async () => {
+        await new Promise((resolve) => setTimeout(resolve, OUTLOOK_MS))
+        return mine
+      },
+    })
+    await pass(HOLD_MS)
+    await pass(ANSWERED_MS)
+    watching.disconnect()
+    expect(calendarSays()).toBe(
+      'You have another meeting at 10:00 am. Contour and Northwind. You can still book it.',
+    )
+    expect([...said]).not.toContain("You're free then.")
+  })
+
+  it('a card that is pressed before it says so: the message does, next to Undo', async () => {
+    const user = await next()
+    pick('2026-12-10', '14:00')
+    await pass(500)
+    pick('2026-12-09', '10:00')
+    await user.click(button(/^Book it/))
+    await pass(300)
+    expect(message()).toContain("You're booking Northwind at 10:00 am.")
   })
 })
 

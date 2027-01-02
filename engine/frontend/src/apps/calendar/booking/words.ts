@@ -176,6 +176,14 @@ export const ON_ALL_DAY = 'You have something on all day.'
 export const meetingsThen = (count: number): string =>
   `You have ${String(count)} other meetings then.`
 export const CLASH_NOTE = 'You can still book it.'
+export const A_MEETING = 'a meeting'
+/** My own booking that Outlook doesn't have yet: "You're booking Northwind at 10:00 am." (T1-6) */
+export const BOOKING_THEN = (name: string | null, at: string | null): string =>
+  `You're booking ${name ?? A_MEETING} ${at === null ? 'then' : `at ${at}`}.`
+/** The same for a move, at its new time: "You're moving Northwind to 10:00 am." */
+export const MOVING_THEN = (name: string | null, at: string | null): string =>
+  `You're moving ${name ?? A_MEETING} ${at === null ? 'then' : `to ${at}`}.`
+export const OWN_CLASH_NOTE = 'You can still book this.'
 export const NOT_CHECKED = "Outlook didn't answer, so your calendar wasn't checked."
 /** Outlook must be connected again, from a server that didn't say so in its own words. */
 export const CONNECT_AGAIN = 'Connect your Outlook calendar again.'
@@ -190,12 +198,12 @@ export const OUTLOOK_DOWN_FREE_TIMES = "Outlook didn't answer, so your free time
 
 /** The message after the press: "Booking Northwind, Tue 5 Jan, 10:00 am". */
 export function bookingWhat(name: string | null, when: string | null): string {
-  return [`Booking ${name ?? 'a meeting'}`, when].filter(Boolean).join(', ')
+  return [`Booking ${name ?? A_MEETING}`, when].filter(Boolean).join(', ')
 }
 
 /** "Moving Northwind to Tue 5 Jan, 10:00 am". */
 export function movingWhat(name: string | null, when: string | null): string {
-  return [`Moving ${name ?? 'a meeting'}`, when].filter(Boolean).join(' to ')
+  return [`Moving ${name ?? A_MEETING}`, when].filter(Boolean).join(' to ')
 }
 
 /** Heard once as the 5 seconds start. The message's number counts them. */

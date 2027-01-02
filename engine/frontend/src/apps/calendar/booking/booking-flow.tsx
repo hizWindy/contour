@@ -15,7 +15,8 @@
  * - **Why it came back** is said at the top until something is changed. So is why it can't be
  *   pressed: another card books its meeting, in another tab or in this one (`takenBy`, T1-6).
  * - **A clash never blocks.** The card says what else is on then, and the button stays on. One that
- *   arrives after the press is said beside Undo.
+ *   arrives after the press is said beside Undo. My own bookings on their way count too (T1-6):
+ *   their time isn't offered again, and the card says so when it is picked.
  * - **A move** changes the time and, when asked, the place and the platform (PLAN-V41 T2-8). Its
  *   people and title stay. The card knows the meeting as it is now, so it can say what happens to
  *   the link it has.
@@ -53,9 +54,9 @@ import { toastsAbove } from '@/lib/toasts-above'
 import { safeZone, wallTime } from '../time'
 import { BookingCard } from './booking-card'
 import { canBook, isAnswerTo, type Checked } from './can-book'
-import { calendarLook, clashAsk, clashWords, connectProblem } from './clash'
+import { calendarLook, clashAsk, clashWords, connectProblem, ownBookings, stillFree } from './clash'
 import { UNDO_GUARD_MS } from './hold-undo'
-import { keepTyped, sendOff, takenBy, type BookingOutcome } from './on-its-way'
+import { keepTyped, sendOff, takenBy, useOnItsWay, type BookingOutcome } from './on-its-way'
 import { noteBooking } from './note-bookings'
 import { guardPresses } from './press-guard'
 import {
@@ -190,12 +191,14 @@ export function BookingFlow({
   if (draft !== undefined && !draftQuery.isPlaceholderData && last?.draft !== draft) {
     setLast({ asked, draft })
   }
-  // My calendar at that time, asked on its own: nothing below waits for it.
+  // My calendar at that time, asked on its own: nothing below waits for it. And my own bookings,
+  // which Outlook doesn't have yet.
   const ask = clashAsk(asked, last)
   const clash = useClash(ask)
+  const own = ownBookings(useOnItsWay(), { key: sendKey, bookingId: start.bookingId })
   const calendar = draftQuery.isError
     ? ({ kind: 'none' } as const)
-    : calendarLook(body, last, { ask, answer: clash.data, failed: clash.isError })
+    : calendarLook(body, last, { ask, answer: clash.data, failed: clash.isError }, own)
   const connect = connectProblem(clash.data)
   const bookable = connect === null && canBook(body, last, was)
   // My free times, asked for as the card opens. Only a move waits for its meeting's own length.
@@ -207,6 +210,9 @@ export function BookingFlow({
     fields.placeKind ?? draft?.place_kind ?? 'their_office',
     offersTimes,
   )
+  const slots = free.data && stillFree(free.data.slots, own)
+  // Each of them is being booked now. "No free times" would be untrue, so nothing is said.
+  const allGoing = slots?.length === 0 && free.data?.slots.length !== 0
 
   const ownCard = useRef<HTMLDivElement>(null)
   const card = focusRef ?? ownCard
@@ -352,8 +358,12 @@ export function BookingFlow({
           fields={fields}
           onChange={change}
           freeTimes={
-            offersTimes
-              ? { data: free.data, loading: free.isPending, failed: free.isError }
+            offersTimes && !allGoing
+              ? {
+                  data: free.data && slots && { ...free.data, slots },
+                  loading: free.isPending,
+                  failed: free.isError,
+                }
               : undefined
           }
           moving={moving}

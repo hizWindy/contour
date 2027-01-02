@@ -27,6 +27,7 @@
  *   again after a closed one, books its meeting once.
  * - **outlook**: what my calendar says under When. A clash that comes after the press is next to
  *   Undo. A time that has passed, and Outlook that must be connected again, turn the button off.
+ *   While one booking counts, the next card doesn't offer its time, and says so when it is picked.
  * - **prep**: a free time in call prep opens the card with the person, the company and the time. The
  *   time is off, as "Booking…", until the booking ends.
  * - **moves**: with slow answers, no part of the card moves as they arrive, on a laptop and a phone.
@@ -1350,6 +1351,57 @@ async function whatOutlookSays(browser) {
   )
   await shot(downPage, 'outlook-1440-down')
   await closeAll(downPage)
+  await whileOneCounts(browser)
+}
+
+/** One booking counts, and the next card is opened at once: its hour is never offered twice (T1-6). */
+async function whileOneCounts(browser) {
+  const wednesday = 'Wed 9 Dec, 10:00 am'
+  for (const [size, phone] of [
+    [LAPTOP, false],
+    [PHONE, true],
+  ]) {
+    const at = `the next card at ${String(size.width)}`
+    let client = {}
+    const state = newState({ draft: (body) => bx.draftFor(body, client) })
+    const page = await newPage(browser, size, { phone, dark: phone, state })
+    await openCalendar(page)
+    await opener(page).click()
+    const first = await cardReady(page)
+    const offered = (card) => card.locator('[data-slot=booking-free-times] button').allInnerTexts()
+    await first.getByRole('button', { name: wednesday }).click()
+    check(
+      (await offered(first)).length === 3 && (await calendarSays(page)) === FREE,
+      `${at}: the first card offers 3 free times`,
+    )
+    await bookIt(first).click()
+    await first.waitFor({ state: 'hidden' })
+    await page.waitForTimeout(GUARD_MS)
+    client = { company: LABS, contact: bx.SAM }
+    await opener(page).click()
+    const next = await cardReady(page)
+    // Another client, at the very same time.
+    await next.getByLabel('Time').fill('11:00')
+    await next.getByText('Sam Sample').first().waitFor(LONG)
+    await next.getByLabel('Time').fill('10:00')
+    const line = next.locator('[data-slot=booking-calendar]')
+    await line.getByText('You can still book this.').waitFor(LONG)
+    const times = await offered(next)
+    check(
+      times.length === 2 && !times.includes(wednesday) && (await undoOf(page).isVisible()),
+      `${at}: while that one counts, its time isn't offered (${times.join('; ')})`,
+    )
+    check(
+      (await said(line)) === "You're booking Northwind at 10:00 am. You can still book this." &&
+        (await line.getAttribute('data-look')) === 'clash' &&
+        (await bookIt(next).isEnabled()),
+      `${at}: the card says so at that time, and "Book it" stays on (${await said(line)})`,
+    )
+    await readable(page, `${at}: its line`, ['[data-slot=booking-calendar] span'])
+    await line.scrollIntoViewIfNeeded()
+    await shot(page, `outlook-${String(size.width)}-own-clash`)
+    await closeAll(page)
+  }
 }
 
 // --- Call prep ----------------------------------------------------------------------------------

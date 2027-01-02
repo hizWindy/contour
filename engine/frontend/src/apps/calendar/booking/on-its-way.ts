@@ -56,7 +56,7 @@ import { MAIN_ID } from '@/shell/in-frame'
 import { safeZone } from '../time'
 import { CALENDAR_PATH } from '../words'
 import { checkCalendar } from './check-calendar'
-import { clashAsk, clashWords, connectProblem } from './clash'
+import { allThen, clashAsk, clashWords, connectProblem, ownBookings } from './clash'
 import { sayCancelled, sayWay, unsayWay, type MessageActs } from './message'
 import { noteBooking, rememberNoteBooking, type NoteBooking } from './note-bookings'
 import { guardPresses } from './press-guard'
@@ -529,7 +529,8 @@ function check(run: Run): void {
 
 /**
  * Reads my calendar at the check's own time, while it can still be undone. After the send the
- * answer could be this very meeting. Nothing waits for it, and no answer says nothing.
+ * answer could be this very meeting. Nothing waits for it, and no answer says nothing but what this
+ * browser knows by itself: another booking of mine on its way then (T1-6).
  */
 function lookAtCalendar(run: Run, check: BookingDraft): void {
   run.stopClash()
@@ -538,14 +539,17 @@ function lookAtCalendar(run: Run, check: BookingDraft): void {
   if (ask === null) return
   const observer = new QueryObserver(run.client, clashQueryOptions(ask))
   const look = ({ data }: { data: ClashCheck | undefined }): void => {
-    if (data === undefined || !isOn(run) || !isWaiting(run.way)) return
+    if (!isOn(run) || !isWaiting(run.way)) return
     const connect = connectProblem(data)
     if (connect !== null) {
       // No invite could go out, so it is said now and not after the send.
       toFix(run, connect.words)
       return
     }
-    const words = clashWords(data.clashes, safeZone(check.time_zone))
+    const own = ownBookings(ways, { key: run.way.key, bookingId: run.way.bookingId })
+    const words = clashWords(allThen(ask, data?.clashes ?? [], own), safeZone(check.time_zone))
+    // Nothing of mine, and no answer yet: what was said stays.
+    if (words === null && data === undefined) return
     if (words !== run.way.clash && words !== run.clashSaid) show(run, { clash: words })
   }
   run.stopClash = observer.subscribe(look)
