@@ -18,7 +18,7 @@
  *   Calendar, where Finish is. It offers no second booking, so the meeting is never booked twice.
  * - **On its way** (PLAN-V41 T1-2): "Book it" closes the card at once, and this part's button is off
  *   and says "Booking…" until it ends. A second card would have a second key, and the server would
- *   book the meeting twice. One that waits to be fixed opens its own card again.
+ *   refuse it. One that waits to be fixed, or that a closed tab didn't send, opens its own card.
  *
  * The booking card loads late (`late.tsx`): Call logs doesn't carry it.
  */
@@ -155,11 +155,8 @@ export function NoteMeeting({ note, readOnly }: { note: CallNoteOut; readOnly?: 
   const line = meetingLine(meeting)
 
   const open = (): void => {
-    // It waits to be fixed: its own card opens, with what was typed and its key.
-    if (way?.phase === 'fix') {
-      openAgain(way.key)
-      return
-    }
+    // Its own card waits: that one opens, with what was typed and its key.
+    if (openAgain(way)) return
     setOpened(true)
     setStart({
       source: 'call_note',

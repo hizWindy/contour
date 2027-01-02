@@ -6,6 +6,7 @@
 import type { ApiProblem } from '@/api/client'
 import type { Booking, BookingDraft, BookingIn, BookingSend } from '@/api/hooks/bookings'
 import { BOOKING_MARK, MOVING_MARK, UNSURE_MARK } from './mark-words'
+import type { Meeting } from './same-meeting'
 import type { BookingFields, BookingStart } from './start'
 
 /** Where a booking is. */
@@ -26,6 +27,8 @@ export type Phase =
   | 'unsent'
   /** Booked. It stays a moment, until the week itself has it. */
   | 'booked'
+  /** Its meeting was booked from another card, so the server took nothing (T1-6). */
+  | 'already'
 
 export interface OnItsWay {
   /** Its send key: one card, one key, one booking. */
@@ -35,6 +38,8 @@ export interface OnItsWay {
   fields: BookingFields
   /** A move of a meeting booked here, not a new one. */
   moving: boolean
+  /** Which meeting it is, as far as anyone knows by now: one meeting is booked once. */
+  meeting: Meeting
   phase: Phase
   /** Who the meeting is with and when, for the words. Null: not known yet. */
   name: string | null
@@ -68,6 +73,11 @@ export function offWords(way: Pick<OnItsWay, 'phase' | 'moving'> | null): string
   if (way === null || !isUnderway(way)) return null
   if (way.phase === 'unsure') return UNSURE_MARK
   return way.moving ? MOVING_MARK : BOOKING_MARK
+}
+
+/** Nothing of it was sent, and its card waits to be opened: to be fixed, or after a closed tab. */
+export function waitsForOpen(way: Pick<OnItsWay, 'phase'>): boolean {
+  return way.phase === 'fix' || way.phase === 'unsent'
 }
 
 /** Nothing was sent yet, and Undo still works. */
@@ -199,12 +209,14 @@ export function endingOf(
 }
 
 /**
- * How a refusal ends it. A 4xx means the server took nothing, so the card comes back to fix it.
- * Anything else may have reached Outlook: nobody knows, or the server kept it (`booking_id`).
+ * How a refusal ends it. A 4xx means the server took nothing, so the card comes back to fix it. One
+ * has nothing to fix: the meeting is booked already, from another card (T1-6). Anything else may
+ * have reached Outlook: nobody knows, or the server kept it (`booking_id`).
  */
 export function refusalOf(
-  problem: Pick<ApiProblem, 'status' | 'booking_id'>,
-): 'fix' | 'unsure' | 'signed_out' {
+  problem: Pick<ApiProblem, 'status' | 'code' | 'booking_id'>,
+): 'fix' | 'unsure' | 'already' | 'signed_out' {
+  if (problem.code === 'already_booked') return 'already'
   if (problem.booking_id) return 'unsure'
   if (problem.status === 401) return 'signed_out'
   // A 408 is a proxy giving up on the answer, not the server's no.

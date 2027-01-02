@@ -2,7 +2,7 @@
  * The button a booking came from, while the booking is on its way (PLAN-V41 T1-2, choice 2): a call
  * note's "Book it", a free time in call prep, and Move on a booked meeting. It is off and says
  * "Booking…" until the booking ends, or "Not confirmed yet" while nobody knows. A second card for
- * the same meeting would have a second key, and the server would book it twice.
+ * the same meeting would have a second key, and the server would refuse it (T1-6).
  *
  * Off as a busy button is (DESIGN.md "A busy button keeps the focus"): dimmed and `aria-disabled`,
  * never `disabled`. The card closes onto it, so it has the focus. It keeps its width, so nothing

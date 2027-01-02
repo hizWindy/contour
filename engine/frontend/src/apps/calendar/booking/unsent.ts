@@ -8,7 +8,10 @@
  *   (`until`): another tab leaves it alone before then. So a booking that still counts down, or
  *   waits for the server, is never offered a second time.
  * - **Taken up once** (`takeUnsent`): the tab that offers it writes its own name on it. With
- *   nothing sent, only its key stays then, and nothing that was typed.
+ *   nothing sent, only its key and which meeting it is stay then, and nothing that was typed.
+ * - **One meeting, one booking** (T1-6, `same-meeting.ts`): each says which meeting it is. While
+ *   one is being booked, or the server keeps it, another card for that meeting books nothing
+ *   (`heldBy`). Once the meeting is booked, no tab offers an older card for it (`endOffers`).
  * - **Each person's are their own** (as the review card's drafts are): a signed-in person has an
  *   entry of their own. So on a shared computer nobody is offered a colleague's booking.
  * - **Kept a week** at most, and the newest 10.
@@ -19,6 +22,7 @@
  * and "What it's about". Never the guest's email, which only the server's draft carries.
  */
 import type { BookingSend } from '@/api/hooks/bookings'
+import { asMeeting, isSameMeeting, type Meeting } from './same-meeting'
 import { wholeFields, type BookingFields, type BookingStart } from './start'
 
 const STORAGE_KEY = 'calendar.unsent-bookings'
@@ -38,6 +42,12 @@ export interface Unsent {
   /** Who the meeting is with and when, for the words. Null: not known. */
   name: string | null
   when: string | null
+  meeting: Meeting
+  /**
+   * `going`: it is being booked, or may be. `waiting`: nothing was sent and nothing goes by itself,
+   * because its card waits for a person.
+   */
+  state: 'going' | 'waiting'
   /** Other tabs leave it alone until this moment (ms since 1970). */
   until: number
   /** What was sent, once it was, while nobody has answered. Null: nothing was sent. */
@@ -46,15 +56,20 @@ export interface Unsent {
   tab: string
 }
 
-/** One that was offered: only its key stays, so no tab offers it again. */
-interface Offered {
+/** What stays of one that no tab offers: nothing that was typed. */
+interface Mark {
   key: string
+  meeting: Meeting
+  /**
+   * `offered`: once is enough, or its meeting was booked from another card. `server`: the server
+   * keeps it, so it waits in Calendar, and no other card books its meeting until `until`.
+   */
+  state: 'offered' | 'server'
   until: number
   tab: string
-  offered: true
 }
 
-type Stored = Unsent | Offered
+type Stored = Unsent | Mark
 
 /** Each entry's bookings, for a browser that blocks storage. */
 const inMemory = new Map<string, Stored[]>()
@@ -74,12 +89,17 @@ const SOURCES: readonly unknown[] = ['assistant', 'call_prep', 'call_note', 'cal
 /** One as stored, checked enough to open its card again. Anything else (an old shape) is dropped. */
 function asStored(value: unknown): Stored | null {
   if (!isRecord(value)) return null
-  const { key, until, tab, start, fields, sent, name, when, offered } = value
+  const { key, until, tab, start, fields, sent, name, when, state } = value
+  const meeting = asMeeting(value.meeting)
   if (typeof key !== 'string' || typeof until !== 'number' || typeof tab !== 'string') return null
-  if (offered === true) return { key, until, tab, offered }
+  if (meeting === null) return null
+  if (state === 'offered' || state === 'server') return { key, meeting, state, until, tab }
+  if (state !== 'going' && state !== 'waiting') return null
   if (!isRecord(start) || !SOURCES.includes(start.source) || !isRecord(fields)) return null
   return {
     key,
+    meeting,
+    state,
     until,
     tab,
     start: start as unknown as BookingStart,
@@ -126,9 +146,22 @@ function writeAll(by: string | null, all: readonly Stored[]): void {
   }
 }
 
+function put(by: string | null, one: Stored): void {
+  writeAll(by, [one, ...readAll(by).filter((other) => other.key !== one.key)])
+}
+
 /** Keeps one, as this tab's own. The same key again replaces it. */
 export function keepUnsent(by: string | null, one: Omit<Unsent, 'tab'>): void {
-  writeAll(by, [{ ...one, tab: THIS_TAB }, ...readAll(by).filter((other) => other.key !== one.key)])
+  put(by, { ...one, tab: THIS_TAB })
+}
+
+/** The server keeps it, and this tab's message says so until `until`: nothing typed stays here. */
+export function markKept(
+  by: string | null,
+  { key, meeting }: Pick<Unsent, 'key' | 'meeting'>,
+  until: number,
+): void {
+  put(by, { key, meeting, state: 'server', until, tab: THIS_TAB })
 }
 
 /** The server has it, or its card is back on the screen. */
@@ -142,9 +175,34 @@ export function dropUnsent(by: string | null, key: string): void {
   }
 }
 
+function isUnsent(one: Stored): one is Unsent {
+  return one.state === 'going' || one.state === 'waiting'
+}
+
 /** The person's bookings that no tab has offered yet, in any tab. */
 export function unsentOf(by: string | null): Unsent[] {
-  return readAll(by).filter((one): one is Unsent => !('offered' in one))
+  return readAll(by).filter(isUnsent)
+}
+
+/**
+ * What keeps another card, `key`, from booking this meeting now: one that is being booked, or one
+ * that the server keeps (`inCalendar`). `here`: it is this tab's own. Null: nothing does.
+ */
+export function heldBy(
+  by: string | null,
+  key: string,
+  meeting: Meeting,
+): { inCalendar: boolean; here: boolean } | null {
+  const now = Date.now()
+  const other = readAll(by).find(
+    (one) =>
+      one.key !== key &&
+      one.until > now &&
+      (one.state === 'going' || one.state === 'server') &&
+      isSameMeeting(one.meeting, meeting),
+  )
+  if (other === undefined) return null
+  return { inCalendar: other.state === 'server', here: other.tab === THIS_TAB }
 }
 
 /**
@@ -157,25 +215,51 @@ export function takenElsewhere(by: string | null, key: string): boolean {
   return found !== undefined && found.tab !== THIS_TAB
 }
 
+/** No tab offers it again. It is this tab's now, so a tab that shows it lets go of it. */
+function offered({ key, meeting, until }: Stored): Mark {
+  return { key, meeting, state: 'offered', until, tab: THIS_TAB }
+}
+
 /**
  * Takes up the ones that are due, each once: they are this tab's from now. One with nothing sent is
- * offered, so only its key stays. One that was sent keeps what was sent, until somebody knows.
+ * offered, so only its key and its meeting stay. One that was sent keeps what was sent, until
+ * somebody knows.
  */
 export function takeUnsent(by: string | null, isDue: (one: Unsent) => boolean): Unsent[] {
   const all = readAll(by)
-  const due = all.filter((one): one is Unsent => !('offered' in one) && isDue(one))
+  const due = all.filter((one): one is Unsent => isUnsent(one) && isDue(one))
   if (due.length > 0) {
     writeAll(
       by,
       all.map((one): Stored => {
-        if ('offered' in one || !isDue(one)) return one
-        return one.sent
-          ? { ...one, tab: THIS_TAB }
-          : { key: one.key, until: one.until, tab: THIS_TAB, offered: true }
+        if (!isUnsent(one) || !isDue(one)) return one
+        return one.sent ? { ...one, tab: THIS_TAB } : offered(one)
       }),
     )
   }
   return due
+}
+
+/**
+ * This meeting is booked now, under `key`. An older card for it that wasn't sent is offered no
+ * more, in any tab. One that was sent, or that another tab is about to send, hears it from the
+ * server.
+ */
+export function endOffers(by: string | null, key: string, meeting: Meeting): void {
+  const now = Date.now()
+  const ends = (one: Stored): boolean => {
+    if (one.key === key || !isSameMeeting(one.meeting, meeting)) return false
+    return isUnsent(one)
+      ? one.sent === null && (one.state === 'waiting' || one.until <= now)
+      : one.state === 'offered'
+  }
+  const all = readAll(by)
+  if (all.some(ends)) {
+    writeAll(
+      by,
+      all.map((one) => (ends(one) ? offered(one) : one)),
+    )
+  }
 }
 
 /** Runs `look` when another tab changes the list. The browser never tells the tab that wrote. */

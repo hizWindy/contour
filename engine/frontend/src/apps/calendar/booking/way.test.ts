@@ -29,6 +29,7 @@ import {
   reasonOf,
   refusalOf,
   sendOf,
+  waitsForOpen,
   whyNotReady,
   whyUnsure,
   type Phase,
@@ -57,19 +58,21 @@ const REFUSED: Partial<ApiProblem> = { status: 503, code: 'outlook_unavailable' 
 const RECONNECT: Partial<ApiProblem> = { status: 409, code: 'outlook_reconnect' }
 
 describe('where a booking is', () => {
-  it.each<[Phase, boolean, boolean]>([
-    // phase, its button stays off, Undo still works
-    ['holding', true, true],
-    ['checking', true, true],
-    ['sending', true, false],
-    ['unsure', true, false],
-    ['finish', false, false],
-    ['fix', false, false],
-    ['unsent', false, false],
-    ['booked', false, false],
-  ])('%s', (phase, underway, waiting) => {
+  it.each<[Phase, boolean, boolean, boolean]>([
+    // phase, its button stays off, Undo still works, its card waits to be opened
+    ['holding', true, true, false],
+    ['checking', true, true, false],
+    ['sending', true, false, false],
+    ['unsure', true, false, false],
+    ['finish', false, false, false],
+    ['fix', false, false, true],
+    ['unsent', false, false, true],
+    ['booked', false, false, false],
+    ['already', false, false, false],
+  ])('%s', (phase, underway, waiting, waits) => {
     expect(isUnderway({ phase })).toBe(underway)
     expect(isWaiting({ phase })).toBe(waiting)
+    expect(waitsForOpen({ phase })).toBe(waits)
   })
 
   it.each<[Phase, boolean, string | null]>([
@@ -390,6 +393,7 @@ describe('how a refusal ends it', () => {
     ['something the server can’t read', { status: 422 }, 'fix'],
     ['not allowed', { status: 403 }, 'fix'],
     ['signed out', { status: 401 }, 'signed_out'],
+    ['booked from another card', { status: 409, code: 'already_booked' }, 'already'],
     [
       'Outlook refused, and the server kept it',
       { status: 503, booking_id: NEW_BOOKING_ID },

@@ -12,9 +12,9 @@
  *   gone (it was just booked), it goes to the box's title.
  * - **A time that is being booked** is off and says "Booking…" until it ends (PLAN-V41 T1-2), so a
  *   second press can't book it twice. The others stay on.
- * - **A card that waits to be fixed** opens again from its time, only for the company and the person
- *   it is for (T1-6). On another client's call the same time opens a new card: the one that waits
- *   would invite the wrong person.
+ * - **A card that waits,** to be fixed or because its tab was closed, opens again from its time, only
+ *   for the company and the person it is for (T1-6). On another client's call the same time opens a
+ *   new card: the one that waits would invite the wrong person.
  *
  * The times are read once a minute at most, and again after a booking (`bookingsChanged`). The
  * booking card itself loads late (`late.tsx`), so call prep doesn't carry it.
@@ -34,7 +34,7 @@ import { openAgain, useOnItsWay } from './on-its-way'
 import { SourceButton } from './source-button'
 import { hubspotIdOf, type BookingStart } from './start'
 import { warmBooking } from './warm'
-import { isUnderway, offWords, type OnItsWay } from './way'
+import { isUnderway, offWords, waitsForOpen, type OnItsWay } from './way'
 import {
   bookSlot,
   CONNECT_FOR_FREE_TIMES,
@@ -59,10 +59,9 @@ export interface FreeTimesBoxProps {
 
 const SLOT = 'data-free-time'
 
-/** A new meeting at this time, as its card has it now: as the server read it, else as picked. */
-function isAt(way: OnItsWay, { starts_at }: FreeSlot): boolean {
-  const start = Date.parse(way.check?.starts_at ?? way.fields.startsAt ?? '')
-  return !way.moving && start === Date.parse(starts_at)
+/** A new meeting at this time, as its card has it now. */
+function isAt({ moving, meeting }: OnItsWay, { starts_at }: FreeSlot): boolean {
+  return !moving && meeting.at === Date.parse(starts_at)
 }
 
 /** What a time says while it is off. My calendar has it once, whoever the meeting is with. */
@@ -136,12 +135,11 @@ export function FreeTimesBox(call: FreeTimesBoxProps) {
   if (times.isError && isMissing(times.error)) return null
 
   const book = (slot: FreeSlot): void => {
-    // This very meeting waits to be fixed: its own card opens, with what was typed and its key.
-    const waits = ways.find((way) => way.phase === 'fix' && isAt(way, slot) && isForCall(way, call))
-    if (waits) {
-      openAgain(waits.key)
-      return
-    }
+    // This very meeting's card waits: that one opens, with what was typed and its key.
+    const waits = ways.findLast(
+      (way) => waitsForOpen(way) && isAt(way, slot) && isForCall(way, call),
+    )
+    if (openAgain(waits ?? null)) return
     pressed.current = slot.starts_at
     setOpened(true)
     setStart({

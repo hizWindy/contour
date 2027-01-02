@@ -245,8 +245,11 @@ export function moveWasNotSent(name: string | null): string {
   return name ? `Your new time with ${name} wasn't sent.` : "Your meeting's new time wasn't sent."
 }
 
-/** Why a card that is still open can't book: another tab was first. */
+/** Another card booked its meeting. The server's own sentence comes after it (T1-6). */
+export const ALREADY_BOOKED = 'Already booked.'
+/** Why a card that is still open can't book: another tab was first, or another card in this one. */
 export const BEING_BOOKED = 'This meeting is being booked in another tab.'
+export const BEING_BOOKED_HERE = 'This meeting is being booked already.'
 export function bookedAlready(when: string): string {
   return `This meeting is booked already: ${when}.`
 }

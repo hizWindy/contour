@@ -265,7 +265,7 @@ describe('a meeting agreed on a call', () => {
       heard('calendar.note-bookings')
       await user.click(within(dialog).getByRole('button', { name: 'Book it' }))
       expect(within(dialog).getByRole('alert')).toHaveTextContent(
-        'Not booked yet. This meeting is booked already: Wed 9 Dec, 10:00 am.',
+        /^This meeting is booked already: Wed 9 Dec, 10:00 am\.$/,
       )
       await pass(20_000)
       expect(server.booked()).toEqual([])
@@ -282,6 +282,8 @@ describe('a meeting agreed on a call', () => {
         fields: fieldsFrom({ source: 'call_note' }),
         name: SAMPLE.name,
         when: null,
+        meeting: { booking: null, note: NOTE_ID, guest: null, at: null },
+        state: 'going',
         until: Date.now() + 5000,
         sent: null,
       })

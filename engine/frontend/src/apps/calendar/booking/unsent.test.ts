@@ -4,13 +4,17 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NOW } from '../fixtures'
-import { WED_10, WED_11, ZOOM_LINK } from './fixtures'
+import { THU_2, WED_10, WED_11, ZOOM_LINK } from './fixtures'
+import type { Meeting } from './same-meeting'
 import { fieldsFrom, type BookingStart } from './start'
 import type * as Kept from './unsent'
 import {
   dropUnsent,
+  endOffers,
   forgetUnsent,
+  heldBy,
   keepUnsent,
+  markKept,
   onUnsentElsewhere,
   takenElsewhere,
   takeUnsent,
@@ -23,6 +27,9 @@ const JO = 'user-jo'
 const SAM = 'user-sam'
 const DAY_MS = 24 * 60 * 60_000
 const START: BookingStart = { source: 'calendar', companyName: 'Northwind' }
+/** Wednesday at 10 with one guest. */
+const WED: Meeting = { booking: null, note: null, guest: '7001', at: Date.parse(WED_10) }
+const THU: Meeting = { ...WED, at: Date.parse(THU_2) }
 
 function one(changes: Partial<Unsent> = {}): Omit<Unsent, 'tab'> {
   return {
@@ -31,6 +38,8 @@ function one(changes: Partial<Unsent> = {}): Omit<Unsent, 'tab'> {
     fields: { ...fieldsFrom(START), title: 'Floor plans' },
     name: 'Northwind',
     when: 'Wed 9 Dec, 10:00 am',
+    meeting: WED,
+    state: 'going',
     until: Date.now() + 5000,
     sent: null,
     ...changes,
@@ -55,7 +64,13 @@ async function anotherTab(): Promise<typeof Kept> {
   return import('./unsent')
 }
 
-const due = (now: number) => (kept: Unsent) => kept.until <= now
+const due = (now: number) => (its: Unsent) => its.until <= now
+
+/** Its moment was a second ago: its tab is closed, or it would have said more by now. */
+const LEFT = 'left' as const
+function kept(how: typeof LEFT | null, changes: Partial<Unsent> = {}): Omit<Unsent, 'tab'> {
+  return one(how === LEFT ? { ...changes, until: Date.now() - 1000 } : changes)
+}
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(NOW) })
@@ -83,7 +98,7 @@ describe('what is kept', () => {
     keepUnsent(JO, one())
     keepUnsent(JO, one({ key: 'key-2' }))
     dropUnsent(JO, 'key-1')
-    expect(unsentOf(JO).map((kept) => kept.key)).toEqual(['key-2'])
+    expect(unsentOf(JO).map((its) => its.key)).toEqual(['key-2'])
   })
 
   it('is each person’s own: on a shared computer nobody is offered a colleague’s', () => {
@@ -108,13 +123,15 @@ describe('what is kept', () => {
       keepUnsent(JO, one({ key: `key-${String(index)}`, until: Date.now() + index }))
     }
     expect(unsentOf(JO)).toHaveLength(10)
-    expect(unsentOf(JO).some((kept) => kept.key === 'key-0')).toBe(false)
+    expect(unsentOf(JO).some((its) => its.key === 'key-0')).toBe(false)
   })
 
   it.each([
     ['not JSON', 'not json'],
     ['another shape', '{"a":1}'],
     ['an old shape in the list', '[{"key":"key-1"},null,7]'],
+    ['one that doesn’t say its meeting', JSON.stringify([{ ...one(), tab: 'a', meeting: 'Wed' }])],
+    ['one that doesn’t say where it stands', JSON.stringify([{ ...one(), tab: 'a', state: '' }])],
   ])('reads %s as nothing', (_name, raw) => {
     window.localStorage.setItem(`calendar.unsent-bookings.${JO}`, raw)
     expect(unsentOf(JO)).toEqual([])
@@ -205,6 +222,60 @@ describe('another tab', () => {
     stop()
     tell(`calendar.unsent-bookings.${JO}`)
     expect(look).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('another card for the same meeting', () => {
+  it.each<[string, typeof LEFT | null, Partial<Unsent>, Meeting, ReturnType<typeof heldBy>]>([
+    ['is held back while the first is booked', null, {}, WED, { inCalendar: false, here: true }],
+    ['isn’t, for another time', null, {}, THU, null],
+    ['isn’t, once the first one’s tab is closed', LEFT, {}, WED, null],
+    ['isn’t, while the first only waits for a person', null, { state: 'waiting' }, WED, null],
+    ['isn’t, when it is that very card again', null, { key: 'key-2' }, WED, null],
+  ])('%s', (_name, how, changes, meeting, expected) => {
+    keepUnsent(JO, kept(how, changes))
+    expect(heldBy(JO, 'key-2', meeting)).toEqual(expected)
+    // Another person on this computer has meetings of their own.
+    expect(heldBy(SAM, 'key-2', meeting)).toBeNull()
+  })
+
+  it('is held back while the server keeps the first, and nothing typed stays here', async () => {
+    keepUnsent(JO, one())
+    markKept(JO, one(), Date.now() + 5000)
+    expect(heldBy(JO, 'key-2', WED)).toEqual({ inCalendar: true, here: true })
+    const other = await anotherTab()
+    expect(other.heldBy(JO, 'key-2', WED)).toEqual({ inCalendar: true, here: false })
+    // It waits in Calendar, so no tab ever offers it.
+    expect(unsentOf(JO)).toEqual([])
+    expect(other.takeUnsent(JO, () => true)).toEqual([])
+    expect(window.localStorage.getItem(`calendar.unsent-bookings.${JO}`)).not.toContain(
+      'Floor plans',
+    )
+  })
+
+  it.each<[string, typeof LEFT | null, Partial<Unsent>, boolean]>([
+    ['one left by a closed tab', LEFT, {}, true],
+    ['one that waits to be fixed', null, { state: 'waiting' }, true],
+    ['one that a tab is about to send: the server answers it', null, {}, false],
+    ['one that was sent: its own key finds out', LEFT, { sent: SENT }, false],
+    ['one for another time', LEFT, { meeting: THU }, false],
+  ])('once it is booked, ends the offer of: %s', async (_name, how, changes, ends) => {
+    const other = await anotherTab()
+    other.keepUnsent(JO, kept(how, changes))
+    endOffers(JO, 'key-2', WED)
+    expect(unsentOf(JO)).toHaveLength(ends ? 0 : 1)
+    // The tab that shows it hears that it isn't its own any more.
+    expect(other.takenElsewhere(JO, 'key-1')).toBe(ends)
+  })
+
+  it('ends one that another tab has offered already, and never the booked card’s own', async () => {
+    const other = await anotherTab()
+    other.keepUnsent(JO, kept(LEFT))
+    other.keepUnsent(JO, kept(LEFT, { key: 'key-2' }))
+    expect(other.takeUnsent(JO, () => true)).toHaveLength(2)
+    endOffers(JO, 'key-2', WED)
+    expect(other.takenElsewhere(JO, 'key-1')).toBe(true)
+    expect(other.takenElsewhere(JO, 'key-2')).toBe(false)
   })
 })
 

@@ -8,6 +8,7 @@
  */
 import type { OnItsWay } from './way'
 import {
+  ALREADY_BOOKED,
   alreadyBooked,
   BOOKED_ALONE,
   BOOKED_AND_INVITED,
@@ -64,6 +65,8 @@ export interface Message {
   href?: string
   /** It stays until it is used, or until the booking moves on. False: it goes by itself. */
   stays: boolean
+  /** How long it is there when it goes by itself (ms). Left out: as long as any good news. */
+  lastsMs?: number
   /** A swipe may take it away: nothing is lost with it. */
   letsGo: boolean
 }
@@ -78,6 +81,9 @@ export function keepTimes(words: string): string {
     .replace(/\b([A-Z][a-z]{2}) (\d{1,2}) ([A-Z][a-z]{2})\b/g, '$1\u00a0$2\u00a0$3')
     .replace(/(\d) (am|pm)\b/g, '$1\u00a0$2')
 }
+
+/** A sentence to read, with a button: as long as the "done" notice of a task (DESIGN.md). */
+const TO_READ_MS = 10_000
 
 /** "Northwind, Tue 5 Jan, 10:00 am". */
 function whoAndWhen(way: OnItsWay): string | null {
@@ -155,6 +161,17 @@ export function messageOf(way: OnItsWay, onCalendar: boolean): Message {
         title: moving ? moveWasNotSent(way.name) : wasNotSent(way.name),
         lines: [],
         act: 'open',
+        letsGo: true,
+      }
+    case 'already':
+      return {
+        ...notDone,
+        title: ALREADY_BOOKED,
+        // The server's sentence names the meeting that stands, and its time.
+        lines: lines(way.why),
+        act: onCalendar ? null : 'calendar',
+        stays: false,
+        lastsMs: TO_READ_MS,
         letsGo: true,
       }
     case 'booked': {

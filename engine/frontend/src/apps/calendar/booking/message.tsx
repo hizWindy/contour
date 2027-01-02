@@ -109,7 +109,7 @@ export function sayWay(
     // "Open in Outlook" opens in a new tab: here, its message has done its work.
     action: actionOf(message, { ...acts, outlook: away }, counts),
     // The hold keeps its own time: a toast's own timer stops while it is pointed at.
-    duration: message.stays ? Infinity : undefined,
+    duration: message.stays ? Infinity : message.lastsMs,
     dismissible: message.letsGo,
     onDismiss: acts.gone,
   })

@@ -36,6 +36,8 @@ import {
   COMPANY,
   draftFor,
   draftOut,
+  FRI_1030,
+  FRI_930,
   JO,
   NORTHWIND_BOOKING,
   PAST_BOOKING_ID,
@@ -99,6 +101,8 @@ const SAMPLE_HIT: Hit = {
 const SAMPLE_BOOKING = bookingOut({
   id: PAST_BOOKING_ID,
   title: SAMPLE_HIT.title,
+  starts_at: FRI_930,
+  ends_at: FRI_1030,
   when_label: 'Fri 11 Dec, 9:30 am to 10:30 am',
 })
 

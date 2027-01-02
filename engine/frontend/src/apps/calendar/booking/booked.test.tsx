@@ -26,6 +26,7 @@ import { connectingDone } from '../use-connect'
 import { bookingServer, forgetBookings, type BookingServer } from './fake-server'
 import { UNDO_GUARD_MS } from './hold-undo'
 import { InFrame } from './in-frame'
+import { forgetOnItsWay } from './on-its-way'
 import {
   BOOKING_ID,
   BOOKING_WORDS,
@@ -209,6 +210,41 @@ describe('Move and Cancel on a booked event', () => {
     await screen.findByText('Moved. Outlook told the guest.')
     expect(server.wrote('move')).toHaveLength(1)
     expect(server.wrote('cancel')).toEqual([])
+  })
+
+  it('opens the new time that a closed tab didn’t send: one card, one change (T1-6)', async () => {
+    const app = renderCalendar()
+    await app.user.click(within(await eventCard(app.user)).getByRole('button', { name: /^Move/ }))
+    const dialog = await screen.findByRole('dialog', {}, { timeout: LAZY })
+    fireEvent.change(await within(dialog).findByLabelText('Day'), {
+      target: { value: '2026-12-11' },
+    })
+    fireEvent.change(within(dialog).getByLabelText('Time'), { target: { value: '15:30' } })
+    await pass(500)
+    await app.user.click(within(dialog).getByRole('button', { name: 'Move it' }))
+    await pass(2000)
+    act(() => {
+      window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }))
+    })
+    app.unmount()
+    forgetOnItsWay()
+    await pass(20_000)
+    expect(server.wrote('move')).toEqual([])
+
+    const { user } = renderCalendar()
+    const offer = await screen.findByText("Your new time with Northwind wasn't sent.")
+    await user.click(within(await eventCard(user)).getByRole('button', { name: /^Move/ }))
+    const back = await screen.findByRole('dialog', {}, { timeout: LAZY })
+    expect(await within(back).findByLabelText('Day')).toHaveValue('2026-12-11')
+    expect(within(back).getByLabelText('Time')).toHaveValue('15:30')
+    await waitFor(() => {
+      expect(offer).not.toBeInTheDocument()
+    })
+    await pass(500)
+    await user.click(within(back).getByRole('button', { name: 'Move it' }))
+    await pass(5000)
+    await screen.findByText('Moved. Outlook told the guest.')
+    expect(server.wrote('move')).toHaveLength(1)
   })
 
   it('cancels after asking once, and "Keep it" changes nothing', async () => {

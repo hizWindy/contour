@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { BOOKING_ID, bookingOut, WED_LABEL } from './fixtures'
 import { keepTimes, labelOf, messageOf, type Message } from './message-words'
+import { meetingOf } from './same-meeting'
 import { fieldsFrom, type BookingStart } from './start'
 import type { OnItsWay } from './way'
 
@@ -12,6 +13,7 @@ function way(changes: Partial<OnItsWay> = {}): OnItsWay {
     start,
     fields: fieldsFrom(start),
     moving: false,
+    meeting: meetingOf(start, fieldsFrom(start)),
     phase: 'holding',
     name: 'Sample Logistics',
     when: 'Tue 5 Jan, 10:00 am',
@@ -101,6 +103,19 @@ describe('messageOf', () => {
       {
         title: `This meeting was already booked: ${WED_LABEL}. Nothing new was sent.`,
         lines: [],
+      },
+    ],
+    [
+      'booked from another card: the server says which meeting stands, and there is no Try again',
+      { phase: 'already', why: 'You have a meeting with Jo Sample at that time already: then.' },
+      {
+        tone: 'warning',
+        title: 'Already booked.',
+        lines: ['You have a meeting with Jo Sample at that time already: then.'],
+        act: 'calendar',
+        stays: false,
+        lastsMs: 10_000,
+        letsGo: true,
       },
     ],
     [

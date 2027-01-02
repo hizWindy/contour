@@ -24,6 +24,10 @@
  * - **Only for the person who pressed.** A sign-out stops what hasn't gone, and takes the messages
  *   and the cards away. What was typed waits for that person to sign in again.
  * - **A page that closes** in the 5 seconds sends nothing. The next page offers it (`watchUnsent`).
+ * - **One meeting is booked once** (T1-6), whatever the card: two tabs, or a card that wasn't sent
+ *   and a new one, each have a key. Another card's press is held back while the meeting is being
+ *   booked (`takenBy`), and once it is booked no older card for it is offered (`endOlder`). The
+ *   server has the last word: "Already booked."
  *
  * The rules are plain functions in `way.ts`. This file keeps the time and the order.
  */
@@ -52,10 +56,14 @@ import { clashAsk, clashWords, connectProblem } from './clash'
 import { sayCancelled, sayWay, unsayWay, type MessageActs } from './message'
 import { noteBooking, rememberNoteBooking, type NoteBooking } from './note-bookings'
 import { guardPresses } from './press-guard'
+import { isSameMeeting, meetingOf, type Meeting } from './same-meeting'
 import { draftBody, type BookingFields, type BookingStart } from './start'
 import {
   dropUnsent,
+  endOffers,
+  heldBy,
   keepUnsent,
+  markKept,
   onUnsentElsewhere,
   takenElsewhere,
   takeUnsent,
@@ -71,13 +79,16 @@ import {
   reasonOf,
   refusalOf,
   sendOf,
+  waitsForOpen,
   whyNotReady,
   whyUnsure,
   type OnItsWay,
   type Phase,
 } from './way'
 import {
+  ALREADY_BOOKED,
   BEING_BOOKED,
+  BEING_BOOKED_HERE,
   bookedAlready,
   CANCELLED_TITLE,
   CANCELLED_WORDS,
@@ -153,6 +164,8 @@ interface Run {
   returnFocus: (() => HTMLElement | null) | null
   holdMs: number
   hold: HoldTimer | null
+  /** Other tabs leave it alone until then, as this browser keeps it. */
+  until: number
   stopCheck: () => void
   clashSaid: string | null
   stopClash: () => void
@@ -203,18 +216,22 @@ export function useOnItsWay(): readonly OnItsWay[] {
   return useSyncExternalStore(subscribe, () => ways)
 }
 
-/** The first one that fits, for the button it came from. */
+/** The one that fits, for the button it came from. */
 export function useWay(fits: (way: OnItsWay) => boolean): OnItsWay | null {
-  return useSyncExternalStore(subscribe, () => ways.find(fits) ?? null)
+  return useSyncExternalStore(subscribe, () => wayOf(fits))
 }
 
 export function useReturnedCards(): readonly ReturnedCard[] {
   return useSyncExternalStore(subscribe, () => returned)
 }
 
-/** The same, outside React, as it stands at a press. */
+/**
+ * The same, outside React, as it stands at a press. One that is on its way comes first: beside it,
+ * an older one that waits for Open would turn the button on.
+ */
 export function wayOf(fits: (way: OnItsWay) => boolean): OnItsWay | null {
-  return ways.find(fits) ?? null
+  const those = ways.filter(fits)
+  return those.find(isUnderway) ?? those.at(-1) ?? null
 }
 
 // --- Who and where ----------------------------------------------------------------------------------
@@ -303,9 +320,10 @@ function show(run: Run, changes: Partial<OnItsWay>): void {
 }
 
 /** Keeps it in this browser: other tabs leave it alone until `until`. */
-function keep(run: Run, until: number): void {
-  const { key, start, fields, name, when } = run.way
-  keepUnsent(run.by, { key, start, fields, name, when, until, sent: run.send })
+function keep(run: Run, until: number, state: Unsent['state'] = 'going'): void {
+  const { key, start, fields, name, when, meeting } = run.way
+  run.until = until
+  keepUnsent(run.by, { key, start, fields, name, when, meeting, state, until, sent: run.send })
 }
 
 function stopReading(run: Run): void {
@@ -320,6 +338,8 @@ function letGo(run: Run): void {
   stopReading(run)
   window.clearTimeout(run.timer)
   if (isOn(run)) runs.delete(run.way.key)
+  // The server keeps it. Only the message held back other cards for its meeting.
+  if (run.way.phase === 'unsure' && run.way.kept) dropUnsent(run.by, run.way.key)
   unsayWay(run.message)
   // What waits to hear the end never waits for nothing. The first words told are the ones heard.
   run.tell(
@@ -333,7 +353,10 @@ function letGo(run: Run): void {
 
 function begin(
   press: Omit<Press, 'holdMs' | 'last'> & { by: string | null; holdMs: number },
-  way: Pick<OnItsWay, 'phase' | 'name' | 'when'> & { send?: BookingSend | null },
+  way: Pick<OnItsWay, 'phase' | 'name' | 'when'> & {
+    meeting?: Meeting
+    send?: BookingSend | null
+  },
 ): Run {
   let tell: Run['tell'] = () => undefined
   const outcome = new Promise<BookingOutcome>((resolve) => {
@@ -348,6 +371,7 @@ function begin(
       start: { ...press.start, typed: null, sendKey: null, reason: null },
       fields,
       moving: Boolean(press.start.bookingId),
+      meeting: way.meeting ?? meetingOf(press.start, fields),
       phase: way.phase,
       name: way.name,
       when: way.when,
@@ -366,6 +390,7 @@ function begin(
     returnFocus: press.returnFocus ?? null,
     holdMs,
     hold: null,
+    until: 0,
     stopCheck: () => undefined,
     clashSaid: press.clashSaid ?? null,
     stopClash: () => undefined,
@@ -413,25 +438,35 @@ export function sendOff(press: Press): Promise<BookingOutcome> {
   return run.outcome
 }
 
+/** Why a card can't be pressed. `booked`: there is nothing left to book. */
+export interface Taken {
+  words: string
+  booked: boolean
+}
+
 /**
- * Why a card that is still open can't be pressed: its meeting was booked, or is being booked,
- * somewhere else meanwhile. A call note's meeting can be open in two tabs, each card with its own
- * key, and the server would book both. `before`: the note's booking as the card opened. Null: go.
+ * Why a card that is still open can't be pressed: another card books its meeting, in another tab
+ * or in this one, or has booked it. Each card has its own key, and the client would get two
+ * invites. `check`: the server's answer for what is on the card now. `before`: the note's booking
+ * as the card opened. Null: go.
  */
 export function takenBy(
   client: QueryClient,
-  { source, sourceRef }: BookingStart,
+  card: { start: BookingStart; fields: BookingFields; check: BookingDraft | null },
   sendKey: string,
   before: NoteBooking | null,
-): string | null {
-  if (source !== 'call_note' || !sourceRef) return null
-  const booking = noteBooking(sourceRef)
-  if (booking !== null && booking.id !== before?.id) return bookedAlready(booking.when)
-  const now = Date.now()
-  const other = unsentOf(signedInAs(client)).some(
-    (one) => one.key !== sendKey && one.start.sourceRef === sourceRef && one.until > now,
-  )
-  return other ? BEING_BOOKED : null
+): Taken | null {
+  const meeting = meetingOf(card.start, card.fields, card.check)
+  // A move changes a meeting that is booked. Moved twice, it is still one.
+  if (meeting.booking !== null) return null
+  const booking = meeting.note === null ? null : noteBooking(meeting.note)
+  if (booking !== null && booking.id !== before?.id) {
+    return { words: bookedAlready(booking.when), booked: true }
+  }
+  const other = heldBy(signedInAs(client), sendKey, meeting)
+  if (other === null) return null
+  const going = other.here ? BEING_BOOKED_HERE : BEING_BOOKED
+  return { words: other.inCalendar ? WAITS_IN_CALENDAR : going, booked: false }
 }
 
 /** Asks for the check of exactly what was typed. The card may have its answer already. */
@@ -459,7 +494,10 @@ function check(run: Run): void {
       toFix(run, why || CHECK_THE_CARD)
       return
     }
-    show(run, { check: data, ...words })
+    const meeting = meetingOf(from, fields, data)
+    show(run, { check: data, meeting, ...words })
+    // Other tabs know which meeting it is from now. (A tab that took it up meanwhile keeps it.)
+    if (!takenElsewhere(run.by, run.way.key)) keep(run, run.until)
     if (run.way.phase === 'checking') {
       run.hold?.stop()
       run.hold = null
@@ -586,8 +624,10 @@ function unfinished(booking: Booking): Partial<OnItsWay> {
 function settle(run: Run, send: BookingSend, booking: Booking, repeated: boolean): void {
   // The server has it, whoever is signed in by now: this browser needn't keep it.
   dropUnsent(run.by, run.way.key)
+  const ending = endingOf(send, booking)
+  if (ending === 'booked' || ending === 'finish') endOlder(run)
   if (!isOn(run)) return
-  switch (endingOf(send, booking)) {
+  switch (ending) {
     case 'booked':
       booked(run, booking, repeated)
       return
@@ -606,8 +646,24 @@ function settle(run: Run, send: BookingSend, booking: Booking, repeated: boolean
   }
 }
 
+/**
+ * Its meeting is booked, so no older card for it that wasn't sent is offered any more, here or in
+ * another tab. Its Open would book the meeting a second time.
+ */
+function endOlder({ by, way: { key, meeting } }: Run): void {
+  for (const other of [...runs.values()]) {
+    if (other.by !== by || !waitsForOpen(other.way)) continue
+    if (isSameMeeting(other.way.meeting, meeting)) letGo(other)
+  }
+  endOffers(by, key, meeting)
+}
+
 function refused(run: Run, problem: ApiProblem): void {
   const how = refusalOf(problem)
+  if (how === 'already') {
+    already(run, problem)
+    return
+  }
   if (how === 'signed_out') {
     // The server took nothing this time. It is offered again to the same person, once they sign
     // in: as one that wasn't sent, or as one that nobody knows about, when it had gone before.
@@ -645,8 +701,9 @@ function unsure(run: Run, changes: Partial<OnItsWay>): void {
   run.inDoubt = true
   show(run, { ...changes, phase: 'unsure' })
   const { kept, why } = run.way
-  if (kept) dropUnsent(run.by, run.way.key)
-  else keep(run, Date.now() + SAID_HERE_MS)
+  const until = Date.now() + SAID_HERE_MS
+  if (kept) markKept(run.by, run.way, until)
+  else keep(run, until)
   run.tell({
     kind: 'trouble',
     words: [NOT_CONFIRMED_YET, why, kept ? WAITS_IN_CALENDAR : null].filter(Boolean).join(' '),
@@ -677,6 +734,16 @@ function booked(run: Run, booking: Booking, repeated: boolean): void {
   }, STAYS_MS)
 }
 
+/** Another card booked its meeting: nothing of this one is left to send or to fix. */
+function already(run: Run, { detail }: ApiProblem): void {
+  dropUnsent(run.by, run.way.key)
+  endOlder(run)
+  if (!isOn(run)) return
+  show(run, { phase: 'already', why: detail })
+  run.tell({ kind: 'trouble', words: [ALREADY_BOOKED, detail].filter(Boolean).join(' ') })
+  forget(run)
+}
+
 /** Its key was used for a meeting that was cancelled since. */
 function cancelled(run: Run): void {
   run.tell({ kind: 'trouble', words: `${CANCELLED_TITLE} ${CANCELLED_WORDS}` })
@@ -684,7 +751,7 @@ function cancelled(run: Run): void {
   sayCancelled()
 }
 
-/** The week has it by now. Its message goes by itself. */
+/** It is over, and its message goes by itself. */
 function forget(run: Run): void {
   window.clearTimeout(run.timer)
   if (!isOn(run)) return
@@ -711,7 +778,7 @@ function toFix(run: Run, why: string): void {
     comeBack(run, why)
     return
   }
-  keep(run, Date.now() + SAID_HERE_MS)
+  keep(run, Date.now() + SAID_HERE_MS, 'waiting')
   show(run, { phase: 'fix', why })
 }
 
@@ -760,10 +827,15 @@ function comeBack(run: Run, reason: string | null): void {
   letGo(run)
 }
 
-/** Opens the card of one that waits to be fixed, from the button it came from. */
-export function openAgain(key: string): void {
-  const run = runs.get(key)
-  if (run && run.way.phase === 'fix') comeBack(run, run.way.why)
+/**
+ * Opens the card that waits, from the button it came from: one to fix, or one that a closed tab
+ * didn't send (T1-6). A new card would have a second key for the same meeting. False: none waits.
+ */
+export function openAgain(way: OnItsWay | null): boolean {
+  const run = way === null ? undefined : runs.get(way.key)
+  if (!run || !waitsForOpen(run.way)) return false
+  comeBack(run, run.way.why)
+  return true
 }
 
 /** A card that came back was closed: it slides shut, then it is gone. */
@@ -801,11 +873,12 @@ function onKey(event: KeyboardEvent): void {
 /** The page is going, or hides in the browser's own memory: what hasn't gone never goes. */
 function onPageHide(): void {
   for (const run of [...runs.values()]) {
+    const { phase, kept, key } = run.way
     if (isWaiting(run.way)) letGo(run)
-    // It waits in this tab's message. With the tab gone, the next page may offer it at once.
-    else if (run.way.phase === 'fix' || (run.way.phase === 'unsure' && !run.way.kept)) {
-      keep(run, Date.now())
-    }
+    // It waits in this tab's message. With the tab gone, the next page may offer it at once, or
+    // another card may book its meeting when only the server keeps it.
+    else if (phase === 'unsure' && kept) dropUnsent(run.by, key)
+    else if (phase === 'fix' || phase === 'unsure') keep(run, Date.now())
   }
 }
 
@@ -888,7 +961,13 @@ function restIfDone(): void {
 function offer(client: QueryClient, by: string | null, one: Unsent): void {
   const run = begin(
     { client, by, start: one.start, fields: one.fields, sendKey: one.key, holdMs: HOLD_MS },
-    { phase: one.sent ? 'unsure' : 'unsent', name: one.name, when: one.when, send: one.sent },
+    {
+      phase: one.sent ? 'unsure' : 'unsent',
+      name: one.name,
+      when: one.when,
+      meeting: one.meeting,
+      send: one.sent,
+    },
   )
   if (one.sent) {
     keep(run, Date.now() + SAID_HERE_MS)
@@ -908,8 +987,14 @@ export function watchUnsent(client: QueryClient): () => void {
   const look = (): void => {
     window.clearTimeout(timer)
     const signIn = client.getQueryData<SignIn>(queryKeys.auth.me())
-    if (!signIn || signIn.state === 'signed_out' || document.visibilityState === 'hidden') return
+    if (!signIn || signIn.state === 'signed_out') return
     const by = signedInAs(client)
+    // Another tab booked its meeting, or offers it now: this tab's Open goes, looked at or not.
+    for (const run of [...runs.values()]) {
+      const isGone = run.by === by && waitsForOpen(run.way) && takenElsewhere(by, run.way.key)
+      if (isGone) letGo(run)
+    }
+    if (document.visibilityState === 'hidden') return
     const now = Date.now()
     const due = takeUnsent(by, (one) => !runs.has(one.key) && one.until + GRACE_MS <= now)
     for (const one of due) offer(client, by, one)
