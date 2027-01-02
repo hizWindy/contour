@@ -35,9 +35,9 @@ import { Pending, SkeletonLines } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { formatMoney } from '@/lib/money'
 import { toastProblem } from '@/lib/problems'
+import { KeptPanel } from '../kept-panel'
 import { shortDay, wallTime } from '../time'
 import { AboutInBrief, Part, WhereInBrief } from './brief-parts'
-import { PanelShell } from './panel-shell'
 import { SourceButton } from './source-button'
 import {
   BRIEF_FAILED,
@@ -310,7 +310,7 @@ export default function BriefPanel({
   )
   const name = brief?.booking.company?.name?.trim()
   return (
-    <PanelShell
+    <KeptPanel
       open={open}
       onClose={onClose}
       slot="brief"
@@ -320,6 +320,6 @@ export default function BriefPanel({
       returnFocus={returnFocus}
     >
       {body}
-    </PanelShell>
+    </KeptPanel>
   )
 }
