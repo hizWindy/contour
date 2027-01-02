@@ -215,7 +215,10 @@ function whereFor(body: BookingDraftIn, was?: Where): Where {
   const kind = body.place_kind ?? (body.online_with ? 'online' : null)
   const typed = body.place ?? null
   if (kind === null) {
-    return was ?? { place_kind: 'their_office', place: typed ?? 'Level 3, 1 Sample Street' }
+    if (!was) return { place_kind: 'their_office', place: typed ?? 'Level 3, 1 Sample Street' }
+    // Only where it is: a whole booking would put its old time in the draft too.
+    const { place_kind, place, online_with, join_url } = was
+    return { place_kind, place, online_with, join_url }
   }
   if (kind !== 'online') {
     const place = typed ?? (kind === 'their_office' ? 'Level 3, 1 Sample Street' : null)

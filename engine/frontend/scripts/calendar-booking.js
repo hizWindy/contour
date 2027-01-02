@@ -979,7 +979,8 @@ async function theEnds(browser) {
   await closeAll(page)
 
   // --- Something to fix, on another page: the message says it -------------------------------------
-  const lateState = pastAtEight(1500)
+  // Long enough to be on Home first, also where the website is built as it is asked for.
+  const lateState = pastAtEight(3000)
   const late = await newPage(browser, LAPTOP, { state: lateState })
   await openCalendar(late)
   await bookAt(late, '08:00')
