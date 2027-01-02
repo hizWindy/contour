@@ -102,7 +102,8 @@ const LIST = '/companies/weekly-reports'
 /**
  * A fake server for one page. It remembers a draft, a save and a send, as the real one does, and
  * counts each write. A draft is `drafting` for two reads, then ready with AI's answers. A send that
- * AI wrote after (`ai_at`) is refused, as the real one refuses it.
+ * AI wrote after (`ai_at`), or whose words were saved after (`edited_at`), is refused, as the real
+ * one refuses it.
  */
 function serverFor(start, now = NOW) {
   const state = { list: start, reads: 0, drafts: 0, saves: [], sends: 0, sendBodies: [] }
@@ -161,7 +162,9 @@ function serverFor(start, now = NOW) {
       const week = request.postDataJSON()?.week_start ?? fx.THIS_WEEK
       // AI's daily lines, and what the person wrote, stay in the report while AI writes.
       const before = state.list.reports.find((one) => one.week_start === week)
-      const over = before ? { id: before.id, answers: before.answers } : {}
+      const over = before
+        ? { id: before.id, answers: before.answers, edited_at: before.edited_at }
+        : {}
       return json(put(fx.draftingReport({ week_start: week, ...over })), 202)
     }
     const one = /^\/companies\/weekly-reports\/([^/]+)(\/send)?$/.exec(path)
@@ -179,6 +182,19 @@ function serverFor(start, now = NOW) {
                 'It wrote in your report after you opened this page, so nothing was sent. Check it, then send it.',
               code: 'weekly_report_ai_added',
               request_id: 'W6',
+            },
+            409,
+          )
+        }
+        if ((found.edited_at ?? '') > (body.edited_at ?? '')) {
+          return json(
+            {
+              title: 'Your report was changed',
+              status: 409,
+              detail:
+                'Its words were changed in another tab or on another device, so nothing was sent. Check it, then send it.',
+              code: 'weekly_report_changed',
+              request_id: 'W7',
             },
             409,
           )
@@ -218,9 +234,8 @@ function serverFor(start, now = NOW) {
         if (found.status !== 'drafting') return json(found)
         state.reads += 1
         // Two reads as it is written, then the draft: code's numbers and AI's three answers.
-        return json(
-          state.reads < 3 ? found : put(fx.report({ id: found.id, week_start: found.week_start })),
-        )
+        const { id, week_start, edited_at } = found
+        return json(state.reads < 3 ? found : put(fx.report({ id, week_start, edited_at })))
       }
     }
     return json(

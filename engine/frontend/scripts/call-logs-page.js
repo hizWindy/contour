@@ -16,7 +16,8 @@
  *    buttons are on one line; and with a finger every button and tab is at least 44px each way;
  * 3. by keyboard, at 1440 and on the 390px phone: J moves, Enter opens Log call with the person
  *    picked, Esc puts the focus back on the row; Stop trying takes the row off with the focus on
- *    the next one, and Undo brings it back where it was; Later opens the task card, filled in;
+ *    the next one, and Undo brings it back where it was; Later opens the task card, filled in, and
+ *    once Enter has sent it the row says "Task added for Wed 6 Jan", with the focus on that row;
  * 4. the other states: nobody, a weekend, an account that isn't linked, and a Viewer.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. Nothing is sent
@@ -119,9 +120,12 @@ const OPTIONS = {
   voice_tool: 'browser_service',
 }
 
-/** A fake server for one page: it keeps who was taken off the list, as the real one does. */
+/**
+ * A fake server for one page: it keeps who was taken off the list, as the real one does, and counts
+ * the tasks sent.
+ */
 function serverFor({ people = PEOPLE, whole = null, role = 'staff' } = {}) {
-  const state = { people: [...people], off: null, stops: 0, undos: 0 }
+  const state = { people: [...people], off: null, stops: 0, undos: 0, tasks: 0 }
   const answer = async (route) => {
     const request = route.request()
     const url = new URL(request.url())
@@ -136,6 +140,10 @@ function serverFor({ people = PEOPLE, whole = null, role = 'staff' } = {}) {
     if (path === '/companies/call-notes' && method === 'GET') return json({ total: 0, items: [] })
     // The task card's preview. Nothing is sent.
     if (`/api/v1${path}` === card.API.taskPreview) return json(card.write())
+    if (`/api/v1${path}` === card.API.tasks && method === 'POST') {
+      state.tasks += 1
+      return json(card.write({ status: 'done' }))
+    }
     if (path === LIST) {
       if (whole) return json(whole)
       const limit = Number(url.searchParams.get('limit'))
@@ -315,6 +323,14 @@ function buttonLines(page, key) {
   }, key)
 }
 
+/** How tall a row is. */
+function rowHeight(page, key) {
+  return page.evaluate(
+    (key) => document.querySelector(`[data-row="${key}"]`).getBoundingClientRect().height,
+    key,
+  )
+}
+
 /** The row with the focus, by who it is. */
 function focused(page) {
   return page.evaluate(() => {
@@ -403,6 +419,21 @@ try {
     await page.waitForTimeout(600)
     check(true, `${at}: Later opens the task card, filled in`)
     await shot(page, `later-${size.name}`, false)
+    const tall = await rowHeight(page, 'contact:501')
+    await page.keyboard.press('Enter')
+    // After the card's 5 seconds.
+    await page.getByText('Task added for Wed 6 Jan', { exact: true }).waitFor({ timeout: 30_000 })
+    check(fake.state.tasks === 1, `${at}: Enter sends one task, and Jo's row says so`)
+    if (size.name === '1440') {
+      check((await rowHeight(page, 'contact:501')) === tall, `${at}: the row is as tall as before`)
+    }
+    const on = await focused(page)
+    check(on === 'Jo Sample, Sample Logistics', `${at}: the focus is on Jo's row (${on})`)
+    check(
+      await rowButton(page, 'Later', 'Jo Sample, Sample Logistics').isVisible(),
+      `${at}: Later can still be pressed`,
+    )
+    await shot(page, `task-added-${size.name}`, false)
     await page.close()
   }
 
