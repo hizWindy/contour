@@ -8,7 +8,7 @@
  * Everything here is an id or words as they were said. The guest's email is never part of it: the
  * server reads it from our copy of HubSpot, and only the draft shows it.
  */
-import type { BookingDraftIn, BookingSource, PlaceKind } from '@/api/hooks/bookings'
+import type { BookingDraftIn, BookingSource, OnlineWith, PlaceKind } from '@/api/hooks/bookings'
 
 export interface BookingStart {
   /** Where the card was opened: saved with the booking. */
@@ -32,8 +32,12 @@ export interface BookingStart {
   saidAt?: string | null
   minutes?: number | null
   placeKind?: PlaceKind | null
-  /** The place as said, for "somewhere else". */
+  /** The place as said, for "Other". */
   place?: string | null
+  /** The platform as said, which makes it an online meeting. Left out: Microsoft Teams. */
+  onlineWith?: OnlineWith | null
+  /** "What it's about", as said. */
+  about?: string | null
   dealId?: string | null
   /** A card that comes back: everything typed in it. It wins over the parts above. */
   typed?: BookingFields | null
@@ -42,6 +46,9 @@ export interface BookingStart {
   /** Why it came back, like "That time has passed. Pick a later one." Left out after an Undo. */
   reason?: string | null
 }
+
+/** The platforms whose link is pasted. Microsoft Teams makes its own. */
+export type PastedPlatform = Exclude<OnlineWith, 'teams'>
 
 /** What the card holds, and the person can change. Null: not said, so the server picks. */
 export interface BookingFields {
@@ -56,8 +63,19 @@ export interface BookingFields {
   placeKind: PlaceKind | null
   /** The address or place as typed. Null: the server's own (their office's address). */
   place: string | null
+  /**
+   * The platform that was picked. It counts only while `placeKind` is online. Null: Microsoft
+   * Teams, or for a move the booking's own.
+   */
+  onlineWith: OnlineWith | null
+  /** The link pasted for each, as typed: a look at another platform loses nothing. */
+  links: Partial<Record<PastedPlatform, string>>
   /** The title as typed. Null: the server writes one. */
   title: string | null
+  /** "What it's about" as typed. Null: nothing. */
+  about: string | null
+  /** "Add it to the invite": off, so a private note never reaches the client by accident. */
+  aboutInInvite: boolean
   /** "Also log in HubSpot". Null: as the Calendar setting says. */
   logToHubspot: boolean | null
 }
@@ -77,9 +95,34 @@ function text(value: string | null | undefined): string | null {
   return trimmed ? trimmed : null
 }
 
+/** A card with nothing in it. */
+const EMPTY: BookingFields = {
+  companyId: null,
+  companyName: null,
+  contactId: null,
+  who: null,
+  startsAt: null,
+  day: null,
+  time: null,
+  minutes: null,
+  placeKind: null,
+  place: null,
+  onlineWith: null,
+  links: {},
+  title: null,
+  about: null,
+  aboutInInvite: false,
+  logToHubspot: null,
+}
+
+/** Every part of a card. One that this browser kept before a part was added doesn't have it. */
+export function wholeFields(kept: Partial<BookingFields>): BookingFields {
+  return { ...EMPTY, ...kept }
+}
+
 export function fieldsFrom(start: BookingStart): BookingFields {
-  if (start.typed) return start.typed
-  return {
+  if (start.typed) return wholeFields(start.typed)
+  return wholeFields({
     companyId: hubspotIdOf(start.companyId),
     companyName: text(start.companyName),
     contactId: hubspotIdOf(start.contactId),
@@ -88,11 +131,32 @@ export function fieldsFrom(start: BookingStart): BookingFields {
     day: text(start.day),
     time: text(start.time),
     minutes: start.minutes ?? null,
-    placeKind: start.placeKind ?? null,
+    placeKind: start.placeKind ?? (start.onlineWith ? 'online' : null),
     place: text(start.place),
-    title: null,
-    logToHubspot: null,
+    onlineWith: start.onlineWith ?? null,
+    about: text(start.about),
+  })
+}
+
+/** Where it is, as the draft is asked: the platform and its link only for an online meeting. */
+function whereBody({ placeKind, place, onlineWith, links }: BookingFields): BookingDraftIn {
+  const body: BookingDraftIn = {}
+  if (placeKind !== null) body.place_kind = placeKind
+  if (text(place)) body.place = text(place)
+  if (placeKind === 'online' && onlineWith !== null) {
+    body.online_with = onlineWith
+    // Microsoft Teams makes its own link, so none is ever sent for it.
+    const link = onlineWith === 'teams' ? null : text(links[onlineWith])
+    if (link !== null) body.join_url = link
   }
+  return body
+}
+
+/** What it's about, as the draft is asked. A move can't change it: it never sends the invite. */
+function aboutBody({ about, aboutInInvite }: BookingFields): BookingDraftIn {
+  const words = text(about)
+  if (words === null) return {}
+  return aboutInInvite ? { about: words, about_in_invite: true } : { about: words }
 }
 
 /**
@@ -114,9 +178,9 @@ export function draftBody(start: BookingStart, fields: BookingFields): BookingDr
     if ((fields.day || fields.time) && start.saidAt) body.said_at = start.saidAt
   }
   if (fields.minutes !== null) body.minutes = fields.minutes
-  if (fields.placeKind !== null) body.place_kind = fields.placeKind
-  if (text(fields.place)) body.place = text(fields.place)
+  Object.assign(body, whereBody(fields))
   if (text(fields.title)) body.title = text(fields.title)
+  if (!start.bookingId) Object.assign(body, aboutBody(fields))
   if (start.dealId) body.deal_id = start.dealId
   return body
 }

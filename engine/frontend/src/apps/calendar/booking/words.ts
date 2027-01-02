@@ -7,8 +7,15 @@
  * Plain, sentence case and no em dash. What went wrong and what to do come from the server in its
  * own plain words; these are only what the website says itself.
  */
-import type { Booking, BookingSource, FollowUpSent, PlaceKind } from '@/api/hooks/bookings'
+import type {
+  Booking,
+  BookingSource,
+  FollowUpSent,
+  OnlineWith,
+  PlaceKind,
+} from '@/api/hooks/bookings'
 import { pluralise } from '@/lib/format'
+import type { PastedPlatform } from './start'
 
 // --- The plan's own words -----------------------------------------------------------------------
 
@@ -22,7 +29,8 @@ export const HOW_DID_IT_GO = 'How did it go?'
 export const CARD_LEAD =
   'Your Outlook sends the invite, so the client sees your name and replies reach you.'
 export const MOVE_TITLE = 'Move the meeting'
-export const MOVE_LEAD = 'Outlook tells the guest about the new time.'
+/** The time, the place, or both (PLAN-V41 T2-8). */
+export const MOVE_LEAD = 'Outlook tells the guest about the change.'
 export const MOVE_IT = 'Move it'
 /** The way out of a card that has no close button of its own: nothing is booked. */
 export const CANCEL = 'Cancel'
@@ -52,11 +60,12 @@ export const LENGTH = 'Length'
 export const WHERE = 'Where'
 export const ADDRESS = 'Address'
 export const ADDRESS_HELP = 'Left empty, the invite says only where: at their office.'
-export const OTHER_PLACE = 'Place'
+/** "Other" takes any place, and the link of any other video call (PLAN-V41 choice 21). */
+export const OTHER_PLACE = 'Place or link'
 export const TITLE = 'Title'
 export const TITLE_HELP = 'The guest sees it as the invite’s subject.'
 export const INVITE = 'The invite says'
-export const INVITE_NOTE = 'Private notes never go in the invite.'
+export const INVITE_NOTE = 'Your call notes never go in the invite.'
 export const ALSO_LOG_HELP = 'The meeting is added to the contact, the company and the deal.'
 /** In the guest's place and the invite's, until the first check is here. */
 export const THE_GUEST = 'The guest'
@@ -73,6 +82,55 @@ export const PLACE_WORDS: Readonly<Record<PlaceKind, string>> = {
   online: 'Online',
   other: 'Somewhere else',
 }
+/** On the card's own buttons. "Other" also holds a link, so it isn't only somewhere else. */
+export const PLACE_BUTTONS: Readonly<Record<PlaceKind, string>> = { ...PLACE_WORDS, other: 'Other' }
+
+// --- Online: the platform and its link (PLAN-V41 T2-8, choices 21 to 24) -------------------------
+
+export const PLATFORM = 'Platform'
+export const PLATFORM_NAMES: Readonly<Record<OnlineWith, string>> = {
+  teams: 'Microsoft Teams',
+  zoom: 'Zoom',
+  meet: 'Google Meet',
+}
+/** Each platform's own line on its card. */
+export const MAKES_ITS_LINK = 'Makes its own link'
+export const PASTE_ITS_LINK = 'Paste the link'
+/** On the platform that a meeting being moved is on already. */
+export const KEEPS_ITS_LINK = 'Keeps its link'
+/** On Microsoft Teams, when this person's Outlook account can't make Teams meetings. */
+export const MAKES_NO_LINK = 'Makes no link'
+/** The same in full, under the cards: the server's own words (`platforms.py`), before its check. */
+export const TEAMS_NOT_ALLOWED =
+  "Your Outlook account can't make Teams meetings, so this one gets no link. You can add one in Outlook after you book."
+
+export function linkLabel(platform: PastedPlatform): string {
+  return `${PLATFORM_NAMES[platform]} link`
+}
+/** Under the link box of a meeting that moves, once the link in it is taken out. */
+export const LINK_KEPT_HELP = 'Left empty, it keeps the link it has.'
+
+/** Where a booking is, in a few words: "Microsoft Teams", its address, or "Their office". */
+export function placeWords({
+  place_kind: kind,
+  place,
+  online_with: platform,
+}: Pick<Booking, 'place_kind' | 'place' | 'online_with'>): string {
+  const typed = place?.trim()
+  const name = kind === 'online' && platform ? PLATFORM_NAMES[platform] : null
+  if (name !== null) return typed ? `${name}, ${typed}` : name
+  return typed ? typed : PLACE_WORDS[kind]
+}
+
+// --- What it's about (PLAN-V41 T2-8, choice 20) ---------------------------------------------------
+
+export const ABOUT = "What it's about"
+export const OPTIONAL = '(optional)'
+/** As many letters as the server keeps (`ABOUT_MAX_CHARS`). */
+export const ABOUT_MAX = 1000
+export const ONLY_YOUR_TEAM = 'Only your team sees this.'
+export const GUEST_SEES_IT = 'The guest sees this in the invite.'
+export const ADD_TO_INVITE = 'Add it to the invite'
 
 /** The lengths the card offers. Another length (from a move, or a note) joins them. */
 export const LENGTHS: readonly number[] = [30, 45, 60, 90, 120]
@@ -149,6 +207,9 @@ export const BOOKED_AND_INVITED = 'Booked. The invite is on its way.'
 export const BOOKED_ALONE = 'Booked. Nobody was invited.'
 export const MOVED_AND_TOLD = 'Moved. Outlook told the guest.'
 export const MOVED_ALONE = 'Moved.'
+/** It is in Outlook, and Outlook made no Teams link for it (PLAN-V41 choice 23). */
+export const BOOKED_NO_TEAMS_LINK = 'Booked, but Outlook gave no Teams link.'
+export const MOVED_NO_TEAMS_LINK = 'Moved, but Outlook gave no Teams link.'
 
 /** Something to fix: nothing was sent. The reason comes after it. */
 export const NOT_BOOKED_YET = 'Not booked yet.'

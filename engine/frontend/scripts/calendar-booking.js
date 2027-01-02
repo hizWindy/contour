@@ -596,15 +596,23 @@ function focused(page) {
   return page.evaluate(() => {
     const element = document.activeElement
     if (!element || element === document.body) return ''
-    return (
-      element.getAttribute('data-slot') === 'booking-flow'
-        ? 'the card'
-        : (element.getAttribute('aria-label') ?? element.textContent ?? '')
-    )
+    if (element.getAttribute('data-slot') === 'booking-flow') return 'the card'
+    // A key drawn on a button ("N") is for the eye only.
+    const words = element.cloneNode(true)
+    for (const hidden of words.querySelectorAll('[aria-hidden=true]')) hidden.remove()
+    return (element.getAttribute('aria-label') ?? words.textContent ?? '')
       .trim()
       .replace(/\s+/g, ' ')
       .slice(0, 60)
   })
+}
+
+/** Until the focus is on what says these words. */
+async function focusOn(page, words) {
+  for (const end = Date.now() + 30_000; Date.now() < end; await page.waitForTimeout(50)) {
+    if ((await focused(page)) === words) return
+  }
+  throw new Error(`The focus never came to "${words}": it is on "${await focused(page)}"`)
 }
 
 const count = (state, what) => state.wrote.filter((one) => one.what === what).length
@@ -798,7 +806,7 @@ async function byKeyboard(browser) {
   check(count(state, 'book') === 1, `${at}: after Undo nothing is sent`)
   await page.keyboard.press('Escape')
   await third.waitFor({ state: 'hidden' })
-  await page.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Book a meeting')
+  await focusOn(page, 'Book a meeting')
   check(
     new URL(page.url()).search === '' && (await bookCard(page).count()) === 0,
     `${at}: Esc closes the card, with the focus on "Book a meeting", and the address is plain again`,

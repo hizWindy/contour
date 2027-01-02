@@ -4,7 +4,7 @@
  * clock, so each rule has its table of cases. What runs them is the store (`on-its-way.ts`).
  */
 import type { ApiProblem } from '@/api/client'
-import type { Booking, BookingDraft, BookingSend } from '@/api/hooks/bookings'
+import type { Booking, BookingDraft, BookingIn, BookingSend } from '@/api/hooks/bookings'
 import { BOOKING_MARK, MOVING_MARK, UNSURE_MARK } from './mark-words'
 import type { BookingFields, BookingStart } from './start'
 
@@ -94,6 +94,31 @@ export function nameOf(
 }
 
 /**
+ * Where it is, as it is sent. Only an online meeting has a platform, and only a pasted link is
+ * sent: Microsoft Teams makes its own, and the server never reads one for it (PLAN-V41 T2-8).
+ */
+function whereSent({
+  place_kind,
+  place,
+  online_with,
+  join_url,
+}: BookingDraft): Pick<BookingIn, 'place_kind' | 'place' | 'online_with' | 'join_url'> {
+  const where = { place_kind, place }
+  if (place_kind !== 'online' || !online_with) return where
+  const pasted = online_with === 'teams' ? null : text(join_url)
+  return { ...where, online_with, ...(pasted === null ? {} : { join_url: pasted }) }
+}
+
+/** What it's about, as it is sent: nothing when nothing was typed. */
+function aboutSent({
+  about,
+  about_in_invite,
+}: BookingDraft): Pick<BookingIn, 'about' | 'about_in_invite'> {
+  const words = text(about)
+  return words === null ? {} : { about: words, about_in_invite: about_in_invite === true }
+}
+
+/**
  * What goes to the server: the check's own times, place and people, never the words that were
  * typed (the website works out no time by itself). Null: the check has no time, so nothing can go.
  */
@@ -112,7 +137,7 @@ export function sendOf(
         change_key: key,
         starts_at: check.starts_at,
         ends_at: check.ends_at,
-        ...(placeChanged ? { place_kind: check.place_kind, place: check.place } : {}),
+        ...(placeChanged ? whereSent(check) : {}),
       },
     }
   }
@@ -125,8 +150,8 @@ export function sendOf(
       title: check.title,
       starts_at: check.starts_at,
       ends_at: check.ends_at,
-      place_kind: check.place_kind,
-      place: check.place,
+      ...whereSent(check),
+      ...aboutSent(check),
       company_id: check.company?.id ?? null,
       contact_id: check.contact?.id ?? null,
       deal_id: check.deal?.id ?? null,
@@ -142,15 +167,20 @@ export function whyNotReady(check: BookingDraft): string | null {
   return words.length > 0 ? words.join(' ') : ''
 }
 
-/** The move the server has is the one that was sent: the same time, and the same place if asked. */
+/**
+ * The move the server has is the one that was sent: the same time, and where it is if that was
+ * asked: the same place, on the same platform with the same link.
+ */
 function hasLanded(send: BookingSend, booking: Booking): boolean {
   if (send.kind === 'book') return booking.status === 'booked' || booking.status === 'moved'
-  const { starts_at, ends_at, place_kind, place } = send.body
+  const { starts_at, ends_at, place_kind, place, online_with, join_url } = send.body
   return (
     Date.parse(booking.starts_at) === Date.parse(starts_at) &&
     Date.parse(booking.ends_at) === Date.parse(ends_at) &&
     (place_kind === undefined || booking.place_kind === place_kind) &&
-    (place === undefined || text(booking.place) === text(place))
+    (place === undefined || text(booking.place) === text(place)) &&
+    (online_with === undefined || booking.online_with === online_with) &&
+    (join_url === undefined || booking.join_url === join_url)
   )
 }
 

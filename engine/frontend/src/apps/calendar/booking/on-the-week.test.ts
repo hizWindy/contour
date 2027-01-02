@@ -76,6 +76,17 @@ describe('a booking on its way', () => {
     })
   })
 
+  it.each([
+    ['its platform', { place_kind: 'online', place: null, online_with: 'zoom' }, 'Zoom'],
+    ['that it is online, with no platform', { place_kind: 'online', place: null }, 'Online'],
+    ['their office, with no address', { place_kind: 'their_office', place: null }, 'Their office'],
+    ['the place as typed', { place_kind: 'other', place: 'The cafe' }, 'The cafe'],
+  ] as const)('says where it is: %s', (_name, where, words) => {
+    expect(week([way({ check: draftOut(where) })]).at(-1)).toMatchObject({ place: words })
+    const booked = way({ phase: 'booked', booking: bookingOut(where), bookingId: NEW_BOOKING_ID })
+    expect(week([booked]).at(-1)).toMatchObject({ place: words })
+  })
+
   it.each<[string, Partial<OnItsWay>]>([
     ['before its check has a time', { check: null }],
     ['when nobody knows whether it is booked', { phase: 'unsure' }],

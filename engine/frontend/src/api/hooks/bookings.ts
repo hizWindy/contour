@@ -43,9 +43,13 @@ export type BookingDraftIn = Schemas['BookingDraftIn']
 export type BookingIn = Schemas['BookingIn']
 export type BookingMoveIn = Schemas['BookingMoveIn']
 export type BookingDraftProblem = Schemas['BookingDraftProblem']
+/** Something to know before booking, like a link that isn't on Zoom's own site. It stops nothing. */
+export type BookingDraftWarning = Schemas['BookingDraftWarning']
 export type BookingGuest = Schemas['BookingDraftContact']
 export type BookingSource = BookingIn['source']
 export type PlaceKind = BookingDraft['place_kind']
+/** The platform of an online meeting: Microsoft Teams, Zoom or Google Meet (PLAN-V41 T2-8). */
+export type OnlineWith = NonNullable<BookingDraft['online_with']>
 export type BookingWhen = 'upcoming' | 'past' | 'all'
 export type Clash = Schemas['Clash']
 export type ClashIn = Schemas['ClashIn']

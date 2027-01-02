@@ -15,11 +15,11 @@
  * - **A browser that blocks storage** keeps them while the page is open: every read and write is in
  *   try/catch.
  *
- * What is kept is what the card held: ids, a company's name, a day, a place and a title. Never the
- * guest's email, which only the server's draft carries.
+ * What is kept is what the card held: ids, a company's name, a day, a place and its link, a title
+ * and "What it's about". Never the guest's email, which only the server's draft carries.
  */
 import type { BookingSend } from '@/api/hooks/bookings'
-import type { BookingFields, BookingStart } from './start'
+import { wholeFields, type BookingFields, type BookingStart } from './start'
 
 const STORAGE_KEY = 'calendar.unsent-bookings'
 const MOST = 10
@@ -83,7 +83,7 @@ function asStored(value: unknown): Stored | null {
     until,
     tab,
     start: start as unknown as BookingStart,
-    fields: fields as unknown as BookingFields,
+    fields: wholeFields(fields),
     name: typeof name === 'string' ? name : null,
     when: typeof when === 'string' ? when : null,
     sent: isRecord(sent) && isRecord(sent.body) ? (sent as unknown as BookingSend) : null,

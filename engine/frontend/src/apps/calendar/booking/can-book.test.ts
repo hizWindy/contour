@@ -1,8 +1,8 @@
 /** When "Book it" is off (PLAN-V41 choice 4, `can-book.ts`). */
 import { describe, expect, it } from 'vitest'
-import type { BookingDraftIn } from '@/api/hooks/bookings'
-import { asksToConnect, canBook, isAnswerTo, partOf, type Checked } from './can-book'
-import { BOOKING_ID, draftOut, WED_10 } from './fixtures'
+import type { BookingDraft, BookingDraftIn, BookingDraftWarning } from '@/api/hooks/bookings'
+import { asksToConnect, canBook, isAnswerTo, noteOf, partOf, type Checked } from './can-book'
+import { BOOKING_ID, draftOut, MEET_LINK, WED_10, ZOOM_LINK } from './fixtures'
 
 const WED: BookingDraftIn = { company_id: '9001', contact_id: '7001', starts_at: WED_10 }
 const LATER: BookingDraftIn = {
@@ -10,6 +10,11 @@ const LATER: BookingDraftIn = {
   contact_id: '7001',
   day: '2026-12-10',
   time: '14:00',
+}
+
+/** Wednesday at 10 on Zoom, with the link or without it. */
+function onZoom(link?: string): BookingDraftIn {
+  return { ...WED, place_kind: 'online', online_with: 'zoom', ...(link ? { join_url: link } : {}) }
 }
 
 function problem(code: string) {
@@ -71,6 +76,36 @@ describe('canBook', () => {
     ['the time cleared', { company_id: '9001', day: '2026-12-10' }, ready(WED), false],
     ['a company picked, no time yet', { company_id: '9001' }, notReady({}, 'day_missing'), false],
     ['Outlook has to be connected', LATER, notReady(WED, 'outlook_reconnect'), false],
+    // Where it is held (T2-8): the card knows by itself that a link is missing.
+    ['Microsoft Teams picked', { ...WED, place_kind: 'online', online_with: 'teams' }, null, true],
+    ['Zoom picked, no link yet, no answer yet', onZoom(), null, false],
+    ['Zoom picked, no link yet', onZoom(), ready(WED), false],
+    ['a link pasted, before its check', onZoom(ZOOM_LINK), ready(WED), true],
+    [
+      'a link pasted after one was missing',
+      onZoom(ZOOM_LINK),
+      notReady(onZoom(), 'link_missing'),
+      true,
+    ],
+    [
+      'a bad link, and then a new time',
+      { ...onZoom('zoom'), starts_at: undefined, day: '2026-12-10', time: '14:00' },
+      notReady(onZoom('zoom'), 'link_unreadable'),
+      false,
+    ],
+    [
+      'a bad link, pasted again',
+      onZoom(ZOOM_LINK),
+      notReady(onZoom('zoom'), 'link_unreadable'),
+      true,
+    ],
+    [
+      'a bad link, and then Microsoft Teams',
+      { ...WED, place_kind: 'online', online_with: 'teams' },
+      notReady(onZoom('zoom'), 'link_unreadable'),
+      true,
+    ],
+    ['what it’s about, just typed', { ...WED, about: 'The lease' }, ready(WED), true],
     ['something this website does not know', LATER, notReady(WED, 'something_new'), false],
     // A move.
     ['a move, checked', { booking_id: BOOKING_ID }, ready({ booking_id: BOOKING_ID }), true],
@@ -95,6 +130,30 @@ describe('canBook', () => {
   ])('%s', (_name, asked, last, expected) => {
     expect(canBook(asked, last)).toBe(expected)
   })
+
+  // A meeting that is on Zoom already has its link, so a move there needs none (choice 24).
+  it.each<[string, BookingDraftIn, BookingDraft, boolean]>([
+    [
+      'a move on Zoom keeps its link',
+      { ...onZoom(), booking_id: BOOKING_ID },
+      draftOut({ place_kind: 'online', online_with: 'zoom', join_url: ZOOM_LINK }),
+      true,
+    ],
+    [
+      'a move from Google Meet to Zoom needs Zoom’s',
+      { ...onZoom(), booking_id: BOOKING_ID },
+      draftOut({ place_kind: 'online', online_with: 'meet', join_url: MEET_LINK }),
+      false,
+    ],
+    [
+      'a move on Zoom that never had a link needs one',
+      { ...onZoom(), booking_id: BOOKING_ID },
+      draftOut({ place_kind: 'online', online_with: 'zoom', join_url: null }),
+      false,
+    ],
+  ])('%s', (_name, asked, was, expected) => {
+    expect(canBook(asked, { asked: { booking_id: BOOKING_ID }, draft: was }, was)).toBe(expected)
+  })
 })
 
 describe('isAnswerTo', () => {
@@ -111,6 +170,8 @@ describe('partOf', () => {
     ['contact_unclear', 'who'],
     ['day_missing', 'when'],
     ['in_past', 'when'],
+    ['link_missing', 'link'],
+    ['link_unreadable', 'link'],
     ['outlook_reconnect', 'top'],
     ['booking_cancelled', 'top'],
     ['something_new', 'top'],
@@ -122,5 +183,16 @@ describe('partOf', () => {
     expect(asksToConnect(problem('outlook_not_connected'))).toBe(true)
     expect(asksToConnect(problem('outlook_reconnect'))).toBe(true)
     expect(asksToConnect(problem('calendar_off'))).toBe(false)
+  })
+})
+
+describe('noteOf', () => {
+  it.each<[BookingDraftWarning['code'], string]>([
+    ['teams_not_allowed', 'where'],
+    ['link_not_its_own', 'where'],
+    ['link_kept', 'where'],
+    ['contact_left_out', 'about'],
+  ])('puts %s under %s', (code, part) => {
+    expect(noteOf({ code, words: 'A quiet line.' })).toBe(part)
   })
 })

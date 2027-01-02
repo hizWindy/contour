@@ -13,10 +13,12 @@
  *   the server read, and whether my calendar is free then. Outlook is asked on its own, so that
  *   line comes when it comes (`clash.ts`), and a clash never stops the booking. The best three free
  *   times sit under it, one press each, and their room is kept too.
- * - **Where:** their office (the company's address, which can be changed), our office, online or
- *   somewhere else.
- * - **The invite's text** is the server's, read only: the title, where, and one fixed line.
- *   Private notes have no field.
+ * - **Where** (`where-part.tsx`), and for an online meeting its platform and link (PLAN-V41 T2-8).
+ * - **What it's about** (`about-part.tsx`): only our team reads it, unless it is added to the invite.
+ * - **The invite's text** is the server's, read only: the title, where, what it's about when that
+ *   was added, and one fixed line. It is what the client will see. A call note has no field here.
+ * - **A move** changes the time and the place. It never sends the invite again, so the title shows
+ *   as it is, and there is no "What it's about" and no invite to read.
  * - **A problem sits by its part:** "Jo Sample has no email in HubSpot" under Who, "That time has
  *   passed" under When. Each is the server's own sentence, and one the card says at its top (why
  *   it came back) isn't said twice.
@@ -24,18 +26,16 @@
  *   hasn't changed.
  */
 import { CalendarClock, Check, ChevronsUpDown, TriangleAlert } from 'lucide-react'
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useState } from 'react'
 import type {
   BookingDraft,
   BookingDraftIn,
   BookingDraftProblem,
   BookingGuest,
   FreeTimes,
-  PlaceKind,
 } from '@/api/hooks/bookings'
 import { useOutlookConnection } from '@/api/hooks/calendar'
 import { CompanySearch } from '@/apps/companies/company-search'
-import { Segmented } from '@/components/motion/segmented'
 import { Pending } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -54,12 +54,13 @@ import { cn } from '@/lib/utils'
 import { ConnectButton } from '../connect'
 import { browserZone, safeZone, sameClock, wallTime, zoneWords } from '../time'
 import { zoneNote } from '../words'
-import { asksToConnect, partOf, sameWhen, sameWho } from './can-book'
+import { AboutPart } from './about-part'
+import { asksToConnect, noteOf, partOf, sameAbout, sameWhen, sameWhere, sameWho } from './can-book'
+import { Part, Problems, TOUCH_TEXT } from './card-parts'
 import { clashNames, clashWords, type CalendarLook } from './clash'
 import { clockOf, hubspotIdOf, isClock, isDay, type BookingFields } from './start'
+import { WherePart } from './where-part'
 import {
-  ADDRESS,
-  ADDRESS_HELP,
   ALSO_LOG,
   ALSO_LOG_HELP,
   CHANGE,
@@ -87,52 +88,18 @@ import {
   NO_TITLE_ON_RECORD,
   NOT_CHECKED,
   NOT_LINKED,
-  OTHER_PLACE,
   OUTSIDE_HOURS_NOTE,
   PICK_A_FREE_TIME,
   PICK_COMPANY,
   PICK_PERSON,
-  PLACE_WORDS,
   THE_GUEST,
   TIME,
   TITLE,
   TITLE_HELP,
   WHEN,
-  WHERE,
   WHICH_COMPANY,
   WHO,
 } from './words'
-
-/** 16px text on a touch screen, so an iPhone doesn't zoom in on focus. */
-const TOUCH_TEXT = 'touch:text-body max-sm:text-body'
-
-const PLACES: readonly PlaceKind[] = ['their_office', 'our_office', 'online', 'other']
-
-function Problems({ problems }: { problems: readonly BookingDraftProblem[] }) {
-  if (problems.length === 0) return null
-  return (
-    <ul data-slot="booking-problems" className="flex flex-col gap-1">
-      {problems.map((problem) => (
-        <li key={problem.code} className="flex items-start gap-2 text-ui text-review-ink">
-          <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          <span className="min-w-0 break-words">{problem.words}</span>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-function Part({ title, children }: { title: string; children: ReactNode }) {
-  const id = useId()
-  return (
-    <section aria-labelledby={id} className="flex flex-col gap-2">
-      <h3 id={id} className="text-ui font-semibold text-foreground">
-        {title}
-      </h3>
-      {children}
-    </section>
-  )
-}
 
 /** One person the invite can go to: a name, a job title and their email, or that none is known. */
 function GuestLines({ guest }: { guest: BookingGuest }) {
@@ -200,8 +167,12 @@ export interface BookingCardProps {
   onChange: (changes: Partial<BookingFields>) => void
   /** My free times, to pick from. Left out: none are offered. */
   freeTimes?: { data: FreeTimes | undefined; loading: boolean; failed: boolean }
-  /** A move: the people stay as they are, and HubSpot's switch isn't offered. */
+  /** A move: the people and the title stay as they are, and HubSpot's switch isn't offered. */
   moving?: boolean
+  /** A move: the meeting as it is now. Null: a new meeting, or not here yet. */
+  was?: BookingDraft | null
+  /** Without "What it's about" and the platforms to pick from. */
+  plain?: boolean
 }
 
 export function BookingCard({
@@ -215,15 +186,14 @@ export function BookingCard({
   onChange,
   freeTimes,
   moving = false,
+  was = null,
+  plain = false,
 }: BookingCardProps) {
   const dayId = useId()
   const timeId = useId()
   const lengthId = useId()
-  const placeId = useId()
-  const placeHelpId = useId()
   const titleId = useId()
   const titleHelpId = useId()
-  const whereId = useId()
   const logId = useId()
   const logHelpId = useId()
   const logTitleId = useId()
@@ -238,6 +208,9 @@ export function BookingCard({
   // The last check still says when, who and what is wrong, for the parts that haven't changed.
   const whenHolds = asked !== null && sameWhen(asked, body)
   const whoHolds = asked !== null && sameWho(asked, body)
+  const whereHolds = asked !== null && sameWhere(asked, body)
+  const aboutHolds = asked !== null && sameAbout(asked, body)
+  const holds = { who: whoHolds, when: whenHolds, link: whereHolds, top: true }
   // A free time that was pressed shows at once, before its check.
   const startsAt = fields.startsAt ?? draft?.starts_at ?? null
   const wall = startsAt !== null && zoneName ? wallTime(startsAt, zone) : null
@@ -245,21 +218,17 @@ export function BookingCard({
   const time = isClock(fields.time) ? fields.time : wall ? clockOf(wall.minutes) : ''
   const minutes = fields.minutes ?? draft?.minutes ?? 60
   const lengths = LENGTHS.includes(minutes) ? LENGTHS : [...LENGTHS, minutes].sort((a, b) => a - b)
-  const placeKind = fields.placeKind ?? draft?.place_kind ?? 'their_office'
-  const place = fields.place ?? draft?.place ?? ''
   const title = fields.title ?? draft?.title ?? ''
   const log = fields.logToHubspot ?? draft?.log_to_hubspot ?? true
 
-  const problems = (draft?.problems ?? []).filter((problem) => {
-    const part = partOf(problem)
-    return part === 'top' || (part === 'who' ? whoHolds : whenHolds)
-  })
+  const problems = (draft?.problems ?? []).filter((problem) => holds[partOf(problem)])
   // The draft says it too, once our own record of the connection has changed.
   if (connect !== null && !problems.some(asksToConnect)) problems.push(connect)
   const mustConnect = problems.some(asksToConnect)
   const toSay = problems.filter((problem) => !said?.includes(problem.words.trim()))
   const whoProblems = toSay.filter((problem) => partOf(problem) === 'who')
   const whenProblems = toSay.filter((problem) => partOf(problem) === 'when')
+  const linkProblems = toSay.filter((problem) => partOf(problem) === 'link')
   const topProblems = toSay.filter((problem) => partOf(problem) === 'top')
   const guestMissing = problems.some((problem) => partOf(problem) === 'who')
 
@@ -521,73 +490,62 @@ export function BookingCard({
         ) : null}
       </Part>
 
-      <section aria-labelledby={whereId} className="flex flex-col gap-2">
-        <h3 id={whereId} className="text-ui font-semibold text-foreground">
-          {WHERE}
-        </h3>
-        <Segmented
-          aria-labelledby={whereId}
-          // Four places in a row are wider than a phone's card, and the last was off its edge.
-          // Under 640px they sit two by two, each a full 44px, with nothing to swipe to.
-          scroll={false}
-          className="max-sm:grid max-sm:w-full max-sm:grid-cols-2"
-          options={PLACES.map((kind) => ({
-            value: kind,
-            label: PLACE_WORDS[kind],
-          }))}
-          value={placeKind}
-          onChange={(kind) => {
-            // Another kind of place starts from its own words: an office's address isn't a link.
-            onChange({ placeKind: kind, place: null })
-          }}
-        />
-        {placeKind === 'their_office' || placeKind === 'other' ? (
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={placeId}>{placeKind === 'other' ? OTHER_PLACE : ADDRESS}</Label>
-            <Input
-              id={placeId}
-              value={place}
-              maxLength={500}
-              autoComplete="off"
-              aria-describedby={placeKind === 'their_office' ? placeHelpId : undefined}
-              className={TOUCH_TEXT}
-              onChange={(event) => {
-                onChange({ place: event.target.value })
-              }}
-            />
-            {placeKind === 'their_office' ? (
-              <p id={placeHelpId} className="text-caption text-muted-foreground">
-                {ADDRESS_HELP}
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-      </section>
+      <WherePart
+        fields={fields}
+        onChange={onChange}
+        draft={draft}
+        was={was}
+        moving={moving}
+        problems={linkProblems}
+        holds={whereHolds}
+        plain={plain}
+      />
 
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={titleId}>{TITLE}</Label>
-        <Input
-          id={titleId}
-          value={title}
-          maxLength={300}
-          autoComplete="off"
-          aria-describedby={titleHelpId}
-          className={TOUCH_TEXT}
-          onChange={(event) => {
-            onChange({ title: event.target.value })
-          }}
+      {moving || plain ? null : (
+        <AboutPart
+          fields={fields}
+          onChange={onChange}
+          notes={
+            aboutHolds
+              ? (draft?.warnings ?? [])
+                  .filter((warning) => noteOf(warning) === 'about')
+                  .map((warning) => warning.words)
+              : []
+          }
         />
-        <p id={titleHelpId} className="text-caption text-muted-foreground">
-          {TITLE_HELP}
-        </p>
-      </div>
+      )}
 
-      {draft === undefined || draft.invite_text ? (
+      {moving ? (
+        <Part title={TITLE}>
+          <p className="break-words text-foreground">{title}</p>
+        </Part>
+      ) : (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={titleId}>{TITLE}</Label>
+          <Input
+            id={titleId}
+            value={title}
+            maxLength={300}
+            autoComplete="off"
+            aria-describedby={titleHelpId}
+            className={TOUCH_TEXT}
+            onChange={(event) => {
+              onChange({ title: event.target.value })
+            }}
+          />
+          <p id={titleHelpId} className="text-caption text-muted-foreground">
+            {TITLE_HELP}
+          </p>
+        </div>
+      )}
+
+      {!moving && (draft === undefined || draft.invite_text) ? (
         <Part title={INVITE}>
           <p
             data-slot="booking-invite"
-            // On a phone it takes two lines, kept from the first: nothing under it moves.
-            className="rounded-lg border bg-muted/40 px-3 py-2 break-words whitespace-pre-line text-foreground max-sm:min-h-14.5"
+            // The title, where and the fixed line, with a line between each: their room is kept from
+            // the first, so nothing under it moves. On a phone the last two may take two lines each.
+            className="min-h-29.5 rounded-lg border bg-muted/40 px-3 py-2 break-words whitespace-pre-line text-foreground max-sm:min-h-39.5"
           >
             {draft?.invite_text ?? <span className="text-muted-foreground">{CHECKING_INVITE}</span>}
           </p>

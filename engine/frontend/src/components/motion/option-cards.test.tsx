@@ -55,6 +55,29 @@ describe('OptionCards', () => {
     expect(cards.map((card) => card.tabIndex)).toEqual([0, -1, -1, -1])
   })
 
+  it('draws each card’s own icon for the eye only: the title is still its name', () => {
+    render(
+      <MotionRoot>
+        <OptionCards
+          aria-label="Platform"
+          options={[
+            { value: 'one', title: 'One', description: 'The first.', icon: <svg role="img" /> },
+            { value: 'two', title: 'Two', icon: <svg role="img" /> },
+          ]}
+          value="one"
+          onChange={() => undefined}
+        />
+      </MotionRoot>,
+    )
+    const [first, second] = screen.getAllByRole('radio')
+    expect(first).toHaveAccessibleName('One')
+    expect(first).toHaveAccessibleDescription('The first.')
+    expect(second).toHaveAccessibleName('Two')
+    // Nothing for a screen reader in the icons themselves.
+    expect(screen.queryByRole('img')).toBeNull()
+    expect(first?.querySelectorAll('svg[role="img"]')).toHaveLength(1)
+  })
+
   it('picks a card on a click, and the tint and the tick go with it', async () => {
     const user = userEvent.setup()
     render(<Harness />)

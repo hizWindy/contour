@@ -15,7 +15,7 @@ import type { CalendarEvent } from '@/api/hooks/calendar'
 import { piecesOf } from '../layout'
 import type { WeekEvent } from '../marks'
 import type { OnItsWay } from './way'
-import { PLACE_WORDS } from './words'
+import { placeWords } from './words'
 
 /** Its id on the week until Outlook's own is here: the same from the press to the end. */
 function idOf(way: OnItsWay): string {
@@ -43,7 +43,7 @@ function fromCheck(way: OnItsWay): WeekEvent | null {
     all_day: false,
     busy: true,
     tentative: false,
-    place: check.place?.trim() || PLACE_WORDS[check.place_kind],
+    place: placeWords(check),
     booked_here: false,
     booking_id: null,
     company_name: way.name,
@@ -60,7 +60,7 @@ function fromBooking(booking: Booking, id: string): WeekEvent {
     all_day: false,
     busy: true,
     tentative: false,
-    place: booking.place?.trim() || PLACE_WORDS[booking.place_kind],
+    place: placeWords(booking),
     booked_here: true,
     booking_id: booking.id,
     company_name: booking.company?.name ?? null,

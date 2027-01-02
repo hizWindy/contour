@@ -8,12 +8,15 @@ import {
   COMPANY,
   draftOut,
   JO,
+  MEET_LINK,
   NEW_BOOKING_ID,
   NORTHWIND_BOOKING,
+  TEAMS_LINK,
   THU_2,
   THU_3,
   WED_10,
   WED_11,
+  ZOOM_LINK,
 } from './fixtures'
 import { fieldsFrom, type BookingFields, type BookingStart } from './start'
 import {
@@ -128,6 +131,42 @@ describe('what is sent', () => {
     })
   })
 
+  // T2-8: the check's own platform and link, and "What it's about" only when there is some.
+  it.each<[string, Partial<BookingDraft>, Record<string, unknown>]>([
+    [
+      'Microsoft Teams, which makes its own link',
+      { place_kind: 'online', place: null, online_with: 'teams', join_url: null },
+      { place_kind: 'online', place: null, online_with: 'teams' },
+    ],
+    [
+      'Zoom with the pasted link, tidied',
+      { place_kind: 'online', place: null, online_with: 'zoom', join_url: ZOOM_LINK },
+      { place_kind: 'online', place: null, online_with: 'zoom', join_url: ZOOM_LINK },
+    ],
+    [
+      'another link, as its place',
+      { place_kind: 'other', place: 'https://video.example.test/room' },
+      { place_kind: 'other', place: 'https://video.example.test/room' },
+    ],
+    [
+      'what it’s about, for our team',
+      { about: 'Show the test fits.', about_in_invite: false },
+      { about: 'Show the test fits.', about_in_invite: false },
+    ],
+    [
+      'what it’s about, in the invite too',
+      { about: 'Show the test fits.', about_in_invite: true },
+      { about: 'Show the test fits.', about_in_invite: true },
+    ],
+  ])('a booking sends %s', (_name, check, expected) => {
+    const sent = sendOf({ key: KEY, start: FROM_CALENDAR, fields: typed() }, draftOut(check))
+    expect(sent?.body).toMatchObject(expected)
+    const extra = ['online_with', 'join_url', 'about', 'about_in_invite']
+    expect(Object.keys(sent?.body ?? {}).filter((part) => extra.includes(part))).toEqual(
+      extra.filter((part) => part in expected),
+    )
+  })
+
   it.each<[string, Partial<BookingFields>, Record<string, unknown>]>([
     ['a move to a new time keeps its place', { day: '2026-12-10', time: '14:00' }, {}],
     [
@@ -151,6 +190,47 @@ describe('what is sent', () => {
       kind: 'move',
       id: BOOKING_ID,
       body: { change_key: KEY, starts_at: THU_2, ends_at: THU_3, ...place },
+    })
+  })
+
+  it.each<[string, Partial<BookingFields>, Partial<BookingDraft>, Record<string, unknown>]>([
+    [
+      'from an office to Microsoft Teams',
+      { placeKind: 'online', onlineWith: 'teams' },
+      { place_kind: 'online', place: null, online_with: 'teams', join_url: null },
+      { place_kind: 'online', place: null, online_with: 'teams' },
+    ],
+    [
+      'from an office to Google Meet',
+      { placeKind: 'online', onlineWith: 'meet', links: { meet: MEET_LINK } },
+      { place_kind: 'online', place: null, online_with: 'meet', join_url: MEET_LINK },
+      { place_kind: 'online', place: null, online_with: 'meet', join_url: MEET_LINK },
+    ],
+    [
+      // The server still names the platform it was on. An office has none, so it isn't sent.
+      'from Microsoft Teams to an office',
+      { placeKind: 'our_office' },
+      { place_kind: 'our_office', place: null, online_with: 'teams', join_url: TEAMS_LINK },
+      { place_kind: 'our_office', place: null },
+    ],
+    [
+      'only the time of a meeting on Zoom',
+      { day: '2026-12-10', time: '14:00' },
+      { place_kind: 'online', place: null, online_with: 'zoom', join_url: ZOOM_LINK },
+      {},
+    ],
+  ])('a move %s', (_name, changes, check, where) => {
+    const now = draftOut({
+      starts_at: THU_2,
+      ends_at: THU_3,
+      about: 'Show the test fits.',
+      ...check,
+    })
+    expect(sendOf({ key: KEY, start: A_MOVE, fields: typed(changes) }, now)?.body).toEqual({
+      change_key: KEY,
+      starts_at: THU_2,
+      ends_at: THU_3,
+      ...where,
     })
   })
 
@@ -210,7 +290,19 @@ describe('how the server’s answer ends it', () => {
     id: BOOKING_ID,
     body: { ...move.body, place_kind: 'online', place: null },
   }
+  const moveToZoom: BookingSend = {
+    kind: 'move',
+    id: BOOKING_ID,
+    body: {
+      ...move.body,
+      place_kind: 'online',
+      place: null,
+      online_with: 'zoom',
+      join_url: ZOOM_LINK,
+    },
+  }
   const moved = { ...NORTHWIND_BOOKING, status: 'moved' as const, starts_at: THU_2, ends_at: THU_3 }
+  const online = { ...moved, place_kind: 'online' as const, place: null }
 
   it.each<[string, BookingSend, Booking, string]>([
     ['booked', book, bookingOut(), 'booked'],
@@ -255,6 +347,35 @@ describe('how the server’s answer ends it', () => {
       'moved to the time and the place',
       moveToTeams,
       { ...moved, place_kind: 'online', place: null },
+      'booked',
+    ],
+    // The same place and time, on another platform or with another link, isn't the move.
+    [
+      'moved online at the same time, and still on the old platform',
+      moveToZoom,
+      { ...online, online_with: 'teams', join_url: TEAMS_LINK },
+      'unsure',
+    ],
+    [
+      'moved to the platform, and with the old link',
+      moveToZoom,
+      { ...online, online_with: 'zoom', join_url: 'https://zoom.example.test/j/1' },
+      'unsure',
+    ],
+    [
+      'moved to the platform with the link',
+      moveToZoom,
+      { ...online, online_with: 'zoom', join_url: ZOOM_LINK },
+      'booked',
+    ],
+    // A Teams link is Outlook's to make, so a move to Teams that has none has still landed.
+    [
+      'moved to Microsoft Teams, and no link came',
+      {
+        ...moveToTeams,
+        body: { ...move.body, place_kind: 'online', place: null, online_with: 'teams' },
+      },
+      { ...online, online_with: 'teams', join_url: null, link_missing: true },
       'booked',
     ],
   ])('%s', (_name, send, booking, expected) => {
