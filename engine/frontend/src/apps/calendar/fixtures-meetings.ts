@@ -186,6 +186,10 @@ export const MEETINGS: MeetingRangeItem[] = [
   TYPED_NEXT_WEEK,
 ]
 
+/** What the server says to an account that isn't linked to a HubSpot owner (`NOT_LINKED`). */
+export const NOT_LINKED =
+  "Your account isn't linked to a HubSpot owner yet, so this shows only the meetings you booked or typed in here. An admin can link you in Admin, People."
+
 /** The days and the people asked for, as the address of the request says them. */
 export interface RangeAsked {
   start?: string | null

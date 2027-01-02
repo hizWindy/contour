@@ -18,7 +18,7 @@
  */
 import type { ReactNode } from 'react'
 import { useCalendarWeek, type CalendarEvent, type CalendarWeek } from '@/api/hooks/calendar'
-import { useCanWrite } from '@/auth/can'
+import { useCanWrite, usePlatformAdminName, viewerReadOnlyWords } from '@/auth/can'
 import { useMinute } from '@/lib/use-minute'
 import { cn } from '@/lib/utils'
 import { ConnectButton } from './connect'
@@ -51,13 +51,14 @@ function Quiet({ children, action }: { children: string; action?: ReactNode }) {
   )
 }
 
-/** The Connect prompt. A Viewer can look, and can't connect. */
+/** The Connect prompt. A Viewer can look, and can't connect: they are told that instead. */
 function Prompt({ words }: { words: string }) {
   const mayConnect = useCanWrite('calendar.book')
-  return (
-    <Quiet action={mayConnect ? <ConnectButton variant="outline" size="sm" /> : undefined}>
-      {words}
-    </Quiet>
+  const adminName = usePlatformAdminName()
+  return mayConnect ? (
+    <Quiet action={<ConnectButton variant="outline" size="sm" />}>{words}</Quiet>
+  ) : (
+    <Quiet>{viewerReadOnlyWords(adminName)}</Quiet>
   )
 }
 

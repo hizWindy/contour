@@ -352,14 +352,10 @@ describe('the Calendar tab on a laptop', () => {
     const server = calendarServer({ role: 'viewer', week: noWeek('not_connected') })
     renderCalendar()
 
-    await screen.findByRole('heading', {
-      level: 2,
-      name: 'Connect your Outlook calendar to see your week here.',
-    })
+    expect(await screen.findByText(/^Viewers can look but not change things\./)).toBeInTheDocument()
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: 'Connect Outlook calendar' })).toBeNull()
+      expect(screen.queryByText(/Connect/)).toBeNull()
     })
-    expect(screen.getByText(/Viewer/)).toBeInTheDocument()
     expect(sentTo(server, 'POST', START_PATH)).toHaveLength(0)
   })
 

@@ -49,14 +49,14 @@ import { useMeetingActions } from './meeting-actions'
 import { NextStep } from './next-step'
 import { mondayOf, nowIn, safeZone } from './time'
 import { useDraftHere } from './use-next-step'
-import { MEETINGS_PAGE } from './view-words'
+import { MEETINGS_PAGE, NO_MEETINGS_YET } from './view-words'
 import {
   dayAndTime,
   LOADING_SUMMARY,
   MEETINGS_CHANGED,
   nothingToSumUp,
-  SUGGESTION,
   ON_THE_CLIENTS_PAGE,
+  SUGGESTION,
   SUMMARY_FAILED,
   SUMMARY_READY,
   summaryTitle,
@@ -100,14 +100,14 @@ function Source({ source, client }: { source: SummarySource; client: string | nu
 function Line({
   name,
   sources = [],
-  children,
   client = null,
+  children,
 }: {
   name: string
   sources?: readonly SummarySource[]
-  children: ReactNode
   /** The client's page, for a source with no page of its own. Null: this person can't open it. */
   client?: string | null
+  children: ReactNode
 }) {
   return (
     <div className="grid gap-x-4 gap-y-0.5 sm:grid-cols-[6.5rem_minmax(0,1fr)]">
@@ -137,8 +137,8 @@ function Meeting({ one, zone }: { one: SummaryMeeting; zone: string }) {
   const { meeting } = one
   const actions = useMeetingActions()
   const draftIt = useDraftHere(meeting)
-  const when = dayAndTime(meeting.starts_at, zone)
   const client = useOpenable()(meeting.company_key && companyHref(meeting.company_key))
+  const when = dayAndTime(meeting.starts_at, zone)
   const name = meeting.company_name?.trim() ? meeting.company_name : meeting.title
   return (
     <li data-slot="summary-meeting" className="flex flex-col gap-3 py-5 first:pt-0 last:pb-0">
@@ -291,6 +291,11 @@ export interface WeekSummaryPanelProps {
   week: string | null
   /** The page's time zone, until the summary says the person's own. */
   zone: string
+  /**
+   * Why client meetings may be missing, in the server's words. A week that has none then isn't known
+   * to be empty.
+   */
+  missing?: string | null
   onClose: () => void
   returnFocus?: () => HTMLElement | null
 }
@@ -298,6 +303,7 @@ export interface WeekSummaryPanelProps {
 export default function WeekSummaryPanel({
   week,
   zone,
+  missing = null,
   onClose,
   returnFocus,
 }: WeekSummaryPanelProps) {
@@ -316,7 +322,14 @@ export default function WeekSummaryPanel({
   if (!allowed) {
     body = <p className="text-ui text-foreground">{noAccessWords(MEETINGS_PAGE, adminName)}</p>
   } else if (summary?.state === 'no_meetings') {
-    body = <EmptyState title={nothingToSumUp(monday === mondayOf(today))} headingLevel={3} />
+    body = (
+      <EmptyState
+        // The same words as Table and Board, while it isn't known that there are none.
+        title={missing ? NO_MEETINGS_YET : nothingToSumUp(monday === mondayOf(today))}
+        description={missing ?? undefined}
+        headingLevel={3}
+      />
+    )
   } else if (summary?.state === 'signed_out') {
     body = <p className="text-ui text-foreground">{summary.why_not}</p>
   } else if (summary) {

@@ -24,6 +24,8 @@
  * - **Outlook didn't answer** (503): client meetings and one line with Try again. Without the tick,
  *   the server's words with Try again. The days' buttons stay, so others can be tried.
  * - **Our own read failed:** Outlook's events and one line with Try again.
+ * - **Client meetings may be missing** (T2-11), like for an account with no HubSpot user: the same
+ *   line in the server's words that Table and Board have, and never "No client meetings".
  * - **No access:** the shared "Not open to you" page, for someone without the tick.
  *
  * While the days are on their way the grid's own shape shows, so nothing jumps when they come. If
@@ -31,7 +33,8 @@
  * page opens that way at once.
  *
  * Times are the person's Outlook time zone's. When that isn't the browser's clock, the page says
- * which zone it is. A Viewer may look, but can't connect: connecting changes something.
+ * which zone it is. A Viewer may look, but can't connect, which changes something: they are told
+ * that, and not to connect.
  *
  * **The line at the top** (T2-5, choice 17) is always about me and now, whatever days or people are
  * on the screen: my next client meeting, how many I have this week, the pre-reads still missing, the
@@ -119,6 +122,7 @@ import {
   connectLine,
   LOADING_MEETINGS,
   MEETINGS_FAILED_LINE,
+  NOTHING_YET,
   OFF_LINE,
   OUTLOOK_DOWN_LINE,
   reconnectLine,
@@ -158,16 +162,17 @@ const ONE_SCREEN = 'lg:max-h-[max(26rem,calc(100dvh-13.5rem))]'
 const ONE_SCREEN_BELOW_LINE =
   'lg:max-h-[max(26rem,calc(100dvh-16rem))] xl:max-h-[max(26rem,calc(100dvh-14.25rem))]'
 
-/** The Connect prompt, also for signing in again. A Viewer gets the words and no button. */
+/** The Connect prompt, also for signing in again. A Viewer can't connect, and is told that. */
 function ConnectPrompt({ title, words }: { title: string; words: string }) {
   const mayConnect = useCanWrite('calendar.book')
   const adminName = usePlatformAdminName()
-  return (
+  return mayConnect ? (
+    <EmptyState icon={CalendarDays} title={title} description={words} action={<ConnectButton />} />
+  ) : (
     <EmptyState
       icon={CalendarDays}
-      title={title}
-      description={mayConnect ? words : `${words} ${viewerReadOnlyWords(adminName)}`}
-      action={mayConnect ? <ConnectButton /> : undefined}
+      title={NOTHING_YET}
+      description={viewerReadOnlyWords(adminName)}
     />
   )
 }
@@ -242,6 +247,9 @@ function Calendar() {
   const mine = useClientDays(period, wall.day, { enabled: allowed && hasMeetings })
   const meetingsOff = isMeetingFormsOff(mine.query.error)
   const looks = hasMeetings && !meetingsOff ? LOOKS : ONLY_CALENDAR
+  // Why client meetings may be missing, in the server's words. While it says so, nothing here says
+  // that there are none.
+  const missing = hasMeetings && !meetingsOff ? mine.latest?.sentence?.trim() || null : null
   const look = meetingsOff ? 'calendar' : view.look
   // Whose client meetings Table and Board show. Mine are always asked for, and the others' only
   // when picked.
@@ -292,6 +300,13 @@ function Calendar() {
   const bookButton = useRef<HTMLButtonElement>(null)
   const summaryButton = useRef<HTMLButtonElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
+  // "+2 more" goes with its month, so the day it opened takes the focus to its own heading.
+  const opening = useRef<string | null>(null)
+  useEffect(() => {
+    if (period.span !== 'day' || period.first !== opening.current) return
+    opening.current = null
+    heading.current?.focus()
+  }, [period.span, period.first])
   const lastFocus = useRef<HTMLElement>(null)
   const findMeeting = (key: string): MeetingRangeItem | undefined =>
     [list.latest, mine.latest]
@@ -302,17 +317,11 @@ function Calendar() {
     now,
     ways,
     known: findMeeting,
+    missing,
     focus: { bookButton, summaryButton, heading, lastRef: lastFocus },
   })
 
   const showBook = canWrite && without === null
-  // "+2 more" goes with its month, so the day it opened takes the focus to its own heading.
-  const opening = useRef<string | null>(null)
-  useEffect(() => {
-    if (period.span !== 'day' || period.first !== opening.current) return
-    opening.current = null
-    heading.current?.focus()
-  }, [period.span, period.first])
   usePageKeys({
     n: showBook ? over.book : null,
     t: atToday ? null : goToday,
@@ -474,6 +483,7 @@ function Calendar() {
         nowMinutes={wall.minutes}
         pending={pending}
         outlook={without === null && !outlookFailed}
+        missing={missing !== null}
         toToday={toToday}
         onOpenDay={(day) => {
           opening.current = day
@@ -577,7 +587,7 @@ function Calendar() {
               <Line>
                 {canWrite || without === 'off'
                   ? missingLine(without, period.span)
-                  : `${missingLine(without, period.span)} ${viewerReadOnlyWords(adminName)}`}
+                  : viewerReadOnlyWords(adminName)}
               </Line>
             ) : outlookFailed && withMeetings ? (
               <Line trouble again={again}>
@@ -588,6 +598,7 @@ function Calendar() {
                 {MEETINGS_FAILED_LINE}
               </Line>
             ) : null}
+            {look === 'calendar' && missing !== null ? <Line>{missing}</Line> : null}
             {body}
           </section>
         )}

@@ -189,8 +189,12 @@ export const NO_CLIENT_MEETINGS: Readonly<Record<Span, string>> = {
 }
 
 /** What an empty Calendar look says: about Outlook, or about client meetings without it. */
-export function emptyWords(span: Span, outlook: boolean): string {
-  return outlook ? NOTHING_IN_OUTLOOK[span] : NO_CLIENT_MEETINGS[span]
+export function emptyWords(
+  span: Span,
+  { outlook, missing }: { outlook: boolean; missing: boolean },
+): string {
+  if (outlook) return NOTHING_IN_OUTLOOK[span]
+  return missing ? NO_MEETINGS_YET : NO_CLIENT_MEETINGS[span]
 }
 
 export const LOADING: Readonly<Record<Span, string>> = {

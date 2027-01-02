@@ -84,6 +84,7 @@ export function useOverlays({
   now,
   ways,
   known,
+  missing,
   focus: { bookButton, summaryButton, heading, lastRef },
 }: {
   zone: string
@@ -92,6 +93,8 @@ export function useOverlays({
   ways: readonly OnItsWay[]
   /** A meeting the page has already, by its key. */
   known: (key: string) => MeetingRangeItem | undefined
+  /** Why client meetings may be missing, in the server's words. */
+  missing: string | null
   focus: PageFocus
 }) {
   const [params, change] = useAddress()
@@ -276,6 +279,7 @@ export function useOverlays({
         <WeekSummaryPanel
           week={summary}
           zone={zone}
+          missing={missing}
           returnFocus={() => focusInOpenBox() ?? summaryButton.current ?? focusOnPage()}
           onClose={close}
         />
