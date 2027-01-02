@@ -53,7 +53,8 @@ CALL = Known(
 DEAL = Known("deal", "an open deal, at the stage Proposal, worth A$480,000", link="https://x.co/d")
 PROMISE = Known(
     "promise",
-    "a promise we haven't kept, due on Tuesday 5 January 2027, said on Friday 18 December 2026",
+    "a promise we still have to keep, due on Tuesday 5 January 2027, "
+    "said on Friday 18 December 2026",
     "send the revised floor plan",
     date(2026, 12, 18),
 )
