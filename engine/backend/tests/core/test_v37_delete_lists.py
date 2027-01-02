@@ -16,6 +16,7 @@ import pytest
 from sqlalchemy import update
 
 from apps.calendar.connect import may_book
+from apps.companies import call_tips_store
 from apps.companies.accounts import store as accounts_store
 from apps.companies.calls_nudge import people_waiting
 from apps.companies.meeting_store import list_team
@@ -99,6 +100,7 @@ async def picks_jo(team: Team) -> dict[str, bool]:
         team_list = await list_team(db, None)
         return {
             "weekly report and First calls": jo in [u.id for u in await reporters(db)],
+            "call tips": jo in [u.id for u in await call_tips_store.people(db)],
             "call reminders": jo in [p.user_id for p in await people_waiting(db, Settings())],
             "My accounts": OWNER in [o.owner_id for o in await accounts_store.owners(db, [])],
             "Ops managers": jo in [p.id for p in (await managers(db)).people],

@@ -1284,6 +1284,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/call-tips": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What my best calls share
+         * @description Up to 3 things my best calls share, like 'You asked about the lease in 6 of your 9 best calls.', each with the calls that show it. A best call got through, has a note, and led to a meeting there within 21 days or to a deal within 30. AI names them every 4 weeks, on a Monday, and code counts them. Without them, `state` and `sentence` say why, like too few calls. **Only mine, for an Admin too:** nobody can ask for someone else's. Free: our own tables only.
+         */
+        get: operations["get_my_call_tips"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/deals": {
         parameters: {
             query?: never;
@@ -10086,6 +10106,28 @@ export interface components {
              * @description The follow-ups not yet in HubSpot
              */
             tasks: number;
+        };
+        /**
+         * CallTip
+         * @description One thing my best calls share.
+         */
+        CallTip: {
+            /**
+             * Calls
+             * @description Those calls, the newest first. One that HubSpot no longer has is left out
+             */
+            calls: components["schemas"]["TipCall"][];
+            /**
+             * Times
+             * @description How many of my best calls show it
+             */
+            times: number;
+            /**
+             * Words
+             * @description The tip in one line, ready to show. Code counted the calls
+             * @example You asked about the lease in 6 of your 9 best calls.
+             */
+            words: string;
         };
         /** CapReachedData */
         CapReachedData: {
@@ -19107,6 +19149,50 @@ export interface components {
              * @enum {string}
              */
             past_stage: "drop" | "watch";
+        };
+        /** MyCallTips */
+        MyCallTips: {
+            /**
+             * Best Calls
+             * @description How many best calls they were found in
+             */
+            best_calls: number;
+            /**
+             * Calls Needed
+             * @description How many of those tips need, about
+             */
+            calls_needed: number;
+            /**
+             * Connected Calls
+             * @description With `not_enough`: my calls of the last 90 days that got through and have a note, so far. null in any other state
+             */
+            connected_calls: number | null;
+            /**
+             * Copied At
+             * @description When the HubSpot copy they were written from was made. null: never copied
+             */
+            copied_at: string | null;
+            /**
+             * Sentence
+             * @description Why there are none, in plain words, ready to show
+             */
+            sentence: string | null;
+            /**
+             * State
+             * @description `ready`: the tips are here. `not_enough`, `waiting` and `none_found`: none yet, and `sentence` says why. `off`: the helper is switched off. `signed_out`, `not_linked` and `no_hubspot_user`: there are no calls of mine. Show nothing for the last four
+             * @enum {string}
+             */
+            state: "ready" | "not_enough" | "waiting" | "none_found" | "off" | "signed_out" | "not_linked" | "no_hubspot_user";
+            /**
+             * Tips
+             * @description Up to 3, the one in the most calls first
+             */
+            tips: components["schemas"]["CallTip"][];
+            /**
+             * Written At
+             * @description When they were written: every 4 weeks
+             */
+            written_at: string | null;
         };
         /**
          * MyLastNote
@@ -31207,6 +31293,50 @@ export interface components {
             c: number;
         };
         /**
+         * TipCall
+         * @description One of my calls that shows a tip. Never an email address or a phone number.
+         */
+        TipCall: {
+            /**
+             * Called At
+             * Format: date-time
+             */
+            called_at: string;
+            /**
+             * Company Key
+             * @description Its company's HubSpot id, or `lead:<id>`: what its page opens with
+             */
+            company_key: string | null;
+            /**
+             * Company Name
+             * @example Sample Logistics
+             */
+            company_name: string | null;
+            /** Hubspot Url */
+            hubspot_url: string | null;
+            /**
+             * Key
+             * @description The call's own key
+             * @example hubspot:9001
+             */
+            key: string;
+            /**
+             * Note
+             * @description My note on one line, at most 140 characters, with email addresses and phone numbers left out
+             */
+            note: string | null;
+            /**
+             * Note Id
+             * @description My note in Contour, which History lists. null: I logged this call in HubSpot
+             */
+            note_id: string | null;
+            /**
+             * Person Name
+             * @example Jo Sample
+             */
+            person_name: string | null;
+        };
+        /**
          * Today
          * @description The Assistant's first page: my day, the most urgent first. Free: no Claude request.
          */
@@ -42585,6 +42715,125 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CallNoteOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    get_my_call_tips: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyCallTips"];
                 };
             };
             /** @description The request can't be understood */

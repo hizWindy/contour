@@ -2,8 +2,8 @@
 
 The samples in the database and the stand-ins' saved records are read by `test_companies.py`.
 These are the answers made on a click: a run, "Research a company" with a typed name, a Why
-now, a deal review, Reporting's helpers, and the demo's own three (call prep's script, a
-pre-read's summaries and the weekly report's draft). Each goes through the same reader
+now, a deal review, Reporting's helpers, and the demo's own (call prep's script, a pre-read's
+summaries, the weekly report's draft and call tips). Each goes through the same reader
 (`tests/demo/reserved.py`): no website, email address or phone number in an answer, in a page
 it says it read or in a search it says it made can reach anyone.
 
@@ -13,12 +13,14 @@ No database, no network: the stand-in answers from saved samples.
 import inspect
 import re
 from collections.abc import Iterator
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
 import pytest
 from pydantic import BaseModel
 
+from apps.companies.call_tips import CallTipsAnswer, build_request, check_answer
+from apps.companies.call_tips_store import MyCall
 from apps.companies.deals.review import DealReviewAnswer
 from apps.companies.meeting_form import FormAnswer
 from apps.companies.prep import PrepAnswer
@@ -249,16 +251,34 @@ def test_the_stand_in_answers_from_the_requests_own_facts() -> None:
     assert not any(char.isdigit() for line in said for char in line)
 
 
-async def test_the_demos_own_stand_in_answers_its_three_forms_and_passes_the_rest_on() -> None:
-    """Call prep, a pre-read and the weekly report are answered here (`demo/claude.py`), from
-    the request's own facts. Any other form goes to the made-up Claude, as before."""
+def test_the_call_tips_stand_in_answers_with_the_calls_the_request_lists() -> None:
+    """Its ids are read from the request, so code finds them and keeps both habits."""
+    when = datetime(2026, 11, 9, tzinfo=UTC)
+    calls = [
+        MyCall(f"hubspot:{n}", when, f'Note {n} says {{"id": "b9"}}.', None, None, None, None)
+        for n in range(1, 6)
+    ]
+    request = build_request(calls[:4], calls[4:], names_ok=True)
+    checked = check_answer(own.call_tips(request.text), request)
+    assert [(tip.text, tip.times) for tip in checked.tips] == [
+        ("You asked when their lease ends", 3),
+        ("You agreed on the next step before you hung up", 2),
+    ]
+    assert (checked.dropped, checked.too_few, checked.refused) == (0, 0, 0)
+    assert own.call_tips("no best call here").habits == []
+
+
+async def test_the_demos_own_stand_in_answers_its_forms_and_passes_the_rest_on() -> None:
+    """Call prep, a pre-read, the weekly report and call tips are answered here
+    (`demo/claude.py`), from the request's own facts. Any other form goes to the made-up Claude,
+    as before."""
     stand_in = own.DemoClaude(demo_claude(), wait_seconds=0)
     prompt = (
         "A cold call: say who you are.\n\nFacts pack:\n"
         "F1 (HubSpot: company): Sample Health is a made-up clinic group in Adelaide.\n"
         "F2 (HubSpot: deal): Deal 'Sample Health - Fitout' is open.\n"
     )
-    assert set(own.ANSWERS) == {FormAnswer, PrepAnswer, WeeklyAnswer}
+    assert set(own.ANSWERS) == {FormAnswer, PrepAnswer, WeeklyAnswer, CallTipsAnswer}
 
     texts: list[str] = []
     for form in own.ANSWERS:

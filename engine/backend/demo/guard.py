@@ -112,6 +112,7 @@ FEATURES_ON: Final[tuple[str, ...]] = (
     "AI_FIRST_CALLS_ENABLED",  # samples only: its job is held back (`demo/jobs.py`)
     "AI_WHAT_CHANGED_ENABLED",  # samples, and Reporting's own stand-in
     "AI_LEADS_WORKED_ENABLED",  # samples, and Reporting's own stand-in
+    "AI_CALL_TIPS_ENABLED",  # samples, and the demo's own stand-in writes them (PLAN-V41 T3-8)
 )
 # What the runner sets in its own process after the checks passed. Nothing here is a real key.
 RUNNER_ENV: Final[dict[str, str]] = {

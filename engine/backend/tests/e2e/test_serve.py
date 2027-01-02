@@ -984,13 +984,16 @@ async def test_the_sample_fortnight_gives_a_week_view_and_three_free_times() -> 
 async def test_the_ai_helpers_have_a_report_to_check_two_past_ones_and_first_calls(
     session: AsyncSession,
 ) -> None:
-    """With --auth, the demo Admin has a weekly report ready to check, two sent ones and today's
-    three first calls, and Jo Sample's three sent reports fill everyone's weeks. All made up."""
+    """With --auth, the demo Admin has a weekly report ready to check, two sent ones, today's
+    three first calls and their call tips, and Jo Sample's three sent reports fill everyone's
+    weeks. All made up."""
+    from apps.companies.call_tips import my_tips
     from apps.companies.first_calls import picks_today
     from apps.companies.helper_models import CallPicks, WeeklyReport
     from apps.companies.weekly_jobs import draft_week
     from apps.companies.weekly_service import team_weeks, weekly_today_items
     from core.auth.models import User
+    from core.config import Settings
     from core.today_items import TodayAsk
     from tests.e2e.samples import (
         HELPER_CALLS,
@@ -1008,7 +1011,8 @@ async def test_the_ai_helpers_have_a_report_to_check_two_past_ones_and_first_cal
     again = await add_sample_helpers(session, DASH_NOW, DEMO_EMAIL)
     assert said == again
     assert said == (
-        "Added the AI helpers' made-up rows: 6 weekly reports and today's first calls for 2 people."
+        "Added the AI helpers' made-up rows: 6 weekly reports, today's first calls and call tips "
+        "for 2 people."
     )
     demo = await session.scalar(select(User).where(User.email == DEMO_EMAIL))
     assert demo is not None
@@ -1035,6 +1039,18 @@ async def test_the_ai_helpers_have_a_report_to_check_two_past_ones_and_first_cal
     assert all(
         name.startswith("Sample") for calls in HELPER_CALLS.values() for _, name, *_ in calls
     )
+    # What their best calls share (PLAN-V41 T3-8): each tip's calls are theirs, and each has a note.
+    settings = Settings(_env_file=None, ai_call_tips_enabled=True)
+    tips = await my_tips(session, demo, settings, DASH_NOW)
+    assert (tips.state, tips.best_calls) == ("ready", 6)
+    assert [tip.words for tip in tips.tips] == [
+        "You asked when their lease ends in 4 of your 6 best calls.",
+        "You agreed on the next step before you hung up in 3 of your 6 best calls.",
+        "You asked who else decides in 2 of your 6 best calls.",
+    ]
+    for tip in tips.tips:
+        assert len(tip.calls) == tip.times and all(call.note for call in tip.calls)
+        assert all((call.company_name or "").startswith("Sample") for call in tip.calls)
 
 
 # --- Reporting's AI helpers' made-up rows (PLAN-V35 T5-7) ----------------------------------------

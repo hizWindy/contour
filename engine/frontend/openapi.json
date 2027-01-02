@@ -7769,6 +7769,39 @@
         "title": "CallNoteTotals",
         "type": "object"
       },
+      "CallTip": {
+        "description": "One thing my best calls share.",
+        "properties": {
+          "calls": {
+            "description": "Those calls, the newest first. One that HubSpot no longer has is left out",
+            "items": {
+              "$ref": "#/components/schemas/TipCall"
+            },
+            "title": "Calls",
+            "type": "array"
+          },
+          "times": {
+            "description": "How many of my best calls show it",
+            "title": "Times",
+            "type": "integer"
+          },
+          "words": {
+            "description": "The tip in one line, ready to show. Code counted the calls",
+            "examples": [
+              "You asked about the lease in 6 of your 9 best calls."
+            ],
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "words",
+          "times",
+          "calls"
+        ],
+        "title": "CallTip",
+        "type": "object"
+      },
       "CapReachedData": {
         "properties": {
           "detail": {
@@ -27457,6 +27490,105 @@
           "in_market_sign"
         ],
         "title": "MoveStageRules",
+        "type": "object"
+      },
+      "MyCallTips": {
+        "properties": {
+          "best_calls": {
+            "description": "How many best calls they were found in",
+            "title": "Best Calls",
+            "type": "integer"
+          },
+          "calls_needed": {
+            "description": "How many of those tips need, about",
+            "title": "Calls Needed",
+            "type": "integer"
+          },
+          "connected_calls": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `not_enough`: my calls of the last 90 days that got through and have a note, so far. null in any other state",
+            "title": "Connected Calls"
+          },
+          "copied_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the HubSpot copy they were written from was made. null: never copied",
+            "title": "Copied At"
+          },
+          "sentence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why there are none, in plain words, ready to show",
+            "title": "Sentence"
+          },
+          "state": {
+            "description": "`ready`: the tips are here. `not_enough`, `waiting` and `none_found`: none yet, and `sentence` says why. `off`: the helper is switched off. `signed_out`, `not_linked` and `no_hubspot_user`: there are no calls of mine. Show nothing for the last four",
+            "enum": [
+              "ready",
+              "not_enough",
+              "waiting",
+              "none_found",
+              "off",
+              "signed_out",
+              "not_linked",
+              "no_hubspot_user"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "tips": {
+            "description": "Up to 3, the one in the most calls first",
+            "items": {
+              "$ref": "#/components/schemas/CallTip"
+            },
+            "title": "Tips",
+            "type": "array"
+          },
+          "written_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When they were written: every 4 weeks",
+            "title": "Written At"
+          }
+        },
+        "required": [
+          "state",
+          "sentence",
+          "tips",
+          "best_calls",
+          "connected_calls",
+          "calls_needed",
+          "written_at",
+          "copied_at"
+        ],
+        "title": "MyCallTips",
         "type": "object"
       },
       "MyLastNote": {
@@ -53113,6 +53245,112 @@
         "title": "Tiers",
         "type": "object"
       },
+      "TipCall": {
+        "description": "One of my calls that shows a tip. Never an email address or a phone number.",
+        "properties": {
+          "called_at": {
+            "format": "date-time",
+            "title": "Called At",
+            "type": "string"
+          },
+          "company_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its company's HubSpot id, or `lead:<id>`: what its page opens with",
+            "title": "Company Key"
+          },
+          "company_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "Sample Logistics"
+            ],
+            "title": "Company Name"
+          },
+          "hubspot_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hubspot Url"
+          },
+          "key": {
+            "description": "The call's own key",
+            "examples": [
+              "hubspot:9001"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "My note on one line, at most 140 characters, with email addresses and phone numbers left out",
+            "title": "Note"
+          },
+          "note_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "My note in Contour, which History lists. null: I logged this call in HubSpot",
+            "title": "Note Id"
+          },
+          "person_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "Jo Sample"
+            ],
+            "title": "Person Name"
+          }
+        },
+        "required": [
+          "key",
+          "called_at",
+          "company_key",
+          "company_name",
+          "person_name",
+          "note",
+          "note_id",
+          "hubspot_url"
+        ],
+        "title": "TipCall",
+        "type": "object"
+      },
       "Today": {
         "description": "The Assistant's first page: my day, the most urgent first. Free: no Claude request.",
         "properties": {
@@ -69662,6 +69900,143 @@
           }
         ],
         "summary": "Send a note again",
+        "tags": [
+          "Companies"
+        ]
+      }
+    },
+    "/companies/call-tips": {
+      "get": {
+        "description": "Up to 3 things my best calls share, like 'You asked about the lease in 6 of your 9 best calls.', each with the calls that show it. A best call got through, has a note, and led to a meeting there within 21 days or to a deal within 30. AI names them every 4 weeks, on a Monday, and code counts them. Without them, `state` and `sentence` say why, like too few calls. **Only mine, for an Admin too:** nobody can ask for someone else's. Free: our own tables only.",
+        "operationId": "get_my_call_tips",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyCallTips"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "What my best calls share",
         "tags": [
           "Companies"
         ]
