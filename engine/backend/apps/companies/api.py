@@ -238,6 +238,7 @@ async def get_company(
         settings=settings,
         now=now,
         me=await meeting_store.my_owner(session, auth, source),
+        user_id=auth.user.id if auth is not None else None,
     )
     detail.meetings, detail.meetings_more = meetings.items, meetings.more_past
     # Calendar says which were booked here: nothing while the demo site hides it.

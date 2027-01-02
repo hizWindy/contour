@@ -7,7 +7,7 @@ Nobody works it out again, in Python or in the website.
 |---|---|
 | `to_prepare` | still to come or under way, and its pre-read isn't ready |
 | `ready` | still to come or under way, with a pre-read that is ready or sent |
-| `needs_follow_up` | ended in the last 7 days, with nothing written and no final outcome |
+| `needs_follow_up` | ended in the last 7 days, with nothing in HubSpot about how it went |
 | `done` | ended, with notes, an answer to "How did it go?" or a final outcome |
 | `no_notes` | ended more than 7 days ago, with nothing written |
 | `cancelled` | cancelled in Contour HQ or in HubSpot |
@@ -17,6 +17,9 @@ Nobody works it out again, in Python or in the website.
 - **A final outcome** is COMPLETED or NO_SHOW in HubSpot's words. RESCHEDULED isn't one: a move made
   in Contour HQ writes it. CANCELED is the step `cancelled`.
 - **A skipped "How did it go?"** counts as an answer.
+- **Notes that wait in "To confirm"** aren't in HubSpot yet, so the meeting still needs its
+  follow-up (T3-9): done means that nothing is left to do. After its 7 days it is done, because
+  something is written.
 - **A meeting nobody can write about** (`follow_up_here` false) has no follow-up, so it is done once
   it ends: a pre-read typed by hand, and a booking with no company. Neither is in HubSpot. A booking
   with no company can't have a pre-read either (`pre_read_here` false), so nothing is missing and it
@@ -50,7 +53,8 @@ class StepFacts:
     starts_at: datetime
     ends_at: datetime | None = None
     pre_read: FormStatus | None = None  # None: not started
-    notes: bool = False  # a call note is linked to it
+    notes: bool = False  # a call note linked to it is in HubSpot
+    notes_wait: bool = False  # one is linked to it, and none is in HubSpot yet
     answer: str = "none"  # "How did it go?", as a booking keeps it: none, asked, done or skipped
     outcome: str | None = None  # HubSpot's, as it comes
     cancelled: bool = False  # cancelled in Contour HQ
@@ -84,10 +88,16 @@ def step_of(facts: StepFacts, now: datetime) -> MeetingStep:
     end = end_of(facts.starts_at, facts.ends_at)
     if now < end:
         return "ready" if facts.pre_read in READY or not facts.pre_read_here else "to_prepare"
-    written = facts.notes or facts.answer in ANSWERED or is_final(facts.outcome)
-    if written or not facts.follow_up_here:
+    if _written(facts) or not facts.follow_up_here:
         return "done"
-    return "needs_follow_up" if now - end <= FOLLOW_UP_FOR else "no_notes"
+    if now - end <= FOLLOW_UP_FOR:
+        return "needs_follow_up"
+    return "done" if facts.notes_wait else "no_notes"
+
+
+def _written(facts: StepFacts) -> bool:
+    """HubSpot, or a booking's own answer, says how it went."""
+    return facts.notes or facts.answer in ANSWERED or is_final(facts.outcome)
 
 
 def follow_up_of(facts: StepFacts, now: datetime) -> MeetingFollowUp:
@@ -97,6 +107,8 @@ def follow_up_of(facts: StepFacts, now: datetime) -> MeetingFollowUp:
         return "none"
     if step in ("to_prepare", "ready"):
         return "not_yet"
+    if facts.notes_wait and not _written(facts):
+        return "to_confirm"
     if step == "needs_follow_up":
         return "waiting"
     if step == "no_notes":

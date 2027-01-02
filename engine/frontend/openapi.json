@@ -27212,6 +27212,11 @@
       "MeetingItem": {
         "description": "One client meeting in a list: the meeting as HubSpot has it, and where its pre-read is.",
         "properties": {
+          "answered": {
+            "description": "True when \"How did it go?\" was answered for it in Calendar (PLAN-V41 T3-9), so HubSpot has how it went: the row says \"Answered\" in place of \"No notes yet\". Only for one that is `booked_here`",
+            "title": "Answered",
+            "type": "boolean"
+          },
           "booked_here": {
             "description": "True when the meeting was booked in Contour HQ's Calendar (PLAN-V35 T6-7): the list shows a \"Booked here\" mark. False for a typed one, and in the Assistant's lists",
             "title": "Booked Here",
@@ -27269,6 +27274,22 @@
             "description": "A call note is linked to it (Log meeting)",
             "title": "Notes Logged",
             "type": "boolean"
+          },
+          "notes_wait_for": {
+            "anyOf": [
+              {
+                "enum": [
+                  "me",
+                  "teammate"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Notes are linked to it (`notes_logged`), and HubSpot has nothing of them yet (PLAN-V41 T3-9): they wait in Call logs, for `me` or for a `teammate`, so the row says \"Notes to confirm\" in place of \"Notes logged\". None: nothing of them waits",
+            "title": "Notes Wait For"
           },
           "owner_name": {
             "anyOf": [
@@ -27702,7 +27723,8 @@
                   "draft_it",
                   "open_pre_read",
                   "how_did_it_go",
-                  "log_meeting"
+                  "log_meeting",
+                  "confirm_notes"
                 ],
                 "type": "string"
               },
@@ -27710,7 +27732,7 @@
                 "type": "null"
               }
             ],
-            "description": "The one button, for a person who may make changes. draft_it: POST /companies/meetings/forms with `meeting_id`, or when that is none with `company_key`, `title`, `starts_at`, `ends_at` and `where` from here. open_pre_read: its page. how_did_it_go: with `booking_id`. log_meeting: 'Log meeting', with `meeting_id`. None: there is nothing to do, or only a teammate can (they know how it went)",
+            "description": "The one button, for a person who may make changes. draft_it: POST /companies/meetings/forms with `meeting_id`, or when that is none with `company_key`, `title`, `starts_at`, `ends_at` and `where` from here. open_pre_read: its page. how_did_it_go: with `booking_id`. log_meeting: 'Log meeting', with `meeting_id`. confirm_notes: my notes of it wait in Call logs' To confirm, so go there. None: there is nothing to do, or only a teammate can (they know how it went)",
             "title": "Button"
           },
           "company_key": {
@@ -27751,10 +27773,11 @@
             "title": "Ends At"
           },
           "follow_up": {
-            "description": "What was written about it. not_yet: it hasn't ended. waiting: it ended in the last 7 days, and nothing is written. notes: notes are logged. answered: 'How did it go?' was answered. held or no_show: HubSpot says so. skipped: 'How did it go?' was skipped. missed: it ended more than 7 days ago, and nothing was written. none: there is nothing to follow up (cancelled, typed by hand, or a booking with no company)",
+            "description": "What was written about it. not_yet: it hasn't ended. waiting: it ended in the last 7 days, and nothing is written. to_confirm: notes are written, and wait in Call logs' To confirm, so HubSpot has nothing yet. notes: notes are in HubSpot. answered: 'How did it go?' was answered. held or no_show: HubSpot says so. skipped: 'How did it go?' was skipped. missed: it ended more than 7 days ago, and nothing was written. none: there is nothing to follow up (cancelled, typed by hand, or a booking with no company)",
             "enum": [
               "not_yet",
               "waiting",
+              "to_confirm",
               "notes",
               "answered",
               "held",
@@ -27871,7 +27894,7 @@
             "type": "string"
           },
           "step": {
-            "description": "Its one step, decided here only. to_prepare: still to come or under way, and its pre-read isn't ready. ready: still to come or under way, with a pre-read that is ready or sent. needs_follow_up: it ended in the last 7 days, and nothing is written. done: it ended, and it is written up. no_notes: it ended more than 7 days ago, with nothing written. cancelled: in Contour HQ or in HubSpot. It can change as time passes, so ask again",
+            "description": "Its one step, decided here only. to_prepare: still to come or under way, and its pre-read isn't ready. ready: still to come or under way, with a pre-read that is ready or sent. needs_follow_up: it ended in the last 7 days, and HubSpot has nothing about how it went (notes may wait in To confirm: `follow_up`). done: it ended, and it is written up. no_notes: it ended more than 7 days ago, with nothing written. cancelled: in Contour HQ or in HubSpot. It can change as time passes, so ask again",
             "enum": [
               "to_prepare",
               "ready",

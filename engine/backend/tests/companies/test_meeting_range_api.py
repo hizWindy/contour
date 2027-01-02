@@ -156,7 +156,7 @@ def pre_read(starts_at: datetime, *, by: User | None = None, **changes: Any) -> 
     return MeetingForm(**(values | changes))
 
 
-def note(meeting_id: str, user: User) -> CallNote:
+def note(meeting_id: str, user: User, status: str = "logged") -> CallNote:
     return CallNote(
         made_by=user.id,
         company_key=NORTHWIND,
@@ -164,7 +164,7 @@ def note(meeting_id: str, user: User) -> CallNote:
         text="They liked the plan.",
         source="transcript",
         called_at=NOW - DAY,
-        status="to_confirm",
+        status=status,
         meeting_id=meeting_id,
     )
 
@@ -559,6 +559,15 @@ async def test_each_step_and_its_button_from_real_rows(cal: Cal) -> None:
         meeting("1", ago, title="Nothing written"),
         meeting("2", ago, title="Notes logged"),
         note("2", jo),
+        meeting("9", ago, title="Notes to confirm"),
+        note("9", jo, "to_confirm"),
+        meeting("10", ago, title="Sam's notes wait", attendee_owner_ids=[SAM]),
+        note("10", sam, "to_confirm"),
+        meeting("11", NOW - 20 * DAY, title="Long ago, to confirm"),
+        note("11", jo, "failed"),
+        meeting("12", ago, title="Two notes, one sent"),
+        note("12", jo, "to_confirm"),
+        note("12", sam, "partial"),
         meeting("3", ago, title="Held", outcome="COMPLETED"),
         meeting("4", ago, title="No-show", outcome="NO_SHOW"),
         meeting("5", TODAY_10AM, title="Cancelled there", outcome="CANCELED"),
@@ -587,6 +596,11 @@ async def test_each_step_and_its_button_from_real_rows(cal: Cal) -> None:
     assert {title: (r["step"], r["follow_up"], r["button"]) for title, r in rows.items()} == {
         "Nothing written": ("needs_follow_up", "waiting", "log_meeting"),
         "Notes logged": ("done", "notes", None),
+        # Not in HubSpot yet, so not done: the one who wrote them can send them.
+        "Notes to confirm": ("needs_follow_up", "to_confirm", "confirm_notes"),
+        "Sam's notes wait": ("needs_follow_up", "to_confirm", None),
+        "Long ago, to confirm": ("done", "to_confirm", None),
+        "Two notes, one sent": ("done", "notes", None),
         "Held": ("done", "held", None),
         "No-show": ("done", "no_show", None),
         "Cancelled there": ("cancelled", "none", None),
@@ -606,6 +620,7 @@ async def test_each_step_and_its_button_from_real_rows(cal: Cal) -> None:
     cal.use(**MS_SETTINGS, meeting_forms_enabled=True, call_notes_enabled=False)
     rows = by_title(await ask(cal))
     assert rows["Nothing written"]["button"] is None
+    assert rows["Notes to confirm"]["button"] is None
     assert rows["Booked, not answered"]["button"] == "how_did_it_go"
 
 

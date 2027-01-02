@@ -19201,6 +19201,11 @@ export interface components {
          */
         MeetingItem: {
             /**
+             * Answered
+             * @description True when "How did it go?" was answered for it in Calendar (PLAN-V41 T3-9), so HubSpot has how it went: the row says "Answered" in place of "No notes yet". Only for one that is `booked_here`
+             */
+            answered?: boolean;
+            /**
              * Booked Here
              * @description True when the meeting was booked in Contour HQ's Calendar (PLAN-V35 T6-7): the list shows a "Booked here" mark. False for a typed one, and in the Assistant's lists
              */
@@ -19234,6 +19239,11 @@ export interface components {
              * @description A call note is linked to it (Log meeting)
              */
             notes_logged: boolean;
+            /**
+             * Notes Wait For
+             * @description Notes are linked to it (`notes_logged`), and HubSpot has nothing of them yet (PLAN-V41 T3-9): they wait in Call logs, for `me` or for a `teammate`, so the row says "Notes to confirm" in place of "Notes logged". None: nothing of them waits
+             */
+            notes_wait_for?: ("me" | "teammate") | null;
             /**
              * Owner Name
              * @description Whose meeting it is: its owner in HubSpot, from our copy of owners. None for a typed one (always mine) or an owner we don't know
@@ -19490,9 +19500,9 @@ export interface components {
             booking_id: string | null;
             /**
              * Button
-             * @description The one button, for a person who may make changes. draft_it: POST /companies/meetings/forms with `meeting_id`, or when that is none with `company_key`, `title`, `starts_at`, `ends_at` and `where` from here. open_pre_read: its page. how_did_it_go: with `booking_id`. log_meeting: 'Log meeting', with `meeting_id`. None: there is nothing to do, or only a teammate can (they know how it went)
+             * @description The one button, for a person who may make changes. draft_it: POST /companies/meetings/forms with `meeting_id`, or when that is none with `company_key`, `title`, `starts_at`, `ends_at` and `where` from here. open_pre_read: its page. how_did_it_go: with `booking_id`. log_meeting: 'Log meeting', with `meeting_id`. confirm_notes: my notes of it wait in Call logs' To confirm, so go there. None: there is nothing to do, or only a teammate can (they know how it went)
              */
-            button: ("draft_it" | "open_pre_read" | "how_did_it_go" | "log_meeting") | null;
+            button: ("draft_it" | "open_pre_read" | "how_did_it_go" | "log_meeting" | "confirm_notes") | null;
             /**
              * Company Key
              * @description The company's HubSpot id, or lead:<id> for a typed pre-read on a lead. None: my own booking with no company
@@ -19510,10 +19520,10 @@ export interface components {
             ends_at: string | null;
             /**
              * Follow Up
-             * @description What was written about it. not_yet: it hasn't ended. waiting: it ended in the last 7 days, and nothing is written. notes: notes are logged. answered: 'How did it go?' was answered. held or no_show: HubSpot says so. skipped: 'How did it go?' was skipped. missed: it ended more than 7 days ago, and nothing was written. none: there is nothing to follow up (cancelled, typed by hand, or a booking with no company)
+             * @description What was written about it. not_yet: it hasn't ended. waiting: it ended in the last 7 days, and nothing is written. to_confirm: notes are written, and wait in Call logs' To confirm, so HubSpot has nothing yet. notes: notes are in HubSpot. answered: 'How did it go?' was answered. held or no_show: HubSpot says so. skipped: 'How did it go?' was skipped. missed: it ended more than 7 days ago, and nothing was written. none: there is nothing to follow up (cancelled, typed by hand, or a booking with no company)
              * @enum {string}
              */
-            follow_up: "not_yet" | "waiting" | "notes" | "answered" | "held" | "no_show" | "skipped" | "missed" | "none";
+            follow_up: "not_yet" | "waiting" | "to_confirm" | "notes" | "answered" | "held" | "no_show" | "skipped" | "missed" | "none";
             /**
              * Join Url
              * @description The link that joins it, https only. Only on my own online booking that isn't cancelled, and only when it has a link
@@ -19568,7 +19578,7 @@ export interface components {
             starts_at: string;
             /**
              * Step
-             * @description Its one step, decided here only. to_prepare: still to come or under way, and its pre-read isn't ready. ready: still to come or under way, with a pre-read that is ready or sent. needs_follow_up: it ended in the last 7 days, and nothing is written. done: it ended, and it is written up. no_notes: it ended more than 7 days ago, with nothing written. cancelled: in Contour HQ or in HubSpot. It can change as time passes, so ask again
+             * @description Its one step, decided here only. to_prepare: still to come or under way, and its pre-read isn't ready. ready: still to come or under way, with a pre-read that is ready or sent. needs_follow_up: it ended in the last 7 days, and HubSpot has nothing about how it went (notes may wait in To confirm: `follow_up`). done: it ended, and it is written up. no_notes: it ended more than 7 days ago, with nothing written. cancelled: in Contour HQ or in HubSpot. It can change as time passes, so ask again
              * @enum {string}
              */
             step: "to_prepare" | "ready" | "needs_follow_up" | "done" | "no_notes" | "cancelled";

@@ -23,7 +23,7 @@ from apps.companies.schemas import MeetingItem
 from apps.companies.tables import MeetingForm
 from core.apps import AppSpec
 from core.auth import admin
-from core.booked_meetings import BookedMeeting, tell_projects
+from core.booked_meetings import BookedMeeting, BookingRow, BookingsAsk, tell_projects
 from core.company_leads import CompanyLeads
 from core.config import Settings
 from core.hubspot.meetings import Meeting
@@ -278,19 +278,44 @@ async def test_a_hook_that_fails_never_changes_the_booking(
     assert await forms(session) == []
 
 
+def an_item(meeting_id: str, *, typed: bool = False) -> MeetingItem:
+    return MeetingItem(
+        meeting=Meeting(id=meeting_id, title="A meeting", starts_at=START),
+        company_name="Sample Logistics Pty Ltd",
+        group=None,
+        form=None,
+        notes_logged=False,
+        typed=typed,
+    )
+
+
+def a_booking_row(**changes: Any) -> BookingRow:
+    values: dict[str, Any] = {
+        "id": uuid.uuid4(),
+        "user_id": None,
+        "what": "booked",
+        "title": "A meeting",
+        "starts_at": START,
+        "ends_at": START + timedelta(hours=1),
+        "place_kind": "online",
+        "place": None,
+        "online_with": "teams",
+        "company_id": "301",
+        "company_name": "Sample Logistics Pty Ltd",
+        "contact_id": None,
+        "contact_name": None,
+        "deal_id": None,
+        "hubspot_meeting_id": None,
+        "hubspot_done": True,
+        "form_id": None,
+        "follow_up": "none",
+    }
+    return BookingRow(**(values | changes))
+
+
 async def test_meetings_booked_here_are_marked_through_the_core_hook(
     session: AsyncSession, session_factory: async_sessionmaker[AsyncSession]
 ) -> None:
-    def item(meeting_id: str, *, typed: bool = False) -> MeetingItem:
-        return MeetingItem(
-            meeting=Meeting(id=meeting_id, title="A meeting", starts_at=START),
-            company_name="Sample Logistics Pty Ltd",
-            group=None,
-            form=None,
-            notes_logged=False,
-            typed=typed,
-        )
-
     async def calendar(_: AsyncSession, meeting_ids: Sequence[str]) -> set[str]:
         assert list(meeting_ids) == ["9101", "9102"]  # a typed meeting is never asked about
         return {"9101"}
@@ -304,9 +329,44 @@ async def test_meetings_booked_here_are_marked_through_the_core_hook(
         check_rules=lambda: None,
         booked_here=calendar,
     )
-    items = [item("9101"), item("9102"), item("", typed=True)]
+    items = [an_item("9101"), an_item("9102"), an_item("", typed=True)]
     await meeting_store.mark_booked_here(session, [spec], items)
     assert [found.booked_here for found in items] == [True, False, False]
     # With Calendar not loaded, no meeting is marked.
     await meeting_store.mark_booked_here(session, [], items)
     assert [found.booked_here for found in items] == [False, False, False]
+
+
+@pytest.mark.parametrize(
+    ("follow_up", "answered"),
+    [("none", False), ("asked", False), ("skipped", False), ("done", True)],
+)
+async def test_an_answered_meeting_says_so(
+    session: AsyncSession, follow_up: str, answered: bool
+) -> None:
+    """Its row never asks for notes that HubSpot has (PLAN-V41 T3-9)."""
+    asked: list[BookingsAsk] = []
+
+    async def here(_: AsyncSession, meeting_ids: Sequence[str]) -> set[str]:
+        return {"9101"} & set(meeting_ids)
+
+    async def rows(_: AsyncSession, ask: BookingsAsk) -> list[BookingRow]:
+        asked.append(ask)
+        return [a_booking_row(hubspot_meeting_id="9101", follow_up=follow_up)]
+
+    spec = AppSpec(
+        name="calendar",
+        title="Calendar",
+        route_prefix="/calendar",
+        db_schema="calendar",
+        router=APIRouter(),
+        check_rules=lambda: None,
+        booked_here=here,
+        bookings=rows,
+    )
+    items = [an_item("9101"), an_item("9102")]
+    await meeting_store.mark_booked_here(session, [spec], items)
+    assert [item.answered for item in items] == [answered, False]
+    assert [set(ask.meeting_ids) for ask in asked] == [{"9101"}]  # only the ones booked here
+    await meeting_store.mark_booked_here(session, [spec], items[1:])
+    assert len(asked) == 1  # none was: nothing more is read

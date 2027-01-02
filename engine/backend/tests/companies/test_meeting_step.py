@@ -71,6 +71,21 @@ CASES: list[tuple[str, StepFacts, MeetingStep, MeetingFollowUp]] = [
     ("held", a_meeting(YESTERDAY, outcome="COMPLETED"), "done", "held"),
     ("a no-show", a_meeting(YESTERDAY, outcome="NO_SHOW"), "done", "no_show"),
     ("notes long ago", a_meeting(LONG_AGO, notes=True), "done", "notes"),
+    # Notes that wait in "To confirm" aren't in HubSpot: the meeting isn't done until they are.
+    ("notes wait", a_meeting(YESTERDAY, notes_wait=True), "needs_follow_up", "to_confirm"),
+    ("notes wait long after", a_meeting(LONG_AGO, notes_wait=True), "done", "to_confirm"),
+    (
+        "notes wait, answered",
+        a_meeting(YESTERDAY, notes_wait=True, answer="done"),
+        "done",
+        "answered",
+    ),
+    (
+        "notes wait, held in HubSpot",
+        a_meeting(YESTERDAY, notes_wait=True, outcome="COMPLETED"),
+        "done",
+        "held",
+    ),
     ("held long ago", a_meeting(LONG_AGO, outcome="COMPLETED"), "done", "held"),
     # With more than one, the follow-up's state says the most useful.
     (

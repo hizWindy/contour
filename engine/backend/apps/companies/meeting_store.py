@@ -50,6 +50,7 @@ from apps.companies.schemas import (
     MeetingSummary,
     MeetingWhen,
     MeetingWho,
+    NotesWaitFor,
     TeamMember,
     TeamState,
     recipient_display_name,
@@ -60,7 +61,7 @@ from core.apps import AppSpec
 from core.auth.features import feature_app, is_admin
 from core.auth.models import User
 from core.auth.sessions import AuthContext
-from core.booked_meetings import booked_here
+from core.booked_meetings import BookingsAsk, booked_here, read_bookings
 from core.config import Settings
 from core.hubspot import activities, connection
 from core.hubspot import meetings as hubspot_meetings
@@ -385,14 +386,56 @@ async def forms_of(
     }
 
 
-async def with_notes(session: AsyncSession, meeting_ids: Sequence[str]) -> set[str]:
-    """The meetings that have a call note linked to them (Log meeting)."""
-    if not meeting_ids:
-        return set()
-    found = await session.scalars(
-        select(CallNote.meeting_id).where(CallNote.meeting_id.in_(meeting_ids)).distinct()
+@dataclass(frozen=True)
+class NotesOn:
+    """The call notes linked to one meeting (Log meeting)."""
+
+    sent: bool = False  # one is in HubSpot, or a part of it
+    writers: frozenset[uuid.UUID | None] = frozenset()  # who wrote them. None: nobody signed in
+
+    @property
+    def wait(self) -> bool:
+        """They wait in "To confirm", and HubSpot has nothing of them yet."""
+        return bool(self.writers) and not self.sent
+
+
+def all_notes(found: Iterable[NotesOn]) -> NotesOn:
+    """The notes of one meeting that HubSpot has more than once, together."""
+    every = list(found)
+    return NotesOn(
+        sent=any(notes.sent for notes in every),
+        writers=frozenset().union(*(notes.writers for notes in every)),
     )
-    return {meeting_id for meeting_id in found if meeting_id is not None}
+
+
+NO_NOTES: Final = NotesOn()
+IN_HUBSPOT: Final = ("logged", "partial")  # a call note's states with something in HubSpot
+
+
+async def notes_on(session: AsyncSession, meeting_ids: Collection[str]) -> dict[str, NotesOn]:
+    """The notes of each of these meetings that has any, in one read."""
+    if not meeting_ids:
+        return {}
+    rows = await session.execute(
+        select(CallNote.meeting_id, CallNote.made_by, CallNote.status)
+        .where(CallNote.meeting_id.in_(meeting_ids))
+        .distinct()
+    )
+    found: dict[str, NotesOn] = {}
+    for meeting_id, made_by, status in rows:
+        if meeting_id is None:  # the query never gives one
+            continue
+        one = NotesOn(sent=status in IN_HUBSPOT, writers=frozenset({made_by}))
+        found[meeting_id] = all_notes([found.get(meeting_id, NO_NOTES), one])
+    return found
+
+
+def who_confirms(notes: NotesOn, user_id: uuid.UUID | None) -> NotesWaitFor | None:
+    """Whose "To confirm" these notes wait in: the asking person's, or a teammate's. None: nothing
+    of them waits."""
+    if not notes.wait:
+        return None
+    return "me" if user_id in notes.writers else "teammate"
 
 
 @dataclass(frozen=True)
@@ -435,12 +478,17 @@ async def owners_of(session: AsyncSession, meetings: Sequence[Meeting]) -> list[
 
 
 async def items_of(
-    session: AsyncSession, rows: Sequence[Row], *, me: str | None = None
+    session: AsyncSession,
+    rows: Sequence[Row],
+    *,
+    me: str | None = None,
+    user_id: uuid.UUID | None = None,
 ) -> list[MeetingItem]:
-    """The rows as the list sends them. `me`: the asking rep's HubSpot owner, for `mine`."""
+    """The rows as the list sends them. `me`: the asking rep's HubSpot owner, for `mine`.
+    `user_id`: theirs in Contour HQ, for whose notes wait."""
     ids = [row.meeting.id for row in rows if row.typed is None]
     forms = await forms_of(session, ids)
-    noted = await with_notes(session, ids)
+    noted = await notes_on(session, ids)
     owners = await owner_names(session, (row.meeting.owner_id or "" for row in rows))
     return [
         MeetingItem(
@@ -450,6 +498,9 @@ async def items_of(
             group=row.group,
             form=row.typed or forms.get(row.meeting.id),
             notes_logged=row.typed is None and row.meeting.id in noted,
+            notes_wait_for=who_confirms(noted.get(row.meeting.id, NO_NOTES), user_id)
+            if row.typed is None
+            else None,
             typed=row.typed is not None,
             mine=row.typed is not None or is_mine(row.meeting, me),
         )
@@ -461,12 +512,16 @@ async def mark_booked_here(
     session: AsyncSession, specs: Sequence[AppSpec], items: Sequence[MeetingItem]
 ) -> None:
     """Sets `booked_here` on the meetings that were booked in Contour HQ's Calendar (PLAN-V35
-    T6-7). Calendar answers through the core's hook (`core/booked_meetings.py`), so Companies
-    never imports it. With Calendar not loaded, or failing, no meeting is marked."""
+    T6-7), and `answered` on the ones whose "How did it go?" was answered there (PLAN-V41 T3-9).
+    Calendar answers through the core's hooks (`core/booked_meetings.py`), so Companies never
+    imports it. With Calendar not loaded, or failing, no meeting is marked."""
     ids = [item.meeting.id for item in items if not item.typed and item.meeting.id]
     found = await booked_here(session, specs, ids)
+    bookings = await read_bookings(session, specs, BookingsAsk(meeting_ids=found))
+    answered = {row.hubspot_meeting_id for row in bookings if row.follow_up == "done"}
     for item in items:
         item.booked_here = not item.typed and item.meeting.id in found
+        item.answered = item.booked_here and item.meeting.id in answered
 
 
 @dataclass(frozen=True)
@@ -715,7 +770,7 @@ async def list_meetings(
         for entry in entries[offset : offset + limit]
     ]
     return MeetingPage(
-        items=await items_of(session, rows, me=me),
+        items=await items_of(session, rows, me=me, user_id=auth.user.id if auth else None),
         total=len(entries),
         meetings_state=status.state,
         sentence=sentence,
@@ -847,11 +902,13 @@ async def company_meetings(
     settings: Settings,
     now: datetime,
     me: str | None = None,
+    user_id: uuid.UUID | None = None,
 ) -> CompanyMeetings:
     """A company's next three meetings, soonest first, then its last 20, newest first, each
     saying whether the Meetings page lists it (`in_meetings`). `more_past`: it has older past
     meetings in our copy than those 20. Empty while meetings are off or not read yet, and for a
-    company not in HubSpot. `me`: the asking rep's HubSpot owner, for each item's `mine`."""
+    company not in HubSpot. `me`: the asking rep's HubSpot owner, for each item's `mine`.
+    `user_id`: theirs in Contour HQ, for whose notes wait."""
     if not settings.meeting_forms_enabled or key.startswith("lead:"):
         return CompanyMeetings()
     if (await source.status(session)).state != "ready":
@@ -864,7 +921,7 @@ async def company_meetings(
     behind = sorted((m for m in found if m.starts_at < now), key=lambda m: m.starts_at)
     rows = [Row(m, names[key], group_of(m.starts_at, now)) for m in ahead[:COMPANY_UPCOMING]]
     rows += [Row(m, names[key], None) for m in reversed(behind[-COMPANY_PAST:])]
-    items = await items_of(session, rows, me=me)
+    items = await items_of(session, rows, me=me, user_id=user_id)
     for item in items:
         item.in_meetings = in_meetings(item.meeting.starts_at, now)
     return CompanyMeetings(items=items, more_past=len(behind) > COMPANY_PAST)

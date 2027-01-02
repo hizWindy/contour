@@ -1140,12 +1140,23 @@ class TeamMember(Out):
     is_me: bool = Field(description="True when linked to the signed-in user")
 
 
+# Whose "To confirm" a meeting's notes wait in, while HubSpot has nothing of them (PLAN-V41 T3-9).
+NotesWaitFor = Literal["me", "teammate"]
+
+
 class MeetingItem(Out):
     """One client meeting in a list: the meeting as HubSpot has it, and where its pre-read is."""
 
     model_config = ConfigDict(
         json_schema_extra=optional_in_types(
-            "owner_name", "mine", "booked_here", "in_meetings", "promises", "thank_you"
+            "owner_name",
+            "mine",
+            "booked_here",
+            "notes_wait_for",
+            "answered",
+            "in_meetings",
+            "promises",
+            "thank_you",
         )
     )
 
@@ -1177,6 +1188,20 @@ class MeetingItem(Out):
         description="True when the meeting was booked in Contour HQ's Calendar (PLAN-V35 T6-7): "
         'the list shows a "Booked here" mark. False for a typed one, and in the Assistant\'s '
         "lists",
+        json_schema_extra=no_default_in_types,
+    )
+    notes_wait_for: NotesWaitFor | None = Field(
+        None,
+        description="Notes are linked to it (`notes_logged`), and HubSpot has nothing of them yet "
+        "(PLAN-V41 T3-9): they wait in Call logs, for `me` or for a `teammate`, so the row says "
+        '"Notes to confirm" in place of "Notes logged". None: nothing of them waits',
+        json_schema_extra=no_default_in_types,
+    )
+    answered: bool = Field(
+        False,
+        description='True when "How did it go?" was answered for it in Calendar (PLAN-V41 T3-9), '
+        'so HubSpot has how it went: the row says "Answered" in place of "No notes yet". Only for '
+        "one that is `booked_here`",
         json_schema_extra=no_default_in_types,
     )
     in_meetings: bool = Field(
@@ -1299,9 +1324,20 @@ class MeetingSummary(Out):
 # A client meeting's one step (choice 14). `meeting_step.py` has the rules, and nothing else does.
 MeetingStep = Literal["to_prepare", "ready", "needs_follow_up", "done", "no_notes", "cancelled"]
 MeetingFollowUp = Literal[
-    "not_yet", "waiting", "notes", "answered", "held", "no_show", "skipped", "missed", "none"
+    "not_yet",
+    "waiting",
+    "to_confirm",
+    "notes",
+    "answered",
+    "held",
+    "no_show",
+    "skipped",
+    "missed",
+    "none",
 ]
-MeetingButton = Literal["draft_it", "open_pre_read", "how_did_it_go", "log_meeting"]
+MeetingButton = Literal[
+    "draft_it", "open_pre_read", "how_did_it_go", "log_meeting", "confirm_notes"
+]
 MeetingPlatform = Literal["teams", "zoom", "meet"]
 
 
@@ -1363,15 +1399,18 @@ class MeetingRangeItem(Out):
     pre_read: MeetingPreRead | None = Field(description="Its pre-read, or none yet")
     follow_up: MeetingFollowUp = Field(
         description="What was written about it. not_yet: it hasn't ended. waiting: it ended in the "
-        "last 7 days, and nothing is written. notes: notes are logged. answered: 'How did it go?' "
-        "was answered. held or no_show: HubSpot says so. skipped: 'How did it go?' was skipped. "
+        "last 7 days, and nothing is written. to_confirm: notes are written, and wait in Call "
+        "logs' To confirm, so HubSpot has nothing yet. notes: notes are in HubSpot. answered: 'How "
+        "did it go?' was answered. held or no_show: HubSpot says so. skipped: 'How did it go?' was "
+        "skipped. "
         "missed: it ended more than 7 days ago, and nothing was written. none: there is nothing "
         "to follow up (cancelled, typed by hand, or a booking with no company)"
     )
     step: MeetingStep = Field(
         description="Its one step, decided here only. to_prepare: still to come or under way, and "
         "its pre-read isn't ready. ready: still to come or under way, with a pre-read that is "
-        "ready or sent. needs_follow_up: it ended in the last 7 days, and nothing is written. "
+        "ready or sent. needs_follow_up: it ended in the last 7 days, and HubSpot has nothing "
+        "about how it went (notes may wait in To confirm: `follow_up`). "
         "done: it ended, and it is written up. no_notes: it ended more than 7 days ago, with "
         "nothing written. cancelled: in Contour HQ or in HubSpot. It can change as time passes, "
         "so ask again"
@@ -1380,7 +1419,8 @@ class MeetingRangeItem(Out):
         description="The one button, for a person who may make changes. draft_it: POST "
         "/companies/meetings/forms with `meeting_id`, or when that is none with `company_key`, "
         "`title`, `starts_at`, `ends_at` and `where` from here. open_pre_read: its page. "
-        "how_did_it_go: with `booking_id`. log_meeting: 'Log meeting', with `meeting_id`. None: "
+        "how_did_it_go: with `booking_id`. log_meeting: 'Log meeting', with `meeting_id`. "
+        "confirm_notes: my notes of it wait in Call logs' To confirm, so go there. None: "
         "there is nothing to do, or only a teammate can (they know how it went)"
     )
     owner_name: str | None = Field(

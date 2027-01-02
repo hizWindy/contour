@@ -17,7 +17,7 @@ from typing import Any
 
 import httpx
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.companies.meeting_log import clean_vtt
@@ -130,6 +130,30 @@ async def test_a_transcript_becomes_a_note_linked_to_its_meeting(
     assert [item["id"] for item in batch["items"]] == [note["id"]]  # the same batch
     [row] = await notes(world)
     assert row.meeting_id == "8101"
+
+
+async def test_notes_that_wait_say_so_and_whose_they_are(
+    world: World, settings: dict[str, Any], meetings: Meetings
+) -> None:
+    """ "Notes logged" is true once HubSpot has them (PLAN-V41 T3-9)."""
+    await a_company(world)
+
+    async def waits_for(client: httpx.AsyncClient) -> Any:
+        past = (await client.get(MEETINGS, params={"when": "past"})).json()
+        (item,) = past["items"]
+        return item["notes_logged"], item["notes_wait_for"]
+
+    async with signed_in_as(world, "mia", ["companies"]) as mia:
+        assert await waits_for(mia) == (False, None)
+        await log(mia, "8101", "They liked the plan.", "intro.txt", key="meeting-1")
+        assert await waits_for(mia) == (True, "me")
+        async with signed_in_as(world, "sam", ["companies"]) as sam:
+            assert await waits_for(sam) == (True, "teammate")
+        for status, expected in (("failed", "me"), ("partial", None), ("logged", None)):
+            async with world.factory() as db:
+                await db.execute(update(CallNote).values(status=status))
+                await db.commit()
+            assert await waits_for(mia) == (True, expected), status
 
 
 def test_a_vtt_keeps_who_said_what_and_drops_the_rest() -> None:
