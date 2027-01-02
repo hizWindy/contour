@@ -41,6 +41,7 @@ function open(address: string, options: CalendarServerOptions = {}) {
   const router = createMemoryRouter(
     [
       { path: '/calendar', element: <CalendarPage /> },
+      { path: '/companies/:key', element: <h1>A company</h1> },
       { path: '/', element: <h1>Home</h1> },
     ],
     { initialEntries: [address] },
@@ -182,7 +183,7 @@ describe('what it says', () => {
         },
         from:
           'Meeting, 20 Nov(app.hubspot.com) (opens in a new tab) / ' +
-          'Call, 27 Nov(app.hubspot.com) (opens in a new tab) | Call, 30 Nov',
+          "Call, 27 Nov(app.hubspot.com) (opens in a new tab) | Call, 30 Nov (on the client's page)",
       },
       {
         heading: 'Thu 11:00 amSample Labs',
@@ -210,6 +211,54 @@ describe('what it says', () => {
     await user.click(within(box).getByRole('link', { name: 'Sample Logistics' }))
     expect(search()).toBe(`?meeting=${encodeURIComponent(LOGISTICS_WEDNESDAY.key)}`)
     expect(await panel('Sample Logistics')).toHaveTextContent('Sample Logistics growth plans')
+  })
+
+  it.each([
+    ['a promise', { kind: 'promise', label: 'Promise, 2 Jan' }],
+    ['a call', { kind: 'call', label: 'Call, 30 Nov' }],
+    ['a meeting', { kind: 'meeting', label: 'Meeting, 20 Nov' }],
+  ] as const)(
+    '%s with no page in HubSpot opens its client’s page, in the same tab',
+    async (_, source) => {
+      const { user, router } = open(SUMMARY_LINK, {
+        // For everyone: nothing of HubSpot's is needed.
+        hubspot: 'none',
+        summary: () =>
+          summaryOut({
+            meetings: [{ ...LOGISTICS_SUMMED, suggestion_sources: [{ ...source, url: null }] }],
+          }),
+      })
+      const link = await within(await panel()).findByRole('link', {
+        name: new RegExp(`^${source.label}.*on the client's page`),
+      })
+      expect(link).toHaveAttribute('href', `/companies/${LOGISTICS_WEDNESDAY.company_key ?? ''}`)
+      expect(link).not.toHaveAttribute('target')
+      await user.click(link)
+      expect(await screen.findByRole('heading', { name: 'A company' })).toBeInTheDocument()
+      expect(router.state.historyAction).toBe('PUSH')
+    },
+  )
+
+  it.each<[string, Partial<CalendarServerOptions>, string | null]>([
+    ['a meeting with no company', {}, null],
+    [
+      'someone who can’t open Companies',
+      { features: ['calendar.book', 'companies.meetings'] },
+      LOGISTICS_WEDNESDAY.company_key,
+    ],
+  ])('a source with nowhere to go is words only: %s', async (_, options, companyKey) => {
+    open(SUMMARY_LINK, {
+      ...options,
+      summary: () =>
+        summaryOut({
+          meetings: [
+            { ...LOGISTICS_SUMMED, meeting: { ...LOGISTICS_WEDNESDAY, company_key: companyKey } },
+          ],
+        }),
+    })
+    const box = await panel()
+    await within(box).findByText('Call, 30 Nov')
+    expect(within(box).queryByRole('link', { name: /30 Nov/ })).toBeNull()
   })
 
   it('keeps HubSpot’s links for someone with a HubSpot user, and news for everyone', async () => {

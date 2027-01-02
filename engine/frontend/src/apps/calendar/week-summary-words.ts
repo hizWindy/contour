@@ -12,6 +12,9 @@ export const SUGGESTION = 'Suggestion'
 /** Code's own line in the suggestion's place: the last contact, or that nothing is saved yet. */
 export const WHAT_WE_KNOW = 'What we know'
 
+/** After a source that opens its client's page here, for a screen reader: "Promise, 2 Jan". */
+export const ON_THE_CLIENTS_PAGE = "(on the client's page)"
+
 export const MEETINGS_CHANGED = 'Meetings changed since this was written.'
 export const WRITE_IT_AGAIN = 'Write it again'
 /** The same button before there is a first one. */
