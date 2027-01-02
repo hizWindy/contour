@@ -2730,7 +2730,12 @@ const speakBox = (card) => card.getByRole('textbox', { name: /^Who, when, where/
 const fillItIn = (card) => card.getByRole('button', { name: 'Fill it in' })
 const micCard = (page) => page.getByRole('dialog', { name: 'Speak now' })
 /** One of the 22 lines of the tests: its words, and what the command step answers. */
-const spokenAs = (start) => sx.SPOKEN.find((one) => one.words.startsWith(start))
+const spokenAs = (start) => {
+  const one = sx.SPOKEN.find((row) => row.words.startsWith(start))
+  // The tests' form has "Add it to the invite" on. Here it is off, as on a new card, so its line
+  // has nothing to say of it.
+  return { ...one, says: one.says.replace(' “Add it to the invite” is off now.', '') }
+}
 
 /** Says it into the mic card, from "Speak it", which has the focus. Enter is its Done. */
 async function sayIt(page, words) {
